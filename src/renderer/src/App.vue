@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import TargetsScreen from './targets/TargetsScreen.vue';
+import TargetsScreen from "./targets/TargetsScreen.vue";
 </script>
 
 <template>

@@ -20,7 +20,7 @@ On Linux distributions that restrict unprivileged user namespaces (such as Ubunt
 
 | Path            | What lives there                                                                        |
 | --------------- | --------------------------------------------------------------------------------------- |
-| `src/core/`     | The **Core Engine**: framework-agnostic TypeScript with no Electron or Vue imports.      |
+| `src/core/`     | The **Core Engine**: framework-agnostic TypeScript with no Electron or Vue imports.     |
 | `src/shared/`   | The typed IPC bridge contract shared by the main, preload and renderer processes.       |
 | `src/main/`     | Electron main process: window lifecycle and IPC handlers that call the Core Engine.     |
 | `src/preload/`  | Exposes the typed bridge to the renderer as `window.loadout`.                           |

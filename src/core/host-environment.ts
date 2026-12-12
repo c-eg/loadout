@@ -1,4 +1,4 @@
-import { homedir } from 'node:os';
+import { homedir } from "node:os";
 
 export interface HostEnvironment {
   platform: NodeJS.Platform;

@@ -1,12 +1,12 @@
-import vue from '@vitejs/plugin-vue';
-import { defineConfig } from 'electron-vite';
+import vue from "@vitejs/plugin-vue";
+import { defineConfig } from "electron-vite";
 
 export default defineConfig({
   main: {},
   preload: {
     build: {
       rolldownOptions: {
-        output: { format: 'cjs', entryFileNames: '[name].cjs' },
+        output: { format: "cjs", entryFileNames: "[name].cjs" },
       },
     },
   },
