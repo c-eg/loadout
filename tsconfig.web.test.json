@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.web.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node", "@testing-library/jest-dom/vitest"]
+  },
+  "include": [
+    "src/renderer/src/**/*.ts",
+    "src/renderer/src/**/*.vue",
+    "src/shared/**/*.ts",
+    "src/core/**/*.ts",
+    "vitest.setup.renderer.ts"
+  ],
+  "exclude": ["src/core/**/*.test.ts"]
+}

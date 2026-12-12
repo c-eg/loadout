@@ -9,7 +9,7 @@ A self-contained, reusable directory of instructions and optional supporting fil
 _Avoid_: Prompt, rule, plugin, extension
 
 **Target**:
-A configured local folder—either a built-in AI tool preset or a user-added custom folder—where loadout installs and manages **Skills**.
+A configured local folder—either a built-in AI tool preset or a user-added custom folder—that can be enabled or disabled to receive **Skills** from the **Library**.
 _Avoid_: Provider, agent, client, destination
 
 **Source**:
