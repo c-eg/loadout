@@ -5,7 +5,7 @@ import type { Target } from "../../../shared/loadout-bridge";
 defineProps<{
   title: string;
   targets: Target[];
-  allowToggle: boolean;
+  variant: "detected" | "undetected";
   emptyMessage?: string;
 }>();
 
@@ -33,13 +33,16 @@ const headingId = useId();
       <li v-for="target in targets" :key="target.id" class="target-row">
         <div class="target-details">
           <span class="target-name">{{ target.name }}</span>
-          <code class="target-path">{{ target.skillsDir }}</code>
+          <code class="target-path">{{ target.skillsFolder }}</code>
           <p v-if="target.sharedSkillsNote" class="target-note">
             {{ target.sharedSkillsNote }}
           </p>
         </div>
+        <span v-if="variant === 'undetected'" class="target-undetected">
+          Not detected
+        </span>
         <input
-          v-if="allowToggle"
+          v-else
           class="target-switch"
           type="checkbox"
           role="switch"
@@ -47,7 +50,6 @@ const headingId = useId();
           :aria-label="`Enable ${target.name}`"
           @change="onSwitchChange(target, $event)"
         />
-        <span v-else class="target-undetected">Not detected</span>
       </li>
     </ul>
   </section>

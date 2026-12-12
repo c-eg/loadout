@@ -8,7 +8,6 @@ import {
 } from "./targets/built-in-target-presets";
 import {
   openTargetSettingsFile,
-  savedEnabledChoice,
   type TargetSettings,
 } from "./targets/target-settings-file";
 
@@ -51,14 +50,13 @@ export function createCoreEngine({
     preset: BuiltInTargetPreset,
     settings: TargetSettings
   ): Promise<Target> {
-    const { skillsDir, detectionPaths } = preset.resolvePaths(host);
+    const { skillsFolder, detectionPaths } = preset.resolvePaths(host);
     const detected = await anyPathExists(detectionPaths);
-    const enabled =
-      detected && savedEnabledChoice(settings, preset.id) === true;
+    const enabled = detected && settings.isTargetEnabled(preset.id);
     return {
       id: preset.id,
       name: preset.name,
-      skillsDir,
+      skillsFolder,
       detected,
       enabled,
       ...(preset.sharedSkillsNote
@@ -84,7 +82,7 @@ export function createCoreEngine({
         }
       }
       const settings = await targetSettings.saveEnabledChoice(
-        targetId,
+        preset.id,
         enabled
       );
       return describeTarget(preset, settings);

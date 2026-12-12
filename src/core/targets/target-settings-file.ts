@@ -1,63 +1,66 @@
+import type { BuiltInTargetId } from "../api";
+import { createSerialQueue } from "../serial-queue";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
+interface TargetSettingsJson {
+  builtInTargets: Partial<Record<BuiltInTargetId, { enabled: boolean }>>;
+}
+
 export interface TargetSettings {
-  builtInTargets: Record<string, { enabled: boolean }>;
+  isTargetEnabled(targetId: BuiltInTargetId): boolean;
 }
 
 export interface TargetSettingsFile {
   read(): Promise<TargetSettings>;
   saveEnabledChoice(
-    targetId: string,
+    targetId: BuiltInTargetId,
     enabled: boolean
   ): Promise<TargetSettings>;
 }
 
-const emptySettings: TargetSettings = { builtInTargets: {} };
+const emptySettingsJson: TargetSettingsJson = { builtInTargets: {} };
 
-export function savedEnabledChoice(
-  settings: TargetSettings,
-  targetId: string
-): boolean | undefined {
-  return settings.builtInTargets[targetId]?.enabled;
+function toTargetSettings(json: TargetSettingsJson): TargetSettings {
+  return {
+    isTargetEnabled: (targetId) =>
+      json.builtInTargets[targetId]?.enabled === true,
+  };
 }
 
 function withEnabledChoice(
-  settings: TargetSettings,
-  targetId: string,
+  json: TargetSettingsJson,
+  targetId: BuiltInTargetId,
   enabled: boolean
-): TargetSettings {
+): TargetSettingsJson {
   return {
-    ...settings,
+    ...json,
     builtInTargets: {
-      ...settings.builtInTargets,
+      ...json.builtInTargets,
       [targetId]: { enabled },
     },
   };
 }
 
 export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
-  let pendingWrite: Promise<unknown> = Promise.resolve();
+  const runSerially = createSerialQueue();
 
-  const read = () => readJsonFile<TargetSettings>(filePath, emptySettings);
-
-  function update(
-    change: (settings: TargetSettings) => TargetSettings
-  ): Promise<TargetSettings> {
-    const write = pendingWrite.then(async () => {
-      const updated = change(await read());
-      await writeJsonFileAtomically(filePath, updated);
-      return updated;
-    });
-    pendingWrite = write.catch(() => undefined);
-    return write;
-  }
+  const readSettingsJson = () =>
+    readJsonFile<TargetSettingsJson>(filePath, emptySettingsJson);
 
   return {
-    read,
+    async read() {
+      return toTargetSettings(await readSettingsJson());
+    },
     saveEnabledChoice(targetId, enabled) {
-      return update((settings) =>
-        withEnabledChoice(settings, targetId, enabled)
-      );
+      return runSerially(async () => {
+        const updated = withEnabledChoice(
+          await readSettingsJson(),
+          targetId,
+          enabled
+        );
+        await writeJsonFileAtomically(filePath, updated);
+        return toTargetSettings(updated);
+      });
     },
   };
 }

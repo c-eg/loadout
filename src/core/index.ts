@@ -1,4 +1,4 @@
-export type { CoreEngine, Target } from "./api";
+export type { BuiltInTargetId, CoreEngine, Target } from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
 export {
   currentHostEnvironment,

@@ -61,7 +61,9 @@ test("opens the main window and lists Targets detected by the Core Engine over I
 
   const window = await (await launchLoadout()).firstWindow();
 
-  await expect(window.getByRole("heading", { name: "Targets" })).toBeVisible();
+  await expect(
+    window.getByRole("heading", { name: "Targets", exact: true })
+  ).toBeVisible();
   const detected = window.getByRole("region", {
     name: "Detected on this computer",
   });

@@ -7,8 +7,17 @@ import TargetGroup from "./TargetGroup.vue";
 const bridge = useLoadoutBridge();
 const targets = ref<Target[]>([]);
 const loadState = ref<"loading" | "loaded" | "failed">("loading");
-const statusMessage = ref("");
-const errorMessage = ref("");
+const feedback = ref<
+  | { kind: "none" }
+  | { kind: "status"; message: string }
+  | { kind: "error"; message: string }
+>({ kind: "none" });
+const statusMessage = computed(() =>
+  feedback.value.kind === "status" ? feedback.value.message : ""
+);
+const errorMessage = computed(() =>
+  feedback.value.kind === "error" ? feedback.value.message : ""
+);
 
 const detectedTargets = computed(() =>
   targets.value.filter((target) => target.detected)
@@ -23,7 +32,9 @@ onMounted(async () => {
     loadState.value = "loaded";
   } catch (error) {
     loadState.value = "failed";
-    errorMessage.value = `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`;
+    showError(
+      `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`
+    );
   }
 });
 
@@ -37,17 +48,25 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function showStatus(message: string) {
+  feedback.value = { kind: "status", message };
+}
+
+function showError(message: string) {
+  feedback.value = { kind: "error", message };
+}
+
 async function setTargetEnabled(target: Target, enabled: boolean) {
   try {
     const updated = await bridge.setTargetEnabled(target.id, enabled);
     targets.value = targets.value.map((existing) =>
       existing.id === updated.id ? updated : existing
     );
-    errorMessage.value = "";
-    statusMessage.value = describeTargetState(updated);
+    showStatus(describeTargetState(updated));
   } catch (error) {
-    statusMessage.value = "";
-    errorMessage.value = `loadout couldn't save your choice for ${target.name}: ${messageOf(error)}`;
+    showError(
+      `loadout couldn't save your choice for ${target.name}: ${messageOf(error)}`
+    );
   }
 }
 </script>
@@ -69,14 +88,14 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
       <TargetGroup
         title="Detected on this computer"
         :targets="detectedTargets"
-        :allow-toggle="true"
+        variant="detected"
         empty-message="No supported AI tools were found on this computer."
         @toggle="setTargetEnabled"
       />
       <TargetGroup
         title="Other supported AI tools"
         :targets="otherTargets"
-        :allow-toggle="false"
+        variant="undetected"
       />
     </template>
     <p role="status" class="status-message">{{ statusMessage }}</p>

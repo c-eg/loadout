@@ -1,16 +1,14 @@
 # Loadout
 
-Loadout manages reusable AI skills—installing them from remote repositories into each AI tool's configuration directories, tracking installed versions, and keeping them up to date.
+Loadout manages reusable AI skills—installing them from remote repositories into the folders each AI tool reads them from, tracking installed versions, and keeping them up to date.
 
 ## Language
 
-**Skill**:
-A self-contained, reusable directory of instructions and optional supporting files (defined by a `SKILL.md` entry point) that teaches an AI tool a specific workflow or capability.
-_Avoid_: Prompt, rule, plugin, extension
+### Skills
 
-**Target**:
-A configured local folder—either a built-in AI tool preset or a user-added custom folder—that can be enabled or disabled to receive **Skills** from the **Library**.
-_Avoid_: Provider, agent, client, destination
+**Skill**:
+A self-contained, reusable directory of instructions and optional supporting files (defined by a `SKILL.md` entry point) that teaches an **AI Tool** a specific workflow or capability.
+_Avoid_: Prompt, rule, plugin, extension
 
 **Source**:
 A remote repository—optionally scoped to a specific branch, tag, or subfolder—from which loadout discovers and downloads one or more **Skills**.
@@ -21,5 +19,27 @@ Loadout's central local collection of downloaded **Skills** and their **Source**
 _Avoid_: Store, cache, vault
 
 **Unmanaged Skill**:
-A **Skill** directory found on disk inside a **Target** that was not installed through loadout and is not tracked in the **Library**.
+A **Skill** found in a **Target**'s **Skills Folder** that loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
+
+### Targets
+
+**AI Tool**:
+An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**.
+_Avoid_: Provider, agent, client, harness
+
+**Target**:
+A uniquely named place that can be enabled or disabled to receive **Skills** from the **Library**, defined by exactly one **Skills Folder**. Every **Target** is either a **Built-in Target** or a **Custom Target**.
+_Avoid_: Provider, destination
+
+**Built-in Target**:
+A **Target** loadout provides for one **AI Tool**, available only when that **AI Tool** is detected on this computer.
+_Avoid_: Tool target, default target
+
+**Custom Target**:
+A **Target** the user adds by naming any folder as its **Skills Folder**.
+_Avoid_: Custom folder, user target, local target
+
+**Skills Folder**:
+A local folder that holds **Skills**, one per subfolder. No two **Targets** may have the same or overlapping **Skills Folders**.
+_Avoid_: Skills directory, skills dir, path

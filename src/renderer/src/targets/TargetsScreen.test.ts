@@ -1,36 +1,15 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { render, screen, within } from "@testing-library/vue";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createCoreEngine, type CoreEngine } from "../../../core";
+import { describe, expect, it } from "vitest";
+import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import App from "../App.vue";
 import { loadoutBridgeKey } from "../loadout-bridge";
 
-let sandboxDir: string;
-let homeDir: string;
-let dataDir: string;
+const sandbox = useCoreSandbox();
 
-beforeEach(async () => {
-  sandboxDir = await mkdtemp(join(tmpdir(), "loadout-renderer-"));
-  homeDir = join(sandboxDir, "home");
-  dataDir = join(sandboxDir, "data");
-  await mkdir(homeDir);
-});
-
-afterEach(async () => {
-  await rm(sandboxDir, { recursive: true, force: true });
-});
-
-function launchEngine(): CoreEngine {
-  return createCoreEngine({
-    dataDir,
-    host: { platform: process.platform, homeDir, env: {} },
-  });
-}
-
-function renderLoadout(bridge = launchEngine()) {
+function renderLoadout(bridge = sandbox.launchEngine()) {
   return render(App, {
     global: { provide: { [loadoutBridgeKey as symbol]: bridge } },
   });
@@ -38,8 +17,8 @@ function renderLoadout(bridge = launchEngine()) {
 
 describe("Targets screen", () => {
   it("lists detected AI tools separately from read-only undetected tools, with their skills folders", async () => {
-    await mkdir(join(homeDir, ".claude"));
-    await mkdir(join(homeDir, ".codex"));
+    await mkdir(join(sandbox.homeDir, ".claude"));
+    await mkdir(join(sandbox.homeDir, ".codex"));
 
     renderLoadout();
 
@@ -51,7 +30,7 @@ describe("Targets screen", () => {
     });
     expect(within(detected).getByText("Claude Code")).toBeInTheDocument();
     expect(
-      within(detected).getByText(join(homeDir, ".claude", "skills"))
+      within(detected).getByText(join(sandbox.homeDir, ".claude", "skills"))
     ).toBeInTheDocument();
     expect(
       within(detected).getByRole("switch", { name: "Enable Claude Code" })
@@ -67,7 +46,7 @@ describe("Targets screen", () => {
   });
 
   it("enables a detected Target and keeps it enabled after loadout restarts", async () => {
-    await mkdir(join(homeDir, ".claude"));
+    await mkdir(join(sandbox.homeDir, ".claude"));
     const user = userEvent.setup();
     const { unmount } = renderLoadout();
 
@@ -89,11 +68,10 @@ describe("Targets screen", () => {
   });
 
   it("leaves the switch as it was and explains why when a choice cannot be saved", async () => {
-    await mkdir(join(homeDir, ".claude"));
-    const engine = launchEngine();
+    await mkdir(join(sandbox.homeDir, ".claude"));
     const user = userEvent.setup();
     renderLoadout({
-      listTargets: () => engine.listTargets(),
+      ...sandbox.launchEngine(),
       setTargetEnabled: () => Promise.reject(new Error("the disk is full")),
     });
 
@@ -109,11 +87,9 @@ describe("Targets screen", () => {
   });
 
   it("explains why when loadout cannot look for AI tools", async () => {
-    const engine = launchEngine();
     renderLoadout({
+      ...sandbox.launchEngine(),
       listTargets: () => Promise.reject(new Error("permission denied")),
-      setTargetEnabled: (targetId, enabled) =>
-        engine.setTargetEnabled(targetId, enabled),
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
