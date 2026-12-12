@@ -6,11 +6,13 @@ defineProps<{
   title: string;
   targets: Target[];
   allowToggle: boolean;
+  allowRemove?: boolean;
   emptyMessage?: string;
 }>();
 
 const emit = defineEmits<{
   toggle: [target: Target, enabled: boolean];
+  remove: [target: Target];
 }>();
 
 function onSwitchChange(target: Target, event: Event) {
@@ -34,21 +36,36 @@ const headingId = useId();
         <div class="target-details">
           <span class="target-name">{{ target.name }}</span>
           <code class="target-path">{{ target.skillsDir }}</code>
-          <p v-if="target.sharedSkillsNote" class="target-note">
+          <p
+            v-if="target.kind === 'built-in' && target.sharedSkillsNote"
+            class="target-note"
+          >
             {{ target.sharedSkillsNote }}
           </p>
         </div>
-        <input
-          v-if="allowToggle"
-          class="target-switch"
-          type="checkbox"
-          role="switch"
-          :checked="target.enabled"
-          :aria-label="`Enable ${target.name}`"
-          @change="onSwitchChange(target, $event)"
-        />
-        <span v-else class="target-undetected">Not detected</span>
+        <div class="target-actions">
+          <button
+            v-if="allowRemove"
+            type="button"
+            class="button button-secondary"
+            :aria-label="`Remove ${target.name}`"
+            @click="emit('remove', target)"
+          >
+            Remove
+          </button>
+          <input
+            v-if="allowToggle"
+            class="target-switch"
+            type="checkbox"
+            role="switch"
+            :checked="target.enabled"
+            :aria-label="`Enable ${target.name}`"
+            @change="onSwitchChange(target, $event)"
+          />
+          <span v-else class="target-undetected">Not detected</span>
+        </div>
       </li>
     </ul>
+    <slot />
   </section>
 </template>

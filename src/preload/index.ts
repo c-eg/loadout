@@ -12,6 +12,11 @@ const loadoutBridge: LoadoutBridge = {
       targetId,
       enabled
     ),
+  addCustomTarget: (details) =>
+    ipcRenderer.invoke(loadoutBridgeChannels.addCustomTarget, details),
+  removeCustomTarget: (targetId) =>
+    ipcRenderer.invoke(loadoutBridgeChannels.removeCustomTarget, targetId),
+  chooseFolder: () => ipcRenderer.invoke(loadoutBridgeChannels.chooseFolder),
 };
 
 contextBridge.exposeInMainWorld("loadout", loadoutBridge);

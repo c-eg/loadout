@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { Target } from "../../../shared/loadout-bridge";
+import type { CustomTarget, Target } from "../../../shared/loadout-bridge";
+import { messageOf } from "../error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
+import AddCustomTarget from "./AddCustomTarget.vue";
 import TargetGroup from "./TargetGroup.vue";
 
 const bridge = useLoadoutBridge();
@@ -10,11 +12,17 @@ const loadState = ref<"loading" | "loaded" | "failed">("loading");
 const statusMessage = ref("");
 const errorMessage = ref("");
 
+const builtInTargets = computed(() =>
+  targets.value.filter((target) => target.kind === "built-in")
+);
 const detectedTargets = computed(() =>
-  targets.value.filter((target) => target.detected)
+  builtInTargets.value.filter((target) => target.detected)
 );
 const otherTargets = computed(() =>
-  targets.value.filter((target) => !target.detected)
+  builtInTargets.value.filter((target) => !target.detected)
+);
+const customTargets = computed(() =>
+  targets.value.filter((target) => target.kind === "custom")
 );
 
 onMounted(async () => {
@@ -33,8 +41,14 @@ function describeTargetState(target: Target): string {
     : `${target.name} is now disabled.`;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+function showStatus(message: string) {
+  errorMessage.value = "";
+  statusMessage.value = message;
+}
+
+function showError(message: string) {
+  statusMessage.value = "";
+  errorMessage.value = message;
 }
 
 async function setTargetEnabled(target: Target, enabled: boolean) {
@@ -43,11 +57,30 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
     targets.value = targets.value.map((existing) =>
       existing.id === updated.id ? updated : existing
     );
-    errorMessage.value = "";
-    statusMessage.value = describeTargetState(updated);
+    showStatus(describeTargetState(updated));
   } catch (error) {
-    statusMessage.value = "";
-    errorMessage.value = `loadout couldn't save your choice for ${target.name}: ${messageOf(error)}`;
+    showError(
+      `loadout couldn't save your choice for ${target.name}: ${messageOf(error)}`
+    );
+  }
+}
+
+function showAddedTarget(target: CustomTarget) {
+  targets.value = [...targets.value, target];
+  showStatus(`${target.name} was added and is enabled.`);
+}
+
+async function removeCustomTarget(target: Target) {
+  try {
+    await bridge.removeCustomTarget(target.id);
+    targets.value = targets.value.filter(
+      (existing) => existing.id !== target.id
+    );
+    showStatus(
+      `${target.name} was removed. Its folder and files were left untouched.`
+    );
+  } catch (error) {
+    showError(`loadout couldn't remove ${target.name}: ${messageOf(error)}`);
   }
 }
 </script>
@@ -57,7 +90,7 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
     <header>
       <h1>Targets</h1>
       <p class="targets-intro">
-        Choose which detected AI tools are enabled to receive Skills from
+        Choose which AI tools and folders are enabled to receive Skills from
         loadout.
       </p>
     </header>
@@ -73,6 +106,17 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
         empty-message="No supported AI tools were found on this computer."
         @toggle="setTargetEnabled"
       />
+      <TargetGroup
+        title="Custom Targets"
+        :targets="customTargets"
+        :allow-toggle="true"
+        :allow-remove="true"
+        empty-message="Add any folder on this computer that an AI tool reads Skills from."
+        @toggle="setTargetEnabled"
+        @remove="removeCustomTarget"
+      >
+        <AddCustomTarget @added="showAddedTarget" @failed="showError" />
+      </TargetGroup>
       <TargetGroup
         title="Other supported AI tools"
         :targets="otherTargets"

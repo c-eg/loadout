@@ -1,4 +1,12 @@
-export type { CoreEngine, Target } from "./api";
+export type {
+  AddCustomTargetResult,
+  BuiltInTarget,
+  CoreEngine,
+  CustomTarget,
+  CustomTargetProblem,
+  NewCustomTarget,
+  Target,
+} from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
 export {
   currentHostEnvironment,
