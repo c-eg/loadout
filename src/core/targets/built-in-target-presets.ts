@@ -12,59 +12,61 @@ export interface BuiltInTargetPreset {
   resolvePaths(host: HostEnvironment): ResolvedTargetPaths;
 }
 
-function hostPaths(host: HostEnvironment) {
-  const { join } = host.platform === 'win32' ? win32 : posix;
-  const home = (...segments: string[]) => join(host.homeDir, ...segments);
-  const windowsAppData = host.env.APPDATA ?? home('AppData', 'Roaming');
-  return { join, home, windowsAppData };
+interface PathHelpers {
+  join(...segments: string[]): string;
+  home(...segments: string[]): string;
 }
 
-function homeDotDirPreset(id: string, name: string, dotDir: string): BuiltInTargetPreset {
+const windsurfReleaseChannels = ['windsurf', 'windsurf-next', 'windsurf-insiders'];
+
+function pathHelpersFor(host: HostEnvironment): PathHelpers {
+  const { join } = host.platform === 'win32' ? win32 : posix;
+  return { join, home: (...segments) => join(host.homeDir, ...segments) };
+}
+
+function configDirPreset(
+  id: string,
+  name: string,
+  resolveConfigDir: (paths: PathHelpers, env: HostEnvironment['env']) => string,
+): BuiltInTargetPreset {
   return {
     id,
     name,
     resolvePaths(host) {
-      const { join, home } = hostPaths(host);
-      const configDir = home(dotDir);
-      return { skillsDir: join(configDir, 'skills'), toolConfigDirs: [configDir] };
+      const paths = pathHelpersFor(host);
+      const configDir = resolveConfigDir(paths, host.env);
+      return { skillsDir: paths.join(configDir, 'skills'), toolConfigDirs: [configDir] };
     },
   };
 }
 
 export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
-  {
-    id: 'claude-code',
-    name: 'Claude Code',
-    resolvePaths(host) {
-      const { join, home } = hostPaths(host);
-      const configDir = host.env.CLAUDE_CONFIG_DIR ?? home('.claude');
-      return { skillsDir: join(configDir, 'skills'), toolConfigDirs: [configDir] };
-    },
-  },
+  configDirPreset(
+    'claude-code',
+    'Claude Code',
+    ({ home }, env) => env.CLAUDE_CONFIG_DIR ?? home('.claude'),
+  ),
   {
     id: 'codex',
     name: 'OpenAI Codex',
     resolvePaths(host) {
-      const { home } = hostPaths(host);
-      return { skillsDir: home('.agents', 'skills'), toolConfigDirs: [home('.codex')] };
+      const { home } = pathHelpersFor(host);
+      return {
+        skillsDir: home('.agents', 'skills'),
+        toolConfigDirs: [host.env.CODEX_HOME ?? home('.codex')],
+      };
     },
   },
-  homeDotDirPreset('cursor', 'Cursor', '.cursor'),
-  homeDotDirPreset('github-copilot', 'GitHub Copilot', '.copilot'),
-  {
-    id: 'gemini-cli',
-    name: 'Gemini CLI',
-    resolvePaths(host) {
-      const { join } = hostPaths(host);
-      const configDir = join(host.env.GEMINI_CLI_HOME ?? host.homeDir, '.gemini');
-      return { skillsDir: join(configDir, 'skills'), toolConfigDirs: [configDir] };
-    },
-  },
+  configDirPreset('cursor', 'Cursor', ({ home }) => home('.cursor')),
+  configDirPreset('github-copilot', 'GitHub Copilot', ({ home }) => home('.copilot')),
+  configDirPreset('gemini-cli', 'Gemini CLI', ({ join, home }, env) =>
+    env.GEMINI_CLI_HOME ? join(env.GEMINI_CLI_HOME, '.gemini') : home('.gemini'),
+  ),
   {
     id: 'antigravity',
     name: 'Google Antigravity',
     resolvePaths(host) {
-      const { home } = hostPaths(host);
+      const { home } = pathHelpersFor(host);
       return {
         skillsDir: home('.gemini', 'config', 'skills'),
         toolConfigDirs: [
@@ -79,22 +81,19 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     id: 'devin',
     name: 'Devin / Windsurf',
     resolvePaths(host) {
-      const { join, home, windowsAppData } = hostPaths(host);
+      const { join, home } = pathHelpersFor(host);
       const configDir =
-        host.platform === 'win32' ? join(windowsAppData, 'devin') : home('.config', 'devin');
+        host.platform === 'win32'
+          ? join(host.env.APPDATA ?? home('AppData', 'Roaming'), 'devin')
+          : home('.config', 'devin');
+      const windsurfConfigDirs = windsurfReleaseChannels.map((channel) => home('.codeium', channel));
       return {
         skillsDir: join(configDir, 'skills'),
-        toolConfigDirs: [configDir, home('.codeium', 'windsurf')],
+        toolConfigDirs: [configDir, ...windsurfConfigDirs],
       };
     },
   },
-  {
-    id: 'opencode',
-    name: 'OpenCode',
-    resolvePaths(host) {
-      const { join, home } = hostPaths(host);
-      const configDir = join(host.env.XDG_CONFIG_HOME ?? home('.config'), 'opencode');
-      return { skillsDir: join(configDir, 'skills'), toolConfigDirs: [configDir] };
-    },
-  },
+  configDirPreset('opencode', 'OpenCode', ({ join, home }, env) =>
+    join(env.XDG_CONFIG_HOME ?? home('.config'), 'opencode'),
+  ),
 ];

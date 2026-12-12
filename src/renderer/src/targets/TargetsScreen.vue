@@ -6,8 +6,7 @@ import TargetGroup from './TargetGroup.vue';
 
 const bridge = useLoadoutBridge();
 const targets = ref<Target[]>([]);
-const loading = ref(true);
-const loadFailed = ref(false);
+const loadState = ref<'loading' | 'loaded' | 'failed'>('loading');
 const statusMessage = ref('');
 const errorMessage = ref('');
 
@@ -17,11 +16,10 @@ const otherTargets = computed(() => targets.value.filter((target) => !target.det
 onMounted(async () => {
   try {
     targets.value = await bridge.listTargets();
+    loadState.value = 'loaded';
   } catch (error) {
-    loadFailed.value = true;
+    loadState.value = 'failed';
     errorMessage.value = `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`;
-  } finally {
-    loading.value = false;
   }
 });
 
@@ -55,8 +53,8 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
       <p class="targets-intro">Choose which AI tools loadout installs and manages Skills for.</p>
     </header>
     <p v-if="errorMessage" role="alert" class="error-message">{{ errorMessage }}</p>
-    <p v-if="loading">Looking for AI tools on this computer…</p>
-    <template v-else-if="!loadFailed">
+    <p v-if="loadState === 'loading'">Looking for AI tools on this computer…</p>
+    <template v-else-if="loadState === 'loaded'">
       <TargetGroup
         title="Detected on this computer"
         :targets="detectedTargets"

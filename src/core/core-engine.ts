@@ -3,7 +3,11 @@ import { join } from 'node:path';
 import type { CoreEngine, Target } from './api';
 import type { HostEnvironment } from './host-environment';
 import { builtInTargetPresets, type BuiltInTargetPreset } from './targets/built-in-target-presets';
-import { createTargetSettingsStore, type TargetSettings } from './targets/target-settings-store';
+import {
+  openTargetSettingsFile,
+  savedEnabledChoice,
+  type TargetSettings,
+} from './targets/target-settings-file';
 
 export interface CoreEngineOptions {
   dataDir: string;
@@ -32,24 +36,39 @@ function findBuiltInPreset(targetId: string): BuiltInTargetPreset {
 }
 
 export function createCoreEngine({ dataDir, host }: CoreEngineOptions): CoreEngine {
-  const targetSettings = createTargetSettingsStore(join(dataDir, 'targets.json'));
+  const targetSettings = openTargetSettingsFile(join(dataDir, 'targets.json'));
 
   async function describeTarget(preset: BuiltInTargetPreset, settings: TargetSettings): Promise<Target> {
     const { skillsDir, toolConfigDirs } = preset.resolvePaths(host);
     const detected = await anyDirectoryExists(toolConfigDirs);
-    const enabled = settings.builtInTargets[preset.id]?.enabled ?? detected;
+    const enabled = savedEnabledChoice(settings, preset.id) ?? detected;
     return { id: preset.id, name: preset.name, skillsDir, detected, enabled };
+  }
+
+  async function enableNewlyDetectedTargets(targets: Target[], settings: TargetSettings) {
+    const newlyDetected = targets.filter(
+      (target) => target.detected && savedEnabledChoice(settings, target.id) === undefined,
+    );
+    if (newlyDetected.length > 0) {
+      await targetSettings.saveEnabledChoicesNotYetMade(
+        Object.fromEntries(newlyDetected.map((target) => [target.id, true])),
+      );
+    }
   }
 
   return {
     async listTargets() {
       const settings = await targetSettings.read();
-      return Promise.all(builtInTargetPresets.map((preset) => describeTarget(preset, settings)));
+      const targets = await Promise.all(
+        builtInTargetPresets.map((preset) => describeTarget(preset, settings)),
+      );
+      await enableNewlyDetectedTargets(targets, settings);
+      return targets;
     },
 
     async setTargetEnabled(targetId, enabled) {
       const preset = findBuiltInPreset(targetId);
-      const settings = await targetSettings.setBuiltInTargetEnabled(targetId, enabled);
+      const settings = await targetSettings.saveEnabledChoice(targetId, enabled);
       return describeTarget(preset, settings);
     },
   };

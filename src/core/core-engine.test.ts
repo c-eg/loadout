@@ -134,14 +134,28 @@ describe('built-in Target auto-detection', () => {
     });
   });
 
-  it('detects a Target from any known config directory of its AI tool', async () => {
-    await mkdir(join(homeDir, '.codeium', 'windsurf'), { recursive: true });
-    const engine = createCoreEngine({ dataDir, host: localHost() });
+  it.each(['windsurf', 'windsurf-next', 'windsurf-insiders'])(
+    'detects Devin / Windsurf from its %s release channel config directory',
+    async (channel) => {
+      await mkdir(join(homeDir, '.codeium', channel), { recursive: true });
+      const engine = createCoreEngine({ dataDir, host: localHost() });
 
-    expect(findTarget(await engine.listTargets(), 'devin')).toMatchObject({
-      detected: true,
-      enabled: true,
+      expect(findTarget(await engine.listTargets(), 'devin')).toMatchObject({
+        detected: true,
+        enabled: true,
+      });
+    },
+  );
+
+  it('detects OpenAI Codex from a relocated $CODEX_HOME', async () => {
+    const codexHome = join(sandboxDir, 'codex-home');
+    await mkdir(codexHome);
+    const engine = createCoreEngine({
+      dataDir,
+      host: { ...localHost(), env: { CODEX_HOME: codexHome } },
     });
+
+    expect(findTarget(await engine.listTargets(), 'codex')).toMatchObject({ detected: true });
   });
 
   it('enables a Target whose AI tool is installed after loadout first ran', async () => {
@@ -159,6 +173,19 @@ describe('built-in Target auto-detection', () => {
 });
 
 describe('enabling and disabling Targets', () => {
+  it('keeps managing an auto-detected Target after its AI tool config directory disappears', async () => {
+    await mkdir(join(homeDir, '.claude'));
+    await createCoreEngine({ dataDir, host: localHost() }).listTargets();
+    await rm(join(homeDir, '.claude'), { recursive: true });
+
+    const relaunched = createCoreEngine({ dataDir, host: localHost() });
+
+    expect(findTarget(await relaunched.listTargets(), 'claude-code')).toMatchObject({
+      detected: false,
+      enabled: true,
+    });
+  });
+
   it('remembers a detected Target the user disabled after loadout restarts', async () => {
     await mkdir(join(homeDir, '.claude'));
     await createCoreEngine({ dataDir, host: localHost() }).setTargetEnabled('claude-code', false);

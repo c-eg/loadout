@@ -14,6 +14,8 @@ pnpm test         # Core Engine and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
 ```
 
+On Linux distributions that restrict unprivileged user namespaces (such as Ubuntu 24.04 and later), the unpackaged Electron binary in `node_modules` can fail to start its sandbox. CI works around this with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, and the same setting works for local development.
+
 ## Layout
 
 | Path            | What lives there                                                                        |
