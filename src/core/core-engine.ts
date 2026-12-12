@@ -1,14 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { BuiltInTarget, CoreEngine, CustomTarget, Target } from "./api";
+import type { CoreEngine, Target } from "./api";
 import type { HostEnvironment } from "./host-environment";
-import { createSerialQueue } from "./serial-queue";
 import {
   builtInTargetPresets,
   type BuiltInTargetPreset,
 } from "./targets/built-in-target-presets";
-import { validateNewCustomTarget } from "./targets/custom-target-validation";
 import {
   openTargetSettingsFile,
   type TargetSettings,
@@ -33,8 +30,14 @@ async function anyPathExists(paths: string[]): Promise<boolean> {
   return results.includes(true);
 }
 
-function findBuiltInPreset(targetId: string): BuiltInTargetPreset | undefined {
-  return builtInTargetPresets.find((candidate) => candidate.id === targetId);
+function findBuiltInPreset(targetId: string): BuiltInTargetPreset {
+  const preset = builtInTargetPresets.find(
+    (candidate) => candidate.id === targetId
+  );
+  if (!preset) {
+    throw new Error(`Unknown Target: ${targetId}`);
+  }
+  return preset;
 }
 
 export function createCoreEngine({
@@ -42,20 +45,18 @@ export function createCoreEngine({
   host,
 }: CoreEngineOptions): CoreEngine {
   const targetSettings = openTargetSettingsFile(join(dataDir, "targets.json"));
-  const runCustomTargetAdditionsSerially = createSerialQueue();
 
-  async function describeBuiltInTarget(
+  async function describeTarget(
     preset: BuiltInTargetPreset,
     settings: TargetSettings
-  ): Promise<BuiltInTarget> {
-    const { skillsDir, detectionPaths } = preset.resolvePaths(host);
+  ): Promise<Target> {
+    const { skillsFolder, detectionPaths } = preset.resolvePaths(host);
     const detected = await anyPathExists(detectionPaths);
-    const enabled = detected && settings.isBuiltInTargetEnabled(preset.id);
+    const enabled = detected && settings.isTargetEnabled(preset.id);
     return {
-      kind: "built-in",
       id: preset.id,
       name: preset.name,
-      skillsDir,
+      skillsFolder,
       detected,
       enabled,
       ...(preset.sharedSkillsNote
@@ -64,60 +65,27 @@ export function createCoreEngine({
     };
   }
 
-  async function listTargets(): Promise<Target[]> {
-    const settings = await targetSettings.read();
-    const builtInTargets = await Promise.all(
-      builtInTargetPresets.map((preset) =>
-        describeBuiltInTarget(preset, settings)
-      )
-    );
-    return [...builtInTargets, ...settings.customTargets];
-  }
-
   return {
-    listTargets,
+    async listTargets() {
+      const settings = await targetSettings.read();
+      return Promise.all(
+        builtInTargetPresets.map((preset) => describeTarget(preset, settings))
+      );
+    },
 
     async setTargetEnabled(targetId, enabled) {
       const preset = findBuiltInPreset(targetId);
-      if (!preset) {
-        return targetSettings.saveCustomEnabledChoice(targetId, enabled);
-      }
       if (enabled) {
         const { detectionPaths } = preset.resolvePaths(host);
         if (!(await anyPathExists(detectionPaths))) {
           throw new Error(`Cannot enable undetected Target: ${preset.name}`);
         }
       }
-      const settings = await targetSettings.saveBuiltInEnabledChoice(
+      const settings = await targetSettings.saveEnabledChoice(
         preset.id,
         enabled
       );
-      return describeBuiltInTarget(preset, settings);
-    },
-
-    addCustomTarget(details) {
-      return runCustomTargetAdditionsSerially(async () => {
-        const validation = await validateNewCustomTarget(
-          details,
-          host,
-          await listTargets()
-        );
-        if (validation.status === "invalid") {
-          return validation;
-        }
-        const target: CustomTarget = {
-          kind: "custom",
-          id: randomUUID(),
-          ...validation.details,
-          enabled: true,
-        };
-        await targetSettings.addCustomTarget(target);
-        return { status: "added", target };
-      });
-    },
-
-    removeCustomTarget(targetId) {
-      return targetSettings.removeCustomTarget(targetId);
+      return describeTarget(preset, settings);
     },
   };
 }

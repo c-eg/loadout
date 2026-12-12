@@ -1,19 +1,7 @@
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { join, relative, sep } from "node:path";
-import { assert, describe, expect, it } from "vitest";
-import type {
-  CustomTarget,
-  HostEnvironment,
-  NewCustomTarget,
-  Target,
-} from "./index";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { HostEnvironment, Target } from "./index";
 import { useCoreSandbox } from "./testing/core-sandbox";
 
 const sandbox = useCoreSandbox();
@@ -22,65 +10,24 @@ function findTarget(targets: Target[], id: string): Target | undefined {
   return targets.find((target) => target.id === id);
 }
 
-async function skillsDirsById(
+async function skillsFoldersById(
   host: HostEnvironment
 ): Promise<Record<string, string>> {
   const targets = await sandbox.launchEngine(host).listTargets();
   return Object.fromEntries(
-    targets.map((target) => [target.id, target.skillsDir])
+    targets.map((target) => [target.id, target.skillsFolder])
   );
-}
-
-function customTargets(targets: Target[]): CustomTarget[] {
-  return targets.filter((target) => target.kind === "custom");
-}
-
-async function createFolderWithSkill(...segments: string[]): Promise<string> {
-  const folder = await sandbox.createFolder(...segments);
-  await mkdir(join(folder, "code-review"));
-  await writeFile(
-    join(folder, "code-review", "SKILL.md"),
-    "---\nname: code-review\ndescription: Reviews code.\n---\n",
-    "utf8"
-  );
-  return folder;
-}
-
-async function readFilesIn(folder: string): Promise<Record<string, string>> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  const files = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name));
-  return Object.fromEntries(
-    await Promise.all(
-      files.map(async (file) => [
-        relative(folder, file),
-        await readFile(file, "utf8"),
-      ])
-    )
-  );
-}
-
-async function addCustomTargetOrFail(
-  details: NewCustomTarget
-): Promise<CustomTarget> {
-  const result = await sandbox.launchEngine().addCustomTarget(details);
-  assert(result.status === "added", `${details.name} was not added`);
-  return result.target;
 }
 
 describe("built-in Target path resolution", () => {
-  it("resolves global skills directories on Linux", async () => {
+  it("resolves global Skills Folders on Linux", async () => {
     const host: HostEnvironment = {
       platform: "linux",
       homeDir: "/home/ada",
       env: {},
     };
 
-    expect(await skillsDirsById(host)).toEqual({
+    expect(await skillsFoldersById(host)).toEqual({
       "claude-code": "/home/ada/.claude/skills",
       codex: "/home/ada/.agents/skills",
       cursor: "/home/ada/.cursor/skills",
@@ -92,14 +39,14 @@ describe("built-in Target path resolution", () => {
     });
   });
 
-  it("resolves global skills directories on macOS", async () => {
+  it("resolves global Skills Folders on macOS", async () => {
     const host: HostEnvironment = {
       platform: "darwin",
       homeDir: "/Users/ada",
       env: {},
     };
 
-    expect(await skillsDirsById(host)).toEqual({
+    expect(await skillsFoldersById(host)).toEqual({
       "claude-code": "/Users/ada/.claude/skills",
       codex: "/Users/ada/.agents/skills",
       cursor: "/Users/ada/.cursor/skills",
@@ -111,14 +58,14 @@ describe("built-in Target path resolution", () => {
     });
   });
 
-  it("resolves global skills directories on Windows, including the %APPDATA% and XDG-style divergences", async () => {
+  it("resolves global Skills Folders on Windows, including the %APPDATA% and XDG-style divergences", async () => {
     const host: HostEnvironment = {
       platform: "win32",
       homeDir: "C:\\Users\\ada",
       env: { APPDATA: "C:\\Users\\ada\\AppData\\Roaming" },
     };
 
-    expect(await skillsDirsById(host)).toEqual({
+    expect(await skillsFoldersById(host)).toEqual({
       "claude-code": "C:\\Users\\ada\\.claude\\skills",
       codex: "C:\\Users\\ada\\.agents\\skills",
       cursor: "C:\\Users\\ada\\.cursor\\skills",
@@ -141,7 +88,7 @@ describe("built-in Target path resolution", () => {
       },
     };
 
-    expect(await skillsDirsById(host)).toMatchObject({
+    expect(await skillsFoldersById(host)).toMatchObject({
       "claude-code": "/opt/claude/skills",
       "gemini-cli": "/srv/gemini/.gemini/skills",
       opencode: "/home/ada/.xdg/opencode/skills",
@@ -158,7 +105,7 @@ describe("built-in Target path resolution", () => {
       },
     };
 
-    expect(await skillsDirsById(host)).toMatchObject({
+    expect(await skillsFoldersById(host)).toMatchObject({
       opencode: "/srv/opencode/skills",
     });
   });
@@ -170,7 +117,7 @@ describe("built-in Target path resolution", () => {
       env: {},
     };
 
-    expect(await skillsDirsById(host)).toMatchObject({
+    expect(await skillsFoldersById(host)).toMatchObject({
       devin: "C:\\Users\\ada\\AppData\\Roaming\\devin\\skills",
     });
   });
@@ -184,10 +131,9 @@ describe("built-in Target auto-detection", () => {
     const targets = await engine.listTargets();
 
     expect(findTarget(targets, "claude-code")).toEqual({
-      kind: "built-in",
       id: "claude-code",
       name: "Claude Code",
-      skillsDir: join(sandbox.homeDir, ".claude", "skills"),
+      skillsFolder: join(sandbox.homeDir, ".claude", "skills"),
       detected: true,
       enabled: false,
     });
@@ -412,238 +358,5 @@ describe("enabling and disabling Targets", () => {
     await expect(engine.setTargetEnabled("not-a-tool", true)).rejects.toThrow(
       "Unknown Target: not-a-tool"
     );
-  });
-});
-
-describe("custom Targets", () => {
-  it("adds a named local folder as an enabled custom Target that is still listed after loadout restarts", async () => {
-    const folder = await sandbox.createFolder("my-tool", "skills");
-
-    const result = await sandbox
-      .launchEngine()
-      .addCustomTarget({ name: "My Tool", skillsDir: folder });
-
-    const expectedTarget = {
-      kind: "custom",
-      id: expect.any(String),
-      name: "My Tool",
-      skillsDir: folder,
-      enabled: true,
-    };
-    expect(result).toEqual({ status: "added", target: expectedTarget });
-    const restarted = await sandbox.launchEngine().listTargets();
-    expect(customTargets(restarted)).toEqual([expectedTarget]);
-  });
-
-  it("rejects a custom Target with a blank name without saving it", async () => {
-    const folder = await sandbox.createFolder("my-tool", "skills");
-    const engine = sandbox.launchEngine();
-
-    const result = await engine.addCustomTarget({
-      name: "   ",
-      skillsDir: folder,
-    });
-
-    expect(result).toEqual({
-      status: "invalid",
-      problems: [{ field: "name", message: "Give this Target a name." }],
-    });
-    expect(customTargets(await engine.listTargets())).toEqual([]);
-  });
-
-  it.each([
-    {
-      folder: "no folder",
-      skillsDir: async () => "",
-      message: "Choose a folder for this Target.",
-    },
-    {
-      folder: "a relative path",
-      skillsDir: async () => join("my-tool", "skills"),
-      message: "Choose a folder using its full path.",
-    },
-    {
-      folder: "a folder that does not exist",
-      skillsDir: async () => join(sandbox.rootDir, "missing"),
-      message: "This folder doesn't exist.",
-    },
-    {
-      folder: "a file",
-      skillsDir: async () => {
-        const file = join(sandbox.rootDir, "notes.txt");
-        await writeFile(file, "not a folder", "utf8");
-        return file;
-      },
-      message: "This is a file, not a folder.",
-    },
-  ])(
-    "rejects a custom Target for $folder without saving it",
-    async ({ skillsDir, message }) => {
-      const engine = sandbox.launchEngine();
-
-      const result = await engine.addCustomTarget({
-        name: "My Tool",
-        skillsDir: await skillsDir(),
-      });
-
-      expect(result).toEqual({
-        status: "invalid",
-        problems: [{ field: "skillsDir", message }],
-      });
-      expect(customTargets(await engine.listTargets())).toEqual([]);
-    }
-  );
-
-  it("rejects a folder that a built-in Target already uses, even when that AI tool is not detected, naming the Target that owns it", async () => {
-    const codexSkillsDir = await sandbox.createFolder(
-      "home",
-      ".agents",
-      "skills"
-    );
-    const engine = sandbox.launchEngine();
-
-    const result = await engine.addCustomTarget({
-      name: "Shared skills",
-      skillsDir: `${codexSkillsDir}${sep}`,
-    });
-
-    expect(result).toEqual({
-      status: "invalid",
-      problems: [
-        {
-          field: "skillsDir",
-          message: "OpenAI Codex already uses this folder.",
-        },
-      ],
-    });
-    expect(customTargets(await engine.listTargets())).toEqual([]);
-  });
-
-  it.runIf(["win32", "darwin"].includes(process.platform))(
-    "treats differently capitalised spellings of a folder as the same folder on case-insensitive Windows and macOS file systems",
-    async () => {
-      await sandbox.createFolder("home", ".agents", "skills");
-      const engine = sandbox.launchEngine();
-
-      const result = await engine.addCustomTarget({
-        name: "Shared skills",
-        skillsDir: join(sandbox.homeDir, ".AGENTS", "Skills"),
-      });
-
-      expect(result).toEqual({
-        status: "invalid",
-        problems: [
-          {
-            field: "skillsDir",
-            message: "OpenAI Codex already uses this folder.",
-          },
-        ],
-      });
-    }
-  );
-
-  it("rejects the real folder behind a link that a built-in Target uses as its skills folder", async () => {
-    const dotfilesSkillsDir = await sandbox.createFolder(
-      "dotfiles",
-      "agent-skills"
-    );
-    await sandbox.createFolder("home", ".agents");
-    await symlink(
-      dotfilesSkillsDir,
-      join(sandbox.homeDir, ".agents", "skills"),
-      "junction"
-    );
-    const engine = sandbox.launchEngine();
-
-    const result = await engine.addCustomTarget({
-      name: "Dotfile skills",
-      skillsDir: dotfilesSkillsDir,
-    });
-
-    expect(result).toEqual({
-      status: "invalid",
-      problems: [
-        {
-          field: "skillsDir",
-          message: "OpenAI Codex already uses this folder.",
-        },
-      ],
-    });
-  });
-
-  it("rejects a folder that another custom Target already uses, naming the Target that owns it", async () => {
-    const folder = await sandbox.createFolder("my-tool", "skills");
-    const engine = sandbox.launchEngine();
-    await engine.addCustomTarget({ name: "My Tool", skillsDir: folder });
-
-    const result = await engine.addCustomTarget({
-      name: "My Other Tool",
-      skillsDir: folder,
-    });
-
-    expect(result).toEqual({
-      status: "invalid",
-      problems: [
-        { field: "skillsDir", message: "My Tool already uses this folder." },
-      ],
-    });
-    expect(
-      customTargets(await engine.listTargets()).map((target) => target.name)
-    ).toEqual(["My Tool"]);
-  });
-
-  it("adds only one custom Target when the same folder is submitted twice at once", async () => {
-    const folder = await sandbox.createFolder("my-tool", "skills");
-    const engine = sandbox.launchEngine();
-
-    const results = await Promise.all([
-      engine.addCustomTarget({ name: "My Tool", skillsDir: folder }),
-      engine.addCustomTarget({ name: "My Tool", skillsDir: folder }),
-    ]);
-
-    expect(results.map((result) => result.status)).toEqual([
-      "added",
-      "invalid",
-    ]);
-    expect(customTargets(await engine.listTargets())).toHaveLength(1);
-  });
-
-  it("disables a custom Target and enables it again, remembering each choice across restarts without touching its folder", async () => {
-    const folder = await createFolderWithSkill("my-tool", "skills");
-    const filesBefore = await readFilesIn(folder);
-    const target = await addCustomTargetOrFail({
-      name: "My Tool",
-      skillsDir: folder,
-    });
-
-    const disabled = await sandbox
-      .launchEngine()
-      .setTargetEnabled(target.id, false);
-    const afterDisableRestart = await sandbox.launchEngine().listTargets();
-    await sandbox.launchEngine().setTargetEnabled(target.id, true);
-    const afterEnableRestart = await sandbox.launchEngine().listTargets();
-
-    expect(disabled).toEqual({ ...target, enabled: false });
-    expect(customTargets(afterDisableRestart)).toEqual([
-      { ...target, enabled: false },
-    ]);
-    expect(customTargets(afterEnableRestart)).toEqual([target]);
-    expect(await readFilesIn(folder)).toEqual(filesBefore);
-  });
-
-  it("removes a custom Target for good while leaving every file in its folder untouched", async () => {
-    const folder = await createFolderWithSkill("my-tool", "skills");
-    const filesBefore = await readFilesIn(folder);
-    const target = await addCustomTargetOrFail({
-      name: "My Tool",
-      skillsDir: folder,
-    });
-
-    await sandbox.launchEngine().removeCustomTarget(target.id);
-
-    expect(customTargets(await sandbox.launchEngine().listTargets())).toEqual(
-      []
-    );
-    expect(await readFilesIn(folder)).toEqual(filesBefore);
   });
 });

@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import type { CustomTarget, Target } from "../../../shared/loadout-bridge";
-import { messageOf } from "../error-message";
+import type { Target } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
-import AddCustomTarget from "./AddCustomTarget.vue";
 import TargetGroup from "./TargetGroup.vue";
 
 const bridge = useLoadoutBridge();
@@ -21,17 +19,11 @@ const errorMessage = computed(() =>
   feedback.value.kind === "error" ? feedback.value.message : ""
 );
 
-const builtInTargets = computed(() =>
-  targets.value.filter((target) => target.kind === "built-in")
-);
 const detectedTargets = computed(() =>
-  builtInTargets.value.filter((target) => target.detected)
+  targets.value.filter((target) => target.detected)
 );
 const otherTargets = computed(() =>
-  builtInTargets.value.filter((target) => !target.detected)
-);
-const customTargets = computed(() =>
-  targets.value.filter((target) => target.kind === "custom")
+  targets.value.filter((target) => !target.detected)
 );
 
 onMounted(async () => {
@@ -50,6 +42,10 @@ function describeTargetState(target: Target): string {
   return target.enabled
     ? `${target.name} is now enabled.`
     : `${target.name} is now disabled.`;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function showStatus(message: string) {
@@ -73,25 +69,6 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
     );
   }
 }
-
-function showAddedTarget(target: CustomTarget) {
-  targets.value = [...targets.value, target];
-  showStatus(`${target.name} was added and is enabled.`);
-}
-
-async function removeCustomTarget(target: Target) {
-  try {
-    await bridge.removeCustomTarget(target.id);
-    targets.value = targets.value.filter(
-      (existing) => existing.id !== target.id
-    );
-    showStatus(
-      `${target.name} was removed. Its folder and files were left untouched.`
-    );
-  } catch (error) {
-    showError(`loadout couldn't remove ${target.name}: ${messageOf(error)}`);
-  }
-}
 </script>
 
 <template>
@@ -99,7 +76,7 @@ async function removeCustomTarget(target: Target) {
     <header>
       <h1>Targets</h1>
       <p class="targets-intro">
-        Choose which AI tools and folders are enabled to receive Skills from
+        Choose which detected AI tools are enabled to receive Skills from
         loadout.
       </p>
     </header>
@@ -115,16 +92,6 @@ async function removeCustomTarget(target: Target) {
         empty-message="No supported AI tools were found on this computer."
         @toggle="setTargetEnabled"
       />
-      <TargetGroup
-        title="Custom Targets"
-        :targets="customTargets"
-        variant="custom"
-        empty-message="Add any folder on this computer that an AI tool reads Skills from."
-        @toggle="setTargetEnabled"
-        @remove="removeCustomTarget"
-      >
-        <AddCustomTarget @added="showAddedTarget" @failed="showError" />
-      </TargetGroup>
       <TargetGroup
         title="Other supported AI tools"
         :targets="otherTargets"

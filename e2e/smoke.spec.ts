@@ -93,31 +93,3 @@ test("keeps a Target enabled after the app restarts", async () => {
     secondWindow.getByRole("switch", { name: "Enable Claude Code" })
   ).toBeChecked();
 });
-
-test("adds a custom Target from the native folder picker and keeps it after the app restarts", async () => {
-  const folder = join(sandboxDir, "my-tool", "skills");
-  await mkdir(folder, { recursive: true });
-  const firstRun = await launchLoadout();
-  await firstRun.evaluate(({ dialog }, chosenFolder) => {
-    dialog.showOpenDialog = () =>
-      Promise.resolve({ canceled: false, filePaths: [chosenFolder] });
-  }, folder);
-  const firstWindow = await firstRun.firstWindow();
-
-  await firstWindow.getByRole("button", { name: "Add Custom Target" }).click();
-  await firstWindow.getByRole("textbox", { name: "Name" }).fill("My Tool");
-  await firstWindow.getByRole("button", { name: "Save Target" }).click();
-  await expect(
-    firstWindow.getByText("My Tool was added and is enabled.")
-  ).toBeVisible();
-  await firstRun.close();
-  const secondWindow = await (await launchLoadout()).firstWindow();
-
-  const customTargets = secondWindow.getByRole("region", {
-    name: "Custom Targets",
-  });
-  await expect(customTargets.getByText(folder)).toBeVisible();
-  await expect(
-    customTargets.getByRole("switch", { name: "Enable My Tool" })
-  ).toBeChecked();
-});

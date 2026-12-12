@@ -5,13 +5,12 @@ import type { Target } from "../../../shared/loadout-bridge";
 defineProps<{
   title: string;
   targets: Target[];
-  variant: "detected" | "custom" | "undetected";
+  variant: "detected" | "undetected";
   emptyMessage?: string;
 }>();
 
 const emit = defineEmits<{
   toggle: [target: Target, enabled: boolean];
-  remove: [target: Target];
 }>();
 
 function onSwitchChange(target: Target, event: Event) {
@@ -34,39 +33,24 @@ const headingId = useId();
       <li v-for="target in targets" :key="target.id" class="target-row">
         <div class="target-details">
           <span class="target-name">{{ target.name }}</span>
-          <code class="target-path">{{ target.skillsDir }}</code>
-          <p
-            v-if="target.kind === 'built-in' && target.sharedSkillsNote"
-            class="target-note"
-          >
+          <code class="target-path">{{ target.skillsFolder }}</code>
+          <p v-if="target.sharedSkillsNote" class="target-note">
             {{ target.sharedSkillsNote }}
           </p>
         </div>
-        <div class="target-actions">
-          <button
-            v-if="variant === 'custom'"
-            type="button"
-            class="button button-secondary"
-            :aria-label="`Remove ${target.name}`"
-            @click="emit('remove', target)"
-          >
-            Remove
-          </button>
-          <span v-if="variant === 'undetected'" class="target-undetected">
-            Not detected
-          </span>
-          <input
-            v-else
-            class="target-switch"
-            type="checkbox"
-            role="switch"
-            :checked="target.enabled"
-            :aria-label="`Enable ${target.name}`"
-            @change="onSwitchChange(target, $event)"
-          />
-        </div>
+        <span v-if="variant === 'undetected'" class="target-undetected">
+          Not detected
+        </span>
+        <input
+          v-else
+          class="target-switch"
+          type="checkbox"
+          role="switch"
+          :checked="target.enabled"
+          :aria-label="`Enable ${target.name}`"
+          @change="onSwitchChange(target, $event)"
+        />
       </li>
     </ul>
-    <slot />
   </section>
 </template>

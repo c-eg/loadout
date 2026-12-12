@@ -2,7 +2,6 @@ import { join } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
 import { createCoreEngine, currentHostEnvironment } from "../core";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
-import { nativeDialogs } from "./native-dialogs";
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -38,7 +37,7 @@ void app.whenReady().then(() => {
     dataDir: app.getPath("userData"),
     host: currentHostEnvironment(),
   });
-  registerLoadoutBridgeHandlers(ipcMain, { ...engine, ...nativeDialogs });
+  registerLoadoutBridgeHandlers(ipcMain, engine);
   createMainWindow();
 
   app.on("activate", () => {

@@ -2,7 +2,7 @@ import type { BuiltInTargetId } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 
 export interface ResolvedTargetPaths {
-  skillsDir: string;
+  skillsFolder: string;
   detectionPaths: string[];
 }
 
@@ -55,7 +55,7 @@ function configDirPreset(
       const paths = pathHelpersFor(host);
       const configDir = resolveConfigDir(paths, host.env);
       return {
-        skillsDir: paths.join(configDir, "skills"),
+        skillsFolder: paths.join(configDir, "skills"),
         detectionPaths: [configDir],
       };
     },
@@ -76,7 +76,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
       return {
-        skillsDir: home(".agents", "skills"),
+        skillsFolder: home(".agents", "skills"),
         detectionPaths: [host.env.CODEX_HOME ?? home(".codex")],
       };
     },
@@ -87,7 +87,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
       return {
-        skillsDir: home(".cursor", "skills"),
+        skillsFolder: home(".cursor", "skills"),
         detectionPaths: [home(".cursor"), home(".grok")],
       };
     },
@@ -110,7 +110,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
         detectionPaths.push(home(".cache", ".gemini"));
       }
       return {
-        skillsDir: join(baseDir, "skills"),
+        skillsFolder: join(baseDir, "skills"),
         detectionPaths,
       };
     },
@@ -121,7 +121,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
       return {
-        skillsDir: home(".gemini", "config", "skills"),
+        skillsFolder: home(".gemini", "config", "skills"),
         detectionPaths: [
           home(".gemini", "config"),
           home(".gemini", "antigravity"),
@@ -145,7 +145,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
         home(".codeium", channel)
       );
       return {
-        skillsDir: join(configDir, "skills"),
+        skillsFolder: join(configDir, "skills"),
         detectionPaths: [configDir, ...windsurfConfigDirs],
       };
     },

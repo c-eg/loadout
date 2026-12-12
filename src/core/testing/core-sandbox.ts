@@ -11,7 +11,6 @@ export interface CoreSandbox {
   readonly homeDir: string;
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment): CoreEngine;
-  createFolder(...segments: string[]): Promise<string>;
 }
 
 export function useCoreSandbox(): CoreSandbox {
@@ -43,11 +42,6 @@ export function useCoreSandbox(): CoreSandbox {
     localHost,
     launchEngine(host = localHost()) {
       return createCoreEngine({ dataDir: dataDir(), host });
-    },
-    async createFolder(...segments) {
-      const folder = join(rootDir, ...segments);
-      await mkdir(folder, { recursive: true });
-      return folder;
     },
   };
 }
