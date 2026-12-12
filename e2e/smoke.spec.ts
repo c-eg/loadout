@@ -1,15 +1,20 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+} from "@playwright/test";
 
-const mainEntry = join(import.meta.dirname, '..', 'out', 'main', 'index.js');
+const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
 const toolConfigOverrides = [
-  'CLAUDE_CONFIG_DIR',
-  'CODEX_HOME',
-  'GEMINI_CLI_HOME',
-  'OPENCODE_CONFIG_DIR',
-  'XDG_CONFIG_HOME',
+  "CLAUDE_CONFIG_DIR",
+  "CODEX_HOME",
+  "GEMINI_CLI_HOME",
+  "OPENCODE_CONFIG_DIR",
+  "XDG_CONFIG_HOME",
 ];
 
 let sandboxDir: string;
@@ -18,9 +23,9 @@ let userDataDir: string;
 const launchedApps: ElectronApplication[] = [];
 
 test.beforeEach(async () => {
-  sandboxDir = await mkdtemp(join(tmpdir(), 'loadout-e2e-'));
-  homeDir = join(sandboxDir, 'home');
-  userDataDir = join(sandboxDir, 'user-data');
+  sandboxDir = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
+  homeDir = join(sandboxDir, "home");
+  userDataDir = join(sandboxDir, "user-data");
   await mkdir(homeDir);
 });
 
@@ -32,13 +37,13 @@ test.afterEach(async () => {
 function isolatedEnvironment(): Record<string, string> {
   const inherited = Object.entries(process.env).filter(
     (entry): entry is [string, string] =>
-      entry[1] !== undefined && !toolConfigOverrides.includes(entry[0]),
+      entry[1] !== undefined && !toolConfigOverrides.includes(entry[0])
   );
   return {
     ...Object.fromEntries(inherited),
     HOME: homeDir,
     USERPROFILE: homeDir,
-    APPDATA: join(homeDir, 'AppData', 'Roaming'),
+    APPDATA: join(homeDir, "AppData", "Roaming"),
   };
 }
 
@@ -51,28 +56,38 @@ async function launchLoadout(): Promise<ElectronApplication> {
   return app;
 }
 
-test('opens the main window and lists Targets detected by the Core Engine over IPC', async () => {
-  await mkdir(join(homeDir, '.claude'));
+test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
+  await mkdir(join(homeDir, ".claude"));
 
   const window = await (await launchLoadout()).firstWindow();
 
-  await expect(window.getByRole('heading', { name: 'Targets' })).toBeVisible();
-  const detected = window.getByRole('region', { name: 'Detected on this computer' });
-  await expect(detected.getByText('Claude Code')).toBeVisible();
-  await expect(detected.getByText(join(homeDir, '.claude', 'skills'))).toBeVisible();
+  await expect(window.getByRole("heading", { name: "Targets" })).toBeVisible();
+  const detected = window.getByRole("region", {
+    name: "Detected on this computer",
+  });
+  await expect(detected.getByText("Claude Code")).toBeVisible();
+  await expect(
+    detected.getByText(join(homeDir, ".claude", "skills"))
+  ).toBeVisible();
 });
 
-test('keeps a Target enabled after the app restarts', async () => {
-  await mkdir(join(homeDir, '.claude'));
+test("keeps a Target enabled after the app restarts", async () => {
+  await mkdir(join(homeDir, ".claude"));
   const firstRun = await launchLoadout();
   const firstWindow = await firstRun.firstWindow();
 
-  const claudeSwitch = firstWindow.getByRole('switch', { name: 'Enable Claude Code' });
+  const claudeSwitch = firstWindow.getByRole("switch", {
+    name: "Enable Claude Code",
+  });
   await expect(claudeSwitch).not.toBeChecked();
   await claudeSwitch.click();
-  await expect(firstWindow.getByText('Claude Code is now enabled.')).toBeVisible();
+  await expect(
+    firstWindow.getByText("Claude Code is now enabled.")
+  ).toBeVisible();
   await firstRun.close();
   const secondWindow = await (await launchLoadout()).firstWindow();
 
-  await expect(secondWindow.getByRole('switch', { name: 'Enable Claude Code' })).toBeChecked();
+  await expect(
+    secondWindow.getByRole("switch", { name: "Enable Claude Code" })
+  ).toBeChecked();
 });

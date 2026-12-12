@@ -11,10 +11,14 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "start": "electron-vite preview",
+    "lint": "oxlint --deny-warnings",
+    "format": "prettier --ignore-unknown --write .",
+    "format:check": "prettier --ignore-unknown --check .",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && vue-tsc --noEmit -p tsconfig.web.json && vue-tsc --noEmit -p tsconfig.web.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "prepare": "husky"
   },
   "dependencies": {
     "vue": "^3.5.47"
@@ -29,7 +33,11 @@
     "@vitejs/plugin-vue": "^6.1.1",
     "electron": "^45.7.0",
     "electron-vite": "^6.0.0",
+    "husky": "^9.1.7",
     "jsdom": "^31.2.0",
+    "lint-staged": "^17.7.0",
+    "oxlint": "^1.97.0",
+    "prettier": "^3.10.2",
     "typescript": "~6.0.3",
     "vite": "^8.4.2",
     "vitest": "^5.1.2",

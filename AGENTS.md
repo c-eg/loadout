@@ -1,3 +1,8 @@
+## Repo references
+
+- **Target paths, Skill formats, or OS/symlink handling**: read `docs/research/` before designing or editing.
+- **TypeScript/Electron build constraints, CI sandbox quirks, or worktree review/PR workflow**: see `docs/agents/build-and-ci.md`.
+
 ## Agent skills
 
 ### Issue tracker
