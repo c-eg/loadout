@@ -5,8 +5,7 @@ import type { Target } from "../../../shared/loadout-bridge";
 defineProps<{
   title: string;
   targets: Target[];
-  allowToggle: boolean;
-  allowRemove?: boolean;
+  variant: "detected" | "custom" | "undetected";
   emptyMessage?: string;
 }>();
 
@@ -45,7 +44,7 @@ const headingId = useId();
         </div>
         <div class="target-actions">
           <button
-            v-if="allowRemove"
+            v-if="variant === 'custom'"
             type="button"
             class="button button-secondary"
             :aria-label="`Remove ${target.name}`"
@@ -53,8 +52,11 @@ const headingId = useId();
           >
             Remove
           </button>
+          <span v-if="variant === 'undetected'" class="target-undetected">
+            Not detected
+          </span>
           <input
-            v-if="allowToggle"
+            v-else
             class="target-switch"
             type="checkbox"
             role="switch"
@@ -62,7 +64,6 @@ const headingId = useId();
             :aria-label="`Enable ${target.name}`"
             @change="onSwitchChange(target, $event)"
           />
-          <span v-else class="target-undetected">Not detected</span>
         </div>
       </li>
     </ul>

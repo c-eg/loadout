@@ -1,4 +1,11 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { assert, describe, expect, it } from "vitest";
 import type {
@@ -24,7 +31,7 @@ async function skillsDirsById(
   );
 }
 
-function customTargets(targets: Target[]): Target[] {
+function customTargets(targets: Target[]): CustomTarget[] {
   return targets.filter((target) => target.kind === "custom");
 }
 
@@ -534,6 +541,35 @@ describe("custom Targets", () => {
       });
     }
   );
+
+  it("rejects the real folder behind a link that a built-in Target uses as its skills folder", async () => {
+    const dotfilesSkillsDir = await sandbox.createFolder(
+      "dotfiles",
+      "agent-skills"
+    );
+    await sandbox.createFolder("home", ".agents");
+    await symlink(
+      dotfilesSkillsDir,
+      join(sandbox.homeDir, ".agents", "skills"),
+      "junction"
+    );
+    const engine = sandbox.launchEngine();
+
+    const result = await engine.addCustomTarget({
+      name: "Dotfile skills",
+      skillsDir: dotfilesSkillsDir,
+    });
+
+    expect(result).toEqual({
+      status: "invalid",
+      problems: [
+        {
+          field: "skillsDir",
+          message: "OpenAI Codex already uses this folder.",
+        },
+      ],
+    });
+  });
 
   it("rejects a folder that another custom Target already uses, naming the Target that owns it", async () => {
     const folder = await sandbox.createFolder("my-tool", "skills");

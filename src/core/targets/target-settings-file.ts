@@ -1,52 +1,74 @@
+import type { BuiltInTargetId, CustomTarget } from "../api";
 import { createSerialQueue } from "../serial-queue";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
-export interface SavedCustomTarget {
+interface CustomTargetJson {
   id: string;
   name: string;
   skillsDir: string;
   enabled: boolean;
 }
 
+interface TargetSettingsJson {
+  builtInTargets: Partial<Record<BuiltInTargetId, { enabled: boolean }>>;
+  customTargets: CustomTargetJson[];
+}
+
 export interface TargetSettings {
-  builtInTargets: Record<string, { enabled: boolean }>;
-  customTargets: SavedCustomTarget[];
+  isBuiltInTargetEnabled(targetId: BuiltInTargetId): boolean;
+  customTargets: readonly CustomTarget[];
 }
 
 export interface TargetSettingsFile {
   read(): Promise<TargetSettings>;
   saveBuiltInEnabledChoice(
-    targetId: string,
+    targetId: BuiltInTargetId,
     enabled: boolean
   ): Promise<TargetSettings>;
   saveCustomEnabledChoice(
     targetId: string,
     enabled: boolean
-  ): Promise<SavedCustomTarget>;
-  addCustomTarget(target: SavedCustomTarget): Promise<TargetSettings>;
-  removeCustomTarget(targetId: string): Promise<TargetSettings>;
+  ): Promise<CustomTarget>;
+  addCustomTarget(target: CustomTarget): Promise<void>;
+  removeCustomTarget(targetId: string): Promise<void>;
 }
 
-const emptySettings: TargetSettings = { builtInTargets: {}, customTargets: [] };
+const emptySettingsJson: TargetSettingsJson = {
+  builtInTargets: {},
+  customTargets: [],
+};
 
-export function savedBuiltInEnabledChoice(
-  settings: TargetSettings,
+function toCustomTarget({
+  id,
+  name,
+  skillsDir,
+  enabled,
+}: CustomTargetJson): CustomTarget {
+  return { kind: "custom", id, name, skillsDir, enabled };
+}
+
+function toCustomTargetJson({
+  id,
+  name,
+  skillsDir,
+  enabled,
+}: CustomTarget): CustomTargetJson {
+  return { id, name, skillsDir, enabled };
+}
+
+function toTargetSettings(json: TargetSettingsJson): TargetSettings {
+  return {
+    isBuiltInTargetEnabled: (targetId) =>
+      json.builtInTargets[targetId]?.enabled === true,
+    customTargets: json.customTargets.map(toCustomTarget),
+  };
+}
+
+function findCustomTargetJson(
+  json: TargetSettingsJson,
   targetId: string
-): boolean | undefined {
-  return settings.builtInTargets[targetId]?.enabled;
-}
-
-export function savedCustomTargets(
-  settings: TargetSettings
-): readonly SavedCustomTarget[] {
-  return settings.customTargets;
-}
-
-function findSavedCustomTarget(
-  settings: TargetSettings,
-  targetId: string
-): SavedCustomTarget {
-  const target = settings.customTargets.find(
+): CustomTargetJson {
+  const target = json.customTargets.find(
     (candidate) => candidate.id === targetId
   );
   if (!target) {
@@ -56,89 +78,94 @@ function findSavedCustomTarget(
 }
 
 function withBuiltInEnabledChoice(
-  settings: TargetSettings,
-  targetId: string,
+  json: TargetSettingsJson,
+  targetId: BuiltInTargetId,
   enabled: boolean
-): TargetSettings {
+): TargetSettingsJson {
   return {
-    ...settings,
+    ...json,
     builtInTargets: {
-      ...settings.builtInTargets,
+      ...json.builtInTargets,
       [targetId]: { enabled },
     },
   };
 }
 
 function withCustomEnabledChoice(
-  settings: TargetSettings,
+  json: TargetSettingsJson,
   targetId: string,
   enabled: boolean
-): TargetSettings {
-  findSavedCustomTarget(settings, targetId);
+): TargetSettingsJson {
+  const changed = findCustomTargetJson(json, targetId);
   return {
-    ...settings,
-    customTargets: settings.customTargets.map((target) =>
-      target.id === targetId ? { ...target, enabled } : target
+    ...json,
+    customTargets: json.customTargets.map((target) =>
+      target === changed ? { ...target, enabled } : target
     ),
   };
 }
 
 function withCustomTarget(
-  settings: TargetSettings,
-  target: SavedCustomTarget
-): TargetSettings {
-  return { ...settings, customTargets: [...settings.customTargets, target] };
+  json: TargetSettingsJson,
+  target: CustomTarget
+): TargetSettingsJson {
+  return {
+    ...json,
+    customTargets: [...json.customTargets, toCustomTargetJson(target)],
+  };
 }
 
 function withoutCustomTarget(
-  settings: TargetSettings,
+  json: TargetSettingsJson,
   targetId: string
-): TargetSettings {
-  findSavedCustomTarget(settings, targetId);
+): TargetSettingsJson {
+  const removed = findCustomTargetJson(json, targetId);
   return {
-    ...settings,
-    customTargets: settings.customTargets.filter(
-      (target) => target.id !== targetId
-    ),
+    ...json,
+    customTargets: json.customTargets.filter((target) => target !== removed),
   };
 }
 
 export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
   const runSerially = createSerialQueue();
 
-  async function read(): Promise<TargetSettings> {
-    const saved = await readJsonFile<Partial<TargetSettings>>(filePath, {});
-    return { ...emptySettings, ...saved };
+  async function readSettingsJson(): Promise<TargetSettingsJson> {
+    const saved = await readJsonFile<Partial<TargetSettingsJson>>(filePath, {});
+    return { ...emptySettingsJson, ...saved };
   }
 
   function update(
-    change: (settings: TargetSettings) => TargetSettings
-  ): Promise<TargetSettings> {
+    change: (json: TargetSettingsJson) => TargetSettingsJson
+  ): Promise<TargetSettingsJson> {
     return runSerially(async () => {
-      const updated = change(await read());
+      const updated = change(await readSettingsJson());
       await writeJsonFileAtomically(filePath, updated);
       return updated;
     });
   }
 
   return {
-    read,
-    saveBuiltInEnabledChoice(targetId, enabled) {
-      return update((settings) =>
-        withBuiltInEnabledChoice(settings, targetId, enabled)
+    async read() {
+      return toTargetSettings(await readSettingsJson());
+    },
+    async saveBuiltInEnabledChoice(targetId, enabled) {
+      return toTargetSettings(
+        await update((json) =>
+          withBuiltInEnabledChoice(json, targetId, enabled)
+        )
       );
     },
     async saveCustomEnabledChoice(targetId, enabled) {
-      const settings = await update((current) =>
+      const json = await update((current) =>
         withCustomEnabledChoice(current, targetId, enabled)
       );
-      return findSavedCustomTarget(settings, targetId);
+      return toCustomTarget(findCustomTargetJson(json, targetId));
     },
-    addCustomTarget(target) {
-      return update((settings) => withCustomTarget(settings, target));
+    async addCustomTarget(target) {
+      await update((json) => withCustomTarget(json, target));
     },
-    removeCustomTarget(targetId) {
-      return update((settings) => withoutCustomTarget(settings, targetId));
+    async removeCustomTarget(targetId) {
+      await update((json) => withoutCustomTarget(json, targetId));
     },
   };
 }

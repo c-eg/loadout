@@ -9,7 +9,6 @@ import type { HostEnvironment } from "../host-environment";
 export interface CoreSandbox {
   readonly rootDir: string;
   readonly homeDir: string;
-  readonly dataDir: string;
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment): CoreEngine;
   createFolder(...segments: string[]): Promise<string>;
@@ -40,9 +39,6 @@ export function useCoreSandbox(): CoreSandbox {
     },
     get homeDir() {
       return homeDir();
-    },
-    get dataDir() {
-      return dataDir();
     },
     localHost,
     launchEngine(host = localHost()) {

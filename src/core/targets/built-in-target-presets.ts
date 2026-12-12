@@ -1,5 +1,5 @@
-import { posix, win32 } from "node:path";
-import type { HostEnvironment } from "../host-environment";
+import type { BuiltInTargetId } from "../api";
+import { hostPaths, type HostEnvironment } from "../host-environment";
 
 export interface ResolvedTargetPaths {
   skillsDir: string;
@@ -7,7 +7,7 @@ export interface ResolvedTargetPaths {
 }
 
 export interface BuiltInTargetPreset {
-  id: string;
+  id: BuiltInTargetId;
   name: string;
   sharedSkillsNote?: string;
   resolvePaths(host: HostEnvironment): ResolvedTargetPaths;
@@ -39,12 +39,12 @@ const geminiCliExclusiveMarkers = [
 ];
 
 function pathHelpersFor(host: HostEnvironment): PathHelpers {
-  const { join } = host.platform === "win32" ? win32 : posix;
+  const { join } = hostPaths(host);
   return { join, home: (...segments) => join(host.homeDir, ...segments) };
 }
 
 function configDirPreset(
-  id: string,
+  id: BuiltInTargetId,
   name: string,
   resolveConfigDir: (paths: PathHelpers, env: HostEnvironment["env"]) => string
 ): BuiltInTargetPreset {

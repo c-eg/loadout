@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import type { CustomTargetProblem, NewCustomTarget, Target } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 
@@ -6,33 +6,36 @@ export type CustomTargetValidation =
   | { status: "valid"; details: NewCustomTarget }
   | { status: "invalid"; problems: CustomTargetProblem[] };
 
-function nameProblems(name: string): CustomTargetProblem[] {
-  return name === ""
-    ? [{ field: "name", message: "Give this Target a name." }]
-    : [];
-}
-
 const caseInsensitiveFileSystemPlatforms: readonly NodeJS.Platform[] = [
   "win32",
   "darwin",
 ];
 
-function folderIdentity(path: string, host: HostEnvironment): string {
-  const resolved = hostPaths(host).resolve(path);
+async function folderIdentity(
+  path: string,
+  host: HostEnvironment
+): Promise<string> {
+  const canonicalPath = await realpath(path).catch(() =>
+    hostPaths(host).resolve(path)
+  );
   return caseInsensitiveFileSystemPlatforms.includes(host.platform)
-    ? resolved.toLowerCase()
-    : resolved;
+    ? canonicalPath.toLowerCase()
+    : canonicalPath;
 }
 
-function findFolderOwner(
+async function findFolderOwner(
   skillsDir: string,
   host: HostEnvironment,
   existingTargets: readonly Target[]
-): Target | undefined {
-  const identity = folderIdentity(skillsDir, host);
-  return existingTargets.find(
-    (target) => folderIdentity(target.skillsDir, host) === identity
+): Promise<Target | undefined> {
+  const identity = await folderIdentity(skillsDir, host);
+  const owners = await Promise.all(
+    existingTargets.map(async (target) => ({
+      target,
+      identity: await folderIdentity(target.skillsDir, host),
+    }))
   );
+  return owners.find((owner) => owner.identity === identity)?.target;
 }
 
 async function describeFolderProblem(
@@ -53,20 +56,8 @@ async function describeFolderProblem(
   if (!entry.isDirectory()) {
     return "This is a file, not a folder.";
   }
-  const owner = findFolderOwner(skillsDir, host, existingTargets);
-  if (owner) {
-    return `${owner.name} already uses this folder.`;
-  }
-  return undefined;
-}
-
-async function folderProblems(
-  skillsDir: string,
-  host: HostEnvironment,
-  existingTargets: readonly Target[]
-): Promise<CustomTargetProblem[]> {
-  const message = await describeFolderProblem(skillsDir, host, existingTargets);
-  return message ? [{ field: "skillsDir", message }] : [];
+  const owner = await findFolderOwner(skillsDir, host, existingTargets);
+  return owner ? `${owner.name} already uses this folder.` : undefined;
 }
 
 export async function validateNewCustomTarget(
@@ -75,9 +66,18 @@ export async function validateNewCustomTarget(
   existingTargets: readonly Target[]
 ): Promise<CustomTargetValidation> {
   const name = details.name.trim();
-  const problems = [
-    ...nameProblems(name),
-    ...(await folderProblems(details.skillsDir, host, existingTargets)),
+  const folderProblem = await describeFolderProblem(
+    details.skillsDir,
+    host,
+    existingTargets
+  );
+  const problems: CustomTargetProblem[] = [
+    ...(name === ""
+      ? [{ field: "name" as const, message: "Give this Target a name." }]
+      : []),
+    ...(folderProblem
+      ? [{ field: "skillsDir" as const, message: folderProblem }]
+      : []),
   ];
   return problems.length > 0
     ? { status: "invalid", problems }

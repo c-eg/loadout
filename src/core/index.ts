@@ -1,6 +1,7 @@
 export type {
   AddCustomTargetResult,
   BuiltInTarget,
+  BuiltInTargetId,
   CoreEngine,
   CustomTarget,
   CustomTargetProblem,

@@ -1,6 +1,16 @@
+export type BuiltInTargetId =
+  | "claude-code"
+  | "codex"
+  | "cursor"
+  | "github-copilot"
+  | "gemini-cli"
+  | "antigravity"
+  | "devin"
+  | "opencode";
+
 export interface BuiltInTarget {
   kind: "built-in";
-  id: string;
+  id: BuiltInTargetId;
   name: string;
   skillsDir: string;
   detected: boolean;

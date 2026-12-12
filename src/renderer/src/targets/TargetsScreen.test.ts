@@ -258,6 +258,28 @@ describe("Custom Targets", () => {
     );
   });
 
+  it("disables a custom Target and keeps it disabled after loadout restarts", async () => {
+    const folder = await sandbox.createFolder("my-tool", "skills");
+    await sandbox
+      .launchEngine()
+      .addCustomTarget({ name: "My Tool", skillsDir: folder });
+    const user = userEvent.setup();
+    const { unmount } = renderLoadout();
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable My Tool" })
+    );
+
+    expect(await screen.findByText("My Tool is now disabled.")).toHaveRole(
+      "status"
+    );
+    unmount();
+    renderLoadout();
+    expect(
+      await screen.findByRole("switch", { name: "Enable My Tool" })
+    ).not.toBeChecked();
+  });
+
   it("removes a custom Target without touching its folder, and it stays removed after loadout restarts", async () => {
     const folder = await sandbox.createFolder("my-tool", "skills");
     const notes = join(folder, "notes.md");

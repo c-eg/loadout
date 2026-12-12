@@ -11,9 +11,6 @@ import {
 import { validateNewCustomTarget } from "./targets/custom-target-validation";
 import {
   openTargetSettingsFile,
-  savedCustomTargets,
-  savedBuiltInEnabledChoice,
-  type SavedCustomTarget,
   type TargetSettings,
 } from "./targets/target-settings-file";
 
@@ -40,10 +37,6 @@ function findBuiltInPreset(targetId: string): BuiltInTargetPreset | undefined {
   return builtInTargetPresets.find((candidate) => candidate.id === targetId);
 }
 
-function describeCustomTarget(saved: SavedCustomTarget): CustomTarget {
-  return { kind: "custom", ...saved };
-}
-
 export function createCoreEngine({
   dataDir,
   host,
@@ -57,8 +50,7 @@ export function createCoreEngine({
   ): Promise<BuiltInTarget> {
     const { skillsDir, detectionPaths } = preset.resolvePaths(host);
     const detected = await anyPathExists(detectionPaths);
-    const enabled =
-      detected && savedBuiltInEnabledChoice(settings, preset.id) === true;
+    const enabled = detected && settings.isBuiltInTargetEnabled(preset.id);
     return {
       kind: "built-in",
       id: preset.id,
@@ -79,10 +71,7 @@ export function createCoreEngine({
         describeBuiltInTarget(preset, settings)
       )
     );
-    return [
-      ...builtInTargets,
-      ...savedCustomTargets(settings).map(describeCustomTarget),
-    ];
+    return [...builtInTargets, ...settings.customTargets];
   }
 
   return {
@@ -91,9 +80,7 @@ export function createCoreEngine({
     async setTargetEnabled(targetId, enabled) {
       const preset = findBuiltInPreset(targetId);
       if (!preset) {
-        return describeCustomTarget(
-          await targetSettings.saveCustomEnabledChoice(targetId, enabled)
-        );
+        return targetSettings.saveCustomEnabledChoice(targetId, enabled);
       }
       if (enabled) {
         const { detectionPaths } = preset.resolvePaths(host);
@@ -102,7 +89,7 @@ export function createCoreEngine({
         }
       }
       const settings = await targetSettings.saveBuiltInEnabledChoice(
-        targetId,
+        preset.id,
         enabled
       );
       return describeBuiltInTarget(preset, settings);
@@ -118,18 +105,19 @@ export function createCoreEngine({
         if (validation.status === "invalid") {
           return validation;
         }
-        const saved: SavedCustomTarget = {
+        const target: CustomTarget = {
+          kind: "custom",
           id: randomUUID(),
           ...validation.details,
           enabled: true,
         };
-        await targetSettings.addCustomTarget(saved);
-        return { status: "added", target: describeCustomTarget(saved) };
+        await targetSettings.addCustomTarget(target);
+        return { status: "added", target };
       });
     },
 
-    async removeCustomTarget(targetId) {
-      await targetSettings.removeCustomTarget(targetId);
+    removeCustomTarget(targetId) {
+      return targetSettings.removeCustomTarget(targetId);
     },
   };
 }

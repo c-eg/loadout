@@ -9,8 +9,17 @@ import TargetGroup from "./TargetGroup.vue";
 const bridge = useLoadoutBridge();
 const targets = ref<Target[]>([]);
 const loadState = ref<"loading" | "loaded" | "failed">("loading");
-const statusMessage = ref("");
-const errorMessage = ref("");
+const feedback = ref<
+  | { kind: "none" }
+  | { kind: "status"; message: string }
+  | { kind: "error"; message: string }
+>({ kind: "none" });
+const statusMessage = computed(() =>
+  feedback.value.kind === "status" ? feedback.value.message : ""
+);
+const errorMessage = computed(() =>
+  feedback.value.kind === "error" ? feedback.value.message : ""
+);
 
 const builtInTargets = computed(() =>
   targets.value.filter((target) => target.kind === "built-in")
@@ -31,7 +40,9 @@ onMounted(async () => {
     loadState.value = "loaded";
   } catch (error) {
     loadState.value = "failed";
-    errorMessage.value = `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`;
+    showError(
+      `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`
+    );
   }
 });
 
@@ -42,13 +53,11 @@ function describeTargetState(target: Target): string {
 }
 
 function showStatus(message: string) {
-  errorMessage.value = "";
-  statusMessage.value = message;
+  feedback.value = { kind: "status", message };
 }
 
 function showError(message: string) {
-  statusMessage.value = "";
-  errorMessage.value = message;
+  feedback.value = { kind: "error", message };
 }
 
 async function setTargetEnabled(target: Target, enabled: boolean) {
@@ -102,15 +111,14 @@ async function removeCustomTarget(target: Target) {
       <TargetGroup
         title="Detected on this computer"
         :targets="detectedTargets"
-        :allow-toggle="true"
+        variant="detected"
         empty-message="No supported AI tools were found on this computer."
         @toggle="setTargetEnabled"
       />
       <TargetGroup
         title="Custom Targets"
         :targets="customTargets"
-        :allow-toggle="true"
-        :allow-remove="true"
+        variant="custom"
         empty-message="Add any folder on this computer that an AI tool reads Skills from."
         @toggle="setTargetEnabled"
         @remove="removeCustomTarget"
@@ -120,7 +128,7 @@ async function removeCustomTarget(target: Target) {
       <TargetGroup
         title="Other supported AI tools"
         :targets="otherTargets"
-        :allow-toggle="false"
+        variant="undetected"
       />
     </template>
     <p role="status" class="status-message">{{ statusMessage }}</p>
