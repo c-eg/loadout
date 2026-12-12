@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -100,6 +100,21 @@ describe('built-in Target path resolution', () => {
     });
   });
 
+  it('prefers $OPENCODE_CONFIG_DIR over $XDG_CONFIG_HOME for OpenCode', async () => {
+    const host: HostEnvironment = {
+      platform: 'linux',
+      homeDir: '/home/ada',
+      env: {
+        XDG_CONFIG_HOME: '/home/ada/.xdg',
+        OPENCODE_CONFIG_DIR: '/srv/opencode',
+      },
+    };
+
+    expect(await skillsDirsById(host)).toMatchObject({
+      opencode: '/srv/opencode/skills',
+    });
+  });
+
   it('falls back to the default roaming AppData directory on Windows when %APPDATA% is unset', async () => {
     const host: HostEnvironment = { platform: 'win32', homeDir: 'C:\\Users\\ada', env: {} };
 
@@ -110,7 +125,7 @@ describe('built-in Target path resolution', () => {
 });
 
 describe('built-in Target auto-detection', () => {
-  it('detects and enables a built-in Target whose AI tool config directory exists', async () => {
+  it('detects a built-in Target whose AI tool config directory exists, leaving it disabled until enabled by the user', async () => {
     await mkdir(join(homeDir, '.claude'));
     const engine = createCoreEngine({ dataDir, host: localHost() });
 
@@ -121,16 +136,25 @@ describe('built-in Target auto-detection', () => {
       name: 'Claude Code',
       skillsDir: join(homeDir, '.claude', 'skills'),
       detected: true,
-      enabled: true,
+      enabled: false,
     });
   });
 
-  it('lists a supported AI tool that is not installed as an available but disabled Target', async () => {
+  it('lists a supported AI tool that is not installed as an undetected disabled Target', async () => {
     const engine = createCoreEngine({ dataDir, host: localHost() });
 
     expect(findTarget(await engine.listTargets(), 'cursor')).toMatchObject({
       detected: false,
       enabled: false,
+    });
+  });
+
+  it('includes a shared-folder note on OpenAI Codex explaining that other AI tools also read ~/.agents/skills', async () => {
+    const engine = createCoreEngine({ dataDir, host: localHost() });
+
+    expect(findTarget(await engine.listTargets(), 'codex')).toMatchObject({
+      sharedSkillsNote:
+        'Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.',
     });
   });
 
@@ -142,7 +166,7 @@ describe('built-in Target auto-detection', () => {
 
       expect(findTarget(await engine.listTargets(), 'devin')).toMatchObject({
         detected: true,
-        enabled: true,
+        enabled: false,
       });
     },
   );
@@ -155,10 +179,68 @@ describe('built-in Target auto-detection', () => {
       host: { ...localHost(), env: { CODEX_HOME: codexHome } },
     });
 
-    expect(findTarget(await engine.listTargets(), 'codex')).toMatchObject({ detected: true });
+    expect(findTarget(await engine.listTargets(), 'codex')).toMatchObject({
+      detected: true,
+      enabled: false,
+    });
   });
 
-  it('enables a Target whose AI tool is installed after loadout first ran', async () => {
+  it('detects Cursor from Grok Build ~/.grok directory', async () => {
+    await mkdir(join(homeDir, '.grok'));
+    const engine = createCoreEngine({ dataDir, host: localHost() });
+
+    expect(findTarget(await engine.listTargets(), 'cursor')).toMatchObject({
+      detected: true,
+      enabled: false,
+    });
+  });
+
+  it('does not falsely detect Gemini CLI when only Google Antigravity namespaces or shared ~/.gemini files exist', async () => {
+    await mkdir(join(homeDir, '.gemini', 'config', 'skills'), { recursive: true });
+    await mkdir(join(homeDir, '.gemini', 'antigravity'), { recursive: true });
+    await mkdir(join(homeDir, '.gemini', 'skills'), { recursive: true });
+    await writeFile(join(homeDir, '.gemini', 'GEMINI.md'), '# shared rules', 'utf8');
+    const engine = createCoreEngine({ dataDir, host: localHost() });
+
+    const targets = await engine.listTargets();
+
+    expect(findTarget(targets, 'antigravity')).toMatchObject({ detected: true, enabled: false });
+    expect(findTarget(targets, 'gemini-cli')).toMatchObject({ detected: false, enabled: false });
+  });
+
+  it.each(['projects.json', 'settings.json', 'tmp', 'history', 'extensions'])(
+    'detects Gemini CLI from its exclusive ~/.gemini/%s marker',
+    async (marker) => {
+      await mkdir(join(homeDir, '.gemini'), { recursive: true });
+      const markerPath = join(homeDir, '.gemini', marker);
+      if (marker.includes('.')) {
+        await writeFile(markerPath, '{}', 'utf8');
+      } else {
+        await mkdir(markerPath);
+      }
+      const engine = createCoreEngine({ dataDir, host: localHost() });
+
+      const targets = await engine.listTargets();
+
+      expect(findTarget(targets, 'gemini-cli')).toMatchObject({ detected: true, enabled: false });
+      expect(findTarget(targets, 'antigravity')).toMatchObject({ detected: false, enabled: false });
+    },
+  );
+
+  it.each(['antigravity-ide', 'bin'])(
+    'detects Google Antigravity from ~/.gemini/%s',
+    async (namespace) => {
+      await mkdir(join(homeDir, '.gemini', namespace), { recursive: true });
+      const engine = createCoreEngine({ dataDir, host: localHost() });
+
+      expect(findTarget(await engine.listTargets(), 'antigravity')).toMatchObject({
+        detected: true,
+        enabled: false,
+      });
+    },
+  );
+
+  it('updates detected Targets when an AI tool is installed later without auto-enabling it', async () => {
     const engine = createCoreEngine({ dataDir, host: localHost() });
     await engine.listTargets();
     await mkdir(join(homeDir, '.cursor'));
@@ -167,48 +249,58 @@ describe('built-in Target auto-detection', () => {
 
     expect(findTarget(await relaunched.listTargets(), 'cursor')).toMatchObject({
       detected: true,
-      enabled: true,
+      enabled: false,
     });
   });
 });
 
 describe('enabling and disabling Targets', () => {
-  it('keeps managing an auto-detected Target after its AI tool config directory disappears', async () => {
+  it('remembers a detected Target the user enabled and later disabled across restarts', async () => {
     await mkdir(join(homeDir, '.claude'));
-    await createCoreEngine({ dataDir, host: localHost() }).listTargets();
+    const engine = createCoreEngine({ dataDir, host: localHost() });
+
+    const enabled = await engine.setTargetEnabled('claude-code', true);
+    expect(enabled).toMatchObject({ id: 'claude-code', detected: true, enabled: true });
+
+    const afterEnableRestart = createCoreEngine({ dataDir, host: localHost() });
+    expect(findTarget(await afterEnableRestart.listTargets(), 'claude-code')).toMatchObject({
+      detected: true,
+      enabled: true,
+    });
+
+    await afterEnableRestart.setTargetEnabled('claude-code', false);
+    const afterDisableRestart = createCoreEngine({ dataDir, host: localHost() });
+    expect(findTarget(await afterDisableRestart.listTargets(), 'claude-code')).toMatchObject({
+      detected: true,
+      enabled: false,
+    });
+  });
+
+  it('treats a previously enabled built-in Target as disabled when its AI tool directory disappears', async () => {
+    await mkdir(join(homeDir, '.claude'));
+    await createCoreEngine({ dataDir, host: localHost() }).setTargetEnabled('claude-code', true);
     await rm(join(homeDir, '.claude'), { recursive: true });
 
     const relaunched = createCoreEngine({ dataDir, host: localHost() });
 
     expect(findTarget(await relaunched.listTargets(), 'claude-code')).toMatchObject({
       detected: false,
-      enabled: true,
-    });
-  });
-
-  it('remembers a detected Target the user disabled after loadout restarts', async () => {
-    await mkdir(join(homeDir, '.claude'));
-    await createCoreEngine({ dataDir, host: localHost() }).setTargetEnabled('claude-code', false);
-
-    const restarted = createCoreEngine({ dataDir, host: localHost() });
-
-    expect(findTarget(await restarted.listTargets(), 'claude-code')).toMatchObject({
-      detected: true,
       enabled: false,
     });
   });
 
-  it('remembers an undetected Target the user enabled after loadout restarts', async () => {
+  it('rejects enabling an undetected built-in Target', async () => {
     const engine = createCoreEngine({ dataDir, host: localHost() });
 
-    const enabled = await engine.setTargetEnabled('opencode', true);
-    const restarted = createCoreEngine({ dataDir, host: localHost() });
-
-    expect(enabled).toMatchObject({ id: 'opencode', detected: false, enabled: true });
-    expect(findTarget(await restarted.listTargets(), 'opencode')).toMatchObject({ enabled: true });
+    await expect(engine.setTargetEnabled('opencode', true)).rejects.toThrow(
+      'Cannot enable undetected Target: OpenCode',
+    );
   });
 
-  it('keeps every choice when the user toggles several Targets at once', async () => {
+  it('keeps every choice when the user enables several detected Targets at once', async () => {
+    await mkdir(join(homeDir, '.cursor'));
+    await mkdir(join(homeDir, '.codex'));
+    await mkdir(join(homeDir, '.copilot'));
     const engine = createCoreEngine({ dataDir, host: localHost() });
 
     await Promise.all([

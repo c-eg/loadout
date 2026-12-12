@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
 
 const mainEntry = join(import.meta.dirname, '..', 'out', 'main', 'index.js');
-const toolConfigOverrides = ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'GEMINI_CLI_HOME', 'XDG_CONFIG_HOME'];
+const toolConfigOverrides = [
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+  'GEMINI_CLI_HOME',
+  'OPENCODE_CONFIG_DIR',
+  'XDG_CONFIG_HOME',
+];
 
 let sandboxDir: string;
 let homeDir: string;
@@ -56,17 +62,17 @@ test('opens the main window and lists Targets detected by the Core Engine over I
   await expect(detected.getByText(join(homeDir, '.claude', 'skills'))).toBeVisible();
 });
 
-test('keeps a Target turned off after the app restarts', async () => {
+test('keeps a Target enabled after the app restarts', async () => {
   await mkdir(join(homeDir, '.claude'));
   const firstRun = await launchLoadout();
   const firstWindow = await firstRun.firstWindow();
 
-  await firstWindow.getByRole('switch', { name: 'Manage Claude Code' }).click();
-  await expect(
-    firstWindow.getByText('loadout will no longer manage Skills in Claude Code.'),
-  ).toBeVisible();
+  const claudeSwitch = firstWindow.getByRole('switch', { name: 'Enable Claude Code' });
+  await expect(claudeSwitch).not.toBeChecked();
+  await claudeSwitch.click();
+  await expect(firstWindow.getByText('Claude Code is now enabled.')).toBeVisible();
   await firstRun.close();
   const secondWindow = await (await launchLoadout()).firstWindow();
 
-  await expect(secondWindow.getByRole('switch', { name: 'Manage Claude Code' })).not.toBeChecked();
+  await expect(secondWindow.getByRole('switch', { name: 'Enable Claude Code' })).toBeChecked();
 });

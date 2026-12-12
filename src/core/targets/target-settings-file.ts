@@ -7,7 +7,6 @@ export interface TargetSettings {
 export interface TargetSettingsFile {
   read(): Promise<TargetSettings>;
   saveEnabledChoice(targetId: string, enabled: boolean): Promise<TargetSettings>;
-  saveEnabledChoicesNotYetMade(choices: Record<string, boolean>): Promise<TargetSettings>;
 }
 
 const emptySettings: TargetSettings = { builtInTargets: {} };
@@ -16,12 +15,18 @@ export function savedEnabledChoice(settings: TargetSettings, targetId: string): 
   return settings.builtInTargets[targetId]?.enabled;
 }
 
-function withEnabledChoices(settings: TargetSettings, choices: Record<string, boolean>): TargetSettings {
-  const builtInTargets = { ...settings.builtInTargets };
-  for (const [targetId, enabled] of Object.entries(choices)) {
-    builtInTargets[targetId] = { enabled };
-  }
-  return { ...settings, builtInTargets };
+function withEnabledChoice(
+  settings: TargetSettings,
+  targetId: string,
+  enabled: boolean,
+): TargetSettings {
+  return {
+    ...settings,
+    builtInTargets: {
+      ...settings.builtInTargets,
+      [targetId]: { enabled },
+    },
+  };
 }
 
 export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
@@ -42,17 +47,7 @@ export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
   return {
     read,
     saveEnabledChoice(targetId, enabled) {
-      return update((settings) => withEnabledChoices(settings, { [targetId]: enabled }));
-    },
-    saveEnabledChoicesNotYetMade(choices) {
-      return update((settings) => {
-        const unmadeChoices = Object.fromEntries(
-          Object.entries(choices).filter(
-            ([targetId]) => savedEnabledChoice(settings, targetId) === undefined,
-          ),
-        );
-        return withEnabledChoices(settings, unmadeChoices);
-      });
+      return update((settings) => withEnabledChoice(settings, targetId, enabled));
     },
   };
 }

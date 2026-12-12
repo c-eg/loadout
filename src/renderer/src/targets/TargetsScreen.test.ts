@@ -32,8 +32,9 @@ function renderLoadout(bridge = launchEngine()) {
 }
 
 describe('Targets screen', () => {
-  it('lists detected AI tools separately from other supported tools, with their skills folders', async () => {
+  it('lists detected AI tools separately from read-only undetected tools, with their skills folders', async () => {
     await mkdir(join(homeDir, '.claude'));
+    await mkdir(join(homeDir, '.codex'));
 
     renderLoadout();
 
@@ -41,25 +42,31 @@ describe('Targets screen', () => {
     const others = screen.getByRole('region', { name: 'Other supported AI tools' });
     expect(within(detected).getByText('Claude Code')).toBeInTheDocument();
     expect(within(detected).getByText(join(homeDir, '.claude', 'skills'))).toBeInTheDocument();
+    expect(within(detected).getByRole('switch', { name: 'Enable Claude Code' })).not.toBeChecked();
+    expect(
+      within(detected).getByText(
+        'Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.',
+      ),
+    ).toBeInTheDocument();
     expect(within(others).getByText('Cursor')).toBeInTheDocument();
+    expect(within(others).queryByRole('switch')).not.toBeInTheDocument();
     expect(within(others).queryByText('Claude Code')).not.toBeInTheDocument();
   });
 
-  it('turns off a detected Target and keeps it off after loadout restarts', async () => {
+  it('enables a detected Target and keeps it enabled after loadout restarts', async () => {
     await mkdir(join(homeDir, '.claude'));
     const user = userEvent.setup();
     const { unmount } = renderLoadout();
 
-    const claudeCodeSwitch = await screen.findByRole('switch', { name: 'Manage Claude Code' });
-    await user.click(claudeCodeSwitch);
-    expect(
-      await screen.findByText('loadout will no longer manage Skills in Claude Code.'),
-    ).toHaveRole('status');
+    const claudeCodeSwitch = await screen.findByRole('switch', { name: 'Enable Claude Code' });
     expect(claudeCodeSwitch).not.toBeChecked();
+    await user.click(claudeCodeSwitch);
+    expect(await screen.findByText('Claude Code is now enabled.')).toHaveRole('status');
+    expect(claudeCodeSwitch).toBeChecked();
     unmount();
     renderLoadout();
 
-    expect(await screen.findByRole('switch', { name: 'Manage Claude Code' })).not.toBeChecked();
+    expect(await screen.findByRole('switch', { name: 'Enable Claude Code' })).toBeChecked();
   });
 
   it('leaves the switch as it was and explains why when a choice cannot be saved', async () => {
@@ -71,13 +78,13 @@ describe('Targets screen', () => {
       setTargetEnabled: () => Promise.reject(new Error('the disk is full')),
     });
 
-    const claudeCodeSwitch = await screen.findByRole('switch', { name: 'Manage Claude Code' });
+    const claudeCodeSwitch = await screen.findByRole('switch', { name: 'Enable Claude Code' });
     await user.click(claudeCodeSwitch);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       "loadout couldn't save your choice for Claude Code: the disk is full",
     );
-    expect(claudeCodeSwitch).toBeChecked();
+    expect(claudeCodeSwitch).not.toBeChecked();
   });
 
   it('explains why when loadout cannot look for AI tools', async () => {

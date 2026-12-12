@@ -153,6 +153,18 @@ h2 {
   white-space: nowrap;
 }
 
+.target-note {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.target-undetected {
+  flex-shrink: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
 .target-switch {
   appearance: none;
   position: relative;

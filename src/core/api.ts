@@ -4,6 +4,7 @@ export interface Target {
   skillsDir: string;
   detected: boolean;
   enabled: boolean;
+  sharedSkillsNote?: string;
 }
 
 export interface CoreEngine {

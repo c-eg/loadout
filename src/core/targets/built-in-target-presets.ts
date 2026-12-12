@@ -3,12 +3,13 @@ import type { HostEnvironment } from '../host-environment';
 
 export interface ResolvedTargetPaths {
   skillsDir: string;
-  toolConfigDirs: string[];
+  detectionPaths: string[];
 }
 
 export interface BuiltInTargetPreset {
   id: string;
   name: string;
+  sharedSkillsNote?: string;
   resolvePaths(host: HostEnvironment): ResolvedTargetPaths;
 }
 
@@ -18,6 +19,20 @@ interface PathHelpers {
 }
 
 const windsurfReleaseChannels = ['windsurf', 'windsurf-next', 'windsurf-insiders'];
+
+const geminiCliExclusiveMarkers = [
+  'projects.json',
+  'tmp',
+  'history',
+  'settings.json',
+  'installation_id',
+  'state.json',
+  'google_accounts.json',
+  'trustedFolders.json',
+  'oauth_creds.json',
+  'gemini-credentials.json',
+  'extensions',
+];
 
 function pathHelpersFor(host: HostEnvironment): PathHelpers {
   const { join } = host.platform === 'win32' ? win32 : posix;
@@ -35,7 +50,7 @@ function configDirPreset(
     resolvePaths(host) {
       const paths = pathHelpersFor(host);
       const configDir = resolveConfigDir(paths, host.env);
-      return { skillsDir: paths.join(configDir, 'skills'), toolConfigDirs: [configDir] };
+      return { skillsDir: paths.join(configDir, 'skills'), detectionPaths: [configDir] };
     },
   };
 }
@@ -49,19 +64,46 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
   {
     id: 'codex',
     name: 'OpenAI Codex',
+    sharedSkillsNote:
+      'Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.',
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
       return {
         skillsDir: home('.agents', 'skills'),
-        toolConfigDirs: [host.env.CODEX_HOME ?? home('.codex')],
+        detectionPaths: [host.env.CODEX_HOME ?? home('.codex')],
       };
     },
   },
-  configDirPreset('cursor', 'Cursor', ({ home }) => home('.cursor')),
+  {
+    id: 'cursor',
+    name: 'Cursor',
+    resolvePaths(host) {
+      const { home } = pathHelpersFor(host);
+      return {
+        skillsDir: home('.cursor', 'skills'),
+        detectionPaths: [home('.cursor'), home('.grok')],
+      };
+    },
+  },
   configDirPreset('github-copilot', 'GitHub Copilot', ({ home }) => home('.copilot')),
-  configDirPreset('gemini-cli', 'Gemini CLI', ({ join, home }, env) =>
-    env.GEMINI_CLI_HOME ? join(env.GEMINI_CLI_HOME, '.gemini') : home('.gemini'),
-  ),
+  {
+    id: 'gemini-cli',
+    name: 'Gemini CLI',
+    resolvePaths(host) {
+      const { join, home } = pathHelpersFor(host);
+      const baseDir = host.env.GEMINI_CLI_HOME
+        ? join(host.env.GEMINI_CLI_HOME, '.gemini')
+        : home('.gemini');
+      const detectionPaths = geminiCliExclusiveMarkers.map((marker) => join(baseDir, marker));
+      if (host.platform === 'darwin') {
+        detectionPaths.push(home('.cache', '.gemini'));
+      }
+      return {
+        skillsDir: join(baseDir, 'skills'),
+        detectionPaths,
+      };
+    },
+  },
   {
     id: 'antigravity',
     name: 'Google Antigravity',
@@ -69,10 +111,12 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       const { home } = pathHelpersFor(host);
       return {
         skillsDir: home('.gemini', 'config', 'skills'),
-        toolConfigDirs: [
+        detectionPaths: [
           home('.gemini', 'config'),
           home('.gemini', 'antigravity'),
           home('.gemini', 'antigravity-cli'),
+          home('.gemini', 'antigravity-ide'),
+          home('.gemini', 'bin'),
         ],
       };
     },
@@ -89,11 +133,14 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       const windsurfConfigDirs = windsurfReleaseChannels.map((channel) => home('.codeium', channel));
       return {
         skillsDir: join(configDir, 'skills'),
-        toolConfigDirs: [configDir, ...windsurfConfigDirs],
+        detectionPaths: [configDir, ...windsurfConfigDirs],
       };
     },
   },
-  configDirPreset('opencode', 'OpenCode', ({ join, home }, env) =>
-    join(env.XDG_CONFIG_HOME ?? home('.config'), 'opencode'),
+  configDirPreset(
+    'opencode',
+    'OpenCode',
+    ({ join, home }, env) =>
+      env.OPENCODE_CONFIG_DIR ?? join(env.XDG_CONFIG_HOME ?? home('.config'), 'opencode'),
   ),
 ];

@@ -14,16 +14,17 @@ export interface CoreEngineOptions {
   host: HostEnvironment;
 }
 
-async function isDirectory(path: string): Promise<boolean> {
+async function pathExists(path: string): Promise<boolean> {
   try {
-    return (await stat(path)).isDirectory();
+    await stat(path);
+    return true;
   } catch {
     return false;
   }
 }
 
-async function anyDirectoryExists(paths: string[]): Promise<boolean> {
-  const results = await Promise.all(paths.map(isDirectory));
+async function anyPathExists(paths: string[]): Promise<boolean> {
+  const results = await Promise.all(paths.map(pathExists));
   return results.includes(true);
 }
 
@@ -39,35 +40,33 @@ export function createCoreEngine({ dataDir, host }: CoreEngineOptions): CoreEngi
   const targetSettings = openTargetSettingsFile(join(dataDir, 'targets.json'));
 
   async function describeTarget(preset: BuiltInTargetPreset, settings: TargetSettings): Promise<Target> {
-    const { skillsDir, toolConfigDirs } = preset.resolvePaths(host);
-    const detected = await anyDirectoryExists(toolConfigDirs);
-    const enabled = savedEnabledChoice(settings, preset.id) ?? detected;
-    return { id: preset.id, name: preset.name, skillsDir, detected, enabled };
-  }
-
-  async function enableNewlyDetectedTargets(targets: Target[], settings: TargetSettings) {
-    const newlyDetected = targets.filter(
-      (target) => target.detected && savedEnabledChoice(settings, target.id) === undefined,
-    );
-    if (newlyDetected.length > 0) {
-      await targetSettings.saveEnabledChoicesNotYetMade(
-        Object.fromEntries(newlyDetected.map((target) => [target.id, true])),
-      );
-    }
+    const { skillsDir, detectionPaths } = preset.resolvePaths(host);
+    const detected = await anyPathExists(detectionPaths);
+    const enabled = detected && savedEnabledChoice(settings, preset.id) === true;
+    return {
+      id: preset.id,
+      name: preset.name,
+      skillsDir,
+      detected,
+      enabled,
+      ...(preset.sharedSkillsNote ? { sharedSkillsNote: preset.sharedSkillsNote } : {}),
+    };
   }
 
   return {
     async listTargets() {
       const settings = await targetSettings.read();
-      const targets = await Promise.all(
-        builtInTargetPresets.map((preset) => describeTarget(preset, settings)),
-      );
-      await enableNewlyDetectedTargets(targets, settings);
-      return targets;
+      return Promise.all(builtInTargetPresets.map((preset) => describeTarget(preset, settings)));
     },
 
     async setTargetEnabled(targetId, enabled) {
       const preset = findBuiltInPreset(targetId);
+      if (enabled) {
+        const { detectionPaths } = preset.resolvePaths(host);
+        if (!(await anyPathExists(detectionPaths))) {
+          throw new Error(`Cannot enable undetected Target: ${preset.name}`);
+        }
+      }
       const settings = await targetSettings.saveEnabledChoice(targetId, enabled);
       return describeTarget(preset, settings);
     },
