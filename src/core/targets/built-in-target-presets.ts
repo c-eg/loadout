@@ -1,9 +1,15 @@
 import type { BuiltInTargetId } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 
+export interface SkillsFolderEnvOverride {
+  envVar: string;
+  defaultSkillsFolder: string;
+}
+
 export interface ResolvedTargetPaths {
   skillsFolder: string;
   detectionPaths: string[];
+  skillsFolderEnvOverride?: SkillsFolderEnvOverride;
 }
 
 export interface BuiltInTargetPreset {
@@ -43,31 +49,55 @@ function pathHelpersFor(host: HostEnvironment): PathHelpers {
   return { join, home: (...segments) => join(host.homeDir, ...segments) };
 }
 
+interface ResolvedConfigDir {
+  configDir: string;
+  envOverride?: { envVar: string; defaultConfigDir: string };
+}
+
 function configDirPreset(
   id: BuiltInTargetId,
   name: string,
-  resolveConfigDir: (paths: PathHelpers, env: HostEnvironment["env"]) => string
+  resolveConfigDir: (
+    paths: PathHelpers,
+    env: HostEnvironment["env"]
+  ) => ResolvedConfigDir
 ): BuiltInTargetPreset {
   return {
     id,
     name,
     resolvePaths(host) {
       const paths = pathHelpersFor(host);
-      const configDir = resolveConfigDir(paths, host.env);
+      const { configDir, envOverride } = resolveConfigDir(paths, host.env);
       return {
         skillsFolder: paths.join(configDir, "skills"),
         detectionPaths: [configDir],
+        ...(envOverride
+          ? {
+              skillsFolderEnvOverride: {
+                envVar: envOverride.envVar,
+                defaultSkillsFolder: paths.join(
+                  envOverride.defaultConfigDir,
+                  "skills"
+                ),
+              },
+            }
+          : {}),
       };
     },
   };
 }
 
 export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
-  configDirPreset(
-    "claude-code",
-    "Claude Code",
-    ({ home }, env) => env.CLAUDE_CONFIG_DIR ?? home(".claude")
-  ),
+  configDirPreset("claude-code", "Claude Code", ({ home }, env) => {
+    const defaultConfigDir = home(".claude");
+    if (env.CLAUDE_CONFIG_DIR !== undefined) {
+      return {
+        configDir: env.CLAUDE_CONFIG_DIR,
+        envOverride: { envVar: "CLAUDE_CONFIG_DIR", defaultConfigDir },
+      };
+    }
+    return { configDir: defaultConfigDir };
+  }),
   {
     id: "codex",
     name: "OpenAI Codex",
@@ -92,17 +122,18 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       };
     },
   },
-  configDirPreset("github-copilot", "GitHub Copilot", ({ home }) =>
-    home(".copilot")
-  ),
+  configDirPreset("github-copilot", "GitHub Copilot", ({ home }) => ({
+    configDir: home(".copilot"),
+  })),
   {
     id: "gemini-cli",
     name: "Gemini CLI",
     resolvePaths(host) {
       const { join, home } = pathHelpersFor(host);
+      const defaultBaseDir = home(".gemini");
       const baseDir = host.env.GEMINI_CLI_HOME
         ? join(host.env.GEMINI_CLI_HOME, ".gemini")
-        : home(".gemini");
+        : defaultBaseDir;
       const detectionPaths = geminiCliExclusiveMarkers.map((marker) =>
         join(baseDir, marker)
       );
@@ -112,6 +143,14 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       return {
         skillsFolder: join(baseDir, "skills"),
         detectionPaths,
+        ...(host.env.GEMINI_CLI_HOME
+          ? {
+              skillsFolderEnvOverride: {
+                envVar: "GEMINI_CLI_HOME",
+                defaultSkillsFolder: join(defaultBaseDir, "skills"),
+              },
+            }
+          : {}),
       };
     },
   },
@@ -137,6 +176,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     name: "Devin / Windsurf",
     resolvePaths(host) {
       const { join, home } = pathHelpersFor(host);
+      const defaultWindowsConfigDir = join(home("AppData", "Roaming"), "devin");
       const configDir =
         host.platform === "win32"
           ? join(host.env.APPDATA ?? home("AppData", "Roaming"), "devin")
@@ -147,14 +187,31 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       return {
         skillsFolder: join(configDir, "skills"),
         detectionPaths: [configDir, ...windsurfConfigDirs],
+        ...(host.platform === "win32" && host.env.APPDATA !== undefined
+          ? {
+              skillsFolderEnvOverride: {
+                envVar: "APPDATA",
+                defaultSkillsFolder: join(defaultWindowsConfigDir, "skills"),
+              },
+            }
+          : {}),
       };
     },
   },
-  configDirPreset(
-    "opencode",
-    "OpenCode",
-    ({ join, home }, env) =>
-      env.OPENCODE_CONFIG_DIR ??
-      join(env.XDG_CONFIG_HOME ?? home(".config"), "opencode")
-  ),
+  configDirPreset("opencode", "OpenCode", ({ join, home }, env) => {
+    const defaultConfigDir = join(home(".config"), "opencode");
+    if (env.OPENCODE_CONFIG_DIR !== undefined) {
+      return {
+        configDir: env.OPENCODE_CONFIG_DIR,
+        envOverride: { envVar: "OPENCODE_CONFIG_DIR", defaultConfigDir },
+      };
+    }
+    if (env.XDG_CONFIG_HOME !== undefined) {
+      return {
+        configDir: join(env.XDG_CONFIG_HOME, "opencode"),
+        envOverride: { envVar: "XDG_CONFIG_HOME", defaultConfigDir },
+      };
+    }
+    return { configDir: defaultConfigDir };
+  }),
 ];

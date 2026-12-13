@@ -182,6 +182,9 @@ export function createCoreEngine({
         id: preset.id,
         name: preset.name,
         skillsFolder: paths.skillsFolder,
+        ...(paths.skillsFolderEnvOverride
+          ? { skillsFolderEnvOverride: paths.skillsFolderEnvOverride }
+          : {}),
       })),
       host
     );

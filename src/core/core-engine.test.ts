@@ -383,7 +383,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "opencode", name: "OpenCode" }],
         sharedFolder,
-        explanation: `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders.`,
+        explanation: `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`,
       },
     });
     expect(findTarget(targets, "opencode")).toMatchObject({
@@ -394,7 +394,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "claude-code", name: "Claude Code" }],
         sharedFolder,
-        explanation: `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders.`,
+        explanation: `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`,
       },
     });
     expect(findTarget(targets, "cursor")?.pause).toBeUndefined();
@@ -414,7 +414,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "opencode", name: "OpenCode" }],
         sharedFolder: outerFolder,
-        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders.`,
+        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`,
       },
     });
     expect(findTarget(targets, "opencode")).toMatchObject({
@@ -423,7 +423,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "claude-code", name: "Claude Code" }],
         sharedFolder: outerFolder,
-        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders.`,
+        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`,
       },
     });
   });
@@ -456,11 +456,13 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       kind: "skills-folder-clash",
       otherTargets: [{ id: "opencode", name: "OpenCode" }],
       sharedFolder,
+      explanation: `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, or remove or repoint the folder link, then restart loadout — both Targets will resume automatically with your saved choices.`,
     });
     expect(findTarget(targets, "opencode")?.pause).toMatchObject({
       kind: "skills-folder-clash",
       otherTargets: [{ id: "claude-code", name: "Claude Code" }],
       sharedFolder,
+      explanation: `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, or remove or repoint the folder link, then restart loadout — both Targets will resume automatically with your saved choices.`,
     });
   });
 
@@ -479,11 +481,13 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       kind: "skills-folder-clash",
       otherTargets: [{ id: "opencode", name: "OpenCode" }],
       sharedFolder: claudeSkills,
+      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link, then restart loadout — both Targets will resume automatically with your saved choices.`,
     });
     expect(findTarget(targets, "opencode")?.pause).toMatchObject({
       kind: "skills-folder-clash",
       otherTargets: [{ id: "claude-code", name: "Claude Code" }],
       sharedFolder: claudeSkills,
+      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link, then restart loadout — both Targets will resume automatically with your saved choices.`,
     });
   });
 
@@ -666,7 +670,27 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         { id: "opencode", name: "OpenCode" },
       ],
       sharedFolder,
-      explanation: `Claude Code, Cursor, and OpenCode all use ${sharedFolder}, so loadout won't add Skills to any of them until they point at different folders.`,
+      explanation: `Claude Code, Cursor, and OpenCode all use ${sharedFolder}, so loadout won't add Skills to any of them until they point at different folders. Change or unset CLAUDE_CONFIG_DIR or OPENCODE_CONFIG_DIR, then restart loadout — these Targets will resume automatically with your saved choices.`,
     });
+  });
+
+  it("names only the overriding environment variable when another variable is already at its default location", async () => {
+    const engine = sandbox.launchEngine({
+      platform: "win32",
+      homeDir: "C:\\Users\\ada",
+      env: {
+        APPDATA: "C:\\Users\\ada\\AppData\\Roaming",
+        OPENCODE_CONFIG_DIR: "C:\\Users\\ada\\AppData\\Roaming\\devin",
+      },
+    });
+
+    const targets = await engine.listTargets();
+
+    expect(findTarget(targets, "devin")?.pause?.explanation).toContain(
+      "Change or unset OPENCODE_CONFIG_DIR, then restart loadout"
+    );
+    expect(findTarget(targets, "devin")?.pause?.explanation).not.toContain(
+      "APPDATA"
+    );
   });
 });

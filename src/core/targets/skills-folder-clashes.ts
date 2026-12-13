@@ -2,11 +2,13 @@ import { lstat, readlink, realpath } from "node:fs/promises";
 import type { PlatformPath } from "node:path";
 import type { BuiltInTargetId, TargetPause, TargetReference } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
+import type { SkillsFolderEnvOverride } from "./built-in-target-presets";
 
 export interface TargetFolderEntry {
   id: BuiltInTargetId;
   name: string;
   skillsFolder: string;
+  skillsFolderEnvOverride?: SkillsFolderEnvOverride;
 }
 
 type OverlapRelation = "same" | "inside" | "contains";
@@ -15,15 +17,20 @@ interface Overlap {
   relation: OverlapRelation;
   other: TargetReference;
   sharedFolder: string;
+  viaLink: boolean;
+  otherEnvVar?: string;
 }
 
 interface ResolvedTargetFolder extends TargetFolderEntry {
   realDisplayPath: string;
+  lexicalComparablePath: string;
   comparablePath: string;
+  activeEnvVar?: string;
 }
 
 const MAX_SYMLINK_HOPS = 40;
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+const disjunction = new Intl.ListFormat("en", { type: "disjunction" });
 
 function isCaseInsensitivePlatform(platform: NodeJS.Platform): boolean {
   return platform === "win32" || platform === "darwin";
@@ -174,8 +181,65 @@ function mapRealHomeToHostHome(
   return realPath;
 }
 
+function pathsOverlap(
+  first: string,
+  second: string,
+  pathMod: PlatformPath
+): boolean {
+  return (
+    first === second ||
+    isPathInside(first, second, pathMod) ||
+    isPathInside(second, first, pathMod)
+  );
+}
+
+function resolveActiveEnvVar(
+  target: TargetFolderEntry,
+  lexicalComparablePath: string,
+  pathMod: PlatformPath,
+  caseInsensitive: boolean
+): string | undefined {
+  const override = target.skillsFolderEnvOverride;
+  if (!override) {
+    return undefined;
+  }
+  const defaultComparable = toComparablePath(
+    normalizeLocation(override.defaultSkillsFolder, pathMod),
+    caseInsensitive
+  );
+  return lexicalComparablePath === defaultComparable
+    ? undefined
+    : override.envVar;
+}
+
+function formatRecoveryGuidance(
+  targetEnvVar: string | undefined,
+  overlaps: readonly Overlap[]
+): string {
+  const envVars = [
+    ...new Set(
+      [targetEnvVar, ...overlaps.map((overlap) => overlap.otherEnvVar)].filter(
+        (envVar): envVar is string => envVar !== undefined
+      )
+    ),
+  ];
+  const viaLink = overlaps.some((overlap) => overlap.viaLink);
+  const subject = overlaps.length === 1 ? "both Targets" : "these Targets";
+
+  if (envVars.length > 0 && viaLink) {
+    return `Change or unset ${disjunction.format(envVars)}, or remove or repoint the folder link, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+  }
+  if (envVars.length > 0) {
+    return `Change or unset ${disjunction.format(envVars)}, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+  }
+  if (viaLink) {
+    return `Remove or repoint the folder link, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+  }
+  return `Point them at different folders, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+}
+
 function formatOverlapExplanation(
-  target: TargetReference,
+  target: ResolvedTargetFolder,
   overlaps: readonly Overlap[]
 ): string {
   const same = overlaps.filter((overlap) => overlap.relation === "same");
@@ -217,7 +281,8 @@ function formatOverlapExplanation(
     );
   }
 
-  return `${clauses.join("; ")}, so loadout won't add Skills to ${pronoun} until they point at different folders.`;
+  const recovery = formatRecoveryGuidance(target.activeEnvVar, overlaps);
+  return `${clauses.join("; ")}, so loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`;
 }
 
 export async function detectSkillsFolderClashes(
@@ -231,6 +296,10 @@ export async function detectSkillsFolderClashes(
 
   const resolvedTargets: ResolvedTargetFolder[] = await Promise.all(
     targets.map(async (target) => {
+      const lexicalComparablePath = toComparablePath(
+        normalizeLocation(target.skillsFolder, pathMod),
+        caseInsensitive
+      );
       const realPath = await resolveRealLocation(target.skillsFolder, host);
       const realDisplayPath = mapRealHomeToHostHome(
         realPath,
@@ -239,10 +308,18 @@ export async function detectSkillsFolderClashes(
         pathMod,
         caseInsensitive
       );
+      const activeEnvVar = resolveActiveEnvVar(
+        target,
+        lexicalComparablePath,
+        pathMod,
+        caseInsensitive
+      );
       return {
         ...target,
         realDisplayPath,
+        lexicalComparablePath,
         comparablePath: toComparablePath(realPath, caseInsensitive),
+        ...(activeEnvVar ? { activeEnvVar } : {}),
       };
     })
   );
@@ -269,11 +346,19 @@ export async function detectSkillsFolderClashes(
       if (candidate.id === target.id) {
         continue;
       }
+      const viaLink = !pathsOverlap(
+        target.lexicalComparablePath,
+        candidate.lexicalComparablePath,
+        pathMod
+      );
+      const otherEnvVar = candidate.activeEnvVar;
       if (target.comparablePath === candidate.comparablePath) {
         overlaps.push({
           relation: "same",
           other: { id: candidate.id, name: candidate.name },
           sharedFolder: sharedDisplayFolderFor(target),
+          viaLink,
+          ...(otherEnvVar ? { otherEnvVar } : {}),
         });
       } else if (
         isPathInside(target.comparablePath, candidate.comparablePath, pathMod)
@@ -282,6 +367,8 @@ export async function detectSkillsFolderClashes(
           relation: "contains",
           other: { id: candidate.id, name: candidate.name },
           sharedFolder: sharedDisplayFolderFor(target),
+          viaLink,
+          ...(otherEnvVar ? { otherEnvVar } : {}),
         });
       } else if (
         isPathInside(candidate.comparablePath, target.comparablePath, pathMod)
@@ -290,6 +377,8 @@ export async function detectSkillsFolderClashes(
           relation: "inside",
           other: { id: candidate.id, name: candidate.name },
           sharedFolder: sharedDisplayFolderFor(candidate),
+          viaLink,
+          ...(otherEnvVar ? { otherEnvVar } : {}),
         });
       }
     }
@@ -302,10 +391,7 @@ export async function detectSkillsFolderClashes(
       kind: "skills-folder-clash",
       otherTargets: overlaps.map((overlap) => overlap.other),
       sharedFolder: overlaps[0]!.sharedFolder,
-      explanation: formatOverlapExplanation(
-        { id: target.id, name: target.name },
-        overlaps
-      ),
+      explanation: formatOverlapExplanation(target, overlaps),
     });
   }
 
