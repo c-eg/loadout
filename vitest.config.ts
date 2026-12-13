@@ -12,6 +12,13 @@ export default defineConfig({
         },
       },
       {
+        test: {
+          name: "main",
+          environment: "node",
+          include: ["src/main/**/*.test.ts"],
+        },
+      },
+      {
         plugins: [vue()],
         test: {
           name: "renderer",

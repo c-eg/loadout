@@ -5,55 +5,22 @@ import {
   type LoadoutBridgeResponse,
 } from "../shared/loadout-bridge";
 
-async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
+async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   const response = (await ipcRenderer.invoke(
     channel,
     ...args
-  )) as LoadoutBridgeResponse<T>;
+  )) as LoadoutBridgeResponse<unknown>;
   if (!response.ok) {
     throw new Error(response.message);
   }
   return response.value;
 }
 
-const loadoutBridge: LoadoutBridge = {
-  getGitHubStatus: () => invoke(loadoutBridgeChannels.getGitHubStatus),
-  startGitHubSignIn: () => invoke(loadoutBridgeChannels.startGitHubSignIn),
-  pollGitHubSignIn: () => invoke(loadoutBridgeChannels.pollGitHubSignIn),
-  cancelGitHubSignIn: () => invoke(loadoutBridgeChannels.cancelGitHubSignIn),
-  signOutOfGitHub: () => invoke(loadoutBridgeChannels.signOutOfGitHub),
-  copyGitHubCode: () => invoke(loadoutBridgeChannels.copyGitHubCode),
-  openGitHubVerification: () =>
-    invoke(loadoutBridgeChannels.openGitHubVerification),
-  listTargets: () => invoke(loadoutBridgeChannels.listTargets),
-  setTargetEnabled: (targetId, enabled) =>
-    invoke(loadoutBridgeChannels.setTargetEnabled, targetId, enabled),
-  previewSource: (sourceInput) =>
-    invoke(loadoutBridgeChannels.previewSource, sourceInput),
-  installSkills: (requests) =>
-    invoke(loadoutBridgeChannels.installSkills, requests),
-  listLibrarySkills: () => invoke(loadoutBridgeChannels.listLibrarySkills),
-  setSkillActiveInTarget: (change) =>
-    invoke(loadoutBridgeChannels.setSkillActiveInTarget, change),
-  removeSkillFromLibrary: (skillName) =>
-    invoke(loadoutBridgeChannels.removeSkillFromLibrary, skillName),
-  checkTargetCopy: (copy) =>
-    invoke(loadoutBridgeChannels.checkTargetCopy, copy),
-  restoreTargetCopy: (restore) =>
-    invoke(loadoutBridgeChannels.restoreTargetCopy, restore),
-  stopManagingTargetCopy: (copy) =>
-    invoke(loadoutBridgeChannels.stopManagingTargetCopy, copy),
-  findUnmanagedCollisions: (skillNames, targetIds) =>
-    invoke(
-      loadoutBridgeChannels.findUnmanagedCollisions,
-      skillNames,
-      targetIds
-    ),
-  listUnmanagedSkills: () => invoke(loadoutBridgeChannels.listUnmanagedSkills),
-  openUnmanagedSkillFolder: (skill) =>
-    invoke(loadoutBridgeChannels.openUnmanagedSkillFolder, skill),
-  removeUnmanagedSkill: (skill) =>
-    invoke(loadoutBridgeChannels.removeUnmanagedSkill, skill),
-};
+const loadoutBridge = Object.fromEntries(
+  Object.entries(loadoutBridgeChannels).map(([method, channel]) => [
+    method,
+    (...args: unknown[]) => invoke(channel, ...args),
+  ])
+) as unknown as LoadoutBridge;
 
 contextBridge.exposeInMainWorld("loadout", loadoutBridge);
