@@ -1,3 +1,5 @@
+import { messageOf } from "../../shared/error-message";
+import { describeSourceLocation } from "../../shared/source-location";
 import type { LinkedSource, SkillSource } from "../api";
 import {
   assertSafeSkillFilePath,
@@ -5,12 +7,12 @@ import {
   skillEntryPoint,
   unsafeSkillFilePathMessage,
 } from "../skills/skill-folder";
+import { inspectSkill } from "../skills/skill-inspector";
 import { parseGitHubSourceLink } from "./github-source-link";
-import {
-  describeSourceLocation,
-  type DiscoveredSkillFolder,
-  type SkillFile,
-  type SourceAdapter,
+import type {
+  SkillFile,
+  SourceAdapter,
+  SourceDiscovery,
 } from "./source-adapter";
 
 export interface GitHubSourceAdapterOptions {
@@ -112,33 +114,58 @@ function folderHoldingEntryPoint(entry: TreeEntryJson): string | undefined {
     : undefined;
 }
 
-function isInsideFolder(path: string, folder: string): boolean {
-  return folder === "" || path.startsWith(`${folder}/`);
+interface CandidateFolder {
+  path: string;
+  blobs: TreeEntryJson[];
+  children: CandidateFolder[];
 }
 
-// A Skill's own files may include further SKILL.md files, so only the
-// outermost folder holding a SKILL.md counts as a Skill.
-function outermostSkillFolders(tree: TreeEntryJson[]): string[] {
-  const candidates = tree
-    .map(folderHoldingEntryPoint)
-    .filter((folder) => folder !== undefined)
-    .toSorted((a, b) => a.length - b.length);
-  const outermost: string[] = [];
-  for (const folder of candidates) {
-    if (!outermost.some((parent) => isInsideFolder(folder, parent))) {
-      outermost.push(folder);
+const maxConcurrentEntryPoints = 6;
+
+function* containingFolders(path: string) {
+  yield "";
+  let slash = path.indexOf("/");
+  while (slash > 0) {
+    yield path.slice(0, slash);
+    slash = path.indexOf("/", slash + 1);
+  }
+}
+
+// Index each blob under its candidate ancestors. A valid Skill owns its
+// entire subtree, so we only need to inspect children of rejected folders.
+function indexSkillFolders(
+  tree: TreeEntryJson[],
+  exact: boolean
+): CandidateFolder[] {
+  const candidates = new Map<string, CandidateFolder>();
+  for (const entry of tree) {
+    const path = folderHoldingEntryPoint(entry);
+    if (path !== undefined && (!exact || path === "")) {
+      candidates.set(path, { path, blobs: [], children: [] });
     }
   }
-  return outermost.toSorted();
-}
 
-function blobsInFolder(tree: TreeEntryJson[], folder: string): TreeEntryJson[] {
-  const prefixLength = folder === "" ? 0 : folder.length + 1;
-  return tree
-    .filter(
-      (entry) => entry.type === "blob" && isInsideFolder(entry.path, folder)
-    )
-    .map((entry) => ({ ...entry, path: entry.path.slice(prefixLength) }));
+  const roots: CandidateFolder[] = [];
+  for (const entry of tree) {
+    if (entry.type !== "blob") {
+      continue;
+    }
+    let parent: CandidateFolder | undefined;
+    for (const path of containingFolders(entry.path)) {
+      const candidate = candidates.get(path);
+      if (!candidate) {
+        continue;
+      }
+      const relativePath =
+        path === "" ? entry.path : entry.path.slice(path.length + 1);
+      candidate.blobs.push({ ...entry, path: relativePath });
+      if (relativePath === skillEntryPoint) {
+        (parent?.children ?? roots).push(candidate);
+      }
+      parent = candidate;
+    }
+  }
+  return roots;
 }
 
 function scopedFolderOnDefaultBranch(
@@ -148,16 +175,17 @@ function scopedFolderOnDefaultBranch(
   if (!segments) {
     return "";
   }
+  const decoded = segments.flatMap((segment) => segment.split("/"));
   const branchSegments = repository.default_branch.split("/");
   const matchesDefaultBranch =
-    segments.length >= branchSegments.length &&
-    branchSegments.every((segment, index) => segments[index] === segment);
+    decoded.length >= branchSegments.length &&
+    branchSegments.every((segment, index) => decoded[index] === segment);
   if (!matchesDefaultBranch) {
     throw new Error(
       `loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}). Paste a link to the repository or a folder on ${repository.default_branch} instead.`
     );
   }
-  return segments.slice(branchSegments.length).join("/");
+  return decoded.slice(branchSegments.length).join("/");
 }
 
 export function createGitHubSourceAdapter({
@@ -219,7 +247,9 @@ export function createGitHubSourceAdapter({
     return treeSha;
   }
 
-  async function fetchPinned(source: SkillSource): Promise<SkillFile[]> {
+  async function fetchPreviewedRevision(
+    source: SkillSource
+  ): Promise<SkillFile[]> {
     if (source.path !== "") {
       assertSafeSkillFilePath(source.path);
     }
@@ -233,7 +263,7 @@ export function createGitHubSourceAdapter({
         `There are too many files in ${describeSourceLocation(source)} for loadout to fetch as a single Skill.`
       );
     }
-    const blobs = blobsInFolder(tree, "");
+    const blobs = tree.filter((entry) => entry.type === "blob");
     for (const entry of blobs) {
       if (entry.mode === symlinkFileMode) {
         throw new Error(symlinkMessage(entry.path));
@@ -257,16 +287,27 @@ export function createGitHubSourceAdapter({
           "Enter a GitHub repository link, such as https://github.com/owner/repo, or its owner/repo shorthand."
         );
       }
+      const { owner, repo } = link;
+      let repository: RepositoryJson;
+      try {
+        repository = await getJson<RepositoryJson>(
+          `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+          `There's no public GitHub repository at ${owner}/${repo}.`
+        );
+      } catch (error) {
+        if (link.target?.kind === "unsupported-ref") {
+          throw new Error(
+            `loadout only installs Skills from a repository's default branch, not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on its default branch instead.`,
+            { cause: error }
+          );
+        }
+        throw error;
+      }
       if (link.target?.kind === "unsupported-ref") {
         throw new Error(
-          `loadout only installs Skills from a repository's default branch, not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on its default branch instead.`
+          `loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}), not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on ${repository.default_branch} instead.`
         );
       }
-      const { owner, repo } = link;
-      const repository = await getJson<RepositoryJson>(
-        `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-        `There's no public GitHub repository at ${owner}/${repo}.`
-      );
       const path = scopedFolderOnDefaultBranch(
         repository,
         link.target?.segments
@@ -303,30 +344,35 @@ export function createGitHubSourceAdapter({
           .map((entry): [string, string] => [entry.path, entry.sha]),
       ]);
 
-      async function describeSkillFolder(
-        folder: string
-      ): Promise<DiscoveredSkillFolder> {
-        const folderPath = joinPath(path, folder);
+      const discovery: SourceDiscovery = {
+        ...linked,
+        skills: [],
+        rejectedFolders: [],
+      };
+      const queue = indexSkillFolders(
+        tree,
+        link.target?.kind === "entry-point"
+      );
+
+      async function inspectFolder(folder: CandidateFolder) {
+        const folderPath = joinPath(path, folder.path);
+        function reject(problem: string) {
+          discovery.rejectedFolders.push({ path: folderPath, problem });
+          queue.push(...folder.children);
+        }
         if (folderPath !== "" && !isSafeSkillFilePath(folderPath)) {
-          return {
-            supported: false,
-            path: folderPath,
-            problem: unsafeSkillFilePathMessage(folderPath),
-          };
+          return reject(unsafeSkillFilePathMessage(folderPath));
         }
-        const blobs = blobsInFolder(tree, folder);
-        const symlink = blobs.find((entry) => entry.mode === symlinkFileMode);
+        const symlink = folder.blobs.find(
+          (entry) => entry.mode === symlinkFileMode
+        );
         if (symlink) {
-          return {
-            supported: false,
-            path: folderPath,
-            problem: symlinkMessage(symlink.path),
-          };
+          return reject(symlinkMessage(symlink.path));
         }
-        const treeSha = folderTreeShas.get(folder);
+        const treeSha = folderTreeShas.get(folder.path);
         if (treeSha === undefined) {
-          throw new Error(
-            `GitHub didn't list the ${folderPath} folder of ${repository.full_name}. Try again later.`
+          return reject(
+            `GitHub didn't list the ${folderPath} folder of ${linked.repository}. Try again later.`
           );
         }
         const source: SkillSource = {
@@ -335,21 +381,32 @@ export function createGitHubSourceAdapter({
           commitSha: commit.sha,
           treeSha,
         };
-        return {
-          supported: true,
-          source,
-          paths: blobs.map((entry) => entry.path),
-          entryPoint: await downloadFile(source, skillEntryPoint),
-        };
+        let entryPoint: Uint8Array;
+        try {
+          entryPoint = await downloadFile(source, skillEntryPoint);
+        } catch (error) {
+          return reject(messageOf(error));
+        }
+        const inspection = inspectSkill(
+          folder.blobs.map((entry) => entry.path),
+          entryPoint
+        );
+        if (!inspection.valid) {
+          return reject(inspection.problem);
+        }
+        discovery.skills.push({ ...inspection.skill, source });
       }
 
-      return {
-        ...linked,
-        skillFolders: await Promise.all(
-          outermostSkillFolders(tree).map(describeSkillFolder)
-        ),
-      };
+      let start = 0;
+      while (start < queue.length) {
+        const batch = queue.slice(start, start + maxConcurrentEntryPoints);
+        start += batch.length;
+        await Promise.all(batch.map(inspectFolder));
+      }
+      discovery.skills.sort((a, b) => (a.source.path < b.source.path ? -1 : 1));
+      discovery.rejectedFolders.sort((a, b) => (a.path < b.path ? -1 : 1));
+      return discovery;
     },
-    fetchPinned,
+    fetchPreviewedRevision,
   };
 }

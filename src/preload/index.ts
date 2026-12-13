@@ -29,6 +29,12 @@ const loadoutBridge: LoadoutBridge = {
     invoke(loadoutBridgeChannels.setSkillActiveInTarget, change),
   removeSkillFromLibrary: (skillName) =>
     invoke(loadoutBridgeChannels.removeSkillFromLibrary, skillName),
+  findUnmanagedCollisions: (skillNames, targetIds) =>
+    invoke(
+      loadoutBridgeChannels.findUnmanagedCollisions,
+      skillNames,
+      targetIds
+    ),
   listUnmanagedSkills: () => invoke(loadoutBridgeChannels.listUnmanagedSkills),
   openUnmanagedSkillFolder: (skill) =>
     invoke(loadoutBridgeChannels.openUnmanagedSkillFolder, skill),

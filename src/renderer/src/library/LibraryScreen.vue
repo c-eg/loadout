@@ -11,7 +11,6 @@ import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
-import { findUnmanagedCollisions } from "./unmanaged-collisions";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 
@@ -190,10 +189,9 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
       if (!active) {
         return applySkillTargetChange({ ...reference, active }, target);
       }
-      const collisions = await findUnmanagedCollisions(
-        bridge,
+      const collisions = await bridge.findUnmanagedCollisions(
         [skill.name],
-        [target]
+        [target.id]
       );
       if (collisions.length > 0) {
         return {

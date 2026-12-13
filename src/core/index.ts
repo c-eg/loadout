@@ -13,6 +13,7 @@ export type {
   Target,
   TargetPause,
   TargetReference,
+  UnmanagedCollision,
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "./api";

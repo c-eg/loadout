@@ -7,16 +7,13 @@ import type {
   SkillPreview,
   SourcePreview,
   Target,
+  UnmanagedCollision,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
 import { isNewToLibrary } from "./skill-source";
-import {
-  findUnmanagedCollisions,
-  type UnmanagedCollision,
-} from "./unmanaged-collisions";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 
 interface Installation {
@@ -191,12 +188,9 @@ async function install() {
   state.value = { step: "installing", preview, enabledTargets };
   let collisions: UnmanagedCollision[];
   try {
-    collisions = await findUnmanagedCollisions(
-      bridge,
+    collisions = await bridge.findUnmanagedCollisions(
       installation.skills.map((skill) => skill.name),
-      enabledTargets.filter((target) =>
-        installation.targetIds.includes(target.id)
-      )
+      installation.targetIds
     );
   } catch (error) {
     showInstallProblem(preview, enabledTargets, installation, error);
@@ -329,6 +323,7 @@ async function resolveCollision(overwrite: boolean) {
     </template>
     <UnmanagedCollisionDialog
       v-if="state.step === 'choosing'"
+      :key="`${state.collisions[0].skillName}:${state.collisions[0].target.id}`"
       :skill-name="state.collisions[0].skillName"
       :target-name="state.collisions[0].target.name"
       @skip="resolveCollision(false)"

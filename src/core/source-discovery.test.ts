@@ -1,6 +1,6 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { SourcePreview } from "./api";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn } from "./testing/folder-files";
@@ -112,6 +112,81 @@ describe("discovering every Skill in a multi-skill Source", () => {
       files: ["SKILL.md", "examples/demo/SKILL.md"],
       source: { path: "", treeSha: commit.treeSha },
     });
+  });
+
+  it("keeps searching beneath invalid and unsupported ancestors, stopping at a valid Skill", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: {
+        "SKILL.md": skillMarkdown("name: broken"),
+        "tools/SKILL.md": pdfToolsSkill,
+        "tools/broken-link": { content: "../other", symlink: true },
+        "tools/pdf/SKILL.md": pdfToolsSkill,
+        "tools/pdf/demo/SKILL.md": releaseNotesSkill,
+        "notes/SKILL.md": releaseNotesSkill,
+      },
+    });
+    const preview = await sandbox.launchEngine().previewSource("acme/skills");
+    expect(preview.skills.map((skill) => skill.source.path)).toEqual([
+      "notes",
+      "tools/pdf",
+    ]);
+    expect(preview.rejectedFolders.map((folder) => folder.path)).toEqual([
+      "",
+      "tools",
+    ]);
+    expect(findSkill(preview, "pdf-tools").files).toContain("demo/SKILL.md");
+  });
+
+  it("keeps valid descendants of a parent with malformed frontmatter", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: { "SKILL.md": "missing frontmatter", ...acmeSkillsFiles },
+    });
+    const preview = await sandbox.launchEngine().previewSource("acme/skills");
+    expect(skillNamesIn(preview)).toEqual(["pdf-tools", "release-notes"]);
+    expect(preview.rejectedFolders).toEqual([
+      { path: "", problem: expect.stringContaining("frontmatter") },
+    ]);
+  });
+
+  it("bounds simultaneous entry-point downloads and reports a failed folder alongside the rest", async ({
+    onTestFinished,
+  }) => {
+    const count = 20;
+    sandbox.github.publish("acme/skills", {
+      files: Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [
+          `folder-${index}/SKILL.md`,
+          pdfToolsSkill,
+        ])
+      ),
+    });
+    let active = 0;
+    let peak = 0;
+    const fetch = globalThis.fetch;
+    const spy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        if (!String(input).endsWith("/SKILL.md")) return fetch(input, init);
+        peak = Math.max(peak, ++active);
+        try {
+          const response = await fetch(input, init);
+          if (String(input).endsWith("/folder-3/SKILL.md")) {
+            await response.body?.cancel();
+            return new Response(null, { status: 404 });
+          }
+          return response;
+        } finally {
+          active--;
+        }
+      });
+    onTestFinished(() => spy.mockRestore());
+    const preview = await sandbox.launchEngine().previewSource("acme/skills");
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThan(count);
+    expect(preview.skills).toHaveLength(count - 1);
+    expect(preview.rejectedFolders).toEqual([
+      { path: "folder-3", problem: expect.stringContaining("404") },
+    ]);
   });
 
   it("lists folders that can't be installed, with the reason, next to the valid Skills", async () => {
@@ -276,10 +351,9 @@ describe("discovering every Skill in a multi-skill Source", () => {
       },
       { name: "release-notes", activeTargets: [{ id: "cursor" }] },
     ]);
-    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([
-      "pdf-tools",
-      "release-notes",
-    ]);
+    expect(
+      (await readdir(sandbox.skillsFolderOf("cursor"))).toSorted()
+    ).toEqual(["pdf-tools", "release-notes"]);
   });
 
   it("installs none of the chosen Skills when one of them can't be placed", async () => {
@@ -368,6 +442,36 @@ describe("scoping discovery to a linked folder", () => {
     });
   });
 
+  it.each(["", "skills/"])(
+    "requires an exact entry point for a blob link at %s",
+    async (folder) => {
+      sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+      await expect(
+        sandbox
+          .launchEngine()
+          .previewSource(
+            `https://github.com/acme/skills/blob/main/${folder}SKILL.md`
+          )
+      ).rejects.toThrow("There's no SKILL.md file");
+    }
+  );
+
+  it("reports only the requested invalid entry point for a blob link", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: {
+        "skills/SKILL.md": skillMarkdown("name: broken"),
+        ...acmeSkillsFiles,
+      },
+    });
+    await expect(
+      sandbox
+        .launchEngine()
+        .previewSource(
+          "https://github.com/acme/skills/blob/main/skills/SKILL.md"
+        )
+    ).rejects.toThrow("needs a description");
+  });
+
   it("installs a Skill from a linked folder with only that folder's files", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
     await sandbox.enableTargets("claude-code");
@@ -426,7 +530,12 @@ describe("scoping discovery to a linked folder", () => {
 });
 
 describe("default-branch-only links", () => {
-  it("accepts a link to a repository's default branch, including one whose name contains slashes", async () => {
+  it.each([
+    "tree/release/2.0/skills/release-notes",
+    "tree/release%2F2.0/skills/release-notes",
+    "blob/release/2.0/skills/release-notes/SKILL.md",
+    "blob/release%2F2.0/skills/release-notes/SKILL.md",
+  ])("accepts slashes in the default branch for %s", async (link) => {
     const release = sandbox.github.publish("acme/skills", {
       defaultBranch: "release/2.0",
       files: acmeSkillsFiles,
@@ -434,9 +543,7 @@ describe("default-branch-only links", () => {
 
     const preview = await sandbox
       .launchEngine()
-      .previewSource(
-        "https://github.com/acme/skills/tree/release/2.0/skills/release-notes"
-      );
+      .previewSource(`https://github.com/acme/skills/${link}`);
 
     expect(preview).toMatchObject({
       path: "skills/release-notes",
@@ -533,6 +640,15 @@ describe("default-branch-only links", () => {
   ])(
     "explains that only the default branch is supported when given %s",
     async (_kind, link, refKind) => {
+      const engine = sandbox.launchEngine();
+      sandbox.github.publish("acme/pdf-tools", {
+        files: { "SKILL.md": pdfToolsSkill },
+        defaultBranch: "trunk",
+      });
+      await expect(engine.previewSource(link)).rejects.toThrow(
+        `default branch (trunk), not from a specific ${refKind}`
+      );
+      sandbox.github.simulateRateLimit();
       await expect(sandbox.launchEngine().previewSource(link)).rejects.toThrow(
         `loadout only installs Skills from a repository's default branch, not from a specific ${refKind}. Paste a link to the repository or a folder on its default branch instead.`
       );

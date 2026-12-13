@@ -14,6 +14,7 @@ export type {
   Target,
   TargetPause,
   TargetReference,
+  UnmanagedCollision,
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "../core/api";
@@ -31,6 +32,7 @@ export const loadoutBridgeChannels = {
   listLibrarySkills: "loadout:list-library-skills",
   setSkillActiveInTarget: "loadout:set-skill-active-in-target",
   removeSkillFromLibrary: "loadout:remove-skill-from-library",
+  findUnmanagedCollisions: "loadout:find-unmanaged-collisions",
   listUnmanagedSkills: "loadout:list-unmanaged-skills",
   openUnmanagedSkillFolder: "loadout:open-unmanaged-skill-folder",
   removeUnmanagedSkill: "loadout:remove-unmanaged-skill",

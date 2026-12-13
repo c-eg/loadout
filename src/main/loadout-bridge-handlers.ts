@@ -2,6 +2,7 @@ import type { IpcMain } from "electron";
 import { messageOf } from "../shared/error-message";
 import {
   loadoutBridgeChannels,
+  type BuiltInTargetId,
   type InstallSkillRequest,
   type LoadoutBridge,
   type LoadoutBridgeResponse,
@@ -53,6 +54,11 @@ export function registerLoadoutBridgeHandlers(
     loadoutBridgeChannels.removeSkillFromLibrary,
     (_event, skillName: string) =>
       respond(() => bridge.removeSkillFromLibrary(skillName))
+  );
+  ipcMain.handle(
+    loadoutBridgeChannels.findUnmanagedCollisions,
+    (_event, skillNames: string[], targetIds: BuiltInTargetId[]) =>
+      respond(() => bridge.findUnmanagedCollisions(skillNames, targetIds))
   );
   ipcMain.handle(loadoutBridgeChannels.listUnmanagedSkills, () =>
     respond(() => bridge.listUnmanagedSkills())

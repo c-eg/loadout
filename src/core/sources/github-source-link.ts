@@ -1,7 +1,7 @@
 import { skillEntryPoint } from "../skills/skill-folder";
 
 export type GitHubSourceLinkTarget =
-  | { kind: "tree"; segments: string[] }
+  | { kind: "tree" | "entry-point"; segments: string[] }
   | { kind: "unsupported-ref"; refKind: "commit" | "tag" };
 
 export interface GitHubSourceLink {
@@ -46,7 +46,7 @@ function parseLinkTarget(
       return rest.length > 0 ? { kind: "tree", segments: rest } : undefined;
     case "blob":
       return rest.length > 1 && rest.at(-1) === skillEntryPoint
-        ? { kind: "tree", segments: rest.slice(0, -1) }
+        ? { kind: "entry-point", segments: rest.slice(0, -1) }
         : undefined;
     case "commit":
       return rest.length === 1

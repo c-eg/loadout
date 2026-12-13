@@ -1,11 +1,14 @@
 import { lstat, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { messageOf } from "../shared/error-message";
 import type {
   BuiltInTargetId,
   CoreEngine,
+  InstallSkillRequest,
   LibrarySkill,
   Target,
   TargetPause,
+  UnmanagedCollision,
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "./api";
@@ -28,7 +31,11 @@ import {
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
-import { inspectSkill, type InspectedSkill } from "./skills/skill-inspector";
+import {
+  inspectSkill,
+  isValidSkillName,
+  type InspectedSkill,
+} from "./skills/skill-inspector";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
 import {
@@ -48,6 +55,13 @@ export interface CoreEngineOptions {
   host: HostEnvironment;
   sourceAdapter: SourceAdapter;
   fileManager: FileManager;
+}
+
+interface DownloadedSkill extends InstallSkillRequest {
+  name: string;
+  description: string;
+  files: SkillFile[];
+  contentHash: string;
 }
 
 interface PlannedCopy {
@@ -99,9 +113,25 @@ async function placeCopies(
     }
     await recordPlacement();
   } catch (error) {
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       placements.map((placement) => placement.rollBack())
     );
+    const failures = results.flatMap((result, index) => {
+      if (result.status === "fulfilled") {
+        return [];
+      }
+      const { folder, displacedFolder } = placements[index]!;
+      const original = displacedFolder
+        ? ` Original preserved at ${displacedFolder}.`
+        : "";
+      return [`${folder} (${messageOf(result.reason)})${original}`];
+    });
+    if (failures.length > 0) {
+      throw new Error(
+        `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
+        { cause: error }
+      );
+    }
     throw error;
   }
   await Promise.allSettled(placements.map((placement) => placement.commit()));
@@ -229,7 +259,7 @@ export function createCoreEngine({
     join(dataDir, "library.json")
   );
   const libraryFolder = join(dataDir, "library");
-  const runLibraryChangesSerially = createSerialQueue();
+  const runChangesSerially = createSerialQueue();
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
     return builtInTargetPresets.map((preset) => ({
@@ -289,26 +319,28 @@ export function createCoreEngine({
       return describeAllTargets();
     },
 
-    async setTargetEnabled(targetId, enabled) {
-      const resolvedTargets = resolveBuiltInTargets();
-      const entry = resolveTargetById(resolvedTargets, targetId);
-      const clashes = await detectSkillsFolderClashes(resolvedTargets, host);
-      const pause = clashes.get(entry.preset.id);
-      if (pause) {
-        throw new Error(pause.explanation);
-      }
-      if (enabled) {
-        if (!(await anyTargetMarkerExists(entry.paths.detectionPaths))) {
-          throw new Error(
-            `Cannot enable undetected Target: ${entry.preset.name}`
-          );
+    setTargetEnabled(targetId, enabled) {
+      return runChangesSerially(async () => {
+        const resolvedTargets = resolveBuiltInTargets();
+        const entry = resolveTargetById(resolvedTargets, targetId);
+        const clashes = await detectSkillsFolderClashes(resolvedTargets, host);
+        const pause = clashes.get(entry.preset.id);
+        if (pause) {
+          throw new Error(pause.explanation);
         }
-      }
-      const settings = await targetSettings.saveEnabledChoice(
-        entry.preset.id,
-        enabled
-      );
-      return describeTarget(entry, settings);
+        if (enabled) {
+          if (!(await anyTargetMarkerExists(entry.paths.detectionPaths))) {
+            throw new Error(
+              `Cannot enable undetected Target: ${entry.preset.name}`
+            );
+          }
+        }
+        const settings = await targetSettings.saveEnabledChoice(
+          entry.preset.id,
+          enabled
+        );
+        return describeTarget(entry, settings);
+      });
     },
 
     async previewSource(sourceInput) {
@@ -316,8 +348,24 @@ export function createCoreEngine({
       return previewDiscoveredSkills(discovery, await libraryManifest.read());
     },
 
-    installSkills(requests) {
-      return runLibraryChangesSerially(async () => {
+    async installSkills(requests) {
+      // Downloads can take minutes. Let Target choices and other Library
+      // changes finish while waiting, then plan against the latest state.
+      const downloads: DownloadedSkill[] = [];
+      for (const request of requests) {
+        const files = await sourceAdapter.fetchPreviewedRevision(
+          request.source
+        );
+        const { name, description } = inspectValidSkill(files);
+        downloads.push({
+          ...request,
+          files,
+          name,
+          description,
+          contentHash: hashSkillFiles(files),
+        });
+      }
+      return runChangesSerially(async () => {
         const [snapshot, manifest] = await Promise.all([
           loadTargetSnapshot(),
           libraryManifest.read(),
@@ -326,15 +374,17 @@ export function createCoreEngine({
         const plannedCopies: PlannedCopy[] = [];
         for (const {
           source,
+          files,
+          name,
+          description,
+          contentHash,
           targetIds,
           overwriteUnmanagedSkillIn = [],
-        } of requests) {
+        } of downloads) {
           const uniqueTargetIds = [...new Set(targetIds)];
           const targets = await Promise.all(
             uniqueTargetIds.map((targetId) => enabledTarget(targetId, snapshot))
           );
-          const files = await sourceAdapter.fetchPinned(source);
-          const { name, description } = inspectValidSkill(files);
           assertNewToLibrary(manifest, name, source);
           if (skills.some((skill) => skill.name === name)) {
             throw new Error(
@@ -359,7 +409,6 @@ export function createCoreEngine({
               ),
             });
           }
-          const contentHash = hashSkillFiles(files);
           skills.push({
             name,
             description,
@@ -384,7 +433,7 @@ export function createCoreEngine({
     },
 
     setSkillActiveInTarget(change) {
-      return runLibraryChangesSerially(async () => {
+      return runChangesSerially(async () => {
         const skill = await requireLibrarySkill(change.skillName);
         const target = await enabledTarget(
           change.targetId,
@@ -432,7 +481,7 @@ export function createCoreEngine({
     },
 
     removeSkillFromLibrary(skillName) {
-      return runLibraryChangesSerially(async () => {
+      return runChangesSerially(async () => {
         const skill = await requireLibrarySkill(skillName);
         const placedTargets = (await listEnabledTargets()).filter((target) =>
           isPlacedIn(skill, target.id)
@@ -445,6 +494,40 @@ export function createCoreEngine({
         await removeSkillFolder(join(libraryFolder, skill.name));
         await libraryManifest.removeSkill(skill.name);
       });
+    },
+
+    async findUnmanagedCollisions(skillNames, targetIds) {
+      const [targets, manifest] = await Promise.all([
+        listEnabledTargets(),
+        libraryManifest.read(),
+      ]);
+      const selected = targets.filter((target) =>
+        targetIds.includes(target.id)
+      );
+      const collisions: UnmanagedCollision[] = [];
+      for (const skillName of new Set(skillNames)) {
+        if (!isValidSkillName(skillName)) {
+          continue;
+        }
+        const managed = manifest.findSkill(skillName);
+        for (const target of selected) {
+          if (
+            isToolOwnedFolder(target.id, skillName) ||
+            (managed && isPlacedIn(managed, target.id))
+          ) {
+            continue;
+          }
+          // Ask the filesystem about the exact placement path. Case sensitivity
+          // can vary by volume even on the same computer.
+          if (await isSkillFolder(join(target.skillsFolder, skillName))) {
+            collisions.push({
+              skillName,
+              target: { id: target.id, name: target.name },
+            });
+          }
+        }
+      }
+      return collisions;
     },
 
     async listUnmanagedSkills() {
@@ -464,7 +547,7 @@ export function createCoreEngine({
     },
 
     removeUnmanagedSkill(reference) {
-      return runLibraryChangesSerially(async () => {
+      return runChangesSerially(async () => {
         const { folder } = await findUnmanagedSkill(reference);
         await removeSkillFolder(folder);
       });

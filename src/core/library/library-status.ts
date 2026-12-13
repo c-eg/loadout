@@ -1,5 +1,5 @@
 import type { LibraryStatus, SkillSource } from "../api";
-import { describeSourceLocation } from "../sources/source-adapter";
+import { describeSourceLocation } from "../../shared/source-location";
 import type { LibraryManifest } from "./library-manifest-file";
 
 function isSameSkillSource(a: SkillSource, b: SkillSource): boolean {

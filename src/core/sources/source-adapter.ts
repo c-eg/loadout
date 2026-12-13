@@ -1,4 +1,5 @@
-import type { LinkedSource, SkillSource } from "../api";
+import type { LinkedSource, RejectedSkillFolder, SkillSource } from "../api";
+import type { InspectedSkill } from "../skills/skill-inspector";
 
 export interface SkillFile {
   path: string;
@@ -6,27 +7,12 @@ export interface SkillFile {
   executable: boolean;
 }
 
-export type DiscoveredSkillFolder =
-  | {
-      supported: true;
-      source: SkillSource;
-      paths: string[];
-      entryPoint: Uint8Array;
-    }
-  | { supported: false; path: string; problem: string };
-
 export interface SourceDiscovery extends LinkedSource {
-  skillFolders: DiscoveredSkillFolder[];
-}
-
-export function describeSourceLocation({
-  repository,
-  path,
-}: Pick<LinkedSource, "repository" | "path">): string {
-  return path === "" ? repository : `the ${path} folder of ${repository}`;
+  skills: (InspectedSkill & { source: SkillSource })[];
+  rejectedFolders: RejectedSkillFolder[];
 }
 
 export interface SourceAdapter {
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
-  fetchPinned(source: SkillSource): Promise<SkillFile[]>;
+  fetchPreviewedRevision(source: SkillSource): Promise<SkillFile[]>;
 }

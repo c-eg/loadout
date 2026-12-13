@@ -5,7 +5,8 @@ import type {
   SourcePreview,
 } from "../../../shared/loadout-bridge";
 import SkillChoiceDetails from "./SkillChoiceDetails.vue";
-import { describeSourceLocation, isNewToLibrary } from "./skill-source";
+import { describeSourceLocation } from "../../../shared/source-location";
+import { isNewToLibrary } from "./skill-source";
 import SourceFacts from "./SourceFacts.vue";
 
 type SkillChoiceEntry =
@@ -90,7 +91,11 @@ function toggleSkill(skill: SkillPreview) {
     <ul class="skill-choices">
       <template
         v-for="entry in entries"
-        :key="entry.kind === 'single' ? entry.skill.source.path : entry.name"
+        :key="
+          entry.kind === 'single'
+            ? `single:${entry.skill.source.path}`
+            : `group:${entry.name}`
+        "
       >
         <li
           v-if="entry.kind === 'single'"
@@ -148,7 +153,8 @@ function toggleSkill(skill: SkillPreview) {
     </h3>
     <ul class="file-list">
       <li v-for="folder in preview.rejectedFolders" :key="folder.path">
-        <code>{{ folder.path }}</code>: {{ folder.problem }}
+        <code>{{ folder.path || "Repository root" }}</code>:
+        {{ folder.problem }}
       </li>
     </ul>
   </section>

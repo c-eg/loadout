@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
@@ -376,6 +377,7 @@ describe("Add Skill from a multi-skill Source", () => {
     ).toBeInTheDocument();
     expect(within(pdfTools).getByText("skills/pdf-tools")).toBeInTheDocument();
     expect(within(pdfTools).queryByRole("note")).not.toBeInTheDocument();
+    await user.click(within(pdfTools).getByText("2 files"));
     expect(
       listedTexts(within(pdfTools).getByRole("list", { name: "Files" }))
     ).toEqual(["SKILL.md", "reference/forms.md"]);
@@ -479,6 +481,101 @@ describe("Add Skill from a multi-skill Source", () => {
       )
     ).toHaveRole("status");
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+  });
+
+  it("resets focus for each collision and asks again on retry after mixed choices", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const own = { "SKILL.md": "my version" };
+    const pdf = await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
+    const notes = await sandbox.seedTargetFolder(
+      "cursor",
+      "release-notes",
+      own
+    );
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      "notes.md": "not a Skill",
+    });
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/skills");
+    const checklist = await screen.findByRole("group", { name: /^Skills in / });
+    for (const name of ["pdf-tools", "release-notes"]) {
+      await user.click(within(checklist).getByRole("checkbox", { name }));
+    }
+    async function resolveBoth() {
+      await user.click(
+        screen.getByRole("button", { name: "Install 2 Skills" })
+      );
+      const first = await screen.findByRole("alertdialog", {
+        name: /named pdf-tools/,
+      });
+      expect(
+        within(first).getByRole("button", { name: "Skip that Target" })
+      ).toHaveFocus();
+      await user.click(
+        within(first).getByRole("button", {
+          name: "Overwrite unmanaged folder",
+        })
+      );
+      const second = await screen.findByRole("alertdialog", {
+        name: /named release-notes/,
+      });
+      expect(
+        within(second).getByRole("button", { name: "Skip that Target" })
+      ).toHaveFocus();
+      await user.keyboard("{Enter}");
+    }
+    await resolveBoth();
+    expect(await screen.findByRole("alert")).toHaveTextContent("isn't a Skill");
+    expect(await filesIn(pdf)).toEqual(own);
+    await user.click(screen.getByRole("checkbox", { name: "Claude Code" }));
+    await resolveBoth();
+    expect(
+      await screen.findByText(
+        "pdf-tools was installed in Cursor. release-notes was added to your Library."
+      )
+    ).toHaveRole("status");
+    expect(await filesIn(pdf)).toEqual(pdfToolsFiles);
+    expect(await filesIn(notes)).toEqual(own);
+  });
+
+  it("prompts for a case-only collision exactly when the Target resolves both spellings to the same folder", async () => {
+    await sandbox.enableTargets("cursor");
+    const own = { "SKILL.md": "my version" };
+    const folder = await sandbox.seedTargetFolder("cursor", "PDF-Tools", own);
+    const skillsFolder = sandbox.skillsFolderOf("cursor");
+    const sameFolder = await readdir(join(skillsFolder, "pdf-tools")).then(
+      () => true,
+      () => false
+    );
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+    await user.click(
+      await screen.findByRole("button", { name: "Install Skill" })
+    );
+    if (sameFolder) {
+      const dialog = await screen.findByRole("alertdialog", {
+        name: /Cursor.*pdf-tools/,
+      });
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: "Overwrite unmanaged folder",
+        })
+      );
+    }
+    expect(
+      await screen.findByText("pdf-tools was installed in Cursor.")
+    ).toHaveRole("status");
+    expect((await readdir(skillsFolder)).toSorted()).toEqual(
+      sameFolder ? ["pdf-tools"] : ["PDF-Tools", "pdf-tools"]
+    );
+    expect(await filesIn(folder)).toEqual(sameFolder ? pdfToolsFiles : own);
+    expect(await filesIn(join(skillsFolder, "pdf-tools"))).toEqual(
+      pdfToolsFiles
+    );
   });
 
   it("lists folders that can't be installed, with the reason", async () => {

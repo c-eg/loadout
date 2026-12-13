@@ -85,6 +85,11 @@ export interface LibrarySkill {
   activeTargets: Pick<Target, "id" | "name">[];
 }
 
+export interface UnmanagedCollision {
+  skillName: string;
+  target: TargetReference;
+}
+
 export interface UnmanagedSkill {
   name: string;
   folder: string;
@@ -113,6 +118,10 @@ export interface CoreEngine {
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
   removeSkillFromLibrary(skillName: string): Promise<void>;
+  findUnmanagedCollisions(
+    skillNames: string[],
+    targetIds: BuiltInTargetId[]
+  ): Promise<UnmanagedCollision[]>;
   listUnmanagedSkills(): Promise<UnmanagedSkill[]>;
   openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
   removeUnmanagedSkill(skill: UnmanagedSkillReference): Promise<void>;

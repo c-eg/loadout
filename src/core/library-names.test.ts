@@ -1,3 +1,4 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
@@ -26,6 +27,41 @@ async function expectLibraryToHoldOriginalPdfTools() {
 }
 
 describe("re-adding a Skill from the same Source", () => {
+  it("recognizes legacy root Sources and preserves their placements when adding a second Skill", async () => {
+    await sandbox.enableTargets("cursor");
+    const original = await sandbox.installSkill(
+      "acme/pdf-tools",
+      pdfToolsFiles,
+      ["cursor"]
+    );
+    const path = join(sandbox.dataDir, "library.json");
+    const legacy = JSON.parse(
+      await readFile(path, "utf8"),
+      (key, value: unknown) => (key === "path" ? undefined : value)
+    ) as unknown;
+    await writeFile(path, JSON.stringify(legacy));
+    const restarted = sandbox.launchEngine();
+    expect(
+      (await previewOnlySkill(restarted, "acme/pdf-tools")).libraryStatus.kind
+    ).toBe("already-in-library");
+    sandbox.github.publish("acme/other", {
+      files: {
+        "tools/SKILL.md": skillMarkdown(
+          "name: release-notes\ndescription: Drafts notes."
+        ),
+      },
+    });
+    const { source } = await previewOnlySkill(restarted, "acme/other");
+    await restarted.installSkills([{ source, targetIds: [] }]);
+    expect(await sandbox.launchEngine().listLibrarySkills()).toEqual([
+      original,
+      expect.objectContaining({ name: "release-notes" }),
+    ]);
+    expect(
+      await filesIn(join(sandbox.skillsFolderOf("cursor"), original.name))
+    ).toEqual(pdfToolsFiles);
+  });
+
   it.each([
     "acme/pdf-tools",
     "https://github.com/ACME/PDF-Tools",

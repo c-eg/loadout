@@ -53,7 +53,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isValidSkillName(name: unknown): name is string {
+export function isValidSkillName(name: unknown): name is string {
   return (
     typeof name === "string" &&
     name.length <= maxSkillNameLength &&
