@@ -1,4 +1,4 @@
-import type { BuiltInTargetId, SkillSource } from "../api";
+import type { BuiltInTargetId, SkillSource, SkillSourceRef } from "../api";
 import { createSerialQueue } from "../serial-queue";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
@@ -29,19 +29,23 @@ export interface LibraryManifest {
 
 export interface LibraryManifestFile {
   read(): Promise<LibraryManifest>;
-  addSkill(skill: ManagedSkill): Promise<void>;
+  addSkills(skills: ManagedSkill[]): Promise<void>;
   addPlacement(skillName: string, placement: SkillPlacement): Promise<void>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
   removeSkill(skillName: string): Promise<void>;
 }
 
-interface SkillSourceJson {
+type SkillSourceJson = {
   repository: string;
   url: string;
-  branch: string;
+  // Manifests written before Sources could be scoped to a folder have no path.
+  path?: string;
   commitSha: string;
   treeSha: string;
-}
+} & (
+  | { branch: string; pinnedRef?: undefined }
+  | { pinnedRef: string; branch?: undefined }
+);
 
 interface ManagedSkillJson {
   description: string;
@@ -56,15 +60,27 @@ interface LibraryManifestJson {
 
 const emptyManifestJson: LibraryManifestJson = { skills: {} };
 
-function copySourceFields(source: SkillSourceJson): SkillSource {
-  const { repository, url, branch, commitSha, treeSha } = source;
-  return { repository, url, branch, commitSha, treeSha };
+function toSkillSourceJson(source: SkillSource): SkillSourceJson {
+  const { repository, url, path, ref, commitSha, treeSha } = source;
+  const base = { repository, url, path, commitSha, treeSha };
+  return ref.kind === "branch"
+    ? { ...base, branch: ref.name }
+    : { ...base, pinnedRef: ref.name };
+}
+
+function toSkillSource(json: SkillSourceJson): SkillSource {
+  const { repository, url, path = "", commitSha, treeSha } = json;
+  const ref: SkillSourceRef =
+    json.pinnedRef === undefined
+      ? { kind: "branch", name: json.branch }
+      : { kind: "pinned", name: json.pinnedRef };
+  return { repository, url, path, ref, commitSha, treeSha };
 }
 
 function toManagedSkillJson(skill: ManagedSkill): ManagedSkillJson {
   return {
     description: skill.description,
-    source: copySourceFields(skill.source),
+    source: toSkillSourceJson(skill.source),
     contentHash: skill.contentHash,
     targets: Object.fromEntries(
       skill.placements.map(({ targetId, contentHash }) => [
@@ -90,7 +106,7 @@ function toManagedSkill(name: string, json: ManagedSkillJson): ManagedSkill {
   return {
     name,
     description: json.description,
-    source: copySourceFields(json.source),
+    source: toSkillSource(json.source),
     contentHash: json.contentHash,
     placements,
   };
@@ -129,10 +145,12 @@ export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
     async read() {
       return toLibraryManifest(await readManifestJson());
     },
-    addSkill(skill) {
+    addSkills(added) {
       return updateSkills((skills) => ({
         ...skills,
-        [skill.name]: toManagedSkillJson(skill),
+        ...Object.fromEntries(
+          added.map((skill) => [skill.name, toManagedSkillJson(skill)])
+        ),
       }));
     },
     addPlacement(skillName, { targetId, contentHash }) {

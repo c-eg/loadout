@@ -103,18 +103,25 @@ function parseFrontmatter(block: string): FrontmatterParse {
   }
 }
 
-export function inspectSkill(files: SkillFile[]): SkillInspection {
-  const unsafePath = findUnsafeSkillFilePath(files.map((file) => file.path));
+export function inspectSkillFiles(files: SkillFile[]): SkillInspection {
+  return inspectSkill(
+    files.map((file) => file.path),
+    files.find((file) => file.path === skillEntryPoint)?.content
+  );
+}
+
+export function inspectSkill(
+  filePaths: string[],
+  entryPoint: Uint8Array | undefined
+): SkillInspection {
+  const unsafePath = findUnsafeSkillFilePath(filePaths);
   if (unsafePath !== undefined) {
     return invalid(unsafeSkillFilePathMessage(unsafePath));
   }
-  const entryPoint = files.find((file) => file.path === skillEntryPoint);
   if (!entryPoint) {
-    return invalid("There's no SKILL.md file at the top level of this Source.");
+    return invalid("There's no SKILL.md file at the top level of this Skill.");
   }
-  const block = frontmatterBlockOf(
-    new TextDecoder().decode(entryPoint.content)
-  );
+  const block = frontmatterBlockOf(new TextDecoder().decode(entryPoint));
   if (block === undefined) {
     return invalid(
       "SKILL.md must start with YAML frontmatter between two --- lines."
@@ -147,7 +154,7 @@ export function inspectSkill(files: SkillFile[]): SkillInspection {
       `SKILL.md frontmatter description must be ${maxDescriptionLength.toLocaleString("en-US")} characters or fewer.`
     );
   }
-  const paths = files.map((file) => file.path).toSorted();
+  const paths = filePaths.toSorted();
   return {
     valid: true,
     skill: {

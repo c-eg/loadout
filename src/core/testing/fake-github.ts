@@ -12,18 +12,21 @@ export type FakeFile =
 export interface FakeRepository {
   files: Record<string, FakeFile>;
   defaultBranch?: string;
+  branch?: string;
   truncated?: boolean;
 }
 
 export interface FakeCommit {
   commitSha: string;
   treeSha: string;
+  treeShaOf(folder: string): string;
 }
 
 export interface FakeGitHub {
   readonly apiBaseUrl: string;
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
+  tag(fullName: string, tagName: string, commitSha: string): void;
   simulateRateLimit(): void;
   close(): Promise<void>;
 }
@@ -38,10 +41,17 @@ interface StoredCommit {
   files: Map<string, StoredFile>;
 }
 
+interface StoredTree {
+  files: Map<string, StoredFile>;
+  truncated: boolean;
+}
+
 interface StoredRepository {
   fullName: string;
   defaultBranch: string;
   branches: Map<string, string>;
+  tags: Map<string, string>;
+  commitShas: string[];
 }
 
 interface TreeEntry {
@@ -51,6 +61,9 @@ interface TreeEntry {
   sha: string;
   size?: number;
 }
+
+const minimumShortShaLength = 7;
+const hexPattern = /^[0-9a-f]+$/i;
 
 function sha1(...parts: (string | Buffer)[]): string {
   const hash = createHash("sha1");
@@ -77,13 +90,35 @@ function parentDirectories(path: string): string[] {
   return segments.map((_, index) => segments.slice(0, index + 1).join("/"));
 }
 
-function treeEntriesFor(files: Map<string, StoredFile>): TreeEntry[] {
+function filesInFolder(
+  files: Map<string, StoredFile>,
+  folder: string
+): Map<string, StoredFile> {
+  const prefix = `${folder}/`;
+  return new Map(
+    [...files]
+      .filter(([path]) => path.startsWith(prefix))
+      .map(([path, file]) => [path.slice(prefix.length), file])
+  );
+}
+
+function treeShaFor(files: Map<string, StoredFile>): string {
+  const lines = [...files]
+    .map(([path, file]) => `${file.mode} ${gitBlobSha(file.content)} ${path}`)
+    .toSorted();
+  return sha1(`tree\n${lines.join("\n")}`);
+}
+
+function treeEntriesFor(
+  files: Map<string, StoredFile>,
+  recursive: boolean
+): TreeEntry[] {
   const directories = new Set([...files.keys()].flatMap(parentDirectories));
   const directoryEntries: TreeEntry[] = [...directories].map((path) => ({
     path,
     mode: "040000",
     type: "tree",
-    sha: sha1(`tree ${path}`),
+    sha: treeShaFor(filesInFolder(files, path)),
   }));
   const blobEntries: TreeEntry[] = [...files].map(([path, file]) => ({
     path,
@@ -92,9 +127,9 @@ function treeEntriesFor(files: Map<string, StoredFile>): TreeEntry[] {
     sha: gitBlobSha(file.content),
     size: file.content.length,
   }));
-  return [...directoryEntries, ...blobEntries].toSorted((a, b) =>
-    a.path < b.path ? -1 : 1
-  );
+  return [...directoryEntries, ...blobEntries]
+    .filter((entry) => recursive || !entry.path.includes("/"))
+    .toSorted((a, b) => (a.path < b.path ? -1 : 1));
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown) {
@@ -110,17 +145,95 @@ function sendNotFound(response: ServerResponse) {
   });
 }
 
+function findCommitShaByPrefix(
+  repository: StoredRepository,
+  ref: string
+): string | undefined {
+  if (ref.length < minimumShortShaLength || !hexPattern.test(ref)) {
+    return undefined;
+  }
+  const prefix = ref.toLowerCase();
+  return repository.commitShas.find((sha) => sha.startsWith(prefix));
+}
+
 export async function startFakeGitHub(): Promise<FakeGitHub> {
   const repositories = new Map<string, StoredRepository>();
   const commits = new Map<string, StoredCommit>();
-  const trees = new Map<string, { entries: TreeEntry[]; truncated: boolean }>();
+  const trees = new Map<string, StoredTree>();
   let commitCount = 0;
   let rateLimited = false;
 
   const findRepository = (owner: string, repo: string) =>
     repositories.get(`${owner}/${repo}`.toLowerCase());
 
-  function serveApi(segments: string[], response: ServerResponse) {
+  const requireRepository = (fullName: string): StoredRepository => {
+    const repository = repositories.get(fullName.toLowerCase());
+    if (!repository) {
+      throw new Error(`Publish ${fullName} to the fake GitHub first.`);
+    }
+    return repository;
+  };
+
+  function storeTree(files: Map<string, StoredFile>, truncated: boolean) {
+    const treeSha = treeShaFor(files);
+    trees.set(treeSha, { files, truncated });
+    return treeSha;
+  }
+
+  function resolveCommitSha(
+    repository: StoredRepository,
+    ref: string
+  ): string | undefined {
+    return (
+      repository.branches.get(ref) ??
+      repository.tags.get(ref) ??
+      findCommitShaByPrefix(repository, ref)
+    );
+  }
+
+  function sendCommit(
+    response: ServerResponse,
+    repository: StoredRepository,
+    ref: string
+  ) {
+    const commitSha = resolveCommitSha(repository, ref);
+    const commit = commitSha ? commits.get(commitSha) : undefined;
+    if (!commitSha || !commit) {
+      sendJson(response, 422, {
+        message: `No commit found for SHA: ${ref}`,
+        documentation_url: "https://docs.github.com/rest",
+        status: "422",
+      });
+      return;
+    }
+    sendJson(response, 200, {
+      sha: commitSha,
+      commit: { tree: { sha: commit.treeSha } },
+    });
+  }
+
+  function sendBranch(
+    response: ServerResponse,
+    repository: StoredRepository,
+    branch: string
+  ) {
+    const commitSha = repository.branches.get(branch);
+    const commit = commitSha ? commits.get(commitSha) : undefined;
+    if (!commitSha || !commit) {
+      sendJson(response, 404, { message: "Branch not found", status: "404" });
+      return;
+    }
+    sendJson(response, 200, {
+      name: branch,
+      commit: { sha: commitSha, commit: { tree: { sha: commit.treeSha } } },
+    });
+  }
+
+  function serveApi(
+    segments: string[],
+    query: URLSearchParams,
+    response: ServerResponse
+  ) {
     if (rateLimited) {
       response.writeHead(403, {
         "content-type": "application/json",
@@ -145,18 +258,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       });
       return;
     }
-    if (rest[0] === "branches" && rest.length === 2) {
-      const branch = rest[1] ?? "";
-      const commitSha = repository.branches.get(branch);
-      const commit = commitSha ? commits.get(commitSha) : undefined;
-      if (!commitSha || !commit) {
-        sendJson(response, 404, { message: "Branch not found", status: "404" });
-        return;
-      }
-      sendJson(response, 200, {
-        name: branch,
-        commit: { sha: commitSha, commit: { tree: { sha: commit.treeSha } } },
-      });
+    if (rest[0] === "branches" && rest.length >= 2) {
+      sendBranch(response, repository, rest.slice(1).join("/"));
+      return;
+    }
+    if (rest[0] === "commits" && rest.length >= 2) {
+      sendCommit(response, repository, rest.slice(1).join("/"));
       return;
     }
     if (rest[0] === "git" && rest[1] === "trees" && rest.length === 3) {
@@ -166,10 +273,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         sendNotFound(response);
         return;
       }
+      const recursive = query.has("recursive");
       sendJson(response, 200, {
         sha: treeSha,
-        tree: tree.entries,
-        truncated: tree.truncated,
+        tree: treeEntriesFor(tree.files, recursive),
+        truncated: recursive && tree.truncated,
       });
       return;
     }
@@ -198,7 +306,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         .filter(Boolean)
         .map(decodeURIComponent);
       if (area === "api") {
-        serveApi(segments, response);
+        serveApi(segments, url.searchParams, response);
       } else if (area === "raw") {
         serveRaw(segments, response);
       } else {
@@ -216,25 +324,51 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     apiBaseUrl: `${origin}/api`,
     rawBaseUrl: `${origin}/raw`,
 
-    publish(fullName, { files, defaultBranch = "main", truncated = false }) {
+    publish(
+      fullName,
+      { files, defaultBranch = "main", branch, truncated = false }
+    ) {
       const storedFiles = new Map(
         Object.entries(files).map(([path, file]) => [path, toStoredFile(file)])
       );
-      const entries = treeEntriesFor(storedFiles);
-      const treeSha = sha1(JSON.stringify(entries));
+      const treeSha = storeTree(storedFiles, truncated);
+      const folderTreeShas = new Map(
+        [...new Set([...storedFiles.keys()].flatMap(parentDirectories))].map(
+          (folder) => [
+            folder,
+            storeTree(filesInFolder(storedFiles, folder), false),
+          ]
+        )
+      );
       commitCount += 1;
       const commitSha = sha1(`commit ${treeSha} ${commitCount}`);
-      trees.set(treeSha, { entries, truncated });
       commits.set(commitSha, { treeSha, files: storedFiles });
       const key = fullName.toLowerCase();
       const repository = repositories.get(key) ?? {
         fullName,
         defaultBranch,
         branches: new Map<string, string>(),
+        tags: new Map<string, string>(),
+        commitShas: [],
       };
-      repository.branches.set(defaultBranch, commitSha);
+      repository.branches.set(branch ?? repository.defaultBranch, commitSha);
+      repository.commitShas.push(commitSha);
       repositories.set(key, repository);
-      return { commitSha, treeSha };
+      return {
+        commitSha,
+        treeSha,
+        treeShaOf(folder) {
+          const folderTreeSha = folderTreeShas.get(folder);
+          if (!folderTreeSha) {
+            throw new Error(`The published files have no ${folder} folder.`);
+          }
+          return folderTreeSha;
+        },
+      };
+    },
+
+    tag(fullName, tagName, commitSha) {
+      requireRepository(fullName).tags.set(tagName, commitSha);
     },
 
     simulateRateLimit() {

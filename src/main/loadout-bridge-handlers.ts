@@ -32,14 +32,14 @@ export function registerLoadoutBridgeHandlers(
       respond(() => bridge.setTargetEnabled(targetId, enabled))
   );
   ipcMain.handle(
-    loadoutBridgeChannels.previewSkill,
+    loadoutBridgeChannels.previewSource,
     (_event, sourceInput: string) =>
-      respond(() => bridge.previewSkill(sourceInput))
+      respond(() => bridge.previewSource(sourceInput))
   );
   ipcMain.handle(
-    loadoutBridgeChannels.installSkill,
-    (_event, request: InstallSkillRequest) =>
-      respond(() => bridge.installSkill(request))
+    loadoutBridgeChannels.installSkills,
+    (_event, requests: InstallSkillRequest[]) =>
+      respond(() => bridge.installSkills(requests))
   );
   ipcMain.handle(loadoutBridgeChannels.listLibrarySkills, () =>
     respond(() => bridge.listLibrarySkills())

@@ -2,45 +2,88 @@
 import { computed, ref, shallowRef, useId } from "vue";
 import type {
   BuiltInTargetId,
+  InstallSkillRequest,
   LibrarySkill,
   SkillPreview,
+  SourcePreview,
   Target,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
+import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
-import { findTargetsWithUnmanagedSkill } from "./unmanaged-collisions";
+import {
+  findUnmanagedCollisions,
+  type UnmanagedCollision,
+} from "./unmanaged-collisions";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
+
+interface Installation {
+  skills: SkillPreview[];
+  targetIds: BuiltInTargetId[];
+}
+
+interface CollisionChoice extends UnmanagedCollision {
+  overwrite: boolean;
+}
 
 type AddSkillState =
   | { step: "entering-source"; problem?: string }
   | { step: "fetching" }
   | {
       step: "previewing";
-      preview: SkillPreview;
+      preview: SourcePreview;
       enabledTargets: Target[];
       problem?: string;
     }
   | {
       step: "choosing";
-      preview: SkillPreview;
+      preview: SourcePreview;
       enabledTargets: Target[];
-      collisions: [Target, ...Target[]];
-      overwriteUnmanagedSkillIn: BuiltInTargetId[];
+      installation: Installation;
+      collisions: [UnmanagedCollision, ...UnmanagedCollision[]];
+      choices: CollisionChoice[];
     }
-  | { step: "installing"; preview: SkillPreview; enabledTargets: Target[] };
+  | { step: "installing"; preview: SourcePreview; enabledTargets: Target[] };
 
 const emit = defineEmits<{
-  added: [skill: LibrarySkill];
+  added: [skills: LibrarySkill[]];
   cancel: [];
 }>();
 
 const bridge = useLoadoutBridge();
 const sourceInput = ref("");
 const selectedTargetIds = ref<BuiltInTargetId[]>([]);
+const pickedSkillNames = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
+const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
+function canInstall(skill: SkillPreview): boolean {
+  return skill.libraryStatus.kind === "not-in-library";
+}
+
+function onlySkillIn(preview: SourcePreview): SkillPreview | undefined {
+  const [skill, ...otherSkills] = preview.skills;
+  return otherSkills.length === 0 && preview.rejectedFolders.length === 0
+    ? skill
+    : undefined;
+}
+
+const shownPreview = computed(() =>
+  "preview" in state.value ? state.value.preview : undefined
+);
+const onlySkill = computed(
+  () => shownPreview.value && onlySkillIn(shownPreview.value)
+);
+const installableSkills = computed(
+  () => shownPreview.value?.skills.filter(canInstall) ?? []
+);
+const chosenSkills = computed(() =>
+  installableSkills.value.filter((skill) =>
+    pickedSkillNames.value.includes(skill.name)
+  )
+);
 const busy = computed(
   () =>
     state.value.step === "fetching" ||
@@ -52,9 +95,13 @@ const problem = computed(() =>
     ? state.value.problem
     : undefined
 );
-const installLabel = computed(() =>
-  selectedTargetIds.value.length > 0 ? "Install Skill" : "Add to Library"
-);
+const installLabel = computed(() => {
+  if (selectedTargetIds.value.length === 0) {
+    return "Add to Library";
+  }
+  const count = chosenSkills.value.length;
+  return count > 1 ? `Install ${count} Skills` : "Install Skill";
+});
 
 async function findSkill() {
   if (busy.value || sourceInput.value.trim() === "") {
@@ -63,11 +110,13 @@ async function findSkill() {
   state.value = { step: "fetching" };
   try {
     const [preview, targets] = await Promise.all([
-      bridge.previewSkill(sourceInput.value),
+      bridge.previewSource(sourceInput.value),
       bridge.listTargets(),
     ]);
     const enabledTargets = targets.filter((target) => target.enabled);
+    const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets.map((target) => target.id);
+    pickedSkillNames.value = skill && canInstall(skill) ? [skill.name] : [];
     state.value = { step: "previewing", preview, enabledTargets };
   } catch (error) {
     state.value = {
@@ -78,55 +127,81 @@ async function findSkill() {
 }
 
 function showInstallProblem(
-  preview: SkillPreview,
+  preview: SourcePreview,
   enabledTargets: Target[],
+  { skills }: Installation,
   error: unknown
 ) {
+  const names = conjunction.format(skills.map((skill) => skill.name));
   state.value = {
     step: "previewing",
     preview,
     enabledTargets,
-    problem: `loadout couldn't install ${preview.name}: ${messageOf(error)}`,
+    problem: `loadout couldn't install ${names}: ${messageOf(error)}`,
   };
 }
 
-async function installSelected(
-  preview: SkillPreview,
+function requestsFor(
+  { skills, targetIds }: Installation,
+  choices: CollisionChoice[]
+): InstallSkillRequest[] {
+  return skills.map(({ name, source }) => {
+    const choicesForSkill = choices.filter(
+      (choice) => choice.skillName === name
+    );
+    const targetIdsChosen = (overwrite: boolean) =>
+      choicesForSkill
+        .filter((choice) => choice.overwrite === overwrite)
+        .map((choice) => choice.target.id);
+    const skippedTargetIds = targetIdsChosen(false);
+    return {
+      source,
+      targetIds: targetIds.filter(
+        (targetId) => !skippedTargetIds.includes(targetId)
+      ),
+      overwriteUnmanagedSkillIn: targetIdsChosen(true),
+    };
+  });
+}
+
+async function installChosen(
+  preview: SourcePreview,
   enabledTargets: Target[],
-  overwriteUnmanagedSkillIn: BuiltInTargetId[]
+  installation: Installation,
+  choices: CollisionChoice[]
 ) {
   state.value = { step: "installing", preview, enabledTargets };
   try {
     emit(
       "added",
-      await bridge.installSkill({
-        source: preview.source,
-        targetIds: [...selectedTargetIds.value],
-        overwriteUnmanagedSkillIn,
-      })
+      await bridge.installSkills(requestsFor(installation, choices))
     );
   } catch (error) {
-    showInstallProblem(preview, enabledTargets, error);
+    showInstallProblem(preview, enabledTargets, installation, error);
   }
 }
 
 async function install() {
-  if (state.value.step !== "previewing") {
+  if (state.value.step !== "previewing" || chosenSkills.value.length === 0) {
     return;
   }
   const { preview, enabledTargets } = state.value;
+  const installation: Installation = {
+    skills: chosenSkills.value,
+    targetIds: [...selectedTargetIds.value],
+  };
   state.value = { step: "installing", preview, enabledTargets };
-  let collisions: Target[];
+  let collisions: UnmanagedCollision[];
   try {
-    collisions = await findTargetsWithUnmanagedSkill(
+    collisions = await findUnmanagedCollisions(
       bridge,
-      preview.name,
+      installation.skills.map((skill) => skill.name),
       enabledTargets.filter((target) =>
-        selectedTargetIds.value.includes(target.id)
+        installation.targetIds.includes(target.id)
       )
     );
   } catch (error) {
-    showInstallProblem(preview, enabledTargets, error);
+    showInstallProblem(preview, enabledTargets, installation, error);
     return;
   }
   const [firstCollision, ...otherCollisions] = collisions;
@@ -135,38 +210,32 @@ async function install() {
       step: "choosing",
       preview,
       enabledTargets,
+      installation,
       collisions: [firstCollision, ...otherCollisions],
-      overwriteUnmanagedSkillIn: [],
+      choices: [],
     };
     return;
   }
-  await installSelected(preview, enabledTargets, []);
+  await installChosen(preview, enabledTargets, installation, []);
 }
 
 async function resolveCollision(overwrite: boolean) {
   if (state.value.step !== "choosing") {
     return;
   }
-  const { preview, enabledTargets, collisions, overwriteUnmanagedSkillIn } =
+  const { preview, enabledTargets, installation, collisions, choices } =
     state.value;
   const [current, next, ...rest] = collisions;
-  const overwriteIn = overwrite
-    ? [...overwriteUnmanagedSkillIn, current.id]
-    : overwriteUnmanagedSkillIn;
-  if (!overwrite) {
-    selectedTargetIds.value = selectedTargetIds.value.filter(
-      (targetId) => targetId !== current.id
-    );
-  }
+  const updatedChoices = [...choices, { ...current, overwrite }];
   if (next) {
     state.value = {
       ...state.value,
       collisions: [next, ...rest],
-      overwriteUnmanagedSkillIn: overwriteIn,
+      choices: updatedChoices,
     };
     return;
   }
-  await installSelected(preview, enabledTargets, overwriteIn);
+  await installChosen(preview, enabledTargets, installation, updatedChoices);
 }
 </script>
 
@@ -176,7 +245,8 @@ async function resolveCollision(overwrite: boolean) {
       <div>
         <h1>Add Skill</h1>
         <p class="screen-intro">
-          Paste a link to a public GitHub repository that holds a Skill.
+          Paste a link to a public GitHub repository that holds one or more
+          Skills, or to a branch, tag, commit, or folder in it.
         </p>
       </div>
       <button
@@ -212,49 +282,57 @@ async function resolveCollision(overwrite: boolean) {
     </form>
     <p v-if="problem" role="alert" class="error-message">{{ problem }}</p>
     <p v-if="state.step === 'fetching'" class="progress-message">
-      Fetching the Skill…
+      Looking for Skills…
     </p>
     <template v-if="'preview' in state">
-      <SkillPreviewDetails :preview="state.preview" />
-      <fieldset
-        v-if="state.enabledTargets.length > 0"
-        class="target-choice"
+      <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />
+      <SkillPicker
+        v-else
+        v-model="pickedSkillNames"
+        :preview="state.preview"
         :disabled="busy"
-      >
-        <legend>Install into</legend>
-        <label
-          v-for="target in state.enabledTargets"
-          :key="target.id"
-          class="target-option"
-        >
-          <input
-            v-model="selectedTargetIds"
-            type="checkbox"
-            :value="target.id"
-          />
-          {{ target.name }}
-        </label>
-      </fieldset>
-      <p v-else class="no-targets-note">
-        No Targets are enabled yet, so this Skill will only be added to your
-        Library. To use it in an AI tool now, enable a Target on the Targets
-        screen first.
-      </p>
-      <div class="form-actions">
-        <button
-          type="button"
-          class="primary-button"
+      />
+      <template v-if="installableSkills.length > 0">
+        <fieldset
+          v-if="state.enabledTargets.length > 0"
+          class="target-choice"
           :disabled="busy"
-          @click="install"
         >
-          {{ state.step === "installing" ? "Installing…" : installLabel }}
-        </button>
-      </div>
+          <legend>Install into</legend>
+          <label
+            v-for="target in state.enabledTargets"
+            :key="target.id"
+            class="target-option"
+          >
+            <input
+              v-model="selectedTargetIds"
+              type="checkbox"
+              :value="target.id"
+            />
+            {{ target.name }}
+          </label>
+        </fieldset>
+        <p v-else class="no-targets-note">
+          No Targets are enabled yet, so Skills will only be added to your
+          Library. To use them in an AI tool now, enable a Target on the Targets
+          screen first.
+        </p>
+        <div class="form-actions">
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="busy || chosenSkills.length === 0"
+            @click="install"
+          >
+            {{ state.step === "installing" ? "Installing…" : installLabel }}
+          </button>
+        </div>
+      </template>
     </template>
     <UnmanagedCollisionDialog
       v-if="state.step === 'choosing'"
-      :skill-name="state.preview.name"
-      :target-name="state.collisions[0].name"
+      :skill-name="state.collisions[0].skillName"
+      :target-name="state.collisions[0].target.name"
       @skip="resolveCollision(false)"
       @overwrite="resolveCollision(true)"
     />

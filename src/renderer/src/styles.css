@@ -597,6 +597,95 @@ h2 {
     monospace;
 }
 
+.in-library-note {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.name-conflict-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--danger-surface);
+  color: var(--danger-text);
+  font-size: 0.9rem;
+}
+
+.pinned-badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--badge-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
+.skill-checklist {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.skill-checklist legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.skill-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  overflow: hidden;
+}
+
+.skill-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+
+.skill-choice + .skill-choice {
+  border-top: 1px solid var(--border);
+}
+
+.skill-choice-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.skill-choice-label:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.skill-files summary {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.skill-files .file-list {
+  margin-top: 6px;
+}
+
+.rejected-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .target-choice {
   display: flex;
   flex-direction: column;

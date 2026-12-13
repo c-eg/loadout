@@ -1,14 +1,23 @@
 import type { LoadoutBridge, Target } from "../../../shared/loadout-bridge";
 
-export async function findTargetsWithUnmanagedSkill(
+export interface UnmanagedCollision {
+  skillName: string;
+  target: Target;
+}
+
+export async function findUnmanagedCollisions(
   bridge: LoadoutBridge,
-  skillName: string,
+  skillNames: string[],
   targets: Target[]
-): Promise<Target[]> {
+): Promise<UnmanagedCollision[]> {
   const unmanagedSkills = await bridge.listUnmanagedSkills();
-  return targets.filter((target) =>
-    unmanagedSkills.some(
-      (skill) => skill.name === skillName && skill.target.id === target.id
-    )
+  return skillNames.flatMap((skillName) =>
+    targets
+      .filter((target) =>
+        unmanagedSkills.some(
+          (skill) => skill.name === skillName && skill.target.id === target.id
+        )
+      )
+      .map((target) => ({ skillName, target }))
   );
 }

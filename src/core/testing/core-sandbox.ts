@@ -2,7 +2,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import type { BuiltInTargetId, CoreEngine, LibrarySkill } from "../api";
+import type {
+  BuiltInTargetId,
+  CoreEngine,
+  LibrarySkill,
+  SkillPreview,
+} from "../api";
 import { createCoreEngine } from "../core-engine";
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
@@ -38,6 +43,20 @@ export interface CoreSandbox {
     folderName: string,
     files: Record<string, string>
   ): Promise<string>;
+}
+
+export async function previewOnlySkill(
+  engine: CoreEngine,
+  sourceInput: string
+): Promise<SkillPreview> {
+  const { skills } = await engine.previewSource(sourceInput);
+  const [skill, ...otherSkills] = skills;
+  if (!skill || otherSkills.length > 0) {
+    throw new Error(
+      `Expected exactly one Skill in ${sourceInput}, but found ${skills.length}.`
+    );
+  }
+  return skill;
 }
 
 export function useCoreSandbox(): CoreSandbox {
@@ -122,8 +141,12 @@ export function useCoreSandbox(): CoreSandbox {
     async installSkill(repository, files, targetIds) {
       sandbox.github.publish(repository, { files });
       const engine = sandbox.launchEngine();
-      const { source } = await engine.previewSkill(repository);
-      return engine.installSkill({ source, targetIds });
+      const { source } = await previewOnlySkill(engine, repository);
+      const [installed] = await engine.installSkills([{ source, targetIds }]);
+      if (!installed) {
+        throw new Error(`Installing ${repository} returned no Skill.`);
+      }
+      return installed;
     },
     skillsFolderOf(targetId) {
       return join(aiToolConfigFolder(targetId), "skills");

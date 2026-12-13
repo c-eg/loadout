@@ -16,6 +16,7 @@ import {
   openLibraryManifestFile,
   type ManagedSkill,
 } from "./library/library-manifest-file";
+import { assertNewToLibrary } from "./library/library-status";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
@@ -26,8 +27,12 @@ import {
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
-import { inspectSkill, type InspectedSkill } from "./skills/skill-inspector";
+import {
+  inspectSkillFiles,
+  type InspectedSkill,
+} from "./skills/skill-inspector";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
+import { previewDiscoveredSkills } from "./sources/source-preview";
 import {
   builtInTargetPresets,
   isToolOwnedFolder,
@@ -49,6 +54,8 @@ export interface CoreEngineOptions {
 
 interface PlannedCopy {
   parentFolder: string;
+  skillName: string;
+  files: SkillFile[];
   mode: SkillFolderPlacementMode;
 }
 
@@ -82,14 +89,12 @@ async function anyTargetMarkerExists(paths: string[]): Promise<boolean> {
 }
 
 async function placeCopies(
-  skillName: string,
-  files: SkillFile[],
   plannedCopies: PlannedCopy[],
   recordPlacement: () => Promise<void>
 ): Promise<void> {
   const placements: SkillFolderPlacement[] = [];
   try {
-    for (const { parentFolder, mode } of plannedCopies) {
+    for (const { parentFolder, skillName, files, mode } of plannedCopies) {
       placements.push(
         await placeSkillFolder(parentFolder, skillName, files, mode)
       );
@@ -118,7 +123,7 @@ function resolveTargetById(
 }
 
 function inspectValidSkill(files: SkillFile[]): InspectedSkill {
-  const inspection = inspectSkill(files);
+  const inspection = inspectSkillFiles(files);
   if (!inspection.valid) {
     throw new Error(inspection.problem);
   }
@@ -278,12 +283,6 @@ export function createCoreEngine({
     return skill;
   }
 
-  async function ensureNotInLibrary(name: string) {
-    if ((await libraryManifest.read()).findSkill(name)) {
-      throw new Error(`A Skill named ${name} is already in your Library.`);
-    }
-  }
-
   return {
     listTargets() {
       return describeAllTargets();
@@ -311,49 +310,70 @@ export function createCoreEngine({
       return describeTarget(entry, settings);
     },
 
-    async previewSkill(sourceInput) {
-      const { source, files } = await sourceAdapter.fetchLatest(sourceInput);
-      return { ...inspectValidSkill(files), source };
+    async previewSource(sourceInput) {
+      const discovery = await sourceAdapter.discoverSkills(sourceInput);
+      return previewDiscoveredSkills(discovery, await libraryManifest.read());
     },
 
-    installSkill({ source, targetIds, overwriteUnmanagedSkillIn = [] }) {
+    installSkills(requests) {
       return runLibraryChangesSerially(async () => {
-        const snapshot = await loadTargetSnapshot();
-        const uniqueTargetIds = [...new Set(targetIds)];
-        const targets = await Promise.all(
-          uniqueTargetIds.map((targetId) => enabledTarget(targetId, snapshot))
-        );
-        const files = await sourceAdapter.fetchPinned(source);
-        const { name, description } = inspectValidSkill(files);
-        await ensureNotInLibrary(name);
-        const plannedCopies: PlannedCopy[] = [
-          { parentFolder: libraryFolder, mode: "create" },
-        ];
-        for (const target of targets) {
+        const [snapshot, manifest] = await Promise.all([
+          loadTargetSnapshot(),
+          libraryManifest.read(),
+        ]);
+        const skills: ManagedSkill[] = [];
+        const plannedCopies: PlannedCopy[] = [];
+        for (const {
+          source,
+          targetIds,
+          overwriteUnmanagedSkillIn = [],
+        } of requests) {
+          const uniqueTargetIds = [...new Set(targetIds)];
+          const targets = await Promise.all(
+            uniqueTargetIds.map((targetId) => enabledTarget(targetId, snapshot))
+          );
+          const files = await sourceAdapter.fetchPinned(source);
+          const { name, description } = inspectValidSkill(files);
+          assertNewToLibrary(manifest, name, source);
+          if (skills.some((skill) => skill.name === name)) {
+            throw new Error(
+              `Only one Skill named ${name} can be installed at a time.`
+            );
+          }
           plannedCopies.push({
-            parentFolder: target.skillsFolder,
-            mode: await choosePlacementMode(
-              target,
-              name,
-              overwriteUnmanagedSkillIn.includes(target.id)
-            ),
+            parentFolder: libraryFolder,
+            skillName: name,
+            files,
+            mode: "create",
+          });
+          for (const target of targets) {
+            plannedCopies.push({
+              parentFolder: target.skillsFolder,
+              skillName: name,
+              files,
+              mode: await choosePlacementMode(
+                target,
+                name,
+                overwriteUnmanagedSkillIn.includes(target.id)
+              ),
+            });
+          }
+          const contentHash = hashSkillFiles(files);
+          skills.push({
+            name,
+            description,
+            source,
+            contentHash,
+            placements: targets.map((target) => ({
+              targetId: target.id,
+              contentHash,
+            })),
           });
         }
-        const contentHash = hashSkillFiles(files);
-        const skill: ManagedSkill = {
-          name,
-          description,
-          source,
-          contentHash,
-          placements: targets.map((target) => ({
-            targetId: target.id,
-            contentHash,
-          })),
-        };
-        await placeCopies(name, files, plannedCopies, () =>
-          libraryManifest.addSkill(skill)
+        await placeCopies(plannedCopies, () =>
+          libraryManifest.addSkills(skills)
         );
-        return toLibrarySkill(skill);
+        return skills.map(toLibrarySkill);
       });
     },
 
@@ -393,9 +413,14 @@ export function createCoreEngine({
           contentHash: hashSkillFiles(files),
         };
         await placeCopies(
-          skill.name,
-          files,
-          [{ parentFolder: target.skillsFolder, mode }],
+          [
+            {
+              parentFolder: target.skillsFolder,
+              skillName: skill.name,
+              files,
+              mode,
+            },
+          ],
           () => libraryManifest.addPlacement(skill.name, placement)
         );
         return toLibrarySkill({
