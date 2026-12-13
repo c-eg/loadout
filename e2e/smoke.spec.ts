@@ -4,7 +4,6 @@ import {
   mkdtemp,
   readdir,
   readFile,
-  rm,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -16,6 +15,7 @@ import {
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
+import { removeWithTransientLockRetry } from "../src/core/storage/remove-with-retry";
 import {
   startFakeGitHub,
   type FakeGitHub,
@@ -23,7 +23,8 @@ import {
 import { skillMarkdown } from "../src/core/testing/skill-fixtures";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
-const toolConfigOverrides = [
+const strippedEnvVars = [
+  "ELECTRON_RUN_AS_NODE",
   "CLAUDE_CONFIG_DIR",
   "CODEX_HOME",
   "GEMINI_CLI_HOME",
@@ -48,13 +49,16 @@ test.beforeEach(async () => {
 test.afterEach(async () => {
   await Promise.all(launchedApps.splice(0).map((app) => app.close()));
   await github.close();
-  await rm(sandboxDir, { recursive: true, force: true });
+  await removeWithTransientLockRetry(sandboxDir, {
+    recursive: true,
+    force: true,
+  });
 });
 
 function isolatedEnvironment(): Record<string, string> {
   const inherited = Object.entries(process.env).filter(
     (entry): entry is [string, string] =>
-      entry[1] !== undefined && !toolConfigOverrides.includes(entry[0])
+      entry[1] !== undefined && !strippedEnvVars.includes(entry[0])
   );
   return {
     ...Object.fromEntries(inherited),

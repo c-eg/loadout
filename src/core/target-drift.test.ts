@@ -1,8 +1,8 @@
-import { cp, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "./testing/core-sandbox";
-import { filesIn, linkFolder } from "./testing/folder-files";
+import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
@@ -64,7 +64,7 @@ describe("checking Target copies against the Library", () => {
     const copy = sandbox.skillFolderIn("claude-code", "pdf-tools");
     const linkedFolder = join(sandbox.rootDir, "my-pdf-tools");
     await cp(copy, linkedFolder, { recursive: true });
-    await rm(copy, { recursive: true });
+    await removePath(copy);
     await linkFolder(linkedFolder, copy);
     const engine = sandbox.launchEngine();
 
@@ -107,7 +107,7 @@ describe("checking Target copies against the Library", () => {
       "cursor",
     ]);
 
-    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
 
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       {
@@ -154,7 +154,7 @@ describe("checking Target copies against the Library", () => {
     const engine = sandbox.launchEngine();
     await engine.setTargetEnabled("cursor", false);
 
-    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
 
     expect(await engine.listLibrarySkills()).toMatchObject([
       {
@@ -213,7 +213,7 @@ describe("restoring a Target copy from the Library", () => {
       "claude-code",
       "cursor",
     ]);
-    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
     await sandbox.github.close();
 
     const restored = await sandbox.launchEngine().restoreTargetCopy({
@@ -235,7 +235,7 @@ describe("restoring a Target copy from the Library", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    await rm(sandbox.skillsFolderOf("claude-code"), { recursive: true });
+    await removePath(sandbox.skillsFolderOf("claude-code"));
     const engine = sandbox.launchEngine();
     expect(await engine.listLibrarySkills()).toMatchObject([
       { activeTargets: [{ ...claudeCode, copy: "missing" }] },
@@ -256,7 +256,7 @@ describe("restoring a Target copy from the Library", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    await rm(
+    await removePath(
       join(sandbox.skillFolderIn("claude-code", "pdf-tools"), "SKILL.md")
     );
 
@@ -365,7 +365,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       "claude-code",
       "cursor",
     ]);
-    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
 
     const updated = await sandbox.launchEngine().setSkillActiveInTarget({
       skillName: "pdf-tools",

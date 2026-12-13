@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,7 +21,10 @@ describe("removeWithTransientLockRetry", () => {
   });
 
   afterEach(async () => {
-    await rm(tempDir, { recursive: true, force: true });
+    await removeWithTransientLockRetry(tempDir, {
+      recursive: true,
+      force: true,
+    });
   });
 
   it("retries transient Windows lock errors and removes the folder", async () => {
@@ -46,7 +49,7 @@ describe("removeWithTransientLockRetry", () => {
         if (code) {
           throw fsError(code);
         }
-        await rm(target, options);
+        await removeWithTransientLockRetry(target, options);
       },
     });
 

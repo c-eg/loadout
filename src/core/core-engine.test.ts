@@ -1,16 +1,9 @@
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HostEnvironment, Target } from "./index";
 import { useCoreSandbox } from "./testing/core-sandbox";
-import { linkFolder } from "./testing/folder-files";
+import { linkFolder, removePath } from "./testing/folder-files";
 
 const sandbox = useCoreSandbox();
 
@@ -319,7 +312,7 @@ describe("enabling and disabling Targets", () => {
   it("treats a previously enabled built-in Target as disabled when its AI tool directory disappears", async () => {
     await mkdir(join(sandbox.homeDir, ".claude"));
     await sandbox.launchEngine().setTargetEnabled("claude-code", true);
-    await rm(join(sandbox.homeDir, ".claude"), { recursive: true });
+    await removePath(join(sandbox.homeDir, ".claude"));
 
     const relaunched = sandbox.launchEngine();
 

@@ -1,16 +1,10 @@
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { renameWithTransientLockRetry } from "./atomic-rename";
 import { readJsonFile, writeJsonFileAtomically } from "./json-file";
+import { removeWithTransientLockRetry } from "./remove-with-retry";
 
 function fsError(
   code: string,
@@ -29,7 +23,10 @@ describe("atomic storage rename and JSON writes", () => {
   });
 
   afterEach(async () => {
-    await rm(tempDir, { recursive: true, force: true });
+    await removeWithTransientLockRetry(tempDir, {
+      recursive: true,
+      force: true,
+    });
   });
 
   it("retries transient Windows lock errors when replacing an existing JSON file", async () => {
@@ -54,7 +51,9 @@ describe("atomic storage rename and JSON writes", () => {
           if (code) {
             throw fsError(code);
           }
-          await rename(from, to);
+          await renameWithTransientLockRetry(from, to, {
+            overwrite: "replace",
+          });
         },
       }
     );
@@ -137,7 +136,7 @@ describe("atomic storage rename and JSON writes", () => {
             if (rmAttempts === 1) {
               throw fsError("EBUSY", "staging file locked");
             }
-            await rm(target, options);
+            await removeWithTransientLockRetry(target, options);
           },
         }
       )
@@ -192,7 +191,7 @@ describe("atomic storage rename and JSON writes", () => {
         if (attempts === 1) {
           throw fsError("EPERM", "antivirus scan lock");
         }
-        await rename(from, to);
+        await renameWithTransientLockRetry(from, to, { overwrite: "forbid" });
       },
     });
 
