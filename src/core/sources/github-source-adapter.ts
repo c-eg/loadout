@@ -147,11 +147,6 @@ function unexpectedResponseError(
   response: Response,
   unavailableMessage?: string
 ): Error {
-  if (isRateLimited(response)) {
-    return new Error(
-      "GitHub's rate limit has been reached. Wait a while and try again."
-    );
-  }
   if ([301, 403, 404, 410].includes(response.status)) {
     return new SourceUnavailableError(
       unavailableMessage ??
@@ -296,15 +291,27 @@ function createGitHubSourceAdapter(
     credential: Credential | undefined,
     { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
   ) {
-    if (!credential && publicFileUrl) {
-      return send(request, publicFileUrl, userAgentHeaders);
+    const response =
+      !credential && publicFileUrl
+        ? await send(request, publicFileUrl, userAgentHeaders)
+        : await send(request, `${apiBaseUrl}${path}`, {
+            ...apiHeaders,
+            ...(etag && { "If-None-Match": etag }),
+            ...(credential && {
+              Authorization: `Bearer ${credential.accessToken}`,
+            }),
+            ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
+          });
+    if (isRateLimited(response)) {
+      const { kind } = await session.account.getGitHubStatus();
+      const hint =
+        kind === "signed-out" || kind === "reauthorize"
+          ? " Sign in with GitHub in Settings for higher rate limits."
+          : "";
+      throw new Error(
+        `GitHub's rate limit has been reached. Wait a while and try again.${hint}`
+      );
     }
-    const response = await send(request, `${apiBaseUrl}${path}`, {
-      ...apiHeaders,
-      ...(etag && { "If-None-Match": etag }),
-      ...(credential && { Authorization: `Bearer ${credential.accessToken}` }),
-      ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
-    });
     if (credential && response.status === 401) {
       await session.invalidate(credential);
       throw new GitHubAuthorizationError();

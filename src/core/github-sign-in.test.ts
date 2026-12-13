@@ -21,6 +21,21 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("suggests signing in for higher rate limits only after signing out", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    const engine = await signIn();
+    sandbox.github.simulateRateLimit();
+
+    await expect(engine.checkForUpdates()).rejects.toThrow(
+      /^GitHub's rate limit has been reached\. Wait a while and try again\.$/
+    );
+
+    await engine.signOutOfGitHub();
+    await expect(engine.checkForUpdates()).rejects.toThrow(
+      "Sign in with GitHub in Settings for higher rate limits."
+    );
+  });
+
   it("installs a large private Skill without exceeding GitHub's concurrent request limit", async () => {
     const files = {
       ...pdfToolsFiles,
