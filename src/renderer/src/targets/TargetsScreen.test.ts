@@ -1,18 +1,19 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
-import { render, screen, within } from "@testing-library/vue";
+import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
-import App from "../App.vue";
-import { loadoutBridgeKey } from "../loadout-bridge";
+import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
 
-function renderLoadout(bridge = sandbox.launchEngine()) {
-  return render(App, {
-    global: { provide: { [loadoutBridgeKey as symbol]: bridge } },
-  });
+async function openTargetsScreen(bridge = sandbox.launchEngine()) {
+  const rendered = renderLoadout(bridge);
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "Targets" }));
+  return rendered;
 }
 
 describe("Targets screen", () => {
@@ -20,7 +21,7 @@ describe("Targets screen", () => {
     await mkdir(join(sandbox.homeDir, ".claude"));
     await mkdir(join(sandbox.homeDir, ".codex"));
 
-    renderLoadout();
+    await openTargetsScreen();
 
     const detected = await screen.findByRole("region", {
       name: "Detected on this computer",
@@ -48,7 +49,7 @@ describe("Targets screen", () => {
   it("enables a detected Target and keeps it enabled after loadout restarts", async () => {
     await mkdir(join(sandbox.homeDir, ".claude"));
     const user = userEvent.setup();
-    const { unmount } = renderLoadout();
+    const { unmount } = await openTargetsScreen();
 
     const claudeCodeSwitch = await screen.findByRole("switch", {
       name: "Enable Claude Code",
@@ -60,7 +61,7 @@ describe("Targets screen", () => {
     );
     expect(claudeCodeSwitch).toBeChecked();
     unmount();
-    renderLoadout();
+    await openTargetsScreen();
 
     expect(
       await screen.findByRole("switch", { name: "Enable Claude Code" })
@@ -70,7 +71,7 @@ describe("Targets screen", () => {
   it("leaves the switch as it was and explains why when a choice cannot be saved", async () => {
     await mkdir(join(sandbox.homeDir, ".claude"));
     const user = userEvent.setup();
-    renderLoadout({
+    await openTargetsScreen({
       ...sandbox.launchEngine(),
       setTargetEnabled: () => Promise.reject(new Error("the disk is full")),
     });
@@ -87,7 +88,7 @@ describe("Targets screen", () => {
   });
 
   it("explains why when loadout cannot look for AI tools", async () => {
-    renderLoadout({
+    await openTargetsScreen({
       ...sandbox.launchEngine(),
       listTargets: () => Promise.reject(new Error("permission denied")),
     });
