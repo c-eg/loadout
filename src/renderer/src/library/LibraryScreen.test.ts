@@ -5,13 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
+import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
-
-async function findSkillRow(name: string) {
-  return screen.findByRole("listitem", { name });
-}
 
 async function findUnmanagedSkills() {
   return screen.findByRole("region", { name: "Unmanaged Skills" });
@@ -27,18 +24,14 @@ describe("turning a Skill on or off per Target", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
-    const row = await findSkillRow("pdf-tools");
+    const row = await findManagedSkillRow("pdf-tools");
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
     await user.click(within(row).getByRole("switch", { name: "Cursor" }));
 
-    const updatedRow = await findSkillRow("pdf-tools");
-    await vi.waitFor(() =>
-      expect(
-        within(updatedRow).getByRole("switch", { name: "Cursor" })
-      ).not.toBeChecked()
-    );
+    const updatedRow = await findManagedSkillRow("pdf-tools");
+    await waitForSwitch("Cursor", "off", updatedRow);
     expect(
       within(updatedRow).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -53,18 +46,14 @@ describe("turning a Skill on or off per Target", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
-    const row = await findSkillRow("pdf-tools");
+    const row = await findManagedSkillRow("pdf-tools");
     expect(
       within(row).getByText("Not active in any Target")
     ).toBeInTheDocument();
     await user.click(within(row).getByRole("switch", { name: "Claude Code" }));
 
-    const updatedRow = await findSkillRow("pdf-tools");
-    await vi.waitFor(() =>
-      expect(
-        within(updatedRow).getByRole("switch", { name: "Claude Code" })
-      ).toBeChecked()
-    );
+    const updatedRow = await findManagedSkillRow("pdf-tools");
+    await waitForSwitch("Claude Code", "on", updatedRow);
     expect(
       within(updatedRow).queryByText("Not active in any Target")
     ).not.toBeInTheDocument();
@@ -82,7 +71,7 @@ describe("turning a Skill on or off per Target", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     );
@@ -95,7 +84,7 @@ describe("turning a Skill on or off per Target", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     ).not.toBeChecked();
@@ -119,7 +108,7 @@ describe("turning a Skill on or off per Target", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     );
@@ -129,10 +118,7 @@ describe("turning a Skill on or off per Target", () => {
       })
     );
 
-    const row = await findSkillRow("pdf-tools");
-    await vi.waitFor(() =>
-      expect(within(row).getByRole("switch", { name: "Cursor" })).toBeChecked()
-    );
+    await waitForSwitch("Cursor", "on", await findManagedSkillRow("pdf-tools"));
     expect(
       screen.queryByRole("region", { name: "Unmanaged Skills" })
     ).not.toBeInTheDocument();
@@ -146,7 +132,7 @@ describe("turning a Skill on or off per Target", () => {
     ]);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    const row = await findSkillRow("pdf-tools");
+    const row = await findManagedSkillRow("pdf-tools");
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "my own version",
     });
@@ -177,7 +163,7 @@ describe("when a change can't be made", () => {
     });
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     );
@@ -186,7 +172,7 @@ describe("when a change can't be made", () => {
       "loadout couldn't change pdf-tools in Cursor: the disk is full"
     );
     expect(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     ).toBeChecked();
@@ -224,7 +210,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("button", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );
@@ -257,7 +243,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("button", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );
@@ -294,7 +280,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("button", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );
@@ -314,7 +300,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("button", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );

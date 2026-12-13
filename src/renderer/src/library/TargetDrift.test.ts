@@ -5,16 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
+import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
 
-async function findSkillRow(name: string) {
-  return screen.findByRole("listitem", { name });
-}
-
 async function findCopyNotice(targetName: string) {
-  return within(await findSkillRow("pdf-tools")).findByRole("group", {
+  return within(await findManagedSkillRow("pdf-tools")).findByRole("group", {
     name: `pdf-tools in ${targetName}`,
   });
 }
@@ -26,7 +23,7 @@ async function editCursorCopy() {
 }
 
 async function expectCopyNoticeCleared(targetName: string) {
-  const row = await findSkillRow("pdf-tools");
+  const row = await findManagedSkillRow("pdf-tools");
   await vi.waitFor(() =>
     expect(
       within(row).queryByRole("group", { name: `pdf-tools in ${targetName}` })
@@ -34,19 +31,9 @@ async function expectCopyNoticeCleared(targetName: string) {
   );
 }
 
-async function expectTurnedOffInCursor() {
-  const row = await findSkillRow("pdf-tools");
-  await vi.waitFor(() =>
-    expect(
-      within(row).getByRole("switch", { name: "Cursor" })
-    ).not.toBeChecked()
-  );
-  return row;
-}
-
 async function turnOffInCursor(user: ReturnType<typeof userEvent.setup>) {
   await user.click(
-    within(await findSkillRow("pdf-tools")).getByRole("switch", {
+    within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
       name: "Cursor",
     })
   );
@@ -80,7 +67,7 @@ describe("showing Target copies that drifted from the Library", () => {
     });
     renderLoadout(sandbox.launchEngine());
 
-    const row = await findSkillRow("pdf-tools");
+    const row = await findManagedSkillRow("pdf-tools");
     const cursorCopy = within(row).getByRole("group", {
       name: "pdf-tools in Cursor",
     });
@@ -97,7 +84,7 @@ describe("showing Target copies that drifted from the Library", () => {
   it("checks the copies again when the loadout window regains focus", async () => {
     await installInClaudeCodeAndCursor();
     renderLoadout(sandbox.launchEngine());
-    await findSkillRow("pdf-tools");
+    await findManagedSkillRow("pdf-tools");
     await editCursorCopy();
 
     window.dispatchEvent(new Event("focus"));
@@ -146,7 +133,8 @@ describe("resolving a Modified copy", () => {
       })
     );
 
-    const row = await expectTurnedOffInCursor();
+    const row = await findManagedSkillRow("pdf-tools");
+    await waitForSwitch("Cursor", "off", row);
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -217,7 +205,8 @@ describe("resolving a Missing copy", () => {
       })
     );
 
-    const row = await expectTurnedOffInCursor();
+    const row = await findManagedSkillRow("pdf-tools");
+    await waitForSwitch("Cursor", "off", row);
     expect(
       within(row).queryByRole("group", { name: "pdf-tools in Cursor" })
     ).not.toBeInTheDocument();
@@ -230,7 +219,7 @@ describe("turning a Skill off where its copy has local changes", () => {
     await installInClaudeCodeAndCursor();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    await findSkillRow("pdf-tools");
+    await findManagedSkillRow("pdf-tools");
     const edited = await editCursorCopy();
 
     const warning = await turnOffInCursor(user);
@@ -242,7 +231,7 @@ describe("turning a Skill off where its copy has local changes", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     ).toBeChecked();
@@ -260,7 +249,11 @@ describe("turning a Skill off where its copy has local changes", () => {
       within(warning).getByRole("button", { name: "Delete and turn off" })
     );
 
-    await expectTurnedOffInCursor();
+    await waitForSwitch(
+      "Cursor",
+      "off",
+      await findManagedSkillRow("pdf-tools")
+    );
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(
       screen.queryByRole("region", { name: "Unmanaged Skills" })
@@ -280,7 +273,11 @@ describe("turning a Skill off where its copy has local changes", () => {
       })
     );
 
-    await expectTurnedOffInCursor();
+    await waitForSwitch(
+      "Cursor",
+      "off",
+      await findManagedSkillRow("pdf-tools")
+    );
     expect(
       within(
         screen.getByRole("region", { name: "Unmanaged Skills" })
@@ -298,7 +295,7 @@ describe("removing a Skill from the Library while a copy has local changes", () 
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findSkillRow("pdf-tools")).getByRole("button", {
+      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );

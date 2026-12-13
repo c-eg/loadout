@@ -9,6 +9,7 @@ import {
   pdfToolsFiles,
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
+import { findManagedSkillRow } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -26,13 +27,6 @@ function listedTexts(list: HTMLElement): string[] {
   return within(list)
     .getAllByRole("listitem")
     .map((item) => item.textContent?.trim() ?? "");
-}
-
-async function findManagedSkillRow(name: string) {
-  return within(await screen.findByRole("list", { name: "Skills" })).getByRole(
-    "listitem",
-    { name }
-  );
 }
 
 async function findActiveTargets(skillName: string): Promise<string[]> {
