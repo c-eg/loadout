@@ -65,18 +65,36 @@ function toComparablePath(filePath: string, caseInsensitive: boolean): string {
   return caseInsensitive ? filePath.toLowerCase() : filePath;
 }
 
+function withTrailingSeparator(
+  filePath: string,
+  pathMod: PlatformPath
+): string {
+  return filePath.endsWith(pathMod.sep)
+    ? filePath
+    : `${filePath}${pathMod.sep}`;
+}
+
 function isPathInside(
   outerPath: string,
   innerPath: string,
   pathMod: PlatformPath
 ): boolean {
-  if (outerPath === innerPath) {
-    return false;
+  return (
+    outerPath !== innerPath &&
+    innerPath.startsWith(withTrailingSeparator(outerPath, pathMod))
+  );
+}
+
+async function resolveExistingParent(
+  filePath: string,
+  pathMod: PlatformPath
+): Promise<string> {
+  const parent = pathMod.dirname(filePath);
+  try {
+    return normalizeLocation(await realpath(parent), pathMod);
+  } catch {
+    return parent;
   }
-  const prefix = outerPath.endsWith(pathMod.sep)
-    ? outerPath
-    : `${outerPath}${pathMod.sep}`;
-  return innerPath.startsWith(prefix);
 }
 
 async function readDanglingLinkTarget(
@@ -116,10 +134,8 @@ async function resolveRealLocation(
     } catch {
       const linkTarget = await readDanglingLinkTarget(current);
       if (linkTarget !== undefined) {
-        const resolvedTarget = pathMod.resolve(
-          pathMod.dirname(current),
-          linkTarget
-        );
+        const realParent = await resolveExistingParent(current, pathMod);
+        const resolvedTarget = pathMod.resolve(realParent, linkTarget);
         const combined =
           tail.length > 0
             ? pathMod.join(resolvedTarget, ...tail)
@@ -152,9 +168,7 @@ function mapRealHomeToHostHome(
     return hostHomeDir;
   }
   if (isPathInside(comparableRealHome, comparableReal, pathMod)) {
-    const prefixLength = realHomeDir.endsWith(pathMod.sep)
-      ? realHomeDir.length
-      : realHomeDir.length + pathMod.sep.length;
+    const prefixLength = withTrailingSeparator(realHomeDir, pathMod).length;
     return pathMod.join(hostHomeDir, realPath.slice(prefixLength));
   }
   return realPath;
@@ -243,6 +257,9 @@ export async function detectSkillsFolderClashes(
       );
     }
   }
+  const sharedDisplayFolderFor = (target: ResolvedTargetFolder) =>
+    canonicalDisplayByComparable.get(target.comparablePath) ??
+    target.realDisplayPath;
 
   const clashes = new Map<BuiltInTargetId, TargetPause>();
 
@@ -256,9 +273,7 @@ export async function detectSkillsFolderClashes(
         overlaps.push({
           relation: "same",
           other: { id: candidate.id, name: candidate.name },
-          sharedFolder:
-            canonicalDisplayByComparable.get(target.comparablePath) ??
-            target.realDisplayPath,
+          sharedFolder: sharedDisplayFolderFor(target),
         });
       } else if (
         isPathInside(target.comparablePath, candidate.comparablePath, pathMod)
@@ -266,9 +281,7 @@ export async function detectSkillsFolderClashes(
         overlaps.push({
           relation: "contains",
           other: { id: candidate.id, name: candidate.name },
-          sharedFolder:
-            canonicalDisplayByComparable.get(target.comparablePath) ??
-            target.realDisplayPath,
+          sharedFolder: sharedDisplayFolderFor(target),
         });
       } else if (
         isPathInside(candidate.comparablePath, target.comparablePath, pathMod)
@@ -276,9 +289,7 @@ export async function detectSkillsFolderClashes(
         overlaps.push({
           relation: "inside",
           other: { id: candidate.id, name: candidate.name },
-          sharedFolder:
-            canonicalDisplayByComparable.get(candidate.comparablePath) ??
-            candidate.realDisplayPath,
+          sharedFolder: sharedDisplayFolderFor(candidate),
         });
       }
     }

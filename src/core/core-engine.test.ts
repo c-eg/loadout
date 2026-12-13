@@ -10,6 +10,14 @@ function findTarget(targets: Target[], id: string): Target | undefined {
   return targets.find((target) => target.id === id);
 }
 
+function linkFolder(target: string, linkPath: string): Promise<void> {
+  return symlink(
+    target,
+    linkPath,
+    process.platform === "win32" ? "junction" : "dir"
+  );
+}
+
 async function skillsFoldersById(
   host: HostEnvironment
 ): Promise<Record<string, string>> {
@@ -175,10 +183,7 @@ describe("built-in Target auto-detection", () => {
   it("detects OpenAI Codex from a relocated $CODEX_HOME", async () => {
     const codexHome = join(sandbox.rootDir, "codex-home");
     await mkdir(codexHome);
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { CODEX_HOME: codexHome },
-    });
+    const engine = sandbox.launchEngineWithEnv({ CODEX_HOME: codexHome });
 
     expect(findTarget(await engine.listTargets(), "codex")).toMatchObject({
       detected: true,
@@ -364,9 +369,8 @@ describe("enabling and disabling Targets", () => {
 describe("detecting built-in Targets whose Skills Folders clash", () => {
   it("pauses both built-in Targets when an environment override gives them the same Skills Folder, even if neither AI tool is detected", async () => {
     const sharedFolder = join(sandbox.homeDir, ".claude", "skills");
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude") },
+    const engine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
     });
 
     const targets = await engine.listTargets();
@@ -398,9 +402,8 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
 
   it("pauses both built-in Targets when one Skills Folder sits inside another", async () => {
     const outerFolder = join(sandbox.homeDir, ".claude", "skills");
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: outerFolder },
+    const engine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: outerFolder,
     });
 
     const targets = await engine.listTargets();
@@ -426,12 +429,9 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
   });
 
   it("does not treat a sibling folder with a matching name prefix as nested", async () => {
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: {
-        CLAUDE_CONFIG_DIR: join(sandbox.homeDir, "tools"),
-        OPENCODE_CONFIG_DIR: join(sandbox.homeDir, "tools", "skills-extra"),
-      },
+    const engine = sandbox.launchEngineWithEnv({
+      CLAUDE_CONFIG_DIR: join(sandbox.homeDir, "tools"),
+      OPENCODE_CONFIG_DIR: join(sandbox.homeDir, "tools", "skills-extra"),
     });
 
     const targets = await engine.listTargets();
@@ -444,15 +444,10 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
     const opencodeLink = join(sandbox.rootDir, "opencode-link");
     await mkdir(claudeDir);
-    await symlink(
-      claudeDir,
-      opencodeLink,
-      process.platform === "win32" ? "junction" : "dir"
-    );
+    await linkFolder(claudeDir, opencodeLink);
     const sharedFolder = join(claudeDir, "skills");
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: opencodeLink },
+    const engine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: opencodeLink,
     });
 
     const targets = await engine.listTargets();
@@ -475,11 +470,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     const opencodeDir = join(sandbox.homeDir, ".config", "opencode");
     await mkdir(nestedFolder, { recursive: true });
     await mkdir(opencodeDir, { recursive: true });
-    await symlink(
-      nestedFolder,
-      join(opencodeDir, "skills"),
-      process.platform === "win32" ? "junction" : "dir"
-    );
+    await linkFolder(nestedFolder, join(opencodeDir, "skills"));
     const engine = sandbox.launchEngine();
 
     const targets = await engine.listTargets();
@@ -499,14 +490,9 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
   it("follows dangling links and junctions when neither AI tool folder exists yet", async () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
     const danglingLink = join(sandbox.rootDir, "dangling-opencode");
-    await symlink(
-      claudeDir,
-      danglingLink,
-      process.platform === "win32" ? "junction" : "dir"
-    );
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: danglingLink },
+    await linkFolder(claudeDir, danglingLink);
+    const engine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: danglingLink,
     });
 
     const targets = await engine.listTargets();
@@ -518,6 +504,34 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       { id: "claude-code", name: "Claude Code" },
     ]);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "resolves a dangling relative symlink against its real parent directory when an ancestor is also a symlink",
+    async () => {
+      const realOpencodeDir = join(sandbox.homeDir, "real-opencode");
+      const ancestorLink = join(sandbox.rootDir, "opencode-alias");
+      await mkdir(realOpencodeDir);
+      await symlink(realOpencodeDir, ancestorLink, "dir");
+      await symlink(
+        "../.claude/skills",
+        join(realOpencodeDir, "skills"),
+        "dir"
+      );
+
+      const engine = sandbox.launchEngineWithEnv({
+        OPENCODE_CONFIG_DIR: ancestorLink,
+      });
+
+      const targets = await engine.listTargets();
+
+      expect(findTarget(targets, "claude-code")?.pause?.otherTargets).toEqual([
+        { id: "opencode", name: "OpenCode" },
+      ]);
+      expect(findTarget(targets, "opencode")?.pause?.otherTargets).toEqual([
+        { id: "claude-code", name: "Claude Code" },
+      ]);
+    }
+  );
 
   it.each<{ platform: "win32" | "darwin"; homeDir: string; override: string }>([
     {
@@ -578,9 +592,8 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     await mkdir(claudeDir);
     await sandbox.launchEngine().setTargetEnabled("claude-code", true);
 
-    const clashingEngine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: claudeDir },
+    const clashingEngine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: claudeDir,
     });
 
     const clashingTargets = await clashingEngine.listTargets();
@@ -625,9 +638,8 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       (await readdir(sandbox.rootDir, { recursive: true })).toSorted();
     const before = await snapshot();
 
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: claudeDir },
+    const engine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: claudeDir,
     });
     await engine.listTargets();
     await expect(engine.setTargetEnabled("claude-code", true)).rejects.toThrow(
@@ -640,12 +652,9 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
   it("pauses all three Targets when three built-in Targets share one Skills Folder", async () => {
     const cursorDir = join(sandbox.homeDir, ".cursor");
     const sharedFolder = join(cursorDir, "skills");
-    const engine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: {
-        CLAUDE_CONFIG_DIR: cursorDir,
-        OPENCODE_CONFIG_DIR: cursorDir,
-      },
+    const engine = sandbox.launchEngineWithEnv({
+      CLAUDE_CONFIG_DIR: cursorDir,
+      OPENCODE_CONFIG_DIR: cursorDir,
     });
 
     const targets = await engine.listTargets();

@@ -123,9 +123,8 @@ describe("Add Skill", () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();
     renderLoadout(
-      sandbox.launchEngine({
-        ...sandbox.localHost(),
-        env: { OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude") },
+      sandbox.launchEngineWithEnv({
+        OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
       })
     );
 

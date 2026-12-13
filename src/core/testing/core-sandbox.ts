@@ -22,6 +22,7 @@ export interface CoreSandbox {
   readonly github: FakeGitHub;
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment): CoreEngine;
+  launchEngineWithEnv(env: HostEnvironment["env"]): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
   skillsFolderOf(targetId: SandboxTargetId): string;
@@ -86,6 +87,9 @@ export function useCoreSandbox(): CoreSandbox {
         host,
         sourceAdapter: createGitHubSourceAdapter({ apiBaseUrl, rawBaseUrl }),
       });
+    },
+    launchEngineWithEnv(env) {
+      return sandbox.launchEngine({ ...localHost(), env });
     },
     async installAiTool(targetId) {
       await mkdir(aiToolConfigFolder(targetId), { recursive: true });

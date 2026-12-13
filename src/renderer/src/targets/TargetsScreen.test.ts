@@ -106,10 +106,7 @@ describe("Targets screen", () => {
     const sharedFolder = join(claudeDir, "skills");
     await mkdir(claudeDir);
     await openTargetsScreen(
-      sandbox.launchEngine({
-        ...sandbox.localHost(),
-        env: { OPENCODE_CONFIG_DIR: claudeDir },
-      })
+      sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: claudeDir })
     );
 
     const detected = await screen.findByRole("region", {
@@ -144,10 +141,7 @@ describe("Targets screen", () => {
   it("shows both built-in Targets as paused when one Skills Folder sits inside another, even when undetected", async () => {
     const outerFolder = join(sandbox.homeDir, ".claude", "skills");
     await openTargetsScreen(
-      sandbox.launchEngine({
-        ...sandbox.localHost(),
-        env: { OPENCODE_CONFIG_DIR: outerFolder },
-      })
+      sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: outerFolder })
     );
 
     const others = await screen.findByRole("region", {
@@ -177,10 +171,7 @@ describe("Targets screen", () => {
     await sandbox.enableTargets("claude-code");
 
     const { unmount } = await openTargetsScreen(
-      sandbox.launchEngine({
-        ...sandbox.localHost(),
-        env: { OPENCODE_CONFIG_DIR: claudeDir },
-      })
+      sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: claudeDir })
     );
     const detectedWhileClashing = await screen.findByRole("region", {
       name: "Detected on this computer",

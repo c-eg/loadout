@@ -461,9 +461,8 @@ describe("installing a Skill", () => {
   it("refuses to write a Skill into a previously enabled Target while it is paused by a Skills Folder clash", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     await sandbox.enableTargets("claude-code");
-    const clashingEngine = sandbox.launchEngine({
-      ...sandbox.localHost(),
-      env: { OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude") },
+    const clashingEngine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
     });
     const preview = await clashingEngine.previewSkill("acme/pdf-tools");
 
