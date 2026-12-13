@@ -3,6 +3,7 @@ import { parse, YAMLParseError } from "yaml";
 import type { SkillFile } from "../sources/source-adapter";
 import {
   findUnsafeSkillFilePath,
+  skillEntryPoint,
   unsafeSkillFilePathMessage,
 } from "./skill-folder";
 
@@ -20,7 +21,6 @@ type FrontmatterParse =
   | { parsed: true; fields: Record<string, unknown> }
   | { parsed: false; problem: string };
 
-const skillEntryPoint = "SKILL.md";
 const frontmatterDelimiter = "---";
 const linesBeforeFrontmatter = 1;
 const maxSkillNameLength = 64;

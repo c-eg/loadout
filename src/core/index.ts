@@ -5,11 +5,15 @@ export type {
   LibrarySkill,
   SkillPreview,
   SkillSource,
+  SkillTargetChange,
   Target,
   TargetPause,
   TargetReference,
+  UnmanagedSkill,
+  UnmanagedSkillReference,
 } from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
+export type { FileManager } from "./file-manager";
 export {
   createGitHubSourceAdapter,
   type GitHubSourceAdapterOptions,

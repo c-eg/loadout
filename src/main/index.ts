@@ -1,11 +1,21 @@
 import { join } from "node:path";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, shell } from "electron";
 import {
   createCoreEngine,
   createGitHubSourceAdapter,
   currentHostEnvironment,
+  type FileManager,
 } from "../core";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+
+const osFileManager: FileManager = {
+  async openFolder(folder) {
+    const problem = await shell.openPath(folder);
+    if (problem) {
+      throw new Error(problem);
+    }
+  },
+};
 
 function gitHubEndpointOverrides() {
   if (app.isPackaged) {
@@ -51,6 +61,7 @@ void app.whenReady().then(() => {
     dataDir: app.getPath("userData"),
     host: currentHostEnvironment(),
     sourceAdapter: createGitHubSourceAdapter(gitHubEndpointOverrides()),
+    fileManager: osFileManager,
   });
   registerLoadoutBridgeHandlers(ipcMain, engine);
   createMainWindow();

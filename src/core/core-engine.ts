@@ -1,4 +1,4 @@
-import { lstat, rm, stat } from "node:fs/promises";
+import { lstat, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type {
   BuiltInTargetId,
@@ -6,19 +6,31 @@ import type {
   LibrarySkill,
   Target,
   TargetPause,
+  UnmanagedSkill,
+  UnmanagedSkillReference,
 } from "./api";
+import type { FileManager } from "./file-manager";
 import type { HostEnvironment } from "./host-environment";
 import {
+  isPlacedIn,
   openLibraryManifestFile,
   type ManagedSkill,
 } from "./library/library-manifest-file";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
-import { writeSkillFolderAtomically } from "./skills/skill-folder";
+import {
+  isSkillFolder,
+  placeSkillFolder,
+  readSkillFolder,
+  removeSkillFolder,
+  type SkillFolderPlacement,
+  type SkillFolderPlacementMode,
+} from "./skills/skill-folder";
 import { inspectSkill, type InspectedSkill } from "./skills/skill-inspector";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import {
   builtInTargetPresets,
+  isToolOwnedFolder,
   type ResolvedBuiltInTarget,
 } from "./targets/built-in-target-presets";
 import { detectSkillsFolderClashes } from "./targets/skills-folder-clashes";
@@ -26,11 +38,18 @@ import {
   openTargetSettingsFile,
   type TargetSettings,
 } from "./targets/target-settings-file";
+import { findUnmanagedSkills } from "./targets/unmanaged-skills";
 
 export interface CoreEngineOptions {
   dataDir: string;
   host: HostEnvironment;
   sourceAdapter: SourceAdapter;
+  fileManager: FileManager;
+}
+
+interface PlannedCopy {
+  parentFolder: string;
+  mode: SkillFolderPlacementMode;
 }
 
 interface TargetSnapshot {
@@ -62,10 +81,27 @@ async function anyTargetMarkerExists(paths: string[]): Promise<boolean> {
   return results.includes(true);
 }
 
-async function removeFolders(folders: string[]): Promise<void> {
-  await Promise.all(
-    folders.map((folder) => rm(folder, { recursive: true, force: true }))
-  );
+async function placeCopies(
+  skillName: string,
+  files: SkillFile[],
+  plannedCopies: PlannedCopy[],
+  recordPlacement: () => Promise<void>
+): Promise<void> {
+  const placements: SkillFolderPlacement[] = [];
+  try {
+    for (const { parentFolder, mode } of plannedCopies) {
+      placements.push(
+        await placeSkillFolder(parentFolder, skillName, files, mode)
+      );
+    }
+    await recordPlacement();
+  } catch (error) {
+    await Promise.allSettled(
+      placements.map((placement) => placement.rollBack())
+    );
+    throw error;
+  }
+  await Promise.allSettled(placements.map((placement) => placement.commit()));
 }
 
 function resolveTargetById(
@@ -149,17 +185,45 @@ async function enabledTarget(
   return target;
 }
 
+async function choosePlacementMode(
+  target: Target,
+  skillName: string,
+  overwriteUnmanagedSkill: boolean
+): Promise<SkillFolderPlacementMode> {
+  if (isToolOwnedFolder(target.id, skillName)) {
+    throw new Error(
+      `${target.name} keeps its own ${skillName} folder in its Skills Folder, so loadout can't place a Skill named ${skillName} there.`
+    );
+  }
+  const folder = join(target.skillsFolder, skillName);
+  if (!(await skillsFolderEntryExists(folder))) {
+    return "create";
+  }
+  if (!(await isSkillFolder(folder))) {
+    throw new Error(
+      `${target.name} already has a folder named ${skillName} that isn't a Skill, and loadout won't overwrite it. Move or rename that folder, then try again.`
+    );
+  }
+  if (!overwriteUnmanagedSkill) {
+    throw new Error(
+      `${target.name} already has an Unmanaged Skill named ${skillName}, and loadout won't overwrite it unless you choose to.`
+    );
+  }
+  return "replace";
+}
+
 export function createCoreEngine({
   dataDir,
   host,
   sourceAdapter,
+  fileManager,
 }: CoreEngineOptions): CoreEngine {
   const targetSettings = openTargetSettingsFile(join(dataDir, "targets.json"));
   const libraryManifest = openLibraryManifestFile(
     join(dataDir, "library.json")
   );
   const libraryFolder = join(dataDir, "library");
-  const runInstallsSerially = createSerialQueue();
+  const runLibraryChangesSerially = createSerialQueue();
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
     return builtInTargetPresets.map((preset) => ({
@@ -177,27 +241,52 @@ export function createCoreEngine({
     return { resolvedTargets, settings, clashes };
   }
 
-  async function ensureNameIsFree(name: string, targets: Target[]) {
+  async function describeAllTargets(): Promise<Target[]> {
+    const { resolvedTargets, settings, clashes } = await loadTargetSnapshot();
+    return Promise.all(
+      resolvedTargets.map((entry) =>
+        describeTarget(entry, settings, clashes.get(entry.preset.id))
+      )
+    );
+  }
+
+  async function listEnabledTargets(): Promise<Target[]> {
+    return (await describeAllTargets()).filter((target) => target.enabled);
+  }
+
+  async function requireLibrarySkill(skillName: string): Promise<ManagedSkill> {
+    const skill = (await libraryManifest.read()).findSkill(skillName);
+    if (!skill) {
+      throw new Error(`There's no Skill named ${skillName} in your Library.`);
+    }
+    return skill;
+  }
+
+  async function findUnmanagedSkill({
+    targetId,
+    name,
+  }: UnmanagedSkillReference): Promise<UnmanagedSkill> {
+    const target = await enabledTarget(targetId, await loadTargetSnapshot());
+    const skills = await findUnmanagedSkills(
+      target,
+      await libraryManifest.read()
+    );
+    const skill = skills.find((candidate) => candidate.name === name);
+    if (!skill) {
+      throw new Error(`${target.name} has no Unmanaged Skill named ${name}.`);
+    }
+    return skill;
+  }
+
+  async function ensureNotInLibrary(name: string) {
     if ((await libraryManifest.read()).findSkill(name)) {
       throw new Error(`A Skill named ${name} is already in your Library.`);
-    }
-    for (const target of targets) {
-      if (await skillsFolderEntryExists(join(target.skillsFolder, name))) {
-        throw new Error(
-          `${target.name} already has a folder named ${name} in its Skills Folder, and loadout won't overwrite it. Deselect ${target.name} or move that folder, then try again.`
-        );
-      }
     }
   }
 
   return {
-    async listTargets() {
-      const { resolvedTargets, settings, clashes } = await loadTargetSnapshot();
-      return Promise.all(
-        resolvedTargets.map((entry) =>
-          describeTarget(entry, settings, clashes.get(entry.preset.id))
-        )
-      );
+    listTargets() {
+      return describeAllTargets();
     },
 
     async setTargetEnabled(targetId, enabled) {
@@ -227,8 +316,8 @@ export function createCoreEngine({
       return { ...inspectValidSkill(files), source };
     },
 
-    installSkill({ source, targetIds }) {
-      return runInstallsSerially(async () => {
+    installSkill({ source, targetIds, overwriteUnmanagedSkillIn = [] }) {
+      return runLibraryChangesSerially(async () => {
         const snapshot = await loadTargetSnapshot();
         const uniqueTargetIds = [...new Set(targetIds)];
         const targets = await Promise.all(
@@ -236,7 +325,20 @@ export function createCoreEngine({
         );
         const files = await sourceAdapter.fetchPinned(source);
         const { name, description } = inspectValidSkill(files);
-        await ensureNameIsFree(name, targets);
+        await ensureNotInLibrary(name);
+        const plannedCopies: PlannedCopy[] = [
+          { parentFolder: libraryFolder, mode: "create" },
+        ];
+        for (const target of targets) {
+          plannedCopies.push({
+            parentFolder: target.skillsFolder,
+            mode: await choosePlacementMode(
+              target,
+              name,
+              overwriteUnmanagedSkillIn.includes(target.id)
+            ),
+          });
+        }
         const contentHash = hashSkillFiles(files);
         const skill: ManagedSkill = {
           name,
@@ -248,21 +350,9 @@ export function createCoreEngine({
             contentHash,
           })),
         };
-        const writtenFolders: string[] = [];
-        try {
-          for (const parentFolder of [
-            libraryFolder,
-            ...targets.map((target) => target.skillsFolder),
-          ]) {
-            writtenFolders.push(
-              await writeSkillFolderAtomically(parentFolder, name, files)
-            );
-          }
-          await libraryManifest.addSkill(skill);
-        } catch (error) {
-          await removeFolders(writtenFolders);
-          throw error;
-        }
+        await placeCopies(name, files, plannedCopies, () =>
+          libraryManifest.addSkill(skill)
+        );
         return toLibrarySkill(skill);
       });
     },
@@ -270,6 +360,88 @@ export function createCoreEngine({
     async listLibrarySkills() {
       const manifest = await libraryManifest.read();
       return manifest.listSkills().map(toLibrarySkill);
+    },
+
+    setSkillActiveInTarget(change) {
+      return runLibraryChangesSerially(async () => {
+        const skill = await requireLibrarySkill(change.skillName);
+        const target = await enabledTarget(
+          change.targetId,
+          await loadTargetSnapshot()
+        );
+        if (isPlacedIn(skill, target.id) === change.active) {
+          return toLibrarySkill(skill);
+        }
+        if (!change.active) {
+          await removeSkillFolder(join(target.skillsFolder, skill.name));
+          await libraryManifest.removePlacement(skill.name, target.id);
+          return toLibrarySkill({
+            ...skill,
+            placements: skill.placements.filter(
+              (placement) => placement.targetId !== target.id
+            ),
+          });
+        }
+        const mode = await choosePlacementMode(
+          target,
+          skill.name,
+          change.overwriteUnmanagedSkill ?? false
+        );
+        const files = await readSkillFolder(join(libraryFolder, skill.name));
+        const placement = {
+          targetId: target.id,
+          contentHash: hashSkillFiles(files),
+        };
+        await placeCopies(
+          skill.name,
+          files,
+          [{ parentFolder: target.skillsFolder, mode }],
+          () => libraryManifest.addPlacement(skill.name, placement)
+        );
+        return toLibrarySkill({
+          ...skill,
+          placements: [...skill.placements, placement],
+        });
+      });
+    },
+
+    removeSkillFromLibrary(skillName) {
+      return runLibraryChangesSerially(async () => {
+        const skill = await requireLibrarySkill(skillName);
+        const placedTargets = (await listEnabledTargets()).filter((target) =>
+          isPlacedIn(skill, target.id)
+        );
+        await Promise.all(
+          placedTargets.map((target) =>
+            removeSkillFolder(join(target.skillsFolder, skill.name))
+          )
+        );
+        await removeSkillFolder(join(libraryFolder, skill.name));
+        await libraryManifest.removeSkill(skill.name);
+      });
+    },
+
+    async listUnmanagedSkills() {
+      const [targets, manifest] = await Promise.all([
+        listEnabledTargets(),
+        libraryManifest.read(),
+      ]);
+      const found = await Promise.all(
+        targets.map((target) => findUnmanagedSkills(target, manifest))
+      );
+      return found.flat();
+    },
+
+    async openUnmanagedSkillFolder(reference) {
+      const { folder } = await findUnmanagedSkill(reference);
+      await fileManager.openFolder(folder);
+    },
+
+    removeUnmanagedSkill(reference) {
+      return runLibraryChangesSerially(async () => {
+        const { folder } = await findUnmanagedSkill(reference);
+        await removeSkillFolder(folder);
+      });
     },
   };
 }

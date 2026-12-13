@@ -15,6 +15,13 @@ export interface ManagedSkill {
   placements: SkillPlacement[];
 }
 
+export function isPlacedIn(
+  skill: ManagedSkill,
+  targetId: BuiltInTargetId
+): boolean {
+  return skill.placements.some((placement) => placement.targetId === targetId);
+}
+
 export interface LibraryManifest {
   listSkills(): ManagedSkill[];
   findSkill(name: string): ManagedSkill | undefined;
@@ -23,6 +30,9 @@ export interface LibraryManifest {
 export interface LibraryManifestFile {
   read(): Promise<LibraryManifest>;
   addSkill(skill: ManagedSkill): Promise<void>;
+  addPlacement(skillName: string, placement: SkillPlacement): Promise<void>;
+  removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
+  removeSkill(skillName: string): Promise<void>;
 }
 
 interface SkillSourceJson {
@@ -102,18 +112,51 @@ export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
   const readManifestJson = () =>
     readJsonFile<LibraryManifestJson>(filePath, emptyManifestJson);
 
+  const updateSkills = (
+    update: (
+      skills: LibraryManifestJson["skills"]
+    ) => LibraryManifestJson["skills"]
+  ) =>
+    runSerially(async () => {
+      const json = await readManifestJson();
+      await writeJsonFileAtomically(filePath, {
+        ...json,
+        skills: update(json.skills),
+      });
+    });
+
   return {
     async read() {
       return toLibraryManifest(await readManifestJson());
     },
     addSkill(skill) {
-      return runSerially(async () => {
-        const json = await readManifestJson();
-        await writeJsonFileAtomically(filePath, {
-          ...json,
-          skills: { ...json.skills, [skill.name]: toManagedSkillJson(skill) },
-        });
+      return updateSkills((skills) => ({
+        ...skills,
+        [skill.name]: toManagedSkillJson(skill),
+      }));
+    },
+    addPlacement(skillName, { targetId, contentHash }) {
+      return updateSkills((skills) => {
+        const skill = skills[skillName];
+        if (!skill) {
+          return skills;
+        }
+        const targets = { ...skill.targets, [targetId]: { contentHash } };
+        return { ...skills, [skillName]: { ...skill, targets } };
       });
+    },
+    removePlacement(skillName, targetId) {
+      return updateSkills((skills) => {
+        const skill = skills[skillName];
+        if (!skill) {
+          return skills;
+        }
+        const { [targetId]: _removed, ...targets } = skill.targets;
+        return { ...skills, [skillName]: { ...skill, targets } };
+      });
+    },
+    removeSkill(skillName) {
+      return updateSkills(({ [skillName]: _removed, ...skills }) => skills);
     },
   };
 }

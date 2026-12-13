@@ -1,30 +1,95 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from "vue";
 import { messageOf } from "../../../shared/error-message";
-import type { LibrarySkill } from "../../../shared/loadout-bridge";
+import type {
+  LibrarySkill,
+  SkillTargetChange,
+  Target,
+  UnmanagedSkill,
+} from "../../../shared/loadout-bridge";
+import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
+import ManagedSkillRow from "./ManagedSkillRow.vue";
+import { findTargetsWithUnmanagedSkill } from "./unmanaged-collisions";
+import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
+import UnmanagedSkillList from "./UnmanagedSkillList.vue";
+
+interface LibraryOverview {
+  skills: LibrarySkill[];
+  enabledTargets: Target[];
+  unmanagedSkills: UnmanagedSkill[];
+}
+
+type Feedback =
+  | { kind: "none" }
+  | { kind: "status"; message: string }
+  | { kind: "error"; message: string };
+
+type PendingChoice =
+  | { kind: "unmanaged-collision"; skill: LibrarySkill; target: Target }
+  | { kind: "remove-from-library"; skill: LibrarySkill; explanation: string }
+  | { kind: "remove-unmanaged-skill"; skill: UnmanagedSkill };
+
+type Activity =
+  | { kind: "idle"; feedback: Feedback }
+  | { kind: "working" }
+  | { kind: "choosing"; choice: PendingChoice };
+
+type ChangeOutcome = Exclude<Activity, { kind: "working" }>;
 
 type LibraryScreenState =
   | { view: "loading" }
-  | { view: "loaded"; skills: LibrarySkill[]; notice: string }
-  | { view: "adding"; skills: LibrarySkill[] }
+  | { view: "loaded"; overview: LibraryOverview; activity: Activity }
+  | { view: "adding"; overview: LibraryOverview }
   | { view: "failed"; message: string };
 
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+const noFeedback: Feedback = { kind: "none" };
+const idle: Activity = { kind: "idle", feedback: noFeedback };
 
+const shownFeedback = computed(() =>
+  state.value.view === "loaded" && state.value.activity.kind === "idle"
+    ? state.value.activity.feedback
+    : noFeedback
+);
 const statusMessage = computed(() =>
-  state.value.view === "loaded" ? state.value.notice : ""
+  shownFeedback.value.kind === "status" ? shownFeedback.value.message : ""
+);
+const errorMessage = computed(() => {
+  if (state.value.view === "failed") {
+    return state.value.message;
+  }
+  return shownFeedback.value.kind === "error"
+    ? shownFeedback.value.message
+    : "";
+});
+const working = computed(
+  () => state.value.view === "loaded" && state.value.activity.kind === "working"
+);
+const pendingChoice = computed(() =>
+  state.value.view === "loaded" && state.value.activity.kind === "choosing"
+    ? state.value.activity.choice
+    : undefined
 );
 
-async function loadLibrary(notice = "") {
+async function loadLibrary(feedback = noFeedback) {
   try {
+    const [skills, targets, unmanagedSkills] = await Promise.all([
+      bridge.listLibrarySkills(),
+      bridge.listTargets(),
+      bridge.listUnmanagedSkills(),
+    ]);
     state.value = {
       view: "loaded",
-      skills: await bridge.listLibrarySkills(),
-      notice,
+      overview: {
+        skills,
+        enabledTargets: targets.filter((target) => target.enabled),
+        unmanagedSkills,
+      },
+      activity: { kind: "idle", feedback },
     };
   } catch (error) {
     state.value = {
@@ -34,6 +99,53 @@ async function loadLibrary(notice = "") {
   }
 }
 
+function settle(feedback: Feedback) {
+  if (state.value.view !== "loaded") {
+    return;
+  }
+  state.value = { ...state.value, activity: { kind: "idle", feedback } };
+}
+
+function askToChoose(choice: PendingChoice) {
+  if (state.value.view !== "loaded" || state.value.activity.kind !== "idle") {
+    return;
+  }
+  state.value = { ...state.value, activity: { kind: "choosing", choice } };
+}
+
+function done(message: string): ChangeOutcome {
+  return { kind: "idle", feedback: { kind: "status", message } };
+}
+
+async function runChange(
+  change: () => Promise<ChangeOutcome>,
+  describeFailure: (message: string) => string
+) {
+  if (
+    state.value.view !== "loaded" ||
+    state.value.activity.kind === "working"
+  ) {
+    return;
+  }
+  state.value = { ...state.value, activity: { kind: "working" } };
+  let outcome: ChangeOutcome;
+  try {
+    outcome = await change();
+  } catch (error) {
+    outcome = {
+      kind: "idle",
+      feedback: { kind: "error", message: describeFailure(messageOf(error)) },
+    };
+  }
+  if (outcome.kind === "choosing") {
+    if (state.value.view === "loaded") {
+      state.value = { ...state.value, activity: outcome };
+    }
+    return;
+  }
+  await loadLibrary(outcome.feedback);
+}
+
 function describeAddedSkill(skill: LibrarySkill): string {
   const targetNames = skill.activeTargets.map((target) => target.name);
   return targetNames.length > 0
@@ -41,22 +153,176 @@ function describeAddedSkill(skill: LibrarySkill): string {
     : `${skill.name} was added to your Library.`;
 }
 
+async function applySkillTargetChange(
+  change: SkillTargetChange,
+  target: Target
+): Promise<ChangeOutcome> {
+  await bridge.setSkillActiveInTarget(change);
+  return done(
+    change.active
+      ? `${change.skillName} is now active in ${target.name}.`
+      : `${change.skillName} is no longer active in ${target.name}.`
+  );
+}
+
+function describeChangeFailure(skill: LibrarySkill, target: Target) {
+  return (message: string) =>
+    `loadout couldn't change ${skill.name} in ${target.name}: ${message}`;
+}
+
+function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
+  const reference = { skillName: skill.name, targetId: target.id };
+  void runChange(
+    async () => {
+      if (!active) {
+        return applySkillTargetChange({ ...reference, active }, target);
+      }
+      const collisions = await findTargetsWithUnmanagedSkill(
+        bridge,
+        skill.name,
+        [target]
+      );
+      if (collisions.length > 0) {
+        return {
+          kind: "choosing",
+          choice: { kind: "unmanaged-collision", skill, target },
+        };
+      }
+      return applySkillTargetChange({ ...reference, active }, target);
+    },
+    describeChangeFailure(skill, target)
+  );
+}
+
+function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
+  void runChange(
+    () =>
+      applySkillTargetChange(
+        {
+          skillName: skill.name,
+          targetId: target.id,
+          active: true,
+          overwriteUnmanagedSkill: true,
+        },
+        target
+      ),
+    describeChangeFailure(skill, target)
+  );
+}
+
+function skipTarget(skill: LibrarySkill, target: Target) {
+  settle({
+    kind: "status",
+    message: `Skipped ${target.name}. Its Unmanaged Skill ${skill.name} was left as it is.`,
+  });
+}
+
+function namesOf(targets: LibrarySkill["activeTargets"]): string[] {
+  return targets.map((target) => target.name);
+}
+
+function explainRemovalFromLibrary(
+  skill: LibrarySkill,
+  enabledTargets: Target[]
+): string {
+  const enabledTargetIds = new Set(enabledTargets.map((target) => target.id));
+  const removedFrom = namesOf(
+    skill.activeTargets.filter((target) => enabledTargetIds.has(target.id))
+  );
+  const keptIn = namesOf(
+    skill.activeTargets.filter((target) => !enabledTargetIds.has(target.id))
+  );
+  const sentences = [
+    removedFrom.length > 0
+      ? `loadout will delete ${skill.name} from your Library and remove its ${removedFrom.length === 1 ? "copy" : "copies"} from ${conjunction.format(removedFrom)}.`
+      : `loadout will delete ${skill.name} from your Library.`,
+  ];
+  if (skill.activeTargets.length === 0) {
+    sentences.push("It isn't active in any Target.");
+  }
+  if (keptIn.length === 1) {
+    sentences.push(
+      `Its copy in ${keptIn[0]} stays on disk because ${keptIn[0]} isn't enabled.`
+    );
+  } else if (keptIn.length > 1) {
+    sentences.push(
+      `Its copies in ${conjunction.format(keptIn)} stay on disk because those Targets aren't enabled.`
+    );
+  }
+  return sentences.join(" ");
+}
+
+function confirmRemovalFromLibrary(skill: LibrarySkill) {
+  if (state.value.view !== "loaded") {
+    return;
+  }
+  askToChoose({
+    kind: "remove-from-library",
+    skill,
+    explanation: explainRemovalFromLibrary(
+      skill,
+      state.value.overview.enabledTargets
+    ),
+  });
+}
+
+function removeFromLibrary(skill: LibrarySkill) {
+  void runChange(
+    async () => {
+      await bridge.removeSkillFromLibrary(skill.name);
+      return done(`${skill.name} was removed from your Library.`);
+    },
+    (message) =>
+      `loadout couldn't remove ${skill.name} from your Library: ${message}`
+  );
+}
+
+function toReference(skill: UnmanagedSkill) {
+  return { targetId: skill.target.id, name: skill.name };
+}
+
+async function openUnmanagedSkillFolder(skill: UnmanagedSkill) {
+  try {
+    await bridge.openUnmanagedSkillFolder(toReference(skill));
+  } catch (error) {
+    settle({
+      kind: "error",
+      message: `loadout couldn't open the ${skill.name} folder: ${messageOf(error)}`,
+    });
+  }
+}
+
+function removeUnmanagedSkill(skill: UnmanagedSkill) {
+  void runChange(
+    async () => {
+      await bridge.removeUnmanagedSkill(toReference(skill));
+      return done(`${skill.name} was removed from ${skill.target.name}.`);
+    },
+    (message) =>
+      `loadout couldn't remove ${skill.name} from ${skill.target.name}: ${message}`
+  );
+}
+
 function startAdding() {
   if (state.value.view !== "loaded") {
     return;
   }
-  state.value = { view: "adding", skills: state.value.skills };
+  state.value = { view: "adding", overview: state.value.overview };
 }
 
 function cancelAdding() {
   if (state.value.view !== "adding") {
     return;
   }
-  state.value = { view: "loaded", skills: state.value.skills, notice: "" };
+  state.value = {
+    view: "loaded",
+    overview: state.value.overview,
+    activity: idle,
+  };
 }
 
 async function onSkillAdded(skill: LibrarySkill) {
-  await loadLibrary(describeAddedSkill(skill));
+  await loadLibrary({ kind: "status", message: describeAddedSkill(skill) });
 }
 
 onMounted(() => void loadLibrary());
@@ -82,49 +348,72 @@ onMounted(() => void loadLibrary());
           v-if="state.view === 'loaded'"
           type="button"
           class="primary-button"
+          :disabled="working"
           @click="startAdding"
         >
           Add Skill
         </button>
       </header>
+      <p v-if="errorMessage" role="alert" class="error-message">
+        {{ errorMessage }}
+      </p>
       <p v-if="state.view === 'loading'">Opening your Library…</p>
-      <p v-else-if="state.view === 'failed'" role="alert" class="error-message">
-        {{ state.message }}
-      </p>
-      <p v-else-if="state.skills.length === 0" class="library-empty">
-        Your Library is empty. Add a Skill from GitHub to get started.
-      </p>
-      <ul v-else class="skill-list" aria-label="Skills">
-        <li
-          v-for="skill in state.skills"
-          :key="skill.name"
-          class="skill-row"
-          :aria-label="skill.name"
-        >
-          <div class="skill-details">
-            <span class="skill-name">{{ skill.name }}</span>
-            <p class="skill-description">{{ skill.description }}</p>
-            <span class="skill-source">
-              From <span>{{ skill.source.repository }}</span>
-            </span>
-          </div>
-          <ul
-            v-if="skill.activeTargets.length > 0"
-            class="target-badges"
-            aria-label="Active Targets"
-          >
-            <li
-              v-for="target in skill.activeTargets"
-              :key="target.id"
-              class="target-badge"
-            >
-              {{ target.name }}
-            </li>
-          </ul>
-          <span v-else class="skill-parked">Not active in any Target</span>
-        </li>
-      </ul>
+      <template v-else-if="state.view === 'loaded'">
+        <p v-if="state.overview.skills.length === 0" class="library-empty">
+          Your Library is empty. Add a Skill from GitHub to get started.
+        </p>
+        <ul v-else class="skill-list" aria-label="Skills">
+          <ManagedSkillRow
+            v-for="skill in state.overview.skills"
+            :key="skill.name"
+            :skill="skill"
+            :enabled-targets="state.overview.enabledTargets"
+            :busy="working"
+            @toggle="(target, active) => onToggle(skill, target, active)"
+            @remove="confirmRemovalFromLibrary(skill)"
+          />
+        </ul>
+        <UnmanagedSkillList
+          v-if="state.overview.unmanagedSkills.length > 0"
+          :skills="state.overview.unmanagedSkills"
+          :busy="working"
+          @open="openUnmanagedSkillFolder"
+          @remove="
+            (skill) => askToChoose({ kind: 'remove-unmanaged-skill', skill })
+          "
+        />
+      </template>
     </template>
     <p role="status" class="status-message">{{ statusMessage }}</p>
+    <UnmanagedCollisionDialog
+      v-if="pendingChoice?.kind === 'unmanaged-collision'"
+      :skill-name="pendingChoice.skill.name"
+      :target-name="pendingChoice.target.name"
+      @skip="skipTarget(pendingChoice.skill, pendingChoice.target)"
+      @overwrite="
+        overwriteUnmanagedSkill(pendingChoice.skill, pendingChoice.target)
+      "
+    />
+    <ConfirmationDialog
+      v-else-if="pendingChoice?.kind === 'remove-from-library'"
+      :title="`Remove ${pendingChoice.skill.name} from your Library?`"
+      confirm-label="Remove from Library"
+      @confirm="removeFromLibrary(pendingChoice.skill)"
+      @cancel="settle(noFeedback)"
+    >
+      <p>{{ pendingChoice.explanation }}</p>
+    </ConfirmationDialog>
+    <ConfirmationDialog
+      v-else-if="pendingChoice?.kind === 'remove-unmanaged-skill'"
+      :title="`Remove ${pendingChoice.skill.name} from ${pendingChoice.skill.target.name}?`"
+      confirm-label="Remove"
+      @confirm="removeUnmanagedSkill(pendingChoice.skill)"
+      @cancel="settle(noFeedback)"
+    >
+      <p>
+        This permanently deletes {{ pendingChoice.skill.folder }} from your
+        computer. loadout didn't install this Skill, so it can't put it back.
+      </p>
+    </ConfirmationDialog>
   </div>
 </template>

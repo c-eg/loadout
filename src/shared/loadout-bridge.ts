@@ -6,9 +6,12 @@ export type {
   LibrarySkill,
   SkillPreview,
   SkillSource,
+  SkillTargetChange,
   Target,
   TargetPause,
   TargetReference,
+  UnmanagedSkill,
+  UnmanagedSkillReference,
 } from "../core/api";
 
 export type LoadoutBridge = CoreEngine;
@@ -22,4 +25,9 @@ export const loadoutBridgeChannels = {
   previewSkill: "loadout:preview-skill",
   installSkill: "loadout:install-skill",
   listLibrarySkills: "loadout:list-library-skills",
+  setSkillActiveInTarget: "loadout:set-skill-active-in-target",
+  removeSkillFromLibrary: "loadout:remove-skill-from-library",
+  listUnmanagedSkills: "loadout:list-unmanaged-skills",
+  openUnmanagedSkillFolder: "loadout:open-unmanaged-skill-folder",
+  removeUnmanagedSkill: "loadout:remove-unmanaged-skill",
 } as const satisfies Record<keyof LoadoutBridge, string>;

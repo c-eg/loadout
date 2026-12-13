@@ -22,6 +22,7 @@ export interface BuiltInTargetPreset {
   id: BuiltInTargetId;
   name: string;
   sharedSkillsNote?: string;
+  toolOwnedFolders?: readonly string[];
   resolvePaths(host: HostEnvironment): ResolvedTargetPaths;
 }
 
@@ -102,19 +103,22 @@ function configDirPreset(
 }
 
 export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
-  configDirPreset("claude-code", "Claude Code", ({ home }, env) => {
-    const defaultConfigDir = home(".claude");
-    if (env.CLAUDE_CONFIG_DIR !== undefined) {
-      return {
-        configDir: env.CLAUDE_CONFIG_DIR,
-        skillsFolderEnvOverride: {
-          envVar: "CLAUDE_CONFIG_DIR",
-          defaultSkillsFolder: home(".claude", "skills"),
-        },
-      };
-    }
-    return { configDir: defaultConfigDir };
-  }),
+  {
+    ...configDirPreset("claude-code", "Claude Code", ({ home }, env) => {
+      const defaultConfigDir = home(".claude");
+      if (env.CLAUDE_CONFIG_DIR !== undefined) {
+        return {
+          configDir: env.CLAUDE_CONFIG_DIR,
+          skillsFolderEnvOverride: {
+            envVar: "CLAUDE_CONFIG_DIR",
+            defaultSkillsFolder: home(".claude", "skills"),
+          },
+        };
+      }
+      return { configDir: defaultConfigDir };
+    }),
+    toolOwnedFolders: ["synced"],
+  },
   {
     id: "codex",
     name: "OpenAI Codex",
@@ -224,3 +228,11 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     return { configDir: defaultConfigDir };
   }),
 ];
+
+export function isToolOwnedFolder(
+  targetId: BuiltInTargetId,
+  folderName: string
+): boolean {
+  const preset = builtInTargetPresets.find((entry) => entry.id === targetId);
+  return preset?.toolOwnedFolders?.includes(folderName) ?? false;
+}
