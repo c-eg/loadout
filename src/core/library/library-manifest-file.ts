@@ -36,7 +36,7 @@ export interface LibraryManifest {
 
 export interface LibraryManifestFile {
   read(): Promise<LibraryManifest>;
-  addSkills(skills: ManagedSkill[]): Promise<void>;
+  saveSkills(skills: ManagedSkill[]): Promise<void>;
   addPlacement(skillName: string, placement: SkillPlacement): Promise<void>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
   removeSkill(skillName: string): Promise<void>;
@@ -143,11 +143,11 @@ export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
     async read() {
       return toLibraryManifest(await readManifestJson());
     },
-    addSkills(added) {
+    saveSkills(saved) {
       return updateSkills((skills) => ({
         ...skills,
         ...Object.fromEntries(
-          added.map((skill) => [skill.name, toManagedSkillJson(skill)])
+          saved.map((skill) => [skill.name, toManagedSkillJson(skill)])
         ),
       }));
     },

@@ -88,6 +88,80 @@ async function failSecondPlacement(failRestore: boolean) {
 }
 
 describe("batch placement", () => {
+  it("preserves edits made to a replacement before a later Target fails", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const files = { "SKILL.md": pdfToolsSkill };
+    await sandbox.installSkill("acme/pdf-tools", files, [
+      "claude-code",
+      "cursor",
+    ]);
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+      files: { ...files, guide: "new" },
+    });
+    await engine.checkForUpdates();
+    const first = sandbox.skillFolderIn("claude-code", "pdf-tools");
+    const last = sandbox.skillFolderIn("cursor", "pdf-tools");
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (from === last) {
+        await fs.writeFile(join(first, "local"), "keep this");
+        throw new Error("Cursor is busy");
+      }
+      return fs.rename(from, to);
+    });
+    await expect(
+      engine.updateSkills([{ skillName: "pdf-tools", commitSha }])
+    ).rejects.toThrow(/Original preserved at/);
+    expect(await filesIn(first)).toEqual({
+      ...files,
+      guide: "new",
+      local: "keep this",
+    });
+    expect(await filesIn(last)).toEqual(files);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(files);
+  });
+  it("rolls back the update when a synced Target changes during the folder swap", async () => {
+    await sandbox.enableTargets("cursor");
+    const files = { "SKILL.md": pdfToolsSkill };
+    const installed = await sandbox.installSkill("acme/pdf-tools", files, [
+      "cursor",
+    ]);
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+      files: { ...files, guide: "incoming" },
+    });
+    await engine.checkForUpdates();
+    const folder = sandbox.skillFolderIn("cursor", "pdf-tools");
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    let exposed = false;
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (from === folder) await fs.writeFile(join(folder, "notes"), "mine");
+      await fs.rename(from, to);
+      if (to === folder && (await readdir(folder)).includes("guide"))
+        exposed = true;
+    });
+    await expect(
+      engine.updateSkills([{ skillName: "pdf-tools", commitSha }])
+    ).rejects.toThrow(/changed during the update/);
+    expect(await filesIn(folder)).toEqual({ ...files, notes: "mine" });
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(files);
+    expect((await engine.listLibrarySkills())[0]?.source).toEqual(
+      installed.source
+    );
+    expect(exposed).toBe(false);
+  });
+
   it("honors a Target disabled during the last download", async () => {
     const { original, engine, requests } = await prepareBatch();
     duringSecondDownload(async () => {

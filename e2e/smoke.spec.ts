@@ -280,6 +280,33 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   await expect(installed).toBeVisible();
   await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
   await expect(installed.getByText("Claude Code")).toBeVisible();
+  const updated = skillMarkdown(
+    "name: pdf-tools\ndescription: Updated PDF instructions."
+  );
+  github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
+  await secondWindow.getByRole("button", { name: "Check for Updates" }).click();
+  await expect(installed.getByText("Update available")).toBeVisible();
+  await installed.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
+
+  await openTargets(secondWindow);
+  const claude = secondWindow.getByRole("switch", {
+    name: "Enable Claude Code",
+  });
+  await claude.click();
+  await expect(claude).not.toBeChecked();
+  await secondWindow.getByRole("button", { name: "Library" }).click();
+  const latest = skillMarkdown(
+    "name: pdf-tools\ndescription: New PDF instructions."
+  );
+  github.publish("acme/pdf-tools", { files: { "SKILL.md": latest } });
+  await secondWindow.getByRole("button", { name: "Check for Updates" }).click();
+  await secondWindow.getByRole("button", { name: "Update All" }).click();
+  await expect(installed.getByText("New PDF instructions.")).toBeVisible();
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
+  await enableClaudeCode(secondWindow);
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(latest);
 });
 
 test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes the Skill from the Library over IPC", async () => {

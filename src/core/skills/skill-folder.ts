@@ -10,7 +10,14 @@ export const skillEntryPoint = "SKILL.md";
 
 // "replace" swaps out an Unmanaged Skill, which must still be a Skill, while
 // "restore" swaps out a managed copy, whatever it holds now.
-export type SkillFolderPlacementMode = "create" | "replace" | "restore";
+export type SkillFolderPlacementMode =
+  | "create"
+  | "replace"
+  | "restore"
+  | {
+      verifyDisplaced(folder: string): Promise<void>;
+      canDiscardReplacement(folder: string): Promise<boolean>;
+    };
 
 export interface SkillFolderPlacement {
   folder: string;
@@ -163,6 +170,7 @@ export async function placeSkillFolder(
     try {
       // Verify the folder we actually moved, including changes during rename retries.
       await assertStillSkill(displacedFolder);
+      if (typeof mode === "object") await mode.verifyDisplaced(displacedFolder);
       await moveFolder(stagingFolder, skillFolder);
     } catch (error) {
       try {
@@ -180,7 +188,24 @@ export async function placeSkillFolder(
       displacedFolder,
       commit: () => removeSkillFolder(displacedFolder),
       async rollBack() {
-        await removeSkillFolder(skillFolder);
+        if (typeof mode === "object") {
+          // Move the replacement out of the live path before checking it.
+          // Someone may have edited it while later copies were being placed.
+          await moveFolder(skillFolder, stagingFolder);
+          if (!(await mode.canDiscardReplacement(stagingFolder))) {
+            try {
+              await moveFolder(stagingFolder, skillFolder);
+            } catch (error) {
+              throw new Error(`Local edits preserved at ${stagingFolder}.`, {
+                cause: error,
+              });
+            }
+            throw new Error("The updated copy has local edits and was kept.");
+          }
+          await removeSkillFolder(stagingFolder);
+        } else {
+          await removeSkillFolder(skillFolder);
+        }
         await moveFolder(displacedFolder, originalFolder);
       },
     };

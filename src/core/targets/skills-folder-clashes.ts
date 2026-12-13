@@ -170,9 +170,11 @@ function sharedDisplayFolderByLocation(
 
 export async function detectSkillsFolderClashes(
   targets: readonly ResolvedBuiltInTarget[],
-  host: HostEnvironment
+  host: HostEnvironment,
+  dataDir: string
 ): Promise<ReadonlyMap<BuiltInTargetId, TargetPause>> {
   const resolver = await createFolderLocationResolver(host);
+  const dataFolder = await resolver.resolve(dataDir);
   const resolvedTargets: ResolvedTargetFolder[] = await Promise.all(
     targets.map(async (target) => {
       const location = await resolver.resolve(target.paths.skillsFolder);
@@ -190,6 +192,17 @@ export async function detectSkillsFolderClashes(
   const clashes = new Map<BuiltInTargetId, TargetPause>();
 
   for (const target of resolvedTargets) {
+    if (
+      keysOverlap(target.location.realKey, dataFolder.realKey, resolver.paths)
+    ) {
+      clashes.set(target.id, {
+        kind: "data-folder-clash",
+        otherTargets: [],
+        sharedFolder: dataFolder.displayPath,
+        explanation: `${target.name}'s Skills Folder overlaps loadout's data folder (${dataFolder.displayPath}). Point the Skills Folder elsewhere before changing the Library.`,
+      });
+      continue;
+    }
     const overlaps: Overlap[] = [];
     for (const candidate of resolvedTargets) {
       if (candidate.id === target.id) {

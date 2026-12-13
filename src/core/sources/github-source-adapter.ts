@@ -10,6 +10,8 @@ import {
 import { inspectSkill } from "../skills/skill-inspector";
 import { parseGitHubSourceLink } from "./github-source-link";
 import type { GitHubFetch } from "./github-device-flow";
+import type { Credential } from "./github-credentials";
+import { SourceUnavailableError } from "./source-adapter";
 import {
   createGitHubSession,
   GitHubAuthorizationError,
@@ -41,6 +43,12 @@ interface CommitJson {
 
 interface BranchJson {
   commit: CommitJson;
+}
+
+interface BranchSnapshot {
+  commit: CommitJson;
+  etag: string | null;
+  trees: Map<string, TreeEntryJson[]>;
 }
 
 interface TreeEntryJson {
@@ -92,7 +100,11 @@ async function send(
       signal,
     });
     // GitHub returns a permanent API redirect for renamed public repositories.
-    if (anonymous && response.status === 301) {
+    if (
+      anonymous &&
+      response.status === 301 &&
+      /^\/repos\/[^/]+\/[^/]+$/.test(new URL(url).pathname)
+    ) {
       const location = response.headers.get("location");
       const next = location && URL.parse(location, url);
       if (
@@ -104,24 +116,46 @@ async function send(
       }
     }
     return response;
-  } catch {
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.cause instanceof Error &&
+      error.cause.message === "unexpected redirect"
+    ) {
+      throw new SourceUnavailableError(
+        "The repository or branch has moved. Check its new address before adding it again.",
+        { cause: error }
+      );
+    }
     throw new Error(
-      "GitHub couldn't be reached. Check your internet connection and try again."
+      "GitHub couldn't be reached. Check your internet connection and try again.",
+      { cause: error }
     );
   }
 }
 
 function isRateLimited(response: Response): boolean {
   return (
-    (response.status === 403 || response.status === 429) &&
-    response.headers.get("x-ratelimit-remaining") === "0"
+    response.status === 429 ||
+    (response.status === 403 &&
+      (response.headers.get("x-ratelimit-remaining") === "0" ||
+        response.headers.has("retry-after")))
   );
 }
 
-function unexpectedResponseError(response: Response): Error {
+function unexpectedResponseError(
+  response: Response,
+  unavailableMessage?: string
+): Error {
   if (isRateLimited(response)) {
     return new Error(
       "GitHub's rate limit has been reached. Wait a while and try again."
+    );
+  }
+  if ([301, 403, 404, 410].includes(response.status)) {
+    return new SourceUnavailableError(
+      unavailableMessage ??
+        `GitHub couldn't find the requested files (HTTP ${response.status}). Check the repository address and your access.`
     );
   }
   return new Error(
@@ -252,12 +286,22 @@ function createGitHubSourceAdapter(
   session: ReturnType<typeof createGitHubSession>
 ): SourceAdapter {
   async function get(path: string, publicFileUrl?: string) {
-    const credential = await session.currentCredential();
+    return getWithCredential(path, await session.currentCredential(), {
+      publicFileUrl,
+    });
+  }
+
+  async function getWithCredential(
+    path: string,
+    credential: Credential | undefined,
+    { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
+  ) {
     if (!credential && publicFileUrl) {
       return send(request, publicFileUrl, userAgentHeaders);
     }
     const response = await send(request, `${apiBaseUrl}${path}`, {
       ...apiHeaders,
+      ...(etag && { "If-None-Match": etag }),
       ...(credential && { Authorization: `Bearer ${credential.accessToken}` }),
       ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
     });
@@ -280,7 +324,7 @@ function createGitHubSourceAdapter(
   async function getJson<T>(path: string, notFoundMessage: string): Promise<T> {
     const response = await get(path);
     if (response.status === 404) {
-      throw new Error(notFoundMessage);
+      throw new SourceUnavailableError(notFoundMessage);
     }
     if (!response.ok) {
       throw unexpectedResponseError(response);
@@ -288,11 +332,44 @@ function createGitHubSourceAdapter(
     return (await response.json()) as T;
   }
 
-  function getBranch(repository: string, branch: string) {
-    return getJson<BranchJson>(
-      `/repos/${encodePath(repository)}/branches/${encodePath(branch)}`,
-      `GitHub couldn't find the ${branch} branch of ${repository}. Try again later.`
-    );
+  // Never reuse private branch data across sign-ins. Immutable tree listings
+  // live only as long as the branch snapshot they describe.
+  const anonymous = {};
+  const branchCaches = new WeakMap<object, Map<string, BranchSnapshot>>();
+
+  async function getBranch(
+    repository: string,
+    branch: string
+  ): Promise<BranchSnapshot> {
+    const credential = await session.currentCredential();
+    const account = credential ?? anonymous;
+    const cache =
+      branchCaches.get(account) ?? new Map<string, BranchSnapshot>();
+    branchCaches.set(account, cache);
+    const path = `/repos/${encodePath(repository)}/branches/${encodePath(branch)}`;
+    const previous = cache.get(path);
+    const response = await getWithCredential(path, credential, {
+      etag: previous?.etag,
+    });
+    if (response.status === 304 && previous) return previous;
+    if (response.status === 301) {
+      throw new SourceUnavailableError(
+        `The repository or branch at ${repository} has moved. Check its new address before adding it again.`
+      );
+    }
+    if (!response.ok)
+      throw unexpectedResponseError(
+        response,
+        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or sign in through Settings.`
+      );
+    const { commit } = (await response.json()) as BranchJson;
+    const snapshot = {
+      commit,
+      etag: response.headers.get("etag"),
+      trees: new Map<string, TreeEntryJson[]>(),
+    };
+    cache.set(path, snapshot);
+    return snapshot;
   }
 
   function getTree(
@@ -302,7 +379,7 @@ function createGitHubSourceAdapter(
   ): Promise<TreeJson> {
     return getJson<TreeJson>(
       `/repos/${encodePath(repository)}/git/trees/${encodeURIComponent(treeSha)}${recursive ? "?recursive=1" : ""}`,
-      `GitHub couldn't find the files of ${repository}. Try again later.`
+      `GitHub couldn't find the files of ${repository}. Check the repository address and your access.`
     );
   }
 
@@ -320,19 +397,32 @@ function createGitHubSourceAdapter(
     return new Uint8Array(await response.arrayBuffer());
   }
 
+  async function listTree(
+    repository: string,
+    sha: string,
+    trees: Map<string, TreeEntryJson[]>
+  ) {
+    const tree = trees.get(sha) ?? (await getTree(repository, sha, false)).tree;
+    trees.set(sha, tree);
+    return tree;
+  }
+
   async function findFolderTreeSha(
     repository: string,
     rootTreeSha: string,
-    path: string
+    path: string,
+    trees = new Map<string, TreeEntryJson[]>()
   ): Promise<string> {
     let treeSha = rootTreeSha;
     for (const name of path.split("/").filter(Boolean)) {
-      const { tree } = await getTree(repository, treeSha, false);
+      const tree = await listTree(repository, treeSha, trees);
       const folder = tree.find(
         (entry) => entry.type === "tree" && entry.path === name
       );
       if (!folder) {
-        throw new Error(`There's no folder at ${path} in ${repository}.`);
+        throw new SourceUnavailableError(
+          `There's no folder at ${path} in ${repository}. Check whether it was moved or deleted.`
+        );
       }
       treeSha = folder.sha;
     }
@@ -498,14 +588,38 @@ function createGitHubSourceAdapter(
       return discovery;
     },
     fetchPreviewedRevision,
-    async hasUpdate(source) {
-      const { commit } = await getBranch(source.repository, source.branch);
-      const treeSha = await findFolderTreeSha(
-        source.repository,
-        commit.commit.tree.sha,
-        source.path
-      );
-      return treeSha !== source.treeSha;
+    createUpdateCheck() {
+      const branches = new Map<string, Promise<BranchSnapshot>>();
+      return async ({ repository, branch, path, treeSha, commitSha }) => {
+        const key = `${repository}/${branch}`;
+        const pending = branches.get(key) ?? getBranch(repository, branch);
+        branches.set(key, pending);
+        const { commit, trees } = await pending;
+        if (commit.sha === commitSha) return;
+        const latest = await findFolderTreeSha(
+          repository,
+          commit.commit.tree.sha,
+          path,
+          trees
+        );
+        if (latest === treeSha) return;
+        const entries = await listTree(repository, latest, trees);
+        if (
+          !entries.some(
+            (entry) => entry.type === "blob" && entry.path === skillEntryPoint
+          )
+        ) {
+          throw new SourceUnavailableError(
+            `No SKILL.md remains in ${joinPath(repository, path)}. Check whether the Skill moved.`
+          );
+        }
+        return {
+          kind: "available",
+          treeSha: latest,
+          commitSha: commit.sha,
+          compareUrl: `https://github.com/${encodePath(repository)}/compare/${encodeURIComponent(commitSha)}...${encodeURIComponent(commit.sha)}`,
+        };
+      };
     },
   };
 }

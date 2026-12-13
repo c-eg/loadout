@@ -6,11 +6,14 @@ const props = defineProps<{
   skill: LibrarySkill;
   enabledTargets: Target[];
   busy: boolean;
+  checking: boolean;
 }>();
 
 const emit = defineEmits<{
   toggle: [target: Target, active: boolean];
   remove: [];
+  update: [];
+  viewChanges: [];
   discardChanges: [target: Target];
   keepLocalCopy: [target: Target];
   restore: [target: Target];
@@ -49,6 +52,23 @@ function onSwitchChange(target: Target, event: Event) {
         <code v-if="skill.source.path !== ''" class="skill-folder">
           {{ skill.source.path }}
         </code>
+        <div v-if="skill.update?.kind === 'available'" class="update-actions">
+          <span class="update-badge">Update available</span>
+          <a
+            v-if="skill.update.compareUrl"
+            :href="skill.update.compareUrl"
+            @click.prevent="emit('viewChanges')"
+            >View changes</a
+          >
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy || checking"
+            @click="emit('update')"
+          >
+            Update
+          </button>
+        </div>
       </div>
       <div class="skill-controls">
         <fieldset
@@ -85,6 +105,13 @@ function onSwitchChange(target: Target, event: Event) {
         </button>
       </div>
     </div>
+    <p
+      v-if="skill.update?.kind === 'unavailable'"
+      class="copy-notice copy-notice-message"
+    >
+      <span class="copy-badge">Source unavailable</span>
+      {{ skill.update.reason }}
+    </p>
     <div
       v-for="{ target, copy } in driftedCopies"
       :key="target.id"
