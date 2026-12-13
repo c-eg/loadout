@@ -48,6 +48,18 @@ _Avoid_: Custom folder, user target, local target
 A local folder that holds **Skills**, one per subfolder. No two **Targets** may have the same or overlapping **Skills Folders**.
 _Avoid_: Skills directory, skills dir, path
 
+**Synced**:
+A **Managed Skill**'s copy in an enabled **Target** whose files still match what loadout placed there. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
+_Avoid_: Clean, up to date
+
+**Modified**:
+A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside loadout. loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to.
+_Avoid_: Drifted, dirty, edited
+
+**Missing**:
+A **Managed Skill**'s copy in an enabled **Target** that was deleted outside loadout while loadout still records the **Skill** as active there.
+_Avoid_: Deleted, removed
+
 **Paused Target**:
 A **Target** loadout temporarily stops writing to because an outside change broke a rule (such as an environment variable or folder link making two **Targets** share or overlap **Skills Folders**). A **Paused Target** cannot be enabled, keeps its saved enabled choice, and resumes automatically once the outside cause is gone.
 _Avoid_: Blocked target, errored target, disabled target

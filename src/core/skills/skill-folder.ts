@@ -8,7 +8,9 @@ import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 
 export const skillEntryPoint = "SKILL.md";
 
-export type SkillFolderPlacementMode = "create" | "replace";
+// "replace" swaps out an Unmanaged Skill, which must still be a Skill, while
+// "restore" swaps out a managed copy, whatever it holds now.
+export type SkillFolderPlacementMode = "create" | "replace" | "restore";
 
 export interface SkillFolderPlacement {
   folder: string;
@@ -149,19 +151,18 @@ export async function placeSkillFolder(
       ? skillName
       : (names.find((name) => name.toLowerCase() === skillName) ?? skillName);
     const originalFolder = join(parentFolder, originalName);
-    const changed = () =>
-      new Error(
-        `${skillFolder} is no longer a Skill. Check that folder and try again.`
-      );
-    if (!(await isSkillFolder(skillFolder))) {
-      throw changed();
-    }
+    const assertStillSkill = async (folder: string) => {
+      if (mode === "replace" && !(await isSkillFolder(folder))) {
+        throw new Error(
+          `${skillFolder} is no longer a Skill. Check that folder and try again.`
+        );
+      }
+    };
+    await assertStillSkill(skillFolder);
     await moveFolder(skillFolder, displacedFolder);
     try {
       // Verify the folder we actually moved, including changes during rename retries.
-      if (!(await isSkillFolder(displacedFolder))) {
-        throw changed();
-      }
+      await assertStillSkill(displacedFolder);
       await moveFolder(stagingFolder, skillFolder);
     } catch (error) {
       try {

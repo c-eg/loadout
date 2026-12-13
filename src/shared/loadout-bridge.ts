@@ -1,9 +1,11 @@
 import type { CoreEngine } from "../core/api";
 
 export type {
+  ActiveTarget,
   BuiltInTargetId,
   GitHubStatus,
   InstallSkillRequest,
+  LibraryRemoval,
   LibrarySkill,
   LibraryStatus,
   LinkedSource,
@@ -13,6 +15,9 @@ export type {
   SkillTargetChange,
   SourcePreview,
   Target,
+  TargetCopyReference,
+  TargetCopyRestore,
+  TargetCopyState,
   TargetPause,
   TargetReference,
   UnmanagedCollision,
@@ -43,6 +48,9 @@ export const loadoutBridgeChannels = {
   listLibrarySkills: "loadout:list-library-skills",
   setSkillActiveInTarget: "loadout:set-skill-active-in-target",
   removeSkillFromLibrary: "loadout:remove-skill-from-library",
+  checkTargetCopy: "loadout:check-target-copy",
+  restoreTargetCopy: "loadout:restore-target-copy",
+  stopManagingTargetCopy: "loadout:stop-managing-target-copy",
   findUnmanagedCollisions: "loadout:find-unmanaged-collisions",
   listUnmanagedSkills: "loadout:list-unmanaged-skills",
   openUnmanagedSkillFolder: "loadout:open-unmanaged-skill-folder",

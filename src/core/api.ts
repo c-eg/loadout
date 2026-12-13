@@ -78,11 +78,22 @@ export interface InstallSkillRequest {
   overwriteUnmanagedSkillIn?: BuiltInTargetId[];
 }
 
+export type TargetCopyState = "synced" | "modified" | "missing";
+
+export interface ActiveTarget extends TargetReference {
+  // loadout only looks inside enabled Targets.
+  copy: TargetCopyState | "not-checked";
+}
+
 export interface LibrarySkill {
   name: string;
   description: string;
   source: SkillSource;
-  activeTargets: Pick<Target, "id" | "name">[];
+  activeTargets: ActiveTarget[];
+}
+
+export interface LibraryRemoval {
+  keptModifiedCopies: TargetReference[];
 }
 
 export interface UnmanagedCollision {
@@ -101,14 +112,21 @@ export interface UnmanagedSkillReference {
   name: string;
 }
 
+export interface TargetCopyReference {
+  skillName: string;
+  targetId: BuiltInTargetId;
+}
+
+export interface TargetCopyRestore extends TargetCopyReference {
+  overwriteModifiedCopy?: boolean;
+}
+
 export type SkillTargetChange =
-  | { skillName: string; targetId: BuiltInTargetId; active: false }
-  | {
-      skillName: string;
-      targetId: BuiltInTargetId;
+  | (TargetCopyReference & { active: false; deleteModifiedCopy?: boolean })
+  | (TargetCopyReference & {
       active: true;
       overwriteUnmanagedSkill?: boolean;
-    };
+    });
 
 export type GitHubStatus =
   | { kind: "signed-out" }
@@ -136,7 +154,10 @@ export interface CoreEngine extends GitHubAccount {
   checkSkillForUpdate(skillName: string): Promise<boolean>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
-  removeSkillFromLibrary(skillName: string): Promise<void>;
+  removeSkillFromLibrary(skillName: string): Promise<LibraryRemoval>;
+  checkTargetCopy(copy: TargetCopyReference): Promise<TargetCopyState>;
+  restoreTargetCopy(restore: TargetCopyRestore): Promise<LibrarySkill>;
+  stopManagingTargetCopy(copy: TargetCopyReference): Promise<LibrarySkill>;
   findUnmanagedCollisions(
     skillNames: string[],
     targetIds: BuiltInTargetId[]

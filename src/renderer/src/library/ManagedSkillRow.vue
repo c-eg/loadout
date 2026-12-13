@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 
 const props = defineProps<{
@@ -10,7 +11,19 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggle: [target: Target, active: boolean];
   remove: [];
+  overwrite: [target: Target];
+  keepLocalCopy: [target: Target];
+  restore: [target: Target];
 }>();
+
+const driftedCopies = computed(() =>
+  props.enabledTargets.flatMap((target) => {
+    const copy = props.skill.activeTargets.find(
+      (active) => active.id === target.id
+    )?.copy;
+    return copy === "modified" || copy === "missing" ? [{ target, copy }] : [];
+  })
+);
 
 function isActiveIn(target: Target): boolean {
   return props.skill.activeTargets.some((active) => active.id === target.id);
@@ -25,50 +38,108 @@ function onSwitchChange(target: Target, event: Event) {
 </script>
 
 <template>
-  <li class="skill-row" :aria-label="skill.name">
-    <div class="skill-details">
-      <span class="skill-name">{{ skill.name }}</span>
-      <p class="skill-description">{{ skill.description }}</p>
-      <span class="skill-source">
-        From <span>{{ skill.source.repository }}</span>
-      </span>
-      <code v-if="skill.source.path !== ''" class="skill-folder">
-        {{ skill.source.path }}
-      </code>
-    </div>
-    <div class="skill-controls">
-      <fieldset
-        v-if="enabledTargets.length > 0"
-        class="skill-targets"
-        :disabled="busy"
-      >
-        <legend class="skill-targets-legend">Active in</legend>
-        <label
-          v-for="target in enabledTargets"
-          :key="target.id"
-          class="skill-target-option"
+  <li class="skill-row managed-skill-row" :aria-label="skill.name">
+    <div class="skill-summary">
+      <div class="skill-details">
+        <span class="skill-name">{{ skill.name }}</span>
+        <p class="skill-description">{{ skill.description }}</p>
+        <span class="skill-source">
+          From <span>{{ skill.source.repository }}</span>
+        </span>
+        <code v-if="skill.source.path !== ''" class="skill-folder">
+          {{ skill.source.path }}
+        </code>
+      </div>
+      <div class="skill-controls">
+        <fieldset
+          v-if="enabledTargets.length > 0"
+          class="skill-targets"
+          :disabled="busy"
         >
-          <input
-            class="target-switch"
-            type="checkbox"
-            role="switch"
-            :checked="isActiveIn(target)"
-            @change="onSwitchChange(target, $event)"
-          />
-          {{ target.name }}
-        </label>
-      </fieldset>
-      <span v-if="skill.activeTargets.length === 0" class="skill-parked">
-        Not active in any Target
-      </span>
-      <button
-        type="button"
-        class="secondary-button"
-        :disabled="busy"
-        @click="emit('remove')"
-      >
-        Remove from Library
-      </button>
+          <legend class="skill-targets-legend">Active in</legend>
+          <label
+            v-for="target in enabledTargets"
+            :key="target.id"
+            class="skill-target-option"
+          >
+            <input
+              class="target-switch"
+              type="checkbox"
+              role="switch"
+              :checked="isActiveIn(target)"
+              @change="onSwitchChange(target, $event)"
+            />
+            {{ target.name }}
+          </label>
+        </fieldset>
+        <span v-if="skill.activeTargets.length === 0" class="skill-parked">
+          Not active in any Target
+        </span>
+        <button
+          type="button"
+          class="secondary-button"
+          :disabled="busy"
+          @click="emit('remove')"
+        >
+          Remove from Library
+        </button>
+      </div>
+    </div>
+    <div
+      v-for="{ target, copy } in driftedCopies"
+      :key="target.id"
+      role="group"
+      class="copy-notice"
+      :aria-label="`${skill.name} in ${target.name}`"
+    >
+      <template v-if="copy === 'modified'">
+        <p class="copy-notice-message">
+          <span class="copy-badge">Modified</span>
+          {{ target.name }}'s copy has changes made outside loadout.
+        </p>
+        <div class="copy-notice-actions">
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('overwrite', target)"
+          >
+            Restore / Overwrite
+          </button>
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('keepLocalCopy', target)"
+          >
+            Keep local copy (stop managing)
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <p class="copy-notice-message">
+          <span class="copy-badge">Missing</span>
+          {{ target.name }}'s copy was deleted outside loadout.
+        </p>
+        <div class="copy-notice-actions">
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('restore', target)"
+          >
+            Restore
+          </button>
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('toggle', target, false)"
+          >
+            Turn off for this Target
+          </button>
+        </div>
+      </template>
     </div>
   </li>
 </template>

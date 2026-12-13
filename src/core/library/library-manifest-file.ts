@@ -15,11 +15,18 @@ export interface ManagedSkill {
   placements: SkillPlacement[];
 }
 
+export function placementIn(
+  skill: ManagedSkill,
+  targetId: BuiltInTargetId
+): SkillPlacement | undefined {
+  return skill.placements.find((placement) => placement.targetId === targetId);
+}
+
 export function isPlacedIn(
   skill: ManagedSkill,
   targetId: BuiltInTargetId
 ): boolean {
-  return skill.placements.some((placement) => placement.targetId === targetId);
+  return placementIn(skill, targetId) !== undefined;
 }
 
 export interface LibraryManifest {

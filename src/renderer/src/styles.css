@@ -427,6 +427,54 @@ h2 {
   border-top: 1px solid var(--border);
 }
 
+.managed-skill-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.skill-summary {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.copy-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.copy-notice-message {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.copy-badge {
+  margin-right: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--warning-border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.copy-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .skill-details {
   display: flex;
   flex-direction: column;
@@ -841,6 +889,7 @@ h2 {
 
 .dialog-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 4px;

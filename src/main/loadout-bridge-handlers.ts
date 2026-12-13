@@ -49,6 +49,9 @@ export function registerLoadoutBridgeHandlers(
   handle("listLibrarySkills", bridge.listLibrarySkills);
   handle("setSkillActiveInTarget", bridge.setSkillActiveInTarget);
   handle("removeSkillFromLibrary", bridge.removeSkillFromLibrary);
+  handle("checkTargetCopy", bridge.checkTargetCopy);
+  handle("restoreTargetCopy", bridge.restoreTargetCopy);
+  handle("stopManagingTargetCopy", bridge.stopManagingTargetCopy);
   handle("findUnmanagedCollisions", bridge.findUnmanagedCollisions);
   handle("listUnmanagedSkills", bridge.listUnmanagedSkills);
   handle("openUnmanagedSkillFolder", bridge.openUnmanagedSkillFolder);
