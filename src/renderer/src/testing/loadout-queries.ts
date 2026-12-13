@@ -17,9 +17,9 @@ export async function findManagedSkillRow(name: string) {
  * so the switch reaching `state` marks the change as landed.
  */
 export async function waitForSwitch(
-  container: HTMLElement,
   name: string,
-  state: "on" | "off"
+  state: "on" | "off",
+  container: HTMLElement = document.body
 ) {
   await vi.waitFor(() => {
     const targetSwitch = within(container).getByRole("switch", { name });

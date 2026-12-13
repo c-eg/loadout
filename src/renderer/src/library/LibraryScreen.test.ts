@@ -31,7 +31,7 @@ describe("turning a Skill on or off per Target", () => {
     await user.click(within(row).getByRole("switch", { name: "Cursor" }));
 
     const updatedRow = await findManagedSkillRow("pdf-tools");
-    await waitForSwitch(updatedRow, "Cursor", "off");
+    await waitForSwitch("Cursor", "off", updatedRow);
     expect(
       within(updatedRow).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -53,7 +53,7 @@ describe("turning a Skill on or off per Target", () => {
     await user.click(within(row).getByRole("switch", { name: "Claude Code" }));
 
     const updatedRow = await findManagedSkillRow("pdf-tools");
-    await waitForSwitch(updatedRow, "Claude Code", "on");
+    await waitForSwitch("Claude Code", "on", updatedRow);
     expect(
       within(updatedRow).queryByText("Not active in any Target")
     ).not.toBeInTheDocument();
@@ -118,7 +118,7 @@ describe("turning a Skill on or off per Target", () => {
       })
     );
 
-    await waitForSwitch(await findManagedSkillRow("pdf-tools"), "Cursor", "on");
+    await waitForSwitch("Cursor", "on", await findManagedSkillRow("pdf-tools"));
     expect(
       screen.queryByRole("region", { name: "Unmanaged Skills" })
     ).not.toBeInTheDocument();

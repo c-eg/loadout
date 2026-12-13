@@ -134,7 +134,7 @@ describe("resolving a Modified copy", () => {
     );
 
     const row = await findManagedSkillRow("pdf-tools");
-    await waitForSwitch(row, "Cursor", "off");
+    await waitForSwitch("Cursor", "off", row);
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -206,7 +206,7 @@ describe("resolving a Missing copy", () => {
     );
 
     const row = await findManagedSkillRow("pdf-tools");
-    await waitForSwitch(row, "Cursor", "off");
+    await waitForSwitch("Cursor", "off", row);
     expect(
       within(row).queryByRole("group", { name: "pdf-tools in Cursor" })
     ).not.toBeInTheDocument();
@@ -250,9 +250,9 @@ describe("turning a Skill off where its copy has local changes", () => {
     );
 
     await waitForSwitch(
-      await findManagedSkillRow("pdf-tools"),
       "Cursor",
-      "off"
+      "off",
+      await findManagedSkillRow("pdf-tools")
     );
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(
@@ -274,9 +274,9 @@ describe("turning a Skill off where its copy has local changes", () => {
     );
 
     await waitForSwitch(
-      await findManagedSkillRow("pdf-tools"),
       "Cursor",
-      "off"
+      "off",
+      await findManagedSkillRow("pdf-tools")
     );
     expect(
       within(

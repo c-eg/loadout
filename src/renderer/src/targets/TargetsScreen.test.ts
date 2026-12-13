@@ -57,7 +57,7 @@ describe("Targets screen", () => {
     });
     expect(claudeCodeSwitch).not.toBeChecked();
     await user.click(claudeCodeSwitch);
-    await waitForSwitch(document.body, "Enable Claude Code", "on");
+    await waitForSwitch("Enable Claude Code", "on");
     unmount();
     await openTargetsScreen();
 
@@ -109,7 +109,7 @@ describe("Targets screen", () => {
 
     await user.click(claudeCodeSwitch);
 
-    await waitForSwitch(document.body, "Enable Claude Code", "on");
+    await waitForSwitch("Enable Claude Code", "on");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
