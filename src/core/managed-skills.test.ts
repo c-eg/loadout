@@ -1,4 +1,4 @@
-import { lstat, readdir } from "node:fs/promises";
+import { chmod, lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "./testing/core-sandbox";
@@ -240,6 +240,46 @@ describe("removing a Skill from the Library", () => {
       await filesIn(join(sandbox.skillsFolderOf("cursor"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
   });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps the Skill usable in the Library when one of its Target copies can't be deleted",
+    async () => {
+      await sandbox.enableTargets("claude-code", "cursor");
+      await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+        "claude-code",
+        "cursor",
+      ]);
+      const lockedFolder = sandbox.skillsFolderOf("cursor");
+      const readOnly = 0o555;
+      const writable = 0o755;
+      const engine = sandbox.launchEngine();
+      await chmod(lockedFolder, readOnly);
+      try {
+        await expect(
+          engine.removeSkillFromLibrary("pdf-tools")
+        ).rejects.toThrow(/EACCES|EPERM/);
+      } finally {
+        await chmod(lockedFolder, writable);
+      }
+
+      expect(await engine.listLibrarySkills()).toMatchObject([
+        { name: "pdf-tools" },
+      ]);
+      await engine.setSkillActiveInTarget({
+        skillName: "pdf-tools",
+        targetId: "claude-code",
+        active: false,
+      });
+      await engine.setSkillActiveInTarget({
+        skillName: "pdf-tools",
+        targetId: "claude-code",
+        active: true,
+      });
+      expect(
+        await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
+      ).toEqual(pdfToolsFiles);
+    }
+  );
 
   it("refuses to remove a Skill that isn't in the Library", async () => {
     await expect(

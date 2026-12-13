@@ -141,6 +141,28 @@ describe("turning a Skill on or off per Target", () => {
     ).toBeChecked();
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
   });
+
+  it("still asks when the same-named Unmanaged Skill appeared after the Library was opened", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const row = await findSkillRow("pdf-tools");
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+
+    await user.click(within(row).getByRole("switch", { name: "Cursor" }));
+
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "Cursor already has an Unmanaged Skill named pdf-tools",
+      })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });
 
 describe("when a change can't be made", () => {
@@ -263,6 +285,31 @@ describe("removing a Skill from the Library", () => {
     ).toBeInTheDocument();
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
+  });
+
+  it("explains that the copy in a Target that isn't enabled stays on disk", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    await sandbox.launchEngine().setTargetEnabled("cursor", false);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await user.click(
+      within(await findSkillRow("pdf-tools")).getByRole("button", {
+        name: "Remove from Library",
+      })
+    );
+
+    expect(
+      screen.getByRole("alertdialog", {
+        name: "Remove pdf-tools from your Library?",
+      })
+    ).toHaveAccessibleDescription(
+      "loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Its copy in Cursor stays on disk because Cursor isn't enabled."
+    );
   });
 
   it("explains that a parked Skill has no copies to remove", async () => {

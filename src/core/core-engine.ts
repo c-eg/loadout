@@ -12,6 +12,7 @@ import type {
 import type { FileManager } from "./file-manager";
 import type { HostEnvironment } from "./host-environment";
 import {
+  isPlacedIn,
   openLibraryManifestFile,
   type ManagedSkill,
 } from "./library/library-manifest-file";
@@ -46,7 +47,7 @@ export interface CoreEngineOptions {
   fileManager: FileManager;
 }
 
-interface CopyDestination {
+interface PlannedCopy {
   parentFolder: string;
   mode: SkillFolderPlacementMode;
 }
@@ -83,12 +84,12 @@ async function anyTargetMarkerExists(paths: string[]): Promise<boolean> {
 async function placeCopies(
   skillName: string,
   files: SkillFile[],
-  destinations: CopyDestination[],
+  plannedCopies: PlannedCopy[],
   recordPlacement: () => Promise<void>
 ): Promise<void> {
   const placements: SkillFolderPlacement[] = [];
   try {
-    for (const { parentFolder, mode } of destinations) {
+    for (const { parentFolder, mode } of plannedCopies) {
       placements.push(
         await placeSkillFolder(parentFolder, skillName, files, mode)
       );
@@ -240,14 +241,17 @@ export function createCoreEngine({
     return { resolvedTargets, settings, clashes };
   }
 
-  async function listEnabledTargets(): Promise<Target[]> {
+  async function describeAllTargets(): Promise<Target[]> {
     const { resolvedTargets, settings, clashes } = await loadTargetSnapshot();
-    const targets = await Promise.all(
+    return Promise.all(
       resolvedTargets.map((entry) =>
         describeTarget(entry, settings, clashes.get(entry.preset.id))
       )
     );
-    return targets.filter((target) => target.enabled);
+  }
+
+  async function listEnabledTargets(): Promise<Target[]> {
+    return (await describeAllTargets()).filter((target) => target.enabled);
   }
 
   async function requireLibrarySkill(skillName: string): Promise<ManagedSkill> {
@@ -281,13 +285,8 @@ export function createCoreEngine({
   }
 
   return {
-    async listTargets() {
-      const { resolvedTargets, settings, clashes } = await loadTargetSnapshot();
-      return Promise.all(
-        resolvedTargets.map((entry) =>
-          describeTarget(entry, settings, clashes.get(entry.preset.id))
-        )
-      );
+    listTargets() {
+      return describeAllTargets();
     },
 
     async setTargetEnabled(targetId, enabled) {
@@ -327,11 +326,11 @@ export function createCoreEngine({
         const files = await sourceAdapter.fetchPinned(source);
         const { name, description } = inspectValidSkill(files);
         await ensureNotInLibrary(name);
-        const destinations: CopyDestination[] = [
+        const plannedCopies: PlannedCopy[] = [
           { parentFolder: libraryFolder, mode: "create" },
         ];
         for (const target of targets) {
-          destinations.push({
+          plannedCopies.push({
             parentFolder: target.skillsFolder,
             mode: await choosePlacementMode(
               target,
@@ -351,7 +350,7 @@ export function createCoreEngine({
             contentHash,
           })),
         };
-        await placeCopies(name, files, destinations, () =>
+        await placeCopies(name, files, plannedCopies, () =>
           libraryManifest.addSkill(skill)
         );
         return toLibrarySkill(skill);
@@ -370,10 +369,7 @@ export function createCoreEngine({
           change.targetId,
           await loadTargetSnapshot()
         );
-        const alreadyActive = skill.placements.some(
-          (placement) => placement.targetId === target.id
-        );
-        if (alreadyActive === change.active) {
+        if (isPlacedIn(skill, target.id) === change.active) {
           return toLibrarySkill(skill);
         }
         if (!change.active) {
@@ -412,20 +408,15 @@ export function createCoreEngine({
     removeSkillFromLibrary(skillName) {
       return runLibraryChangesSerially(async () => {
         const skill = await requireLibrarySkill(skillName);
-        const placedTargetIds = new Set(
-          skill.placements.map((placement) => placement.targetId)
-        );
         const placedTargets = (await listEnabledTargets()).filter((target) =>
-          placedTargetIds.has(target.id)
+          isPlacedIn(skill, target.id)
         );
         await Promise.all(
-          [
-            ...placedTargets.map((target) => target.skillsFolder),
-            libraryFolder,
-          ].map((parentFolder) =>
-            removeSkillFolder(join(parentFolder, skill.name))
+          placedTargets.map((target) =>
+            removeSkillFolder(join(target.skillsFolder, skill.name))
           )
         );
+        await removeSkillFolder(join(libraryFolder, skill.name));
         await libraryManifest.removeSkill(skill.name);
       });
     },

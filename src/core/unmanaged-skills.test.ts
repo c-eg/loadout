@@ -1,19 +1,11 @@
-import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "./testing/core-sandbox";
-import { filesIn } from "./testing/folder-files";
+import { filesIn, linkFolder } from "./testing/folder-files";
 import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
-
-function linkFolder(target: string, linkPath: string): Promise<void> {
-  return symlink(
-    target,
-    linkPath,
-    process.platform === "win32" ? "junction" : "dir"
-  );
-}
 
 async function previewPdfTools() {
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });

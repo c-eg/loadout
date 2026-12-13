@@ -23,6 +23,7 @@ export interface SkillFolderPlacement {
 const executableFileMode = 0o777;
 const regularFileMode = 0o666;
 const anyExecuteBit = 0o111;
+const transientLockRetries = 5;
 const windowsDrivePrefix = /^[a-zA-Z]:/;
 
 export function isSafeSkillFilePath(path: string): boolean {
@@ -106,7 +107,11 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
 }
 
 export async function removeSkillFolder(folder: string): Promise<void> {
-  await rm(folder, { recursive: true, force: true });
+  await rm(folder, {
+    recursive: true,
+    force: true,
+    maxRetries: transientLockRetries,
+  });
 }
 
 function workingFolderFor(

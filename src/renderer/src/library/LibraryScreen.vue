@@ -3,6 +3,7 @@ import { computed, onMounted, shallowRef } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
   LibrarySkill,
+  SkillTargetChange,
   Target,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
@@ -10,6 +11,7 @@ import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
+import { findTargetsWithUnmanagedSkill } from "./unmanaged-collisions";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 
@@ -30,18 +32,15 @@ type PendingChoice =
   | { kind: "remove-unmanaged-skill"; skill: UnmanagedSkill };
 
 type Activity =
-  | { kind: "idle" }
+  | { kind: "idle"; feedback: Feedback }
   | { kind: "working" }
   | { kind: "choosing"; choice: PendingChoice };
 
+type ChangeOutcome = Exclude<Activity, { kind: "working" }>;
+
 type LibraryScreenState =
   | { view: "loading" }
-  | {
-      view: "loaded";
-      overview: LibraryOverview;
-      feedback: Feedback;
-      activity: Activity;
-    }
+  | { view: "loaded"; overview: LibraryOverview; activity: Activity }
   | { view: "adding"; overview: LibraryOverview }
   | { view: "failed"; message: string };
 
@@ -49,19 +48,22 @@ const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
-const idle: Activity = { kind: "idle" };
+const idle: Activity = { kind: "idle", feedback: noFeedback };
 
+const shownFeedback = computed(() =>
+  state.value.view === "loaded" && state.value.activity.kind === "idle"
+    ? state.value.activity.feedback
+    : noFeedback
+);
 const statusMessage = computed(() =>
-  state.value.view === "loaded" && state.value.feedback.kind === "status"
-    ? state.value.feedback.message
-    : ""
+  shownFeedback.value.kind === "status" ? shownFeedback.value.message : ""
 );
 const errorMessage = computed(() => {
   if (state.value.view === "failed") {
     return state.value.message;
   }
-  return state.value.view === "loaded" && state.value.feedback.kind === "error"
-    ? state.value.feedback.message
+  return shownFeedback.value.kind === "error"
+    ? shownFeedback.value.message
     : "";
 });
 const working = computed(
@@ -87,8 +89,7 @@ async function loadLibrary(feedback = noFeedback) {
         enabledTargets: targets.filter((target) => target.enabled),
         unmanagedSkills,
       },
-      feedback,
-      activity: idle,
+      activity: { kind: "idle", feedback },
     };
   } catch (error) {
     state.value = {
@@ -102,22 +103,22 @@ function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
     return;
   }
-  state.value = { ...state.value, feedback, activity: idle };
+  state.value = { ...state.value, activity: { kind: "idle", feedback } };
 }
 
 function askToChoose(choice: PendingChoice) {
   if (state.value.view !== "loaded" || state.value.activity.kind !== "idle") {
     return;
   }
-  state.value = {
-    ...state.value,
-    feedback: noFeedback,
-    activity: { kind: "choosing", choice },
-  };
+  state.value = { ...state.value, activity: { kind: "choosing", choice } };
+}
+
+function done(message: string): ChangeOutcome {
+  return { kind: "idle", feedback: { kind: "status", message } };
 }
 
 async function runChange(
-  change: () => Promise<string>,
+  change: () => Promise<ChangeOutcome>,
   describeFailure: (message: string) => string
 ) {
   if (
@@ -126,18 +127,23 @@ async function runChange(
   ) {
     return;
   }
-  state.value = {
-    ...state.value,
-    feedback: noFeedback,
-    activity: { kind: "working" },
-  };
-  let feedback: Feedback;
+  state.value = { ...state.value, activity: { kind: "working" } };
+  let outcome: ChangeOutcome;
   try {
-    feedback = { kind: "status", message: await change() };
+    outcome = await change();
   } catch (error) {
-    feedback = { kind: "error", message: describeFailure(messageOf(error)) };
+    outcome = {
+      kind: "idle",
+      feedback: { kind: "error", message: describeFailure(messageOf(error)) },
+    };
   }
-  await loadLibrary(feedback);
+  if (outcome.kind === "choosing") {
+    if (state.value.view === "loaded") {
+      state.value = { ...state.value, activity: outcome };
+    }
+    return;
+  }
+  await loadLibrary(outcome.feedback);
 }
 
 function describeAddedSkill(skill: LibrarySkill): string {
@@ -147,48 +153,61 @@ function describeAddedSkill(skill: LibrarySkill): string {
     : `${skill.name} was added to your Library.`;
 }
 
-function hasUnmanagedSkillNamed(name: string, target: Target): boolean {
-  return (
-    state.value.view === "loaded" &&
-    state.value.overview.unmanagedSkills.some(
-      (skill) => skill.name === name && skill.target.id === target.id
-    )
+async function applySkillTargetChange(
+  change: SkillTargetChange,
+  target: Target
+): Promise<ChangeOutcome> {
+  await bridge.setSkillActiveInTarget(change);
+  return done(
+    change.active
+      ? `${change.skillName} is now active in ${target.name}.`
+      : `${change.skillName} is no longer active in ${target.name}.`
   );
 }
 
-function setSkillActive(
-  skill: LibrarySkill,
-  target: Target,
-  active: boolean,
-  overwriteUnmanagedSkill = false
-) {
-  void runChange(
-    async () => {
-      await bridge.setSkillActiveInTarget(
-        active
-          ? {
-              skillName: skill.name,
-              targetId: target.id,
-              active,
-              overwriteUnmanagedSkill,
-            }
-          : { skillName: skill.name, targetId: target.id, active }
-      );
-      return active
-        ? `${skill.name} is now active in ${target.name}.`
-        : `${skill.name} is no longer active in ${target.name}.`;
-    },
-    (message) =>
-      `loadout couldn't change ${skill.name} in ${target.name}: ${message}`
-  );
+function describeChangeFailure(skill: LibrarySkill, target: Target) {
+  return (message: string) =>
+    `loadout couldn't change ${skill.name} in ${target.name}: ${message}`;
 }
 
 function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
-  if (active && hasUnmanagedSkillNamed(skill.name, target)) {
-    askToChoose({ kind: "unmanaged-collision", skill, target });
-    return;
-  }
-  setSkillActive(skill, target, active);
+  const reference = { skillName: skill.name, targetId: target.id };
+  void runChange(
+    async () => {
+      if (!active) {
+        return applySkillTargetChange({ ...reference, active }, target);
+      }
+      const collisions = await findTargetsWithUnmanagedSkill(
+        bridge,
+        skill.name,
+        [target]
+      );
+      if (collisions.length > 0) {
+        return {
+          kind: "choosing",
+          choice: { kind: "unmanaged-collision", skill, target },
+        };
+      }
+      return applySkillTargetChange({ ...reference, active }, target);
+    },
+    describeChangeFailure(skill, target)
+  );
+}
+
+function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
+  void runChange(
+    () =>
+      applySkillTargetChange(
+        {
+          skillName: skill.name,
+          targetId: target.id,
+          active: true,
+          overwriteUnmanagedSkill: true,
+        },
+        target
+      ),
+    describeChangeFailure(skill, target)
+  );
 }
 
 function skipTarget(skill: LibrarySkill, target: Target) {
@@ -198,30 +217,52 @@ function skipTarget(skill: LibrarySkill, target: Target) {
   });
 }
 
-function explainRemovalFromLibrary(skill: LibrarySkill): string {
-  if (state.value.view !== "loaded") {
-    return "";
-  }
-  const enabledTargetIds = new Set(
-    state.value.overview.enabledTargets.map((target) => target.id)
+function namesOf(targets: LibrarySkill["activeTargets"]): string[] {
+  return targets.map((target) => target.name);
+}
+
+function explainRemovalFromLibrary(
+  skill: LibrarySkill,
+  enabledTargets: Target[]
+): string {
+  const enabledTargetIds = new Set(enabledTargets.map((target) => target.id));
+  const removedFrom = namesOf(
+    skill.activeTargets.filter((target) => enabledTargetIds.has(target.id))
   );
-  const copyTargetNames = skill.activeTargets
-    .filter((target) => enabledTargetIds.has(target.id))
-    .map((target) => target.name);
-  if (copyTargetNames.length > 0) {
-    const copies = copyTargetNames.length === 1 ? "copy" : "copies";
-    return `loadout will delete ${skill.name} from your Library and remove its ${copies} from ${conjunction.format(copyTargetNames)}.`;
+  const keptIn = namesOf(
+    skill.activeTargets.filter((target) => !enabledTargetIds.has(target.id))
+  );
+  const sentences = [
+    removedFrom.length > 0
+      ? `loadout will delete ${skill.name} from your Library and remove its ${removedFrom.length === 1 ? "copy" : "copies"} from ${conjunction.format(removedFrom)}.`
+      : `loadout will delete ${skill.name} from your Library.`,
+  ];
+  if (skill.activeTargets.length === 0) {
+    sentences.push("It isn't active in any Target.");
   }
-  return skill.activeTargets.length === 0
-    ? `loadout will delete ${skill.name} from your Library. It isn't active in any Target.`
-    : `loadout will delete ${skill.name} from your Library.`;
+  if (keptIn.length === 1) {
+    sentences.push(
+      `Its copy in ${keptIn[0]} stays on disk because ${keptIn[0]} isn't enabled.`
+    );
+  } else if (keptIn.length > 1) {
+    sentences.push(
+      `Its copies in ${conjunction.format(keptIn)} stay on disk because those Targets aren't enabled.`
+    );
+  }
+  return sentences.join(" ");
 }
 
 function confirmRemovalFromLibrary(skill: LibrarySkill) {
+  if (state.value.view !== "loaded") {
+    return;
+  }
   askToChoose({
     kind: "remove-from-library",
     skill,
-    explanation: explainRemovalFromLibrary(skill),
+    explanation: explainRemovalFromLibrary(
+      skill,
+      state.value.overview.enabledTargets
+    ),
   });
 }
 
@@ -229,7 +270,7 @@ function removeFromLibrary(skill: LibrarySkill) {
   void runChange(
     async () => {
       await bridge.removeSkillFromLibrary(skill.name);
-      return `${skill.name} was removed from your Library.`;
+      return done(`${skill.name} was removed from your Library.`);
     },
     (message) =>
       `loadout couldn't remove ${skill.name} from your Library: ${message}`
@@ -255,7 +296,7 @@ function removeUnmanagedSkill(skill: UnmanagedSkill) {
   void runChange(
     async () => {
       await bridge.removeUnmanagedSkill(toReference(skill));
-      return `${skill.name} was removed from ${skill.target.name}.`;
+      return done(`${skill.name} was removed from ${skill.target.name}.`);
     },
     (message) =>
       `loadout couldn't remove ${skill.name} from ${skill.target.name}: ${message}`
@@ -276,7 +317,6 @@ function cancelAdding() {
   state.value = {
     view: "loaded",
     overview: state.value.overview,
-    feedback: noFeedback,
     activity: idle,
   };
 }
@@ -351,14 +391,13 @@ onMounted(() => void loadLibrary());
       :target-name="pendingChoice.target.name"
       @skip="skipTarget(pendingChoice.skill, pendingChoice.target)"
       @overwrite="
-        setSkillActive(pendingChoice.skill, pendingChoice.target, true, true)
+        overwriteUnmanagedSkill(pendingChoice.skill, pendingChoice.target)
       "
     />
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'remove-from-library'"
       :title="`Remove ${pendingChoice.skill.name} from your Library?`"
       confirm-label="Remove from Library"
-      destructive
       @confirm="removeFromLibrary(pendingChoice.skill)"
       @cancel="settle(noFeedback)"
     >
@@ -368,7 +407,6 @@ onMounted(() => void loadLibrary());
       v-else-if="pendingChoice?.kind === 'remove-unmanaged-skill'"
       :title="`Remove ${pendingChoice.skill.name} from ${pendingChoice.skill.target.name}?`"
       confirm-label="Remove"
-      destructive
       @confirm="removeUnmanagedSkill(pendingChoice.skill)"
       @cancel="settle(noFeedback)"
     >

@@ -1,7 +1,10 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { Target, UnmanagedSkill } from "../api";
-import type { LibraryManifest } from "../library/library-manifest-file";
+import {
+  isPlacedIn,
+  type LibraryManifest,
+} from "../library/library-manifest-file";
 import { isSkillFolder } from "../skills/skill-folder";
 import { isToolOwnedFolder } from "./built-in-target-presets";
 
@@ -20,9 +23,7 @@ function managedSkillNamesIn(
   return new Set(
     manifest
       .listSkills()
-      .filter((skill) =>
-        skill.placements.some((placement) => placement.targetId === target.id)
-      )
+      .filter((skill) => isPlacedIn(skill, target.id))
       .map((skill) => skill.name)
   );
 }

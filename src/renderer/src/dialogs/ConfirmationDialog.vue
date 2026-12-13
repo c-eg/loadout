@@ -6,9 +6,8 @@ withDefaults(
     title: string;
     confirmLabel: string;
     cancelLabel?: string;
-    destructive?: boolean;
   }>(),
-  { cancelLabel: "Cancel", destructive: false }
+  { cancelLabel: "Cancel" }
 );
 
 const emit = defineEmits<{
@@ -46,11 +45,7 @@ onMounted(() => cancelButton.value?.focus());
         >
           {{ cancelLabel }}
         </button>
-        <button
-          type="button"
-          :class="destructive ? 'danger-button' : 'primary-button'"
-          @click="emit('confirm')"
-        >
+        <button type="button" class="danger-button" @click="emit('confirm')">
           {{ confirmLabel }}
         </button>
       </div>

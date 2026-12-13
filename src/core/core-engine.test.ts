@@ -10,19 +10,12 @@ import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HostEnvironment, Target } from "./index";
 import { useCoreSandbox } from "./testing/core-sandbox";
+import { linkFolder } from "./testing/folder-files";
 
 const sandbox = useCoreSandbox();
 
 function findTarget(targets: Target[], id: string): Target | undefined {
   return targets.find((target) => target.id === id);
-}
-
-function linkFolder(target: string, linkPath: string): Promise<void> {
-  return symlink(
-    target,
-    linkPath,
-    process.platform === "win32" ? "junction" : "dir"
-  );
 }
 
 async function skillsFoldersById(

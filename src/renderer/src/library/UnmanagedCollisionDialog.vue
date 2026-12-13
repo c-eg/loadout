@@ -17,7 +17,6 @@ const emit = defineEmits<{
     :title="`${targetName} already has an Unmanaged Skill named ${skillName}`"
     confirm-label="Overwrite unmanaged folder"
     cancel-label="Skip that Target"
-    destructive
     @confirm="emit('overwrite')"
     @cancel="emit('skip')"
   >

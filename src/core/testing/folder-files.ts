@@ -1,5 +1,13 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, symlink } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+
+export function linkFolder(target: string, linkPath: string): Promise<void> {
+  return symlink(
+    target,
+    linkPath,
+    process.platform === "win32" ? "junction" : "dir"
+  );
+}
 
 export async function filesIn(folder: string): Promise<Record<string, string>> {
   const entries = await readdir(folder, {

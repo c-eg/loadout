@@ -9,6 +9,7 @@ import type {
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
+import { findTargetsWithUnmanagedSkill } from "./unmanaged-collisions";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 
 type AddSkillState =
@@ -76,20 +77,6 @@ async function findSkill() {
   }
 }
 
-async function findUnmanagedCollisions(
-  preview: SkillPreview,
-  enabledTargets: Target[]
-): Promise<Target[]> {
-  const unmanagedSkills = await bridge.listUnmanagedSkills();
-  return enabledTargets.filter(
-    (target) =>
-      selectedTargetIds.value.includes(target.id) &&
-      unmanagedSkills.some(
-        (skill) => skill.name === preview.name && skill.target.id === target.id
-      )
-  );
-}
-
 function showInstallProblem(
   preview: SkillPreview,
   enabledTargets: Target[],
@@ -131,7 +118,13 @@ async function install() {
   state.value = { step: "installing", preview, enabledTargets };
   let collisions: Target[];
   try {
-    collisions = await findUnmanagedCollisions(preview, enabledTargets);
+    collisions = await findTargetsWithUnmanagedSkill(
+      bridge,
+      preview.name,
+      enabledTargets.filter((target) =>
+        selectedTargetIds.value.includes(target.id)
+      )
+    );
   } catch (error) {
     showInstallProblem(preview, enabledTargets, error);
     return;

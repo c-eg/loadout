@@ -82,6 +82,12 @@ async function openTargets(window: Page): Promise<void> {
   ).toBeVisible();
 }
 
+async function enableClaudeCode(window: Page): Promise<void> {
+  await openTargets(window);
+  await window.getByRole("switch", { name: "Enable Claude Code" }).click();
+  await expect(window.getByText("Claude Code is now enabled.")).toBeVisible();
+}
+
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await mkdir(join(homeDir, ".claude"));
 
@@ -134,12 +140,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   const firstRun = await launchLoadout();
   const firstWindow = await firstRun.firstWindow();
 
-  await openTargets(firstWindow);
-  await firstWindow.getByRole("switch", { name: "Enable Claude Code" }).click();
-  await expect(
-    firstWindow.getByText("Claude Code is now enabled.")
-  ).toBeVisible();
-
+  await enableClaudeCode(firstWindow);
   await firstWindow.getByRole("button", { name: "Library" }).click();
   await firstWindow.getByRole("button", { name: "Add Skill" }).click();
   const repoInput = firstWindow.getByRole("textbox", {
@@ -191,9 +192,7 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
     },
   });
   const window = await (await launchLoadout()).firstWindow();
-  await openTargets(window);
-  await window.getByRole("switch", { name: "Enable Claude Code" }).click();
-  await expect(window.getByText("Claude Code is now enabled.")).toBeVisible();
+  await enableClaudeCode(window);
   await window.getByRole("button", { name: "Library" }).click();
   await window.getByRole("button", { name: "Add Skill" }).click();
   await window
