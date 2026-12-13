@@ -28,7 +28,7 @@ function listedTexts(list: HTMLElement): string[] {
     .map((item) => item.textContent?.trim() ?? "");
 }
 
-async function findLibrarySkill(name: string) {
+async function findManagedSkillRow(name: string) {
   return within(await screen.findByRole("list", { name: "Skills" })).getByRole(
     "listitem",
     { name }
@@ -36,7 +36,7 @@ async function findLibrarySkill(name: string) {
 }
 
 async function findActiveTargets(skillName: string): Promise<string[]> {
-  return within(await findLibrarySkill(skillName))
+  return within(await findManagedSkillRow(skillName))
     .queryAllByRole("switch", { checked: true })
     .map(
       (targetSwitch) => targetSwitch.closest("label")?.textContent?.trim() ?? ""
@@ -99,7 +99,7 @@ describe("Add Skill", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install Skill" }));
 
-    const installed = await findLibrarySkill("pdf-tools");
+    const installed = await findManagedSkillRow("pdf-tools");
     expect(
       within(installed).getByText("Fill in and merge PDF forms.")
     ).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe("Add Skill", () => {
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
     expect(
-      within(await findLibrarySkill("pdf-tools")).getByText(
+      within(await findManagedSkillRow("pdf-tools")).getByText(
         "Not active in any Target"
       )
     ).toBeInTheDocument();
@@ -415,7 +415,7 @@ describe("Add Skill from a multi-skill Source", () => {
         (skill) => skill.name
       )
     ).toEqual(["release-notes"]);
-    const installed = await findLibrarySkill("release-notes");
+    const installed = await findManagedSkillRow("release-notes");
     expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
     expect(
       within(installed).getByText("skills/release-notes")
@@ -652,7 +652,7 @@ describe("Add Skill from a multi-skill Source", () => {
     for (const name of ["pdf-tools", "release-notes"]) {
       expect(await findActiveTargets(name)).toEqual(["Claude Code"]);
     }
-    const installed = await findLibrarySkill("pdf-tools");
+    const installed = await findManagedSkillRow("pdf-tools");
     expect(
       within(installed).getByText("Experimental PDF tools.")
     ).toBeInTheDocument();

@@ -85,7 +85,7 @@ describe("Targets screen", () => {
   });
 
   it("clears the explanation once a later choice is saved", async () => {
-    await mkdir(join(sandbox.homeDir, ".claude"));
+    await sandbox.installAiTool("claude-code");
     const engine = sandbox.launchEngine();
     let attempts = 0;
     const user = userEvent.setup();
