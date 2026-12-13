@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
-import { screen } from "@testing-library/vue";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, screen } from "@testing-library/vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
@@ -27,6 +27,22 @@ async function openSettings() {
 }
 
 describe("GitHub in Settings", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it("refreshes an expired account when Settings regains focus after sleep", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = sandbox.launchEngine();
+    await engine.startGitHubSignIn();
+    vi.setSystemTime(Date.now() + 5000);
+    await engine.pollGitHubSignIn();
+    await openSettings();
+    expect(await screen.findByText(/Signed in as @octocat/)).toBeVisible();
+    vi.setSystemTime(Date.now() + 28800000);
+    await fireEvent.focus(window);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Sign in again/);
+    expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+  });
   it("prompts for a new sign-in after GitHub revokes access", async () => {
     sandbox.account.device.interval = 1;
     const { click, user } = await openSettings();

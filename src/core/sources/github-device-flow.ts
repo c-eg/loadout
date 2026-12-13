@@ -1,3 +1,5 @@
+import { isAccessToken, isLogin, type Credential } from "./github-credentials";
+
 export const gitHubVerificationUrl = "https://github.com/login/device";
 
 export type GitHubFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -10,12 +12,6 @@ export interface DeviceGrant {
   expiresAt: number;
 }
 
-export interface Credential {
-  accessToken: string;
-  login: string;
-  expiresAt?: number;
-}
-
 function positiveSeconds(value: unknown): value is number {
   return (
     typeof value === "number" &&
@@ -23,33 +19,6 @@ function positiveSeconds(value: unknown): value is number {
     value > 0 &&
     value <= 86400
   );
-}
-
-function isAccessToken(value: unknown): value is string {
-  return typeof value === "string" && /^ghu_[A-Za-z0-9_-]+$/.test(value);
-}
-
-function isLogin(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(value);
-}
-
-export function parseCredential(stored: string): Credential {
-  const value = JSON.parse(stored) as Record<string, unknown>;
-  if (!isAccessToken(value.accessToken) || !isLogin(value.login)) {
-    throw new Error("Invalid GitHub account.");
-  }
-  if (
-    value.expiresAt !== undefined &&
-    (typeof value.expiresAt !== "number" ||
-      !Number.isSafeInteger(value.expiresAt))
-  ) {
-    throw new Error("Invalid GitHub token expiration.");
-  }
-  return {
-    accessToken: value.accessToken,
-    login: value.login,
-    expiresAt: value.expiresAt,
-  };
 }
 
 export function createDeviceFlow(clientId: string, request: GitHubFetch) {

@@ -1,7 +1,12 @@
-import type { SecretStore } from "../sources/github-session";
+import type { SecretStore } from "../sources/github-credentials";
 import type { GitHubFetch } from "../sources/github-device-flow";
 
-export function createFakeGitHubAccount() {
+import type { FakeGitHub } from "./fake-github";
+
+export function createFakeGitHubAccount({
+  apiBaseUrl,
+  rawBaseUrl,
+}: FakeGitHub) {
   let secret: string | undefined;
   const secretStore: SecretStore = {
     async isAvailable() {
@@ -23,9 +28,24 @@ export function createFakeGitHubAccount() {
   const accessToken = "ghu_fixture";
   const deviceCode = "0123456789abcdef0123456789abcdef01234567";
   const request: GitHubFetch = async (url, init) => {
+    const headers = new Headers(init.headers);
+    if (headers.has("authorization") && init.redirect !== "error")
+      throw new Error("Unexpected redirect policy");
+    const endpoint = new URL(url);
+    if (
+      endpoint.origin === "https://api.github.com" &&
+      endpoint.pathname.startsWith("/repos/")
+    ) {
+      return fetch(apiBaseUrl + endpoint.pathname + endpoint.search, init);
+    }
+    if (
+      endpoint.origin === "https://raw.githubusercontent.com" &&
+      !headers.has("authorization")
+    ) {
+      return fetch(rawBaseUrl + endpoint.pathname, init);
+    }
     if (init.redirect !== "error")
       throw new Error("Unexpected redirect policy");
-    const headers = new Headers(init.headers);
     if (
       url === "https://api.github.com/user" &&
       headers.get("Authorization") === `Bearer ${accessToken}`

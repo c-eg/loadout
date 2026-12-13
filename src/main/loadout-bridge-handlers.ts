@@ -42,7 +42,6 @@ export function registerLoadoutBridgeHandlers(
   handle("signOutOfGitHub", bridge.signOutOfGitHub);
   handle("copyGitHubCode", bridge.copyGitHubCode);
   handle("openGitHubVerification", bridge.openGitHubVerification);
-  handle("checkSkillForUpdate", bridge.checkSkillForUpdate);
   handle("listTargets", bridge.listTargets);
   handle("setTargetEnabled", bridge.setTargetEnabled);
   handle("previewSource", bridge.previewSource);

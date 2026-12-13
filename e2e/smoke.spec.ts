@@ -67,10 +67,11 @@ function isolatedEnvironment(): Record<string, string> {
 }
 
 async function launchLoadout(
-  env = isolatedEnvironment()
+  env = isolatedEnvironment(),
+  switches: string[] = []
 ): Promise<ElectronApplication> {
   const app = await electron.launch({
-    args: [mainEntry, `--user-data-dir=${userDataDir}`],
+    args: [mainEntry, `--user-data-dir=${userDataDir}`, ...switches],
     env,
   });
   launchedApps.push(app);
@@ -90,14 +91,40 @@ async function enableClaudeCode(window: Page): Promise<void> {
   await expect(window.getByText("Claude Code is now enabled.")).toBeVisible();
 }
 
+function signInEnvironment() {
+  const env = isolatedEnvironment();
+  delete env.LOADOUT_GITHUB_API_URL;
+  delete env.LOADOUT_GITHUB_RAW_URL;
+  return env;
+}
+
+test("refuses Linux basic_text storage before requesting a GitHub code", async () => {
+  test.skip(process.platform !== "linux", "Linux password store selection");
+  const app = await launchLoadout(signInEnvironment(), [
+    "--password-store=basic",
+  ]);
+  await app.evaluate(() => {
+    globalThis.fetch = async () => {
+      throw new Error("Unexpected request");
+    };
+  });
+  const window = await app.firstWindow();
+  await window.getByRole("button", { name: "Settings" }).click();
+  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
+  await expect(window.getByRole("alert")).toContainText(
+    "Secure storage is unavailable"
+  );
+  await expect(readFile(join(userDataDir, "github.enc"))).rejects.toMatchObject(
+    { code: "ENOENT" }
+  );
+});
+
 test("protects a GitHub sign-in with Windows safeStorage across restarts and clears it on sign-out", async () => {
   test.skip(
     process.platform !== "win32",
     "Exercises DPAPI without unlocking a desktop keychain."
   );
-  const env = isolatedEnvironment();
-  delete env.LOADOUT_GITHUB_API_URL;
-  delete env.LOADOUT_GITHUB_RAW_URL;
+  const env = signInEnvironment();
   const app = await launchLoadout(env);
   await app.evaluate(() => {
     globalThis.fetch = async (url, init) => {
@@ -127,9 +154,7 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
     };
   });
   const window = await app.firstWindow();
-  await window
-    .getByRole("button", { name: "Settings" })
-    .click({ timeout: 5000 });
+  await window.getByRole("button", { name: "Settings" }).click();
   await window.getByRole("button", { name: "Sign in with GitHub" }).click();
   await expect(window.getByText("WDJB-MJHT")).toBeVisible();
   await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();

@@ -117,7 +117,7 @@ export type GitHubStatus =
   | { kind: "reauthorize" }
   | { kind: "storage-error"; message: string }
   | { kind: "pending"; userCode: string; retryAfterMs: number }
-  | { kind: "signed-in"; login: string }
+  | { kind: "signed-in"; login: string; expiresAt?: number }
   | { kind: "unavailable"; message: string };
 
 export interface GitHubAccount {

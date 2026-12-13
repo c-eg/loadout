@@ -21,6 +21,79 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("installs a large private Skill without exceeding GitHub's concurrent request limit", async () => {
+    const files = {
+      ...pdfToolsFiles,
+      ...Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`guide-${i}.md`, String(i)])
+      ),
+    };
+    sandbox.github.publish("acme/large", { private: true, files });
+    const { request } = sandbox.account;
+    let active = 0;
+    sandbox.account.request = async (url, init) => {
+      if (active >= 100) return new Response(null, { status: 429 });
+      active++;
+      try {
+        return await request(url, init);
+      } finally {
+        active--;
+      }
+    };
+    const engine = await signIn();
+    const { skills } = await engine.previewSource("acme/large");
+    await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(files);
+  });
+  it("follows a public repository rename on the GitHub API without signing in", async () => {
+    sandbox.github.publish("acme/renamed", { files: pdfToolsFiles });
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      if (url === "https://api.github.com/repos/acme/original") {
+        return Response.redirect(
+          "https://api.github.com/repos/acme/renamed",
+          301
+        );
+      }
+      return request(url, init);
+    };
+    const preview = await sandbox.launchEngine().previewSource("acme/original");
+    expect(preview.repository).toBe("acme/renamed");
+  });
+  it("shares a pending approval between overlapping polls and cancels during a keychain save", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { secretStore } = sandbox.account;
+    const { write } = secretStore;
+    let save!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      save = resolve;
+    });
+    const saving = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    secretStore.write = async (value) => {
+      entered();
+      await blocked;
+      await write(value);
+    };
+    const engine = sandbox.launchEngine();
+    await engine.startGitHubSignIn();
+    vi.setSystemTime(Date.now() + 5000);
+    const first = engine.pollGitHubSignIn();
+    const second = engine.pollGitHubSignIn();
+    await saving;
+    const cancelled = engine.cancelGitHubSignIn();
+    save();
+    await cancelled;
+    expect(await first).toEqual({ kind: "signed-out" });
+    expect(await second).toEqual({ kind: "signed-out" });
+    expect(await sandbox.launchEngine().getGitHubStatus()).toEqual({
+      kind: "signed-out",
+    });
+  });
   it.each(["read", "remove"] as const)(
     "stops using credentials and reports a failed secret-store %s until cleared",
     async (operation) => {
@@ -63,7 +136,7 @@ describe("GitHub Device Flow", () => {
       repository: "acme/public",
     });
   });
-  it("checks only the installed Skill's own tree for updates in a private repository", async () => {
+  it("checks only the Managed Skill's own tree for updates in a private repository", async () => {
     const repository = "acme/private";
     const publish = (description: string, unrelated: string) =>
       sandbox.github.publish(repository, {
@@ -88,7 +161,7 @@ describe("GitHub Device Flow", () => {
     );
   });
   it.each(["expired", "revoked"])(
-    "removes an %s account and prompts for sign-in again",
+    "clears %s authorization and prompts for sign-in again",
     async (reason) => {
       sandbox.github.publish("acme/public", { files: pdfToolsFiles });
       const engine = await signIn();
@@ -284,7 +357,11 @@ describe("GitHub Device Flow", () => {
       retryAfterMs: 5000,
     });
     vi.setSystemTime(Date.now() + 5000);
-    const signedIn = { kind: "signed-in", login: "octocat" };
+    const signedIn = {
+      kind: "signed-in",
+      login: "octocat",
+      expiresAt: Date.now() + 28800000,
+    };
     expect(await engine.pollGitHubSignIn()).toEqual(signedIn);
     const restarted = sandbox.launchEngine();
     expect(await restarted.getGitHubStatus()).toEqual(signedIn);

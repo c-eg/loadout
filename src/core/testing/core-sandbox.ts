@@ -93,7 +93,7 @@ export function useCoreSandbox(): CoreSandbox {
     rootDir = await mkdtemp(join(tmpdir(), "loadout-test-"));
     await mkdir(homeDir());
     github = await startFakeGitHub();
-    account = createFakeGitHubAccount();
+    account = createFakeGitHubAccount(github);
     openedFolders = [];
   });
 
@@ -124,31 +124,12 @@ export function useCoreSandbox(): CoreSandbox {
     },
     localHost,
     launchEngine(host = localHost()) {
-      const { apiBaseUrl, rawBaseUrl } = runningGitHub();
       return createCoreEngine({
         dataDir: dataDir(),
         host,
         ...createGitHubConnection({
           signIn: account,
-          request(url, init) {
-            const endpoint = new URL(url);
-            if (
-              endpoint.origin === "https://api.github.com" &&
-              endpoint.pathname.startsWith("/repos/")
-            ) {
-              return fetch(
-                apiBaseUrl + endpoint.pathname + endpoint.search,
-                init
-              );
-            }
-            if (
-              endpoint.origin === "https://raw.githubusercontent.com" &&
-              !new Headers(init.headers).has("authorization")
-            ) {
-              return fetch(rawBaseUrl + endpoint.pathname, init);
-            }
-            return account.request(url, init);
-          },
+          request: account.request,
         }),
         fileManager,
       });

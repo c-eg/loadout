@@ -25,8 +25,6 @@ const loadoutBridge: LoadoutBridge = {
   copyGitHubCode: () => invoke(loadoutBridgeChannels.copyGitHubCode),
   openGitHubVerification: () =>
     invoke(loadoutBridgeChannels.openGitHubVerification),
-  checkSkillForUpdate: (skillName) =>
-    invoke(loadoutBridgeChannels.checkSkillForUpdate, skillName),
   listTargets: () => invoke(loadoutBridgeChannels.listTargets),
   setTargetEnabled: (targetId, enabled) =>
     invoke(loadoutBridgeChannels.setTargetEnabled, targetId, enabled),

@@ -10,7 +10,7 @@ The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authentica
 
 Loadout stores the account name, token and expiry in `github.enc` under Electron's user data folder, encrypted with [`safeStorage`](https://www.electronjs.org/docs/latest/api/safe-storage). Sign-in requires an available system keychain. Linux requires a supported keyring such as Secret Service or KWallet. OS encryption has platform-specific limits, particularly for other programs running as the same Windows user.
 
-**Sign out** removes the saved account from this computer. Installed Skills and their Source metadata stay on disk. To revoke the app's authorization on GitHub, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations). Loadout discards refresh tokens and prompts you to sign in again when access expires or is revoked.
+**Sign out** removes the saved account from this computer. Managed Skills and their Source metadata stay on disk. To revoke the app's authorization on GitHub, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations). Loadout discards refresh tokens and prompts you to sign in again when access expires or is revoked.
 
 ## Development
 

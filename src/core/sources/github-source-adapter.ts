@@ -84,11 +84,26 @@ async function send(
   headers: Record<string, string>
 ): Promise<Response> {
   try {
-    return await request(url, {
+    const signal = AbortSignal.timeout(60000);
+    const anonymous = !headers.Authorization;
+    const response = await request(url, {
       headers,
-      redirect: "error",
-      signal: AbortSignal.timeout(60000),
+      redirect: anonymous ? "manual" : "error",
+      signal,
     });
+    // GitHub returns a permanent API redirect for renamed public repositories.
+    if (anonymous && response.status === 301) {
+      const location = response.headers.get("location");
+      const next = location && URL.parse(location, url);
+      if (
+        next &&
+        next.origin === defaultApiBaseUrl &&
+        new URL(url).origin === defaultApiBaseUrl
+      ) {
+        return await request(next.href, { headers, redirect: "error", signal });
+      }
+    }
+    return response;
   } catch {
     throw new Error(
       "GitHub couldn't be reached. Check your internet connection and try again."
@@ -133,7 +148,21 @@ interface CandidateFolder {
   children: CandidateFolder[];
 }
 
-const maxConcurrentEntryPoints = 6;
+const maxConcurrentDownloads = 6;
+
+async function downloadInBatches<T, R>(
+  queue: T[],
+  download: (item: T) => Promise<R>
+) {
+  const results: R[] = [];
+  // Discovery may enqueue more folders while the current batch is running.
+  for (let start = 0; start < queue.length;) {
+    const batch = queue.slice(start, start + maxConcurrentDownloads);
+    start += batch.length;
+    results.push(...(await Promise.all(batch.map(download))));
+  }
+  return results;
+}
 
 function* containingFolders(path: string) {
   yield "";
@@ -333,13 +362,11 @@ function createGitHubSourceAdapter(
       }
       assertSafeSkillFilePath(entry.path);
     }
-    return Promise.all(
-      blobs.map(async (entry) => ({
-        path: entry.path,
-        content: await downloadFile(source, entry),
-        executable: entry.mode === executableFileMode,
-      }))
-    );
+    return downloadInBatches(blobs, async (entry) => ({
+      path: entry.path,
+      content: await downloadFile(source, entry),
+      executable: entry.mode === executableFileMode,
+    }));
   }
 
   return {
@@ -465,12 +492,7 @@ function createGitHubSourceAdapter(
         discovery.skills.push({ ...inspection.skill, source });
       }
 
-      let start = 0;
-      while (start < queue.length) {
-        const batch = queue.slice(start, start + maxConcurrentEntryPoints);
-        start += batch.length;
-        await Promise.all(batch.map(inspectFolder));
-      }
+      await downloadInBatches(queue, inspectFolder);
       discovery.skills.sort((a, b) => (a.source.path < b.source.path ? -1 : 1));
       discovery.rejectedFolders.sort((a, b) => (a.path < b.path ? -1 : 1));
       return discovery;

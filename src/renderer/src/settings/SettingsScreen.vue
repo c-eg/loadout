@@ -27,6 +27,11 @@ async function update(operation: () => Promise<State>) {
         () => void update(bridge.pollGitHubSignIn),
         status.retryAfterMs
       );
+    } else if (status.kind === "signed-in" && status.expiresAt !== undefined) {
+      timer = window.setTimeout(
+        refreshAccount,
+        Math.max(0, status.expiresAt - Date.now())
+      );
     }
   } catch (error) {
     if (current !== revision) return;
@@ -38,9 +43,17 @@ async function update(operation: () => Promise<State>) {
   }
 }
 
-onMounted(() => update(bridge.getGitHubStatus));
+function refreshAccount() {
+  if (state.value.kind === "signed-in") void update(bridge.getGitHubStatus);
+}
+
+onMounted(() => {
+  window.addEventListener("focus", refreshAccount);
+  void update(bridge.getGitHubStatus);
+});
 
 onBeforeUnmount(() => {
+  window.removeEventListener("focus", refreshAccount);
   revision++;
   window.clearTimeout(timer);
   if (state.value.kind === "starting" || state.value.kind === "pending") {
@@ -71,21 +84,33 @@ function signOut() {
   });
 }
 
-async function codeAction(action: "copy" | "open") {
+async function codeAction(
+  operation: () => Promise<void>,
+  success: string,
+  fallback: string
+) {
   try {
-    if (action === "copy") {
-      await bridge.copyGitHubCode();
-      feedback.value = "Code copied.";
-    } else {
-      await bridge.openGitHubVerification();
-      feedback.value = "Enter the code in your browser.";
-    }
+    await operation();
+    feedback.value = success;
   } catch {
-    feedback.value =
-      action === "copy"
-        ? "Select the code to copy it manually."
-        : "Open github.com/login/device in your browser.";
+    feedback.value = fallback;
   }
+}
+
+function copyCode() {
+  return codeAction(
+    bridge.copyGitHubCode,
+    "Code copied.",
+    "Select the code to copy it manually."
+  );
+}
+
+function openGitHub() {
+  return codeAction(
+    bridge.openGitHubVerification,
+    "Enter the code in your browser.",
+    "Open github.com/login/device in your browser."
+  );
 }
 </script>
 
@@ -103,7 +128,7 @@ async function codeAction(action: "copy" | "open") {
           <strong role="status">Signed in as @{{ state.login }}</strong>
           <p class="screen-intro">
             To read a private repository, both you and the Loadout GitHub App
-            need access. Signing out keeps installed Skills on this computer.
+            need access. Signing out keeps your Managed Skills on this computer.
           </p>
         </template>
         <p v-else role="alert" class="error-message">{{ state.message }}</p>
@@ -128,21 +153,13 @@ async function codeAction(action: "copy" | "open") {
         </p>
         <div class="github-actions">
           <code class="github-code">{{ state.userCode }}</code>
-          <button
-            type="button"
-            class="secondary-button"
-            @click="codeAction('copy')"
-          >
+          <button type="button" class="secondary-button" @click="copyCode">
             Copy code
           </button>
           <span role="status" class="status-message">{{ feedback }}</span>
         </div>
         <div class="github-actions">
-          <button
-            type="button"
-            class="primary-button"
-            @click="codeAction('open')"
-          >
+          <button type="button" class="primary-button" @click="openGitHub">
             Open GitHub in browser
           </button>
           <button type="button" class="secondary-button" @click="cancel">

@@ -20,7 +20,7 @@ export type {
   UnmanagedSkillReference,
 } from "../core/api";
 
-export interface LoadoutBridge extends CoreEngine {
+export interface LoadoutBridge extends Omit<CoreEngine, "checkSkillForUpdate"> {
   copyGitHubCode(): Promise<void>;
   openGitHubVerification(): Promise<void>;
 }
@@ -36,7 +36,6 @@ export const loadoutBridgeChannels = {
   signOutOfGitHub: "loadout:github-sign-out",
   copyGitHubCode: "loadout:github-copy-code",
   openGitHubVerification: "loadout:github-open-verification",
-  checkSkillForUpdate: "loadout:check-skill-for-update",
   listTargets: "loadout:list-targets",
   setTargetEnabled: "loadout:set-target-enabled",
   previewSource: "loadout:preview-source",

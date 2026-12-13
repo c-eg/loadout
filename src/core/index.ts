@@ -21,7 +21,7 @@ export type {
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
 export type { FileManager } from "./file-manager";
 export { gitHubVerificationUrl } from "./sources/github-device-flow";
-export type { SecretStore } from "./sources/github-session";
+export type { SecretStore } from "./sources/github-credentials";
 export {
   createGitHubConnection,
   type GitHubSourceAdapterOptions,
