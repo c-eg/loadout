@@ -30,7 +30,7 @@ type Feedback =
 type PendingChoice =
   | { kind: "unmanaged-collision"; skill: LibrarySkill; target: Target }
   | { kind: "turn-off-modified-copy"; skill: LibrarySkill; target: Target }
-  | { kind: "overwrite-modified-copy"; skill: LibrarySkill; target: Target }
+  | { kind: "discard-modified-copy"; skill: LibrarySkill; target: Target }
   | { kind: "remove-from-library"; skill: LibrarySkill; explanation: string }
   | { kind: "remove-unmanaged-skill"; skill: UnmanagedSkill };
 
@@ -492,9 +492,9 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :busy="working"
             @toggle="(target, active) => onToggle(skill, target, active)"
             @remove="confirmRemovalFromLibrary(skill)"
-            @overwrite="
+            @discard-changes="
               (target) =>
-                askToChoose({ kind: 'overwrite-modified-copy', skill, target })
+                askToChoose({ kind: 'discard-modified-copy', skill, target })
             "
             @keep-local-copy="(target) => keepLocalCopy(skill, target)"
             @restore="(target) => restoreCopy(skill, target, false)"
@@ -538,9 +538,9 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
       </p>
     </ConfirmationDialog>
     <ConfirmationDialog
-      v-else-if="pendingChoice?.kind === 'overwrite-modified-copy'"
-      :title="`Overwrite ${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name}?`"
-      confirm-label="Overwrite"
+      v-else-if="pendingChoice?.kind === 'discard-modified-copy'"
+      :title="`Discard the changes to ${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name}?`"
+      confirm-label="Discard changes"
       @confirm="restoreCopy(pendingChoice.skill, pendingChoice.target, true)"
       @cancel="settle(noFeedback)"
     >

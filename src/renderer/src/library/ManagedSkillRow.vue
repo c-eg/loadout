@@ -11,7 +11,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   toggle: [target: Target, active: boolean];
   remove: [];
-  overwrite: [target: Target];
+  discardChanges: [target: Target];
   keepLocalCopy: [target: Target];
   restore: [target: Target];
 }>();
@@ -102,9 +102,9 @@ function onSwitchChange(target: Target, event: Event) {
             type="button"
             class="secondary-button"
             :disabled="busy"
-            @click="emit('overwrite', target)"
+            @click="emit('discardChanges', target)"
           >
-            Restore / Overwrite
+            Discard changes
           </button>
           <button
             type="button"

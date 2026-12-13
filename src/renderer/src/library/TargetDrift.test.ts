@@ -88,7 +88,7 @@ describe("showing Target copies that drifted from the Library", () => {
 });
 
 describe("resolving a Modified copy", () => {
-  it("overwrites it with the Library copy once the user confirms Restore / Overwrite", async () => {
+  it("discards its changes by replacing it with the Library copy once the user confirms", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();
     const user = userEvent.setup();
@@ -96,17 +96,17 @@ describe("resolving a Modified copy", () => {
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Restore / Overwrite",
+        name: "Discard changes",
       })
     );
     const confirmation = screen.getByRole("alertdialog", {
-      name: "Overwrite Cursor's copy of pdf-tools?",
+      name: "Discard the changes to Cursor's copy of pdf-tools?",
     });
     expect(confirmation).toHaveAccessibleDescription(
       "loadout will replace it with the copy in your Library. This permanently deletes the changes made to it outside loadout."
     );
     await user.click(
-      within(confirmation).getByRole("button", { name: "Overwrite" })
+      within(confirmation).getByRole("button", { name: "Discard changes" })
     );
 
     expect(
@@ -158,7 +158,7 @@ describe("resolving a Modified copy", () => {
     expect(await filesIn(edited)).toEqual(editedFiles);
   });
 
-  it("leaves it as it is when the user cancels Restore / Overwrite", async () => {
+  it("leaves it as it is when the user cancels Discard changes", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();
     const user = userEvent.setup();
@@ -166,7 +166,7 @@ describe("resolving a Modified copy", () => {
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Restore / Overwrite",
+        name: "Discard changes",
       })
     );
     await user.click(
