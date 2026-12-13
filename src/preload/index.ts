@@ -17,6 +17,14 @@ async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
 }
 
 const loadoutBridge: LoadoutBridge = {
+  getGitHubStatus: () => invoke(loadoutBridgeChannels.getGitHubStatus),
+  startGitHubSignIn: () => invoke(loadoutBridgeChannels.startGitHubSignIn),
+  pollGitHubSignIn: () => invoke(loadoutBridgeChannels.pollGitHubSignIn),
+  cancelGitHubSignIn: () => invoke(loadoutBridgeChannels.cancelGitHubSignIn),
+  signOutOfGitHub: () => invoke(loadoutBridgeChannels.signOutOfGitHub),
+  copyGitHubCode: () => invoke(loadoutBridgeChannels.copyGitHubCode),
+  openGitHubVerification: () =>
+    invoke(loadoutBridgeChannels.openGitHubVerification),
   listTargets: () => invoke(loadoutBridgeChannels.listTargets),
   setTargetEnabled: (targetId, enabled) =>
     invoke(loadoutBridgeChannels.setTargetEnabled, targetId, enabled),

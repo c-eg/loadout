@@ -1,11 +1,15 @@
 import { join } from "node:path";
-import { app, BrowserWindow, ipcMain, shell } from "electron";
+import { pathToFileURL } from "node:url";
+import { app, BrowserWindow, clipboard, shell } from "electron";
 import {
   createCoreEngine,
-  createGitHubSourceAdapter,
+  createGitHubConnection,
   currentHostEnvironment,
+  gitHubVerificationUrl,
+  type CoreEngine,
   type FileManager,
 } from "../core";
+import { gitHubSecretStore } from "./github-secret-store";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 
 const osFileManager: FileManager = {
@@ -62,7 +66,22 @@ function initialWindowSize(): { width: number; height: number } {
   };
 }
 
-function createMainWindow(): BrowserWindow {
+function rendererLocation() {
+  const devServerUrl = process.env.ELECTRON_RENDERER_URL;
+  if (!app.isPackaged && devServerUrl) {
+    const url = new URL(devServerUrl);
+    if (
+      ["http:", "https:"].includes(url.protocol) &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+    )
+      return url.href;
+    throw new Error("The loadout development server must run locally.");
+  }
+  return pathToFileURL(join(import.meta.dirname, "../renderer/index.html"))
+    .href;
+}
+
+function createMainWindow(engine: CoreEngine): BrowserWindow {
   const { width, height } = initialWindowSize();
   const window = new BrowserWindow({
     title: "loadout",
@@ -80,31 +99,59 @@ function createMainWindow(): BrowserWindow {
   });
 
   window.once("ready-to-show", () => window.show());
-  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  const contents = window.webContents;
+  const rendererUrl = rendererLocation();
+  contents.setWindowOpenHandler(() => ({ action: "deny" }));
+  contents.on("will-frame-navigate", (event) => event.preventDefault());
+  contents.on("will-redirect", (event) => event.preventDefault());
+  contents.session.setPermissionCheckHandler(() => false);
+  contents.session.setPermissionRequestHandler(
+    (_contents, _permission, callback) => callback(false)
+  );
 
-  const devServerUrl = process.env.ELECTRON_RENDERER_URL;
-  if (!app.isPackaged && devServerUrl) {
-    void window.loadURL(devServerUrl);
-  } else {
-    void window.loadFile(join(import.meta.dirname, "../renderer/index.html"));
+  async function pendingCode() {
+    const status = await engine.getGitHubStatus();
+    if (status.kind !== "pending")
+      throw new Error("Start GitHub sign-in again to get a new code.");
+    return status.userCode;
   }
 
+  registerLoadoutBridgeHandlers(contents, rendererUrl, {
+    ...engine,
+    async copyGitHubCode() {
+      clipboard.writeText(await pendingCode());
+    },
+    async openGitHubVerification() {
+      await pendingCode();
+      await shell.openExternal(gitHubVerificationUrl);
+    },
+  });
+  window.once("closed", () => {
+    void engine.cancelGitHubSignIn();
+  });
+  void window.loadURL(rendererUrl);
   return window;
 }
 
 void app.whenReady().then(() => {
+  const dataDir = app.getPath("userData");
   const engine = createCoreEngine({
-    dataDir: app.getPath("userData"),
+    dataDir,
     host: currentHostEnvironment(),
-    sourceAdapter: createGitHubSourceAdapter(gitHubEndpointOverrides()),
+    ...createGitHubConnection({
+      ...gitHubEndpointOverrides(),
+      signIn: {
+        clientId: "Iv23ctLqQDE9sSBRx8QL",
+        secretStore: gitHubSecretStore(dataDir),
+      },
+    }),
     fileManager: osFileManager,
   });
-  registerLoadoutBridgeHandlers(ipcMain, engine);
-  createMainWindow();
+  createMainWindow(engine);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow();
+      createMainWindow(engine);
     }
   });
 });

@@ -66,10 +66,13 @@ function isolatedEnvironment(): Record<string, string> {
   };
 }
 
-async function launchLoadout(): Promise<ElectronApplication> {
+async function launchLoadout(
+  env = isolatedEnvironment(),
+  switches: string[] = []
+): Promise<ElectronApplication> {
   const app = await electron.launch({
-    args: [mainEntry, `--user-data-dir=${userDataDir}`],
-    env: isolatedEnvironment(),
+    args: [mainEntry, `--user-data-dir=${userDataDir}`, ...switches],
+    env,
   });
   launchedApps.push(app);
   return app;
@@ -87,6 +90,92 @@ async function enableClaudeCode(window: Page): Promise<void> {
   await window.getByRole("switch", { name: "Enable Claude Code" }).click();
   await expect(window.getByText("Claude Code is now enabled.")).toBeVisible();
 }
+
+function signInEnvironment() {
+  const env = isolatedEnvironment();
+  delete env.LOADOUT_GITHUB_API_URL;
+  delete env.LOADOUT_GITHUB_RAW_URL;
+  return env;
+}
+
+test("refuses Linux basic_text storage before requesting a GitHub code", async () => {
+  test.skip(process.platform !== "linux", "Linux password store selection");
+  const app = await launchLoadout(signInEnvironment(), [
+    "--password-store=basic",
+  ]);
+  await app.evaluate(() => {
+    globalThis.fetch = async () => {
+      throw new Error("Unexpected request");
+    };
+  });
+  const window = await app.firstWindow();
+  await window.getByRole("button", { name: "Settings" }).click();
+  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
+  await expect(window.getByRole("alert")).toContainText(
+    "Secure storage is unavailable"
+  );
+  await expect(readFile(join(userDataDir, "github.enc"))).rejects.toMatchObject(
+    { code: "ENOENT" }
+  );
+});
+
+test("protects a GitHub sign-in with Windows safeStorage across restarts and clears it on sign-out", async () => {
+  test.skip(
+    process.platform !== "win32",
+    "Exercises DPAPI without unlocking a desktop keychain."
+  );
+  const env = signInEnvironment();
+  const app = await launchLoadout(env);
+  await app.evaluate(() => {
+    globalThis.fetch = async (url, init) => {
+      if (
+        url === "https://github.com/login/device/code" &&
+        init?.body === "client_id=Iv23ctLqQDE9sSBRx8QL"
+      ) {
+        return Response.json({
+          device_code: "a".repeat(40),
+          user_code: "WDJB-MJHT",
+          verification_uri: "https://github.com/login/device",
+          interval: 1,
+          expires_in: 900,
+        });
+      }
+      if (url === "https://github.com/login/oauth/access_token") {
+        return Response.json({
+          access_token: "ghu_windowsfixture",
+          token_type: "bearer",
+          scope: "",
+          expires_in: 28800,
+        });
+      }
+      if (url === "https://api.github.com/user")
+        return Response.json({ login: "octocat" });
+      throw new Error("Unexpected request");
+    };
+  });
+  const window = await app.firstWindow();
+  await window.getByRole("button", { name: "Settings" }).click();
+  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
+  await expect(window.getByText("WDJB-MJHT")).toBeVisible();
+  await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();
+  const path = join(userDataDir, "github.enc");
+  expect((await readFile(path)).includes("ghu_windowsfixture")).toBe(false);
+  await app.close();
+  const reopened = await (await launchLoadout(env)).firstWindow();
+  await reopened.getByRole("button", { name: "Settings" }).click();
+  await expect(reopened.getByText(/Signed in as @octocat/)).toBeVisible();
+  await reopened.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    reopened.getByRole("button", { name: "Sign in with GitHub" })
+  ).toBeVisible();
+  await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("keeps development endpoint overrides anonymous", async () => {
+  const window = await (await launchLoadout()).firstWindow();
+  await window.getByRole("button", { name: "Settings" }).click();
+  await expect(window.getByRole("alert")).toContainText("isn't configured");
+});
 
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await mkdir(join(homeDir, ".claude"));

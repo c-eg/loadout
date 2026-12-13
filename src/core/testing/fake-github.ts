@@ -10,6 +10,7 @@ export type FakeFile =
   string | { content: string; executable?: boolean; symlink?: boolean };
 
 export interface FakeRepository {
+  private?: boolean;
   files: Record<string, FakeFile>;
   defaultBranch?: string;
   branch?: string;
@@ -27,6 +28,7 @@ export interface FakeGitHub {
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
   simulateRateLimit(): void;
+  revokeAccess(): void;
   close(): Promise<void>;
 }
 
@@ -46,6 +48,7 @@ interface StoredTree {
 }
 
 interface StoredRepository {
+  private: boolean;
   fullName: string;
   defaultBranch: string;
   branches: Map<string, string>;
@@ -145,6 +148,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const trees = new Map<string, StoredTree>();
   let commitCount = 0;
   let rateLimited = false;
+  let revoked = false;
 
   const findRepository = (owner: string, repo: string) =>
     repositories.get(`${owner}/${repo}`.toLowerCase());
@@ -175,8 +179,13 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   function serveApi(
     segments: string[],
     query: URLSearchParams,
+    request: IncomingMessage,
     response: ServerResponse
   ) {
+    if (revoked && request.headers.authorization) {
+      sendJson(response, 401, { message: "Bad credentials" });
+      return;
+    }
     if (rateLimited) {
       response.writeHead(403, {
         "content-type": "application/json",
@@ -188,7 +197,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     const [resource, owner = "", repo = "", ...rest] = segments;
     const repository =
       resource === "repos" ? findRepository(owner, repo) : undefined;
-    if (!repository) {
+    if (
+      !repository ||
+      (repository.private &&
+        request.headers.authorization !== "Bearer ghu_fixture")
+    ) {
       sendNotFound(response);
       return;
     }
@@ -197,7 +210,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         full_name: repository.fullName,
         default_branch: repository.defaultBranch,
         html_url: `https://github.com/${repository.fullName}`,
-        private: false,
+        private: repository.private,
       });
       return;
     }
@@ -220,13 +233,28 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       });
       return;
     }
+    if (
+      rest[0] === "git" &&
+      rest[1] === "blobs" &&
+      rest.length === 3 &&
+      request.headers.accept === "application/vnd.github.raw+json"
+    ) {
+      for (const commit of commits.values()) {
+        for (const file of commit.files.values()) {
+          if (gitBlobSha(file.content) === rest[2]) {
+            response.end(file.content);
+            return;
+          }
+        }
+      }
+    }
     sendNotFound(response);
   }
 
   function serveRaw(segments: string[], response: ServerResponse) {
     const [owner = "", repo = "", commitSha = "", ...pathSegments] = segments;
     const file =
-      findRepository(owner, repo) &&
+      findRepository(owner, repo)?.private === false &&
       commits.get(commitSha)?.files.get(pathSegments.join("/"));
     if (!file) {
       response.writeHead(404, { "content-type": "text/plain" });
@@ -245,7 +273,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         .filter(Boolean)
         .map(decodeURIComponent);
       if (area === "api") {
-        serveApi(segments, url.searchParams, response);
+        serveApi(segments, url.searchParams, request, response);
       } else if (area === "raw") {
         serveRaw(segments, response);
       } else {
@@ -265,7 +293,13 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
 
     publish(
       fullName,
-      { files, defaultBranch = "main", branch, truncated = false }
+      {
+        files,
+        defaultBranch = "main",
+        branch,
+        truncated = false,
+        private: isPrivate = false,
+      }
     ) {
       const storedFiles = new Map(
         Object.entries(files).map(([path, file]) => [path, toStoredFile(file)])
@@ -284,6 +318,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       commits.set(commitSha, { treeSha, files: storedFiles });
       const key = fullName.toLowerCase();
       const repository = repositories.get(key) ?? {
+        private: isPrivate,
         fullName,
         defaultBranch,
         branches: new Map<string, string>(),
@@ -305,6 +340,9 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
 
     simulateRateLimit() {
       rateLimited = true;
+    },
+    revokeAccess() {
+      revoked = true;
     },
 
     async close() {

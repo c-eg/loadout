@@ -4,6 +4,7 @@ import { messageOf } from "../shared/error-message";
 import type {
   BuiltInTargetId,
   CoreEngine,
+  GitHubAccount,
   InstallSkillRequest,
   LibrarySkill,
   Target,
@@ -54,6 +55,7 @@ export interface CoreEngineOptions {
   dataDir: string;
   host: HostEnvironment;
   sourceAdapter: SourceAdapter;
+  gitHub: GitHubAccount;
   fileManager: FileManager;
 }
 
@@ -252,6 +254,7 @@ export function createCoreEngine({
   dataDir,
   host,
   sourceAdapter,
+  gitHub,
   fileManager,
 }: CoreEngineOptions): CoreEngine {
   const targetSettings = openTargetSettingsFile(join(dataDir, "targets.json"));
@@ -315,6 +318,7 @@ export function createCoreEngine({
   }
 
   return {
+    ...gitHub,
     listTargets() {
       return describeAllTargets();
     },
@@ -425,6 +429,11 @@ export function createCoreEngine({
         );
         return skills.map(toLibrarySkill);
       });
+    },
+
+    async checkSkillForUpdate(skillName) {
+      const { source } = await requireLibrarySkill(skillName);
+      return sourceAdapter.hasUpdate(source);
     },
 
     async listLibrarySkills() {

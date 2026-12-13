@@ -1,0 +1,132 @@
+import userEvent from "@testing-library/user-event";
+import { fireEvent, screen } from "@testing-library/vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
+import { renderLoadout } from "../testing/render-loadout";
+
+const sandbox = useCoreSandbox();
+
+async function openSettings() {
+  const user = userEvent.setup();
+  const copyGitHubCode = vi
+    .fn<() => Promise<void>>()
+    .mockResolvedValue(undefined);
+  const openGitHubVerification = vi
+    .fn<() => Promise<void>>()
+    .mockResolvedValue(undefined);
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    copyGitHubCode,
+    openGitHubVerification,
+  });
+  const click = async (name: string) =>
+    user.click(await screen.findByRole("button", { name }));
+  await click("Settings");
+  return { user, click, copyGitHubCode, openGitHubVerification };
+}
+
+describe("GitHub in Settings", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  it("refreshes an expired account when Settings regains focus after sleep", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = sandbox.launchEngine();
+    await engine.startGitHubSignIn();
+    vi.setSystemTime(Date.now() + 5000);
+    await engine.pollGitHubSignIn();
+    await openSettings();
+    expect(await screen.findByText(/Signed in as @octocat/)).toBeVisible();
+    vi.setSystemTime(Date.now() + 28800000);
+    await fireEvent.focus(window);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Sign in again/);
+    expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+  });
+  it("prompts for a new sign-in after GitHub revokes access", async () => {
+    sandbox.account.device.interval = 1;
+    const { click, user } = await openSettings();
+    await click("Sign in with GitHub");
+    await screen.findByText(/Signed in as @octocat/, {}, { timeout: 3000 });
+    sandbox.github.revokeAccess();
+    await click("Library");
+    await click("Add Skill");
+    await user.type(
+      screen.getByRole("textbox", { name: "GitHub repository" }),
+      "acme/private"
+    );
+    await click("Find Skill");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Sign in again in Settings/
+    );
+    await click("Settings");
+    expect(await screen.findByRole("alert")).toHaveTextContent(/revoked/);
+    expect(
+      screen.getByRole("button", { name: "Sign in with GitHub" })
+    ).toBeEnabled();
+  });
+  it("stops waiting and clears the code on cancel or when leaving Settings", async () => {
+    const { click } = await openSettings();
+    await click("Sign in with GitHub");
+    await click("Cancel");
+    expect(await screen.findByText(/sign-in cancelled/i)).toBeVisible();
+    expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
+    await click("Sign in with GitHub");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    await click("Targets");
+    await click("Settings");
+    expect(
+      await screen.findByRole("button", { name: "Sign in with GitHub" })
+    ).toBeEnabled();
+    expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
+  });
+  it("clears an expired code and offers a new sign-in", async () => {
+    sandbox.account.device.expires_in = 1;
+    const { click } = await openSettings();
+    await click("Sign in with GitHub");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    expect(
+      await screen.findByRole("alert", {}, { timeout: 3000 })
+    ).toHaveTextContent(/code expired/i);
+    expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sign in with GitHub" })
+    ).toBeEnabled();
+  });
+  it("shows and copies the code, opens GitHub, installs a private Skill and signs out", async () => {
+    sandbox.github.publish("acme/private", {
+      private: true,
+      files: pdfToolsFiles,
+    });
+    sandbox.account.device.interval = 1;
+    const { user, click, copyGitHubCode, openGitHubVerification } =
+      await openSettings();
+    await click("Sign in with GitHub");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    await click("Copy code");
+    expect(copyGitHubCode).toHaveBeenCalledWith();
+    await click("Open GitHub in browser");
+    expect(openGitHubVerification).toHaveBeenCalledWith();
+    expect(
+      await screen.findByText(/Signed in as @octocat/, {}, { timeout: 3000 })
+    ).toBeVisible();
+    expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
+    await click("Library");
+    await click("Add Skill");
+    await user.type(
+      screen.getByRole("textbox", { name: "GitHub repository" }),
+      "acme/private"
+    );
+    await click("Find Skill");
+    await click("Add to Library");
+    expect(
+      await screen.findByRole("listitem", { name: "pdf-tools" })
+    ).toBeVisible();
+    await click("Settings");
+    await click("Sign out");
+    expect(
+      await screen.findByRole("button", { name: "Sign in with GitHub" })
+    ).toBeEnabled();
+    expect(await sandbox.account.secretStore.read()).toBeUndefined();
+  });
+});

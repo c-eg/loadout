@@ -110,11 +110,30 @@ export type SkillTargetChange =
       overwriteUnmanagedSkill?: boolean;
     };
 
-export interface CoreEngine {
+export type GitHubStatus =
+  | { kind: "signed-out" }
+  | { kind: "expired" }
+  | { kind: "denied" }
+  | { kind: "reauthorize" }
+  | { kind: "storage-error"; message: string }
+  | { kind: "pending"; userCode: string; retryAfterMs: number }
+  | { kind: "signed-in"; login: string; expiresAt?: number }
+  | { kind: "unavailable"; message: string };
+
+export interface GitHubAccount {
+  getGitHubStatus(): Promise<GitHubStatus>;
+  startGitHubSignIn(): Promise<GitHubStatus>;
+  pollGitHubSignIn(): Promise<GitHubStatus>;
+  cancelGitHubSignIn(): Promise<void>;
+  signOutOfGitHub(): Promise<void>;
+}
+
+export interface CoreEngine extends GitHubAccount {
   listTargets(): Promise<Target[]>;
   setTargetEnabled(targetId: string, enabled: boolean): Promise<Target>;
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
+  checkSkillForUpdate(skillName: string): Promise<boolean>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
   removeSkillFromLibrary(skillName: string): Promise<void>;

@@ -136,10 +136,56 @@ h2 {
   padding: 28px 24px 48px;
 }
 
+.settings-screen,
 .targets-screen {
   display: flex;
   flex-direction: column;
   gap: 24px;
+}
+
+.github-account {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.github-account p {
+  margin: 0;
+}
+
+.github-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.github-code {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--badge-surface);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+
+@media (max-height: 520px) {
+  .app-main:has(.settings-screen) {
+    padding-block: 14px;
+  }
+
+  .settings-screen {
+    gap: 12px;
+  }
+
+  .github-account {
+    gap: 10px;
+    padding: 14px;
+  }
 }
 
 .targets-intro {

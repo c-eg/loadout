@@ -9,6 +9,12 @@ import {
 } from "../skills/skill-folder";
 import { inspectSkill } from "../skills/skill-inspector";
 import { parseGitHubSourceLink } from "./github-source-link";
+import type { GitHubFetch } from "./github-device-flow";
+import {
+  createGitHubSession,
+  GitHubAuthorizationError,
+  type GitHubSignInOptions,
+} from "./github-session";
 import type {
   SkillFile,
   SourceAdapter,
@@ -18,6 +24,8 @@ import type {
 export interface GitHubSourceAdapterOptions {
   apiBaseUrl?: string;
   rawBaseUrl?: string;
+  signIn?: GitHubSignInOptions;
+  request?: GitHubFetch;
 }
 
 interface RepositoryJson {
@@ -71,11 +79,31 @@ function symlinkMessage(path: string): string {
 }
 
 async function send(
+  request: GitHubFetch,
   url: string,
   headers: Record<string, string>
 ): Promise<Response> {
   try {
-    return await fetch(url, { headers });
+    const signal = AbortSignal.timeout(60000);
+    const anonymous = !headers.Authorization;
+    const response = await request(url, {
+      headers,
+      redirect: anonymous ? "manual" : "error",
+      signal,
+    });
+    // GitHub returns a permanent API redirect for renamed public repositories.
+    if (anonymous && response.status === 301) {
+      const location = response.headers.get("location");
+      const next = location && URL.parse(location, url);
+      if (
+        next &&
+        next.origin === defaultApiBaseUrl &&
+        new URL(url).origin === defaultApiBaseUrl
+      ) {
+        return await request(next.href, { headers, redirect: "error", signal });
+      }
+    }
+    return response;
   } catch {
     throw new Error(
       "GitHub couldn't be reached. Check your internet connection and try again."
@@ -120,7 +148,21 @@ interface CandidateFolder {
   children: CandidateFolder[];
 }
 
-const maxConcurrentEntryPoints = 6;
+const maxConcurrentDownloads = 6;
+
+async function downloadInBatches<T, R>(
+  queue: T[],
+  download: (item: T) => Promise<R>
+) {
+  const results: R[] = [];
+  // Discovery may enqueue more folders while the current batch is running.
+  for (let start = 0; start < queue.length;) {
+    const batch = queue.slice(start, start + maxConcurrentDownloads);
+    start += batch.length;
+    results.push(...(await Promise.all(batch.map(download))));
+  }
+  return results;
+}
 
 function* containingFolders(path: string) {
   yield "";
@@ -188,12 +230,55 @@ function scopedFolderOnDefaultBranch(
   return decoded.slice(branchSegments.length).join("/");
 }
 
-export function createGitHubSourceAdapter({
-  apiBaseUrl = defaultApiBaseUrl,
-  rawBaseUrl = defaultRawBaseUrl,
-}: GitHubSourceAdapterOptions = {}): SourceAdapter {
+export function createGitHubConnection(
+  options: GitHubSourceAdapterOptions = {}
+) {
+  // Endpoint overrides are for anonymous development fixtures only.
+  const signIn =
+    options.apiBaseUrl || options.rawBaseUrl ? undefined : options.signIn;
+  const session = createGitHubSession(signIn, options.request);
+  return {
+    gitHub: session.account,
+    sourceAdapter: createGitHubSourceAdapter(options, session),
+  };
+}
+
+function createGitHubSourceAdapter(
+  {
+    apiBaseUrl = defaultApiBaseUrl,
+    rawBaseUrl = defaultRawBaseUrl,
+    request = fetch,
+  }: GitHubSourceAdapterOptions,
+  session: ReturnType<typeof createGitHubSession>
+): SourceAdapter {
+  async function get(path: string, publicFileUrl?: string) {
+    const credential = await session.currentCredential();
+    if (!credential && publicFileUrl) {
+      return send(request, publicFileUrl, userAgentHeaders);
+    }
+    const response = await send(request, `${apiBaseUrl}${path}`, {
+      ...apiHeaders,
+      ...(credential && { Authorization: `Bearer ${credential.accessToken}` }),
+      ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
+    });
+    if (credential && response.status === 401) {
+      await session.invalidate(credential);
+      throw new GitHubAuthorizationError();
+    }
+    if (
+      credential &&
+      response.status === 404 &&
+      /^\/repos\/[^/]+\/[^/]+$/.test(path)
+    ) {
+      throw new Error(
+        "GitHub couldn't find this repository. Check the link and make sure both you and the Loadout GitHub App have access."
+      );
+    }
+    return response;
+  }
+
   async function getJson<T>(path: string, notFoundMessage: string): Promise<T> {
-    const response = await send(`${apiBaseUrl}${path}`, apiHeaders);
+    const response = await get(path);
     if (response.status === 404) {
       throw new Error(notFoundMessage);
     }
@@ -201,6 +286,13 @@ export function createGitHubSourceAdapter({
       throw unexpectedResponseError(response);
     }
     return (await response.json()) as T;
+  }
+
+  function getBranch(repository: string, branch: string) {
+    return getJson<BranchJson>(
+      `/repos/${encodePath(repository)}/branches/${encodePath(branch)}`,
+      `GitHub couldn't find the ${branch} branch of ${repository}. Try again later.`
+    );
   }
 
   function getTree(
@@ -216,11 +308,11 @@ export function createGitHubSourceAdapter({
 
   async function downloadFile(
     source: SkillSource,
-    path: string
+    entry: TreeEntryJson
   ): Promise<Uint8Array> {
-    const response = await send(
-      `${rawBaseUrl}/${encodePath(source.repository)}/${encodeURIComponent(source.commitSha)}/${encodePath(joinPath(source.path, path))}`,
-      userAgentHeaders
+    const response = await get(
+      `/repos/${encodePath(source.repository)}/git/blobs/${encodeURIComponent(entry.sha)}`,
+      `${rawBaseUrl}/${encodePath(source.repository)}/${encodeURIComponent(source.commitSha)}/${encodePath(joinPath(source.path, entry.path))}`
     );
     if (!response.ok) {
       throw unexpectedResponseError(response);
@@ -270,13 +362,11 @@ export function createGitHubSourceAdapter({
       }
       assertSafeSkillFilePath(entry.path);
     }
-    return Promise.all(
-      blobs.map(async (entry) => ({
-        path: entry.path,
-        content: await downloadFile(source, entry.path),
-        executable: entry.mode === executableFileMode,
-      }))
-    );
+    return downloadInBatches(blobs, async (entry) => ({
+      path: entry.path,
+      content: await downloadFile(source, entry),
+      executable: entry.mode === executableFileMode,
+    }));
   }
 
   return {
@@ -295,6 +385,7 @@ export function createGitHubSourceAdapter({
           `There's no public GitHub repository at ${owner}/${repo}.`
         );
       } catch (error) {
+        if (error instanceof GitHubAuthorizationError) throw error;
         if (link.target?.kind === "unsupported-ref") {
           throw new Error(
             `loadout only installs Skills from a repository's default branch, not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on its default branch instead.`,
@@ -312,9 +403,9 @@ export function createGitHubSourceAdapter({
         repository,
         link.target?.segments
       );
-      const { commit } = await getJson<BranchJson>(
-        `/repos/${encodePath(repository.full_name)}/branches/${encodePath(repository.default_branch)}`,
-        `GitHub couldn't find the ${repository.default_branch} branch of ${repository.full_name}. Try again later.`
+      const { commit } = await getBranch(
+        repository.full_name,
+        repository.default_branch
       );
       const linked: LinkedSource = {
         repository: repository.full_name,
@@ -383,8 +474,12 @@ export function createGitHubSourceAdapter({
         };
         let entryPoint: Uint8Array;
         try {
-          entryPoint = await downloadFile(source, skillEntryPoint);
+          entryPoint = await downloadFile(
+            source,
+            folder.blobs.find((entry) => entry.path === skillEntryPoint)!
+          );
         } catch (error) {
+          if (error instanceof GitHubAuthorizationError) throw error;
           return reject(messageOf(error));
         }
         const inspection = inspectSkill(
@@ -397,16 +492,20 @@ export function createGitHubSourceAdapter({
         discovery.skills.push({ ...inspection.skill, source });
       }
 
-      let start = 0;
-      while (start < queue.length) {
-        const batch = queue.slice(start, start + maxConcurrentEntryPoints);
-        start += batch.length;
-        await Promise.all(batch.map(inspectFolder));
-      }
+      await downloadInBatches(queue, inspectFolder);
       discovery.skills.sort((a, b) => (a.source.path < b.source.path ? -1 : 1));
       discovery.rejectedFolders.sort((a, b) => (a.path < b.path ? -1 : 1));
       return discovery;
     },
     fetchPreviewedRevision,
+    async hasUpdate(source) {
+      const { commit } = await getBranch(source.repository, source.branch);
+      const treeSha = await findFolderTreeSha(
+        source.repository,
+        commit.commit.tree.sha,
+        source.path
+      );
+      return treeSha !== source.treeSha;
+    },
   };
 }

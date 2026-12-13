@@ -2,6 +2,7 @@ import type { CoreEngine } from "../core/api";
 
 export type {
   BuiltInTargetId,
+  GitHubStatus,
   InstallSkillRequest,
   LibrarySkill,
   LibraryStatus,
@@ -19,12 +20,22 @@ export type {
   UnmanagedSkillReference,
 } from "../core/api";
 
-export type LoadoutBridge = CoreEngine;
+export interface LoadoutBridge extends Omit<CoreEngine, "checkSkillForUpdate"> {
+  copyGitHubCode(): Promise<void>;
+  openGitHubVerification(): Promise<void>;
+}
 
 export type LoadoutBridgeResponse<T> =
   { ok: true; value: T } | { ok: false; message: string };
 
 export const loadoutBridgeChannels = {
+  getGitHubStatus: "loadout:github-status",
+  startGitHubSignIn: "loadout:github-start",
+  pollGitHubSignIn: "loadout:github-poll",
+  cancelGitHubSignIn: "loadout:github-cancel",
+  signOutOfGitHub: "loadout:github-sign-out",
+  copyGitHubCode: "loadout:github-copy-code",
+  openGitHubVerification: "loadout:github-open-verification",
   listTargets: "loadout:list-targets",
   setTargetEnabled: "loadout:set-target-enabled",
   previewSource: "loadout:preview-source",

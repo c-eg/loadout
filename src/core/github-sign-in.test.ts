@@ -1,0 +1,374 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { pdfToolsFiles } from "./testing/skill-fixtures";
+import { filesIn } from "./testing/folder-files";
+import { useCoreSandbox } from "./testing/core-sandbox";
+
+const sandbox = useCoreSandbox();
+
+async function signIn() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  const engine = sandbox.launchEngine();
+  await engine.startGitHubSignIn();
+  vi.setSystemTime(Date.now() + 5000);
+  await engine.pollGitHubSignIn();
+  return engine;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("GitHub Device Flow", () => {
+  it("installs a large private Skill without exceeding GitHub's concurrent request limit", async () => {
+    const files = {
+      ...pdfToolsFiles,
+      ...Object.fromEntries(
+        Array.from({ length: 101 }, (_, i) => [`guide-${i}.md`, String(i)])
+      ),
+    };
+    sandbox.github.publish("acme/large", { private: true, files });
+    const { request } = sandbox.account;
+    let active = 0;
+    sandbox.account.request = async (url, init) => {
+      if (active >= 100) return new Response(null, { status: 429 });
+      active++;
+      try {
+        return await request(url, init);
+      } finally {
+        active--;
+      }
+    };
+    const engine = await signIn();
+    const { skills } = await engine.previewSource("acme/large");
+    await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(files);
+  });
+  it("follows a public repository rename on the GitHub API without signing in", async () => {
+    sandbox.github.publish("acme/renamed", { files: pdfToolsFiles });
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      if (url === "https://api.github.com/repos/acme/original") {
+        return Response.redirect(
+          "https://api.github.com/repos/acme/renamed",
+          301
+        );
+      }
+      return request(url, init);
+    };
+    const preview = await sandbox.launchEngine().previewSource("acme/original");
+    expect(preview.repository).toBe("acme/renamed");
+  });
+  it("shares a pending approval between overlapping polls and cancels during a keychain save", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { secretStore } = sandbox.account;
+    const { write } = secretStore;
+    let save!: () => void;
+    let entered!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      save = resolve;
+    });
+    const saving = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    secretStore.write = async (value) => {
+      entered();
+      await blocked;
+      await write(value);
+    };
+    const engine = sandbox.launchEngine();
+    await engine.startGitHubSignIn();
+    vi.setSystemTime(Date.now() + 5000);
+    const first = engine.pollGitHubSignIn();
+    const second = engine.pollGitHubSignIn();
+    await saving;
+    const cancelled = engine.cancelGitHubSignIn();
+    save();
+    await cancelled;
+    expect(await first).toEqual({ kind: "signed-out" });
+    expect(await second).toEqual({ kind: "signed-out" });
+    expect(await sandbox.launchEngine().getGitHubStatus()).toEqual({
+      kind: "signed-out",
+    });
+  });
+  it.each(["read", "remove"] as const)(
+    "stops using credentials and reports a failed secret-store %s until cleared",
+    async (operation) => {
+      sandbox.github.publish("acme/private", {
+        files: pdfToolsFiles,
+        private: true,
+      });
+      await signIn();
+      const { secretStore } = sandbox.account;
+      const fail = vi
+        .spyOn(secretStore, operation)
+        .mockRejectedValue(new Error("ghu_fixture"));
+      const engine = sandbox.launchEngine();
+      if (operation === "remove")
+        await engine.signOutOfGitHub().catch(() => undefined);
+      const problem = await engine.getGitHubStatus();
+      expect(problem.kind).toBe("storage-error");
+      expect(JSON.stringify(problem)).not.toContain("ghu_fixture");
+      await expect(engine.previewSource("acme/private")).rejects.toThrow(
+        /no public/
+      );
+      fail.mockRestore();
+      await engine.signOutOfGitHub();
+      expect(await sandbox.launchEngine().getGitHubStatus()).toEqual({
+        kind: "signed-out",
+      });
+    }
+  );
+  it("keeps public Sources usable and never starts Device Flow without protected storage", async () => {
+    sandbox.github.publish("acme/public", { files: pdfToolsFiles });
+    sandbox.account.secretStore.isAvailable = async () => false;
+    const request = vi.spyOn(sandbox.account, "request");
+    const engine = sandbox.launchEngine();
+    expect(await engine.startGitHubSignIn()).toMatchObject({
+      kind: "unavailable",
+      message: expect.stringMatching(/secure storage/i),
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(await engine.previewSource("acme/public")).toMatchObject({
+      repository: "acme/public",
+    });
+  });
+  it("checks only the Managed Skill's own tree for updates in a private repository", async () => {
+    const repository = "acme/private";
+    const publish = (description: string, unrelated: string) =>
+      sandbox.github.publish(repository, {
+        private: true,
+        files: {
+          "tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+          "tools/notes.md": description,
+          "README.md": unrelated,
+        },
+      });
+    publish("original", "v1");
+    const engine = await signIn();
+    const { skills } = await engine.previewSource(repository);
+    await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
+    publish("original", "v2");
+    expect(await engine.checkSkillForUpdate("pdf-tools")).toBe(false);
+    publish("updated", "v2");
+    expect(await engine.checkSkillForUpdate("pdf-tools")).toBe(true);
+    await engine.signOutOfGitHub();
+    await expect(engine.checkSkillForUpdate("pdf-tools")).rejects.toThrow(
+      /GitHub couldn't find/
+    );
+  });
+  it.each(["expired", "revoked"])(
+    "clears %s authorization and prompts for sign-in again",
+    async (reason) => {
+      sandbox.github.publish("acme/public", { files: pdfToolsFiles });
+      const engine = await signIn();
+      if (reason === "expired") vi.setSystemTime(Date.now() + 28800000);
+      else sandbox.github.revokeAccess();
+      await expect(engine.previewSource("acme/public")).rejects.toThrow(
+        /sign in again in Settings/i
+      );
+      expect(await engine.getGitHubStatus()).toEqual({ kind: "reauthorize" });
+      expect(await sandbox.account.secretStore.read()).toBeUndefined();
+      expect(await engine.previewSource("acme/public")).toMatchObject({
+        repository: "acme/public",
+      });
+    }
+  );
+  it("authenticates discovery and all files of a private Skill until sign-out", async () => {
+    sandbox.github.publish("acme/private", {
+      files: pdfToolsFiles,
+      private: true,
+    });
+    sandbox.github.publish("acme/public", { files: pdfToolsFiles });
+    await sandbox.enableTargets("cursor");
+    const engine = await signIn();
+    const { skills } = await engine.previewSource("acme/private");
+    await engine.installSkills([
+      { source: skills[0]!.source, targetIds: ["cursor"] },
+    ]);
+    expect(
+      await filesIn(join(sandbox.skillsFolderOf("cursor"), "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+    for (const file of ["library.json", "targets.json"]) {
+      expect(await readFile(join(sandbox.dataDir, file), "utf8")).not.toMatch(
+        /ghu_fixture|ghr_fixture/
+      );
+    }
+    expect(await sandbox.account.secretStore.read()).not.toContain(
+      "ghr_fixture"
+    );
+    await engine.signOutOfGitHub();
+    await expect(engine.previewSource("acme/private")).rejects.toThrow(
+      /no public/
+    );
+    expect(await engine.previewSource("acme/public")).toMatchObject({
+      repository: "acme/public",
+    });
+  });
+  it.each(["token", "identity", "storage"])(
+    "keeps %s errors private and discards unverified or unsaved credentials",
+    async (step) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { request, secretStore } = sandbox.account;
+      if (step === "storage")
+        secretStore.write = async () => {
+          throw new Error("ghu_fixture");
+        };
+      sandbox.account.request = async (url, init) => {
+        if (step === "token" && url.endsWith("access_token"))
+          return new Response("ghu_fixture");
+        if (step === "identity" && url.endsWith("/user"))
+          return Response.json({ login: "octocat" }, { status: 401 });
+        return request(url, init);
+      };
+      const engine = sandbox.launchEngine();
+      await engine.startGitHubSignIn();
+      vi.setSystemTime(Date.now() + 5000);
+      await expect(engine.pollGitHubSignIn()).rejects.toThrow(
+        step === "storage"
+          ? "Couldn't save your GitHub sign-in securely."
+          : "GitHub couldn't finish sign-in. Try again."
+      );
+      expect(await engine.getGitHubStatus()).toEqual({ kind: "signed-out" });
+      expect(await secretStore.read()).toBeUndefined();
+    }
+  );
+  it.each([
+    "untrusted verification URL",
+    "invalid interval",
+    "invalid user code",
+    "invalid device code",
+  ])("rejects an %s before displaying a code", async (problem) => {
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      const code = (await (await request(url, init)).json()) as Record<
+        string,
+        unknown
+      >;
+      switch (problem) {
+        case "untrusted verification URL":
+          code.verification_uri = "https://example.org";
+          break;
+        case "invalid interval":
+          code.interval = 0;
+          break;
+        case "invalid user code":
+          code.user_code = "private response detail";
+          break;
+        case "invalid device code":
+          code.device_code = "";
+          break;
+      }
+      return Response.json(code);
+    };
+    const engine = sandbox.launchEngine();
+    await expect(engine.startGitHubSignIn()).rejects.toThrow(
+      "GitHub couldn't start sign-in"
+    );
+    expect(await engine.getGitHubStatus()).toEqual({ kind: "signed-out" });
+  });
+  it("cancels a pending poll, ignoring a late approval even after a new attempt starts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { request } = sandbox.account;
+    let release!: () => void;
+    let received!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      received = resolve;
+    });
+    sandbox.account.request = async (url, init) => {
+      if (url.endsWith("/access_token")) {
+        received();
+        await pending;
+      }
+      return request(url, init);
+    };
+    const engine = sandbox.launchEngine();
+    await engine.startGitHubSignIn();
+    vi.setSystemTime(Date.now() + 5000);
+    const poll = engine.pollGitHubSignIn();
+    await started;
+    await engine.cancelGitHubSignIn();
+    expect(await engine.getGitHubStatus()).toEqual({ kind: "signed-out" });
+    await engine.startGitHubSignIn();
+    release();
+    await poll;
+    expect(await engine.getGitHubStatus()).toMatchObject({ kind: "pending" });
+    expect(await sandbox.account.secretStore.read()).toBeUndefined();
+  });
+  it.each(["expired_token", "access_denied", "local timeout"])(
+    "ends a pending sign-in on %s and allows a fresh attempt",
+    async (reason) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      sandbox.account.replies.push({
+        error: reason,
+        error_description: "private response detail",
+      });
+      const engine = sandbox.launchEngine();
+      await engine.startGitHubSignIn();
+      vi.setSystemTime(
+        Date.now() + (reason === "local timeout" ? 900000 : 5000)
+      );
+      expect(await engine.pollGitHubSignIn()).toEqual({
+        kind: reason === "access_denied" ? "denied" : "expired",
+      });
+      expect(await engine.startGitHubSignIn()).toMatchObject({
+        kind: "pending",
+      });
+    }
+  );
+  it("honours the interval even on early polls and keeps GitHub's slow-down for later attempts", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    sandbox.account.replies.push(
+      { error: "slow_down", interval: 12 },
+      { error: "authorization_pending" }
+    );
+    const engine = sandbox.launchEngine();
+    await engine.startGitHubSignIn();
+    expect(await engine.pollGitHubSignIn()).toMatchObject({
+      retryAfterMs: 5000,
+    });
+    vi.setSystemTime(Date.now() + 5000);
+    expect(await engine.pollGitHubSignIn()).toMatchObject({
+      retryAfterMs: 12000,
+    });
+    vi.setSystemTime(Date.now() + 12000);
+    expect(await engine.pollGitHubSignIn()).toMatchObject({
+      retryAfterMs: 12000,
+    });
+    vi.setSystemTime(Date.now() + 12000);
+    expect(await engine.pollGitHubSignIn()).toMatchObject({
+      kind: "signed-in",
+    });
+  });
+  it("shows only the user code and restores the verified account after restart until sign-out", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = sandbox.launchEngine();
+    expect(await engine.getGitHubStatus()).toEqual({ kind: "signed-out" });
+
+    expect(await engine.startGitHubSignIn()).toEqual({
+      kind: "pending",
+      userCode: "WDJB-MJHT",
+      retryAfterMs: 5000,
+    });
+    vi.setSystemTime(Date.now() + 5000);
+    const signedIn = {
+      kind: "signed-in",
+      login: "octocat",
+      expiresAt: Date.now() + 28800000,
+    };
+    expect(await engine.pollGitHubSignIn()).toEqual(signedIn);
+    const restarted = sandbox.launchEngine();
+    expect(await restarted.getGitHubStatus()).toEqual(signedIn);
+
+    await restarted.signOutOfGitHub();
+    expect(await sandbox.launchEngine().getGitHubStatus()).toEqual({
+      kind: "signed-out",
+    });
+  });
+});
