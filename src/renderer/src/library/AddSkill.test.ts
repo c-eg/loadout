@@ -1,0 +1,251 @@
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { screen, within } from "@testing-library/vue";
+import { describe, expect, it } from "vitest";
+import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import {
+  pdfToolsFiles,
+  skillMarkdown,
+} from "../../../core/testing/skill-fixtures";
+import { renderLoadout } from "../testing/render-loadout";
+
+const sandbox = useCoreSandbox();
+
+async function findSkill(user: UserEvent, sourceInput: string) {
+  await user.click(await screen.findByRole("button", { name: "Add Skill" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "GitHub repository" }),
+    sourceInput
+  );
+  await user.click(screen.getByRole("button", { name: "Find Skill" }));
+}
+
+function listedTexts(list: HTMLElement): string[] {
+  return within(list)
+    .getAllByRole("listitem")
+    .map((item) => item.textContent?.trim() ?? "");
+}
+
+describe("Add Skill", () => {
+  it("previews the Skill's name, description, Source and files before anything is installed", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(user, "https://github.com/acme/pdf-tools");
+
+    const preview = await screen.findByRole("region", { name: "pdf-tools" });
+    expect(
+      within(preview).getByText("Fill in and merge PDF forms.")
+    ).toBeInTheDocument();
+    expect(within(preview).getByText("acme/pdf-tools")).toBeInTheDocument();
+    expect(
+      listedTexts(within(preview).getByRole("list", { name: "Files" }))
+    ).toEqual(["SKILL.md", "reference/forms.md"]);
+    expect(within(preview).queryByRole("note")).not.toBeInTheDocument();
+    expect(await sandbox.launchEngine().listLibrarySkills()).toEqual([]);
+  });
+
+  it("warns that the Skill includes scripts without stopping the user from installing it", async () => {
+    await sandbox.enableTargets("claude-code");
+    sandbox.github.publish("acme/pdf-tools", {
+      files: { ...pdfToolsFiles, "scripts/fill_form.py": "print('filling')" },
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(user, "acme/pdf-tools");
+
+    const notice = await screen.findByRole("note");
+    expect(notice).toHaveTextContent("This Skill includes scripts");
+    expect(
+      listedTexts(within(notice).getByRole("list", { name: "Scripts" }))
+    ).toEqual(["scripts/fill_form.py"]);
+    expect(screen.getByRole("button", { name: "Install Skill" })).toBeEnabled();
+  });
+
+  it("installs into the Targets the user keeps selected and shows the Skill in the Library", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    const targetChoice = await screen.findByRole("group", {
+      name: "Install into",
+    });
+    expect(
+      within(targetChoice).getByRole("checkbox", { name: "Claude Code" })
+    ).toBeChecked();
+    await user.click(
+      within(targetChoice).getByRole("checkbox", { name: "Cursor" })
+    );
+    await user.click(screen.getByRole("button", { name: "Install Skill" }));
+
+    expect(
+      await screen.findByText("pdf-tools was installed in Claude Code.")
+    ).toHaveRole("status");
+    const installed = screen.getByRole("listitem", { name: "pdf-tools" });
+    expect(
+      within(installed).getByText("Fill in and merge PDF forms.")
+    ).toBeInTheDocument();
+    expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
+    expect(
+      listedTexts(
+        within(installed).getByRole("list", { name: "Active Targets" })
+      )
+    ).toEqual(["Claude Code"]);
+  });
+
+  it("adds the Skill to the Library only when no Target is enabled yet", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    expect(
+      await screen.findByText(/No Targets are enabled yet/)
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add to Library" }));
+
+    expect(
+      await screen.findByText("pdf-tools was added to your Library.")
+    ).toHaveRole("status");
+    expect(
+      within(screen.getByRole("listitem", { name: "pdf-tools" })).getByText(
+        "Not active in any Target"
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("explains why a Source can't be added and lets the user try another link", async () => {
+    sandbox.github.publish("acme/notes", {
+      files: { "SKILL.md": skillMarkdown("name: notes") },
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(user, "acme/notes");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "loadout couldn't fetch that Skill: SKILL.md frontmatter needs a description."
+    );
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toHaveValue("acme/notes");
+    expect(screen.getByRole("button", { name: "Find Skill" })).toBeEnabled();
+  });
+
+  it("keeps the preview open when installation fails so the user can deselect a conflicting Target and retry", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Install Skill" })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "loadout couldn't install pdf-tools: Cursor already has a folder named pdf-tools"
+    );
+    const targetChoice = screen.getByRole("group", { name: "Install into" });
+    await user.click(
+      within(targetChoice).getByRole("checkbox", { name: "Cursor" })
+    );
+    await user.click(screen.getByRole("button", { name: "Install Skill" }));
+
+    expect(
+      await screen.findByText("pdf-tools was installed in Claude Code.")
+    ).toHaveRole("status");
+  });
+
+  it("lets the user cancel out of Add Skill back to the Library", async () => {
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await user.click(await screen.findByRole("button", { name: "Add Skill" }));
+    expect(
+      screen.getByRole("heading", { name: "Add Skill" })
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(
+      screen.getByRole("heading", { name: "Library" })
+    ).toBeInTheDocument();
+  });
+});
+
+describe("Library", () => {
+  it("explains why when the Library cannot be opened", async () => {
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      listLibrarySkills: () => Promise.reject(new Error("permission denied")),
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "loadout couldn't open your Library: permission denied"
+    );
+  });
+
+  it("shows only the error alert when refreshing the Library fails after adding a Skill", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    let listCalls = 0;
+    const user = userEvent.setup();
+    renderLoadout({
+      ...engine,
+      listLibrarySkills: () => {
+        listCalls += 1;
+        return listCalls === 1
+          ? engine.listLibrarySkills()
+          : Promise.reject(new Error("disk read failed"));
+      },
+    });
+    await findSkill(user, "acme/pdf-tools");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "loadout couldn't open your Library: disk read failed"
+    );
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+  it("shows that the Library is empty on first launch", async () => {
+    renderLoadout(sandbox.launchEngine());
+
+    expect(
+      await screen.findByText(
+        "Your Library is empty. Add a Skill from GitHub to get started."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("lists installed Skills with their Source and active Targets after loadout restarts", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const preview = await engine.previewSkill("acme/pdf-tools");
+    await engine.installSkill({
+      source: preview.source,
+      targetIds: ["cursor", "claude-code"],
+    });
+
+    renderLoadout(sandbox.launchEngine());
+
+    const installed = await screen.findByRole("listitem", {
+      name: "pdf-tools",
+    });
+    expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
+    expect(
+      listedTexts(
+        within(installed).getByRole("list", { name: "Active Targets" })
+      )
+    ).toEqual(["Claude Code", "Cursor"]);
+  });
+});

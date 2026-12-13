@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -6,7 +6,13 @@ import {
   expect,
   test,
   type ElectronApplication,
+  type Page,
 } from "@playwright/test";
+import {
+  startFakeGitHub,
+  type FakeGitHub,
+} from "../src/core/testing/fake-github";
+import { skillMarkdown } from "../src/core/testing/skill-fixtures";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
 const toolConfigOverrides = [
@@ -20,6 +26,7 @@ const toolConfigOverrides = [
 let sandboxDir: string;
 let homeDir: string;
 let userDataDir: string;
+let github: FakeGitHub;
 const launchedApps: ElectronApplication[] = [];
 
 test.beforeEach(async () => {
@@ -27,10 +34,12 @@ test.beforeEach(async () => {
   homeDir = join(sandboxDir, "home");
   userDataDir = join(sandboxDir, "user-data");
   await mkdir(homeDir);
+  github = await startFakeGitHub();
 });
 
 test.afterEach(async () => {
   await Promise.all(launchedApps.splice(0).map((app) => app.close()));
+  await github.close();
   await rm(sandboxDir, { recursive: true, force: true });
 });
 
@@ -44,6 +53,8 @@ function isolatedEnvironment(): Record<string, string> {
     HOME: homeDir,
     USERPROFILE: homeDir,
     APPDATA: join(homeDir, "AppData", "Roaming"),
+    LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
+    LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
   };
 }
 
@@ -56,14 +67,19 @@ async function launchLoadout(): Promise<ElectronApplication> {
   return app;
 }
 
+async function openTargets(window: Page): Promise<void> {
+  await window.getByRole("button", { name: "Targets" }).click();
+  await expect(
+    window.getByRole("heading", { name: "Targets", exact: true })
+  ).toBeVisible();
+}
+
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await mkdir(join(homeDir, ".claude"));
 
   const window = await (await launchLoadout()).firstWindow();
+  await openTargets(window);
 
-  await expect(
-    window.getByRole("heading", { name: "Targets", exact: true })
-  ).toBeVisible();
   const detected = window.getByRole("region", {
     name: "Detected on this computer",
   });
@@ -77,6 +93,7 @@ test("keeps a Target enabled after the app restarts", async () => {
   await mkdir(join(homeDir, ".claude"));
   const firstRun = await launchLoadout();
   const firstWindow = await firstRun.firstWindow();
+  await openTargets(firstWindow);
 
   const claudeSwitch = firstWindow.getByRole("switch", {
     name: "Enable Claude Code",
@@ -88,8 +105,68 @@ test("keeps a Target enabled after the app restarts", async () => {
   ).toBeVisible();
   await firstRun.close();
   const secondWindow = await (await launchLoadout()).firstWindow();
+  await openTargets(secondWindow);
 
   await expect(
     secondWindow.getByRole("switch", { name: "Enable Claude Code" })
   ).toBeChecked();
+});
+
+test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  const skillContent = skillMarkdown(
+    "name: pdf-tools\ndescription: Fill in and merge PDF forms."
+  );
+  github.publish("acme/pdf-tools", {
+    files: {
+      "SKILL.md": skillContent,
+      "scripts/fill_form.py": "print('filling')",
+    },
+  });
+  const firstRun = await launchLoadout();
+  const firstWindow = await firstRun.firstWindow();
+
+  await openTargets(firstWindow);
+  await firstWindow.getByRole("switch", { name: "Enable Claude Code" }).click();
+  await expect(
+    firstWindow.getByText("Claude Code is now enabled.")
+  ).toBeVisible();
+
+  await firstWindow.getByRole("button", { name: "Library" }).click();
+  await firstWindow.getByRole("button", { name: "Add Skill" }).click();
+  const repoInput = firstWindow.getByRole("textbox", {
+    name: "GitHub repository",
+  });
+  await repoInput.fill("acme/missing");
+  await firstWindow.getByRole("button", { name: "Find Skill" }).click();
+  await expect(firstWindow.getByRole("alert")).toHaveText(
+    "loadout couldn't fetch that Skill: There's no public GitHub repository at acme/missing."
+  );
+
+  await repoInput.fill("acme/pdf-tools");
+  await firstWindow.getByRole("button", { name: "Find Skill" }).click();
+  await expect(
+    firstWindow.getByRole("region", { name: "pdf-tools" })
+  ).toBeVisible();
+  await expect(firstWindow.getByRole("note")).toContainText(
+    "This Skill includes scripts"
+  );
+
+  await firstWindow.getByRole("button", { name: "Install Skill" }).click();
+  await expect(
+    firstWindow.getByText("pdf-tools was installed in Claude Code.")
+  ).toBeVisible();
+
+  const placedSkill = join(homeDir, ".claude", "skills", "pdf-tools");
+  expect((await lstat(placedSkill)).isDirectory()).toBe(true);
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(
+    skillContent
+  );
+
+  await firstRun.close();
+  const secondWindow = await (await launchLoadout()).firstWindow();
+  const installed = secondWindow.getByRole("listitem", { name: "pdf-tools" });
+  await expect(installed).toBeVisible();
+  await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
+  await expect(installed.getByText("Claude Code")).toBeVisible();
 });

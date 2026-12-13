@@ -1,7 +1,21 @@
 import { join } from "node:path";
 import { app, BrowserWindow, ipcMain } from "electron";
-import { createCoreEngine, currentHostEnvironment } from "../core";
+import {
+  createCoreEngine,
+  createGitHubSourceAdapter,
+  currentHostEnvironment,
+} from "../core";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+
+function gitHubEndpointOverrides() {
+  if (app.isPackaged) {
+    return {};
+  }
+  return {
+    apiBaseUrl: process.env.LOADOUT_GITHUB_API_URL,
+    rawBaseUrl: process.env.LOADOUT_GITHUB_RAW_URL,
+  };
+}
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -36,6 +50,7 @@ void app.whenReady().then(() => {
   const engine = createCoreEngine({
     dataDir: app.getPath("userData"),
     host: currentHostEnvironment(),
+    sourceAdapter: createGitHubSourceAdapter(gitHubEndpointOverrides()),
   });
   registerLoadoutBridgeHandlers(ipcMain, engine);
   createMainWindow();

@@ -1,5 +1,17 @@
-export type { BuiltInTargetId, CoreEngine, Target } from "./api";
+export type {
+  BuiltInTargetId,
+  CoreEngine,
+  InstallSkillRequest,
+  LibrarySkill,
+  SkillPreview,
+  SkillSource,
+  Target,
+} from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
+export {
+  createGitHubSourceAdapter,
+  type GitHubSourceAdapterOptions,
+} from "./sources/github-source-adapter";
 export {
   currentHostEnvironment,
   type HostEnvironment,

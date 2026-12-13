@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
+import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 import TargetGroup from "./TargetGroup.vue";
 
@@ -42,10 +43,6 @@ function describeTargetState(target: Target): string {
   return target.enabled
     ? `${target.name} is now enabled.`
     : `${target.name} is now disabled.`;
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function showStatus(message: string) {
