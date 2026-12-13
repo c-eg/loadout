@@ -25,7 +25,7 @@ const headingId = useId();
 
 <template>
   <section class="target-group" :aria-labelledby="headingId">
-    <h2 :id="headingId" class="target-group-title">{{ title }}</h2>
+    <h2 :id="headingId">{{ title }}</h2>
     <p v-if="targets.length === 0" class="target-group-empty">
       {{ emptyMessage }}
     </p>

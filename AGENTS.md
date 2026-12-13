@@ -1,13 +1,14 @@
 ## Repo references
 
-- **Target paths, Skill formats, or OS/symlink handling**: read `docs/research/` before designing or editing.
-- **TypeScript/Electron build constraints, CI sandbox quirks, or worktree review/PR workflow**: see `docs/agents/build-and-ci.md`.
+- **`SKILL.md` format, frontmatter validation, or provider extensions**: read `docs/research/skill-format-and-deviations.md`.
+- **Target config directories, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
+- **Build/CI constraints, Windows staging-rename locks, or worktree review/PR workflow**: see `docs/agents/build-and-ci.md`.
 
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs are tracked in GitHub Issues (`c-eg/loadout`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Issues and specs live in GitHub Issues (`c-eg/loadout`) via `gh`; read issues with `gh issue view <n> --json number,title,body,labels,comments`. See `docs/agents/issue-tracker.md` for all conventions.
 
 ### Triage labels
 

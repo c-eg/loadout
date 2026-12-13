@@ -9,6 +9,7 @@ Requires Node.js 24 and pnpm 10.
 ```sh
 pnpm install
 pnpm dev          # run the app with hot reload
+pnpm check        # lint, format check, type-check, and Vitest tests
 pnpm typecheck    # type-check main, preload, Core Engine and renderer
 pnpm test         # Core Engine and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
