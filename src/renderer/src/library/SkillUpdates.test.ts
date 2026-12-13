@@ -78,7 +78,9 @@ describe("Library updates", () => {
       renderLoadout(sandbox.launchEngine());
       await check(user);
       const reason =
-        problem === "offline" ? /internet connection/i : /rate limit/i;
+        problem === "offline"
+          ? /internet connection/i
+          : /rate limit.*sign in with GitHub in Settings for higher rate limits/i;
       expect(await screen.findByRole("alert")).toHaveTextContent(reason);
       expect(screen.queryByText("Source unavailable")).toBeNull();
       await user.click(screen.getByRole("switch", { name: "Cursor" }));
