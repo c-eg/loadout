@@ -2,7 +2,7 @@ import type { LibraryStatus, SkillSource } from "../api";
 import { describeSourceLocation } from "../../shared/source-location";
 import type { LibraryManifest } from "./library-manifest-file";
 
-function isSameSkillSource(a: SkillSource, b: SkillSource): boolean {
+export function isSameSkillSource(a: SkillSource, b: SkillSource): boolean {
   return (
     a.repository.toLowerCase() === b.repository.toLowerCase() &&
     a.path === b.path

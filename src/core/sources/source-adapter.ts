@@ -1,4 +1,9 @@
-import type { LinkedSource, RejectedSkillFolder, SkillSource } from "../api";
+import type {
+  AvailableUpdate,
+  LinkedSource,
+  RejectedSkillFolder,
+  SkillSource,
+} from "../api";
 import type { InspectedSkill } from "../skills/skill-inspector";
 
 export interface SkillFile {
@@ -12,8 +17,16 @@ export interface SourceDiscovery extends LinkedSource {
   rejectedFolders: RejectedSkillFolder[];
 }
 
+export class SourceUnavailableError extends Error {}
+
+export interface SourceUpdate extends AvailableUpdate {
+  treeSha: string;
+}
+
 export interface SourceAdapter {
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   fetchPreviewedRevision(source: SkillSource): Promise<SkillFile[]>;
-  hasUpdate(source: SkillSource): Promise<boolean>;
+  createUpdateCheck(): (
+    source: SkillSource
+  ) => Promise<SourceUpdate | undefined>;
 }

@@ -30,6 +30,7 @@ export interface CoreSandbox {
   readonly github: FakeGitHub;
   readonly account: ReturnType<typeof createFakeGitHubAccount>;
   readonly openedFolders: readonly string[];
+  readonly openedUrls: readonly string[];
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment): CoreEngine;
   launchEngineWithEnv(env: HostEnvironment["env"]): CoreEngine;
@@ -68,6 +69,7 @@ export function useCoreSandbox(): CoreSandbox {
   let github: FakeGitHub | undefined;
   let account: ReturnType<typeof createFakeGitHubAccount>;
   let openedFolders: string[] = [];
+  let openedUrls: string[] = [];
   const fileManager: FileManager = {
     async openFolder(folder) {
       openedFolders.push(folder);
@@ -97,6 +99,7 @@ export function useCoreSandbox(): CoreSandbox {
     github = await startFakeGitHub();
     account = createFakeGitHubAccount(github);
     openedFolders = [];
+    openedUrls = [];
   });
 
   afterEach(async () => {
@@ -127,6 +130,9 @@ export function useCoreSandbox(): CoreSandbox {
     get openedFolders() {
       return openedFolders;
     },
+    get openedUrls() {
+      return openedUrls;
+    },
     localHost,
     launchEngine(host = localHost()) {
       return createCoreEngine({
@@ -137,6 +143,9 @@ export function useCoreSandbox(): CoreSandbox {
           request: account.request,
         }),
         fileManager,
+        async openExternal(url) {
+          openedUrls.push(url);
+        },
       });
     },
     launchEngineWithEnv(env) {

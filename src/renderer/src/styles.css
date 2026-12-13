@@ -346,6 +346,44 @@ h2 {
   color: var(--text-muted);
 }
 
+.library-actions,
+.update-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.library-actions {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+@media (max-width: 800px) {
+  .library-screen > .screen-header {
+    flex-wrap: wrap;
+  }
+}
+
+.update-actions {
+  margin-top: 8px;
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.update-actions a,
+.update-badge {
+  color: var(--accent);
+}
+
+.update-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--badge-surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .primary-button,
 .secondary-button,
 .danger-button {

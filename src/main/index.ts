@@ -146,6 +146,7 @@ void app.whenReady().then(() => {
       },
     }),
     fileManager: osFileManager,
+    openExternal: (url) => shell.openExternal(url),
   });
   createMainWindow(engine);
 

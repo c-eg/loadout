@@ -24,6 +24,7 @@ export interface FakeCommit {
 }
 
 export interface FakeGitHub {
+  readonly branchRequests: { ifNoneMatch?: string; status: number }[];
   readonly apiBaseUrl: string;
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
@@ -143,6 +144,7 @@ function sendNotFound(response: ServerResponse) {
 }
 
 export async function startFakeGitHub(): Promise<FakeGitHub> {
+  const branchRequests: FakeGitHub["branchRequests"] = [];
   const repositories = new Map<string, StoredRepository>();
   const commits = new Map<string, StoredCommit>();
   const trees = new Map<string, StoredTree>();
@@ -162,12 +164,21 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   function sendBranch(
     response: ServerResponse,
     repository: StoredRepository,
-    branch: string
+    branch: string,
+    ifNoneMatch?: string
   ) {
     const commitSha = repository.branches.get(branch);
     const commit = commitSha ? commits.get(commitSha) : undefined;
     if (!commitSha || !commit) {
       sendJson(response, 404, { message: "Branch not found", status: "404" });
+      return;
+    }
+    const etag = `W/"${commitSha}"`;
+    response.setHeader("etag", etag);
+    const status = ifNoneMatch === etag ? 304 : 200;
+    branchRequests.push({ ifNoneMatch, status });
+    if (status === 304) {
+      response.writeHead(304).end();
       return;
     }
     sendJson(response, 200, {
@@ -215,7 +226,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       return;
     }
     if (rest[0] === "branches" && rest.length >= 2) {
-      sendBranch(response, repository, rest.slice(1).join("/"));
+      sendBranch(
+        response,
+        repository,
+        rest.slice(1).join("/"),
+        request.headers["if-none-match"]
+      );
       return;
     }
     if (rest[0] === "git" && rest[1] === "trees" && rest.length === 3) {
@@ -288,6 +304,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   let closed = false;
 
   return {
+    branchRequests,
     apiBaseUrl: `${origin}/api`,
     rawBaseUrl: `${origin}/raw`,
 
@@ -323,6 +340,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         defaultBranch,
         branches: new Map<string, string>(),
       };
+      repository.private = isPrivate;
       repository.branches.set(branch ?? repository.defaultBranch, commitSha);
       repositories.set(key, repository);
       return {

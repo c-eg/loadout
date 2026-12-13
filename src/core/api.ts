@@ -85,7 +85,20 @@ export interface ActiveTarget extends TargetReference {
   copy: TargetCopyState | "not-checked";
 }
 
+export interface AvailableUpdate {
+  kind: "available";
+  commitSha: string;
+  compareUrl?: string;
+}
+
+export interface SkillUpdateRequest {
+  skillName: string;
+  commitSha: string;
+  modifiedCopies?: Partial<Record<BuiltInTargetId, "skip" | "overwrite">>;
+}
+
 export interface LibrarySkill {
+  update?: AvailableUpdate | { kind: "unavailable"; reason: string };
   name: string;
   description: string;
   source: SkillSource;
@@ -152,6 +165,9 @@ export interface CoreEngine extends GitHubAccount {
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
   checkSkillForUpdate(skillName: string): Promise<boolean>;
+  checkForUpdates(): Promise<void>;
+  openSkillChanges(skillName: string, commitSha: string): Promise<void>;
+  updateSkills(requests: SkillUpdateRequest[]): Promise<void>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
   removeSkillFromLibrary(skillName: string): Promise<LibraryRemoval>;

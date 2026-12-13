@@ -5,6 +5,7 @@ import type {
   ActiveTarget,
   LibrarySkill,
   SkillTargetChange,
+  SkillUpdateRequest,
   Target,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
@@ -21,9 +22,16 @@ interface LibraryOverview {
   unmanagedSkills: UnmanagedSkill[];
 }
 
-type Feedback = { kind: "none" } | { kind: "error"; message: string };
+type Feedback =
+  { kind: "none" } | { kind: "checked" } | { kind: "error"; message: string };
 
 type PendingChoice =
+  | {
+      kind: "update-modified-copy";
+      skillName: string;
+      target: ActiveTarget;
+      requests: SkillUpdateRequest[];
+    }
   | { kind: "unmanaged-collision"; skill: LibrarySkill; target: Target }
   | { kind: "turn-off-modified-copy"; skill: LibrarySkill; target: Target }
   | { kind: "discard-modified-copy"; skill: LibrarySkill; target: Target }
@@ -32,7 +40,7 @@ type PendingChoice =
 
 type Activity =
   | { kind: "idle"; feedback: Feedback }
-  | { kind: "working" }
+  | { kind: "working"; progress?: string }
   | { kind: "choosing"; choice: PendingChoice };
 
 type ChangeOutcome = Exclude<Activity, { kind: "working" }>;
@@ -48,6 +56,14 @@ const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
+
+const availableUpdates = computed(() =>
+  state.value.view === "loaded"
+    ? state.value.overview.skills.filter(
+        (skill) => skill.update?.kind === "available"
+      )
+    : []
+);
 
 const shownFeedback = computed(() =>
   state.value.view === "loaded" && state.value.activity.kind === "idle"
@@ -132,7 +148,8 @@ function askToChoose(choice: PendingChoice) {
 
 async function runChange(
   change: () => Promise<ChangeOutcome>,
-  describeFailure: (message: string) => string
+  describeFailure: (message: string) => string,
+  progress?: string
 ) {
   if (
     state.value.view !== "loaded" ||
@@ -140,7 +157,7 @@ async function runChange(
   ) {
     return;
   }
-  state.value = { ...state.value, activity: { kind: "working" } };
+  state.value = { ...state.value, activity: { kind: "working", progress } };
   let outcome: ChangeOutcome;
   try {
     outcome = await change();
@@ -157,6 +174,88 @@ async function runChange(
     return;
   }
   await loadLibrary(outcome.feedback);
+}
+
+function checkForUpdates() {
+  void runChange(
+    async () => {
+      await bridge.checkForUpdates();
+      return { kind: "idle", feedback: { kind: "checked" } };
+    },
+    (message) => `loadout couldn't check for updates: ${message}`,
+    "Checking for updates…"
+  );
+}
+
+async function viewChanges(skill: LibrarySkill) {
+  if (working.value || skill.update?.kind !== "available") return;
+  try {
+    await bridge.openSkillChanges(skill.name, skill.update.commitSha);
+  } catch (error) {
+    settle({
+      kind: "error",
+      message: `loadout couldn't open the comparison: ${messageOf(error)}`,
+    });
+  }
+}
+
+function updateSkills(skills: LibrarySkill[]) {
+  const requests: SkillUpdateRequest[] = skills.flatMap(({ name, update }) =>
+    update?.kind === "available"
+      ? [{ skillName: name, commitSha: update.commitSha }]
+      : []
+  );
+  continueUpdate(requests);
+}
+
+function continueUpdate(requests: SkillUpdateRequest[]) {
+  void runChange(
+    async () => {
+      // A copy may have changed since the Library screen was last refreshed.
+      const skills = await bridge.listLibrarySkills();
+      for (const request of requests) {
+        const skill = skills.find(
+          (candidate) => candidate.name === request.skillName
+        );
+        const target = skill?.activeTargets.find(
+          (copy) =>
+            copy.copy === "modified" && !request.modifiedCopies?.[copy.id]
+        );
+        if (target)
+          return {
+            kind: "choosing",
+            choice: {
+              kind: "update-modified-copy",
+              skillName: request.skillName,
+              target,
+              requests,
+            },
+          };
+      }
+      await bridge.updateSkills(requests);
+      return idle;
+    },
+    (message) => `loadout couldn't apply the update: ${message}`,
+    "Updating Skills…"
+  );
+}
+
+function decideModifiedCopy(decision: "skip" | "overwrite") {
+  const choice = pendingChoice.value;
+  if (choice?.kind !== "update-modified-copy") return;
+  continueUpdate(
+    choice.requests.map((request) =>
+      request.skillName === choice.skillName
+        ? {
+            ...request,
+            modifiedCopies: {
+              ...request.modifiedCopies,
+              [choice.target.id]: decision,
+            },
+          }
+        : request
+    )
+  );
 }
 
 async function applySkillTargetChange(
@@ -394,21 +493,57 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             in.
           </p>
         </div>
-        <button
-          v-if="state.view === 'loaded'"
-          type="button"
-          class="primary-button"
-          :disabled="working"
-          @click="startAdding"
-        >
-          Add Skill
-        </button>
+        <div v-if="state.view === 'loaded'" class="library-actions">
+          <button
+            v-if="state.overview.skills.length"
+            type="button"
+            class="secondary-button"
+            :disabled="working"
+            @click="checkForUpdates"
+          >
+            Check for Updates
+          </button>
+          <button
+            v-if="availableUpdates.length"
+            type="button"
+            class="secondary-button"
+            :disabled="working"
+            @click="updateSkills(availableUpdates)"
+          >
+            Update All
+          </button>
+          <button
+            type="button"
+            class="primary-button"
+            :disabled="working"
+            @click="startAdding"
+          >
+            Add Skill
+          </button>
+        </div>
       </header>
       <p v-if="errorMessage" role="alert" class="error-message">
         {{ errorMessage }}
       </p>
       <p v-if="state.view === 'loading'">Opening your Library…</p>
       <template v-else-if="state.view === 'loaded'">
+        <p
+          v-if="state.activity.kind === 'working' && state.activity.progress"
+          role="status"
+          class="progress-message"
+        >
+          {{ state.activity.progress }}
+        </p>
+        <p
+          v-else-if="
+            shownFeedback.kind === 'checked' &&
+            !state.overview.skills.some((skill) => skill.update)
+          "
+          role="status"
+          class="progress-message"
+        >
+          All Skills are up to date.
+        </p>
         <p v-if="state.overview.skills.length === 0" class="library-empty">
           Your Library is empty. Add a Skill from GitHub to get started.
         </p>
@@ -421,6 +556,8 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :busy="working"
             @toggle="(target, active) => onToggle(skill, target, active)"
             @remove="confirmRemovalFromLibrary(skill)"
+            @update="updateSkills([skill])"
+            @view-changes="viewChanges(skill)"
             @discard-changes="
               (target) =>
                 askToChoose({ kind: 'discard-modified-copy', skill, target })
@@ -449,6 +586,20 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
         overwriteUnmanagedSkill(pendingChoice.skill, pendingChoice.target)
       "
     />
+    <ConfirmationDialog
+      v-else-if="pendingChoice?.kind === 'update-modified-copy'"
+      :title="`Overwrite ${pendingChoice.target.name}'s modified copy of ${pendingChoice.skillName}?`"
+      confirm-label="Overwrite"
+      alternative-label="Skip"
+      @confirm="decideModifiedCopy('overwrite')"
+      @alternative="decideModifiedCopy('skip')"
+      @cancel="settle(noFeedback)"
+    >
+      <p>
+        Overwriting permanently deletes local changes. Skip to keep this copy as
+        it is and still update the Library. Cancel stops the entire update.
+      </p>
+    </ConfirmationDialog>
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'turn-off-modified-copy'"
       :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside loadout`"

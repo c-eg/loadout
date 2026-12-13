@@ -1,0 +1,148 @@
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { screen, within } from "@testing-library/vue";
+import { describe, expect, it } from "vitest";
+import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { filesIn } from "../../../core/testing/folder-files";
+import {
+  pdfToolsFiles,
+  skillMarkdown,
+} from "../../../core/testing/skill-fixtures";
+import { renderLoadout } from "../testing/render-loadout";
+
+const sandbox = useCoreSandbox();
+const repository = "acme/tools";
+const revised = {
+  "SKILL.md": skillMarkdown(
+    "name: pdf-tools\ndescription: Updated instructions."
+  ),
+};
+
+async function check(user: UserEvent) {
+  await user.click(
+    await screen.findByRole("button", { name: "Check for Updates" })
+  );
+}
+
+describe("Library updates", () => {
+  it("explains a missing Source folder, then clears the warning on recovery", async () => {
+    await sandbox.installSkill(
+      repository,
+      { "stable/SKILL.md": pdfToolsFiles["SKILL.md"] },
+      []
+    );
+    sandbox.github.publish(repository, { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await check(user);
+    expect(await screen.findByText("Source unavailable")).toBeVisible();
+    expect(screen.getByText(/no folder at stable/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Update All" })).toBeNull();
+    sandbox.github.publish(repository, {
+      files: { "stable/SKILL.md": pdfToolsFiles["SKILL.md"] },
+    });
+    await check(user);
+    expect(await screen.findByText("All Skills are up to date.")).toBeVisible();
+    expect(screen.queryByText("Source unavailable")).toBeNull();
+  });
+
+  it.each(["offline", "rate limit"])(
+    "shows an actionable %s message for checks and Add Skill while local toggles work",
+    async (problem) => {
+      await sandbox.enableTargets("cursor");
+      await sandbox.installSkill(repository, pdfToolsFiles, []);
+      if (problem === "offline") await sandbox.github.close();
+      else sandbox.github.simulateRateLimit();
+      const user = userEvent.setup();
+      renderLoadout(sandbox.launchEngine());
+      await check(user);
+      const reason =
+        problem === "offline" ? /internet connection/i : /rate limit/i;
+      expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+      expect(screen.queryByText("Source unavailable")).toBeNull();
+      await user.click(screen.getByRole("switch", { name: "Cursor" }));
+      expect(
+        await screen.findByRole("switch", { name: "Cursor", checked: true })
+      ).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: "Add Skill" }));
+      await user.type(
+        screen.getByRole("textbox", { name: "GitHub repository" }),
+        repository
+      );
+      await user.click(screen.getByRole("button", { name: "Find Skill" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    }
+  );
+  it("asks about each edited copy before Update All, then skips or overwrites only that copy", async () => {
+    await sandbox.enableTargets("cursor", "claude-code");
+    await sandbox.installSkill(repository, pdfToolsFiles, [
+      "cursor",
+      "claude-code",
+    ]);
+    await sandbox.installSkill(
+      "acme/other",
+      { "SKILL.md": skillMarkdown("name: other\ndescription: Original.") },
+      []
+    );
+    sandbox.github.publish(repository, { files: revised });
+    sandbox.github.publish("acme/other", {
+      files: {
+        "SKILL.md": skillMarkdown("name: other\ndescription: Also updated."),
+      },
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await check(user);
+    const updateAll = await screen.findByRole("button", { name: "Update All" });
+    const cursor = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      local: "mine",
+    });
+    const claude = await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      local: "also mine",
+    });
+    await user.click(updateAll);
+    const first = await screen.findByRole("alertdialog", {
+      name: /Claude Code.*pdf-tools/,
+    });
+    await user.click(within(first).getByRole("button", { name: "Overwrite" }));
+    const second = await screen.findByRole("alertdialog", {
+      name: /Cursor.*pdf-tools/,
+    });
+    expect(await filesIn(claude)).toEqual({
+      ...pdfToolsFiles,
+      local: "also mine",
+    });
+    await user.click(within(second).getByRole("button", { name: "Skip" }));
+    expect(await screen.findByText("Updated instructions.")).toBeVisible();
+    expect(screen.getByText("Also updated.")).toBeVisible();
+    expect(screen.getByText("Modified")).toBeVisible();
+    expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
+    expect(await filesIn(claude)).toEqual(revised);
+    expect(screen.queryByText("Update available")).toBeNull();
+  });
+  it("opens the comparison in the browser and updates just the selected Skill", async () => {
+    await sandbox.enableTargets("cursor");
+    const installed = await sandbox.installSkill(repository, pdfToolsFiles, [
+      "cursor",
+    ]);
+    const { commitSha } = sandbox.github.publish(repository, {
+      files: revised,
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await check(user);
+    const row = within(
+      await screen.findByRole("listitem", { name: "pdf-tools" })
+    );
+    expect(await row.findByText("Update available")).toBeVisible();
+    await user.click(row.getByRole("link", { name: "View changes" }));
+    expect(sandbox.openedUrls).toEqual([
+      `https://github.com/acme/tools/compare/${installed.source.commitSha}...${commitSha}`,
+    ]);
+    await user.click(row.getByRole("button", { name: "Update" }));
+    expect(await row.findByText("Updated instructions.")).toBeVisible();
+    expect(row.queryByText("Update available")).toBeNull();
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      revised
+    );
+  });
+});

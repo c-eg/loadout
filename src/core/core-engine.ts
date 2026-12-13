@@ -8,6 +8,7 @@ import type {
   GitHubAccount,
   InstallSkillRequest,
   LibrarySkill,
+  SkillUpdateRequest,
   Target,
   TargetCopyReference,
   TargetCopyState,
@@ -25,7 +26,10 @@ import {
   type ManagedSkill,
   type SkillPlacement,
 } from "./library/library-manifest-file";
-import { assertNewToLibrary } from "./library/library-status";
+import {
+  assertNewToLibrary,
+  isSameSkillSource,
+} from "./library/library-status";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
@@ -42,7 +46,12 @@ import {
   isValidSkillName,
   type InspectedSkill,
 } from "./skills/skill-inspector";
-import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
+import {
+  SourceUnavailableError,
+  type SkillFile,
+  type SourceAdapter,
+  type SourceUpdate,
+} from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
 import {
   builtInTargetPresets,
@@ -63,6 +72,7 @@ export interface CoreEngineOptions {
   sourceAdapter: SourceAdapter;
   gitHub: GitHubAccount;
   fileManager: FileManager;
+  openExternal(url: string): Promise<void>;
 }
 
 interface DownloadedSkill extends InstallSkillRequest {
@@ -73,6 +83,7 @@ interface DownloadedSkill extends InstallSkillRequest {
 }
 
 interface PlannedCopy {
+  expectedHash?: string;
   parentFolder: string;
   skillName: string;
   files: SkillFile[];
@@ -114,10 +125,31 @@ async function placeCopies(
 ): Promise<void> {
   const placements: SkillFolderPlacement[] = [];
   try {
-    for (const { parentFolder, skillName, files, mode } of plannedCopies) {
-      placements.push(
-        await placeSkillFolder(parentFolder, skillName, files, mode)
+    for (const {
+      parentFolder,
+      skillName,
+      files,
+      mode,
+      expectedHash,
+    } of plannedCopies) {
+      const placement = await placeSkillFolder(
+        parentFolder,
+        skillName,
+        files,
+        mode
       );
+      placements.push(placement);
+      // Check the actual displaced copy, including edits during staging or rename retries.
+      if (
+        expectedHash &&
+        (!placement.displacedFolder ||
+          (await checkCopyFolder(placement.displacedFolder, expectedHash)) !==
+            "synced")
+      ) {
+        throw new Error(
+          `${skillName} changed during the update. Review its copies and try again.`
+        );
+      }
     }
     await recordPlacement();
   } catch (error) {
@@ -300,6 +332,7 @@ export function createCoreEngine({
   sourceAdapter,
   gitHub,
   fileManager,
+  openExternal,
 }: CoreEngineOptions): CoreEngine {
   const targetSettings = openTargetSettingsFile(join(dataDir, "targets.json"));
   const libraryManifest = openLibraryManifestFile(
@@ -307,6 +340,16 @@ export function createCoreEngine({
   );
   const libraryFolder = join(dataDir, "library");
   const runChangesSerially = createSerialQueue();
+  type UpdateResult = SourceUpdate | { kind: "unavailable"; reason: string };
+  const updates = new Map<string, UpdateResult>();
+
+  function requireUpdate({ skillName, commitSha }: SkillUpdateRequest) {
+    const update = updates.get(skillName);
+    if (update?.kind !== "available" || update.commitSha !== commitSha) {
+      throw new Error(`Check for updates again before updating ${skillName}.`);
+    }
+    return update;
+  }
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
     return builtInTargetPresets.map((preset) => ({
@@ -382,7 +425,16 @@ export function createCoreEngine({
   ): Promise<LibrarySkill[]> {
     const enabledTargets = await listEnabledTargets();
     return Promise.all(
-      skills.map((skill) => describeLibrarySkill(skill, enabledTargets))
+      skills.map(async (skill) => {
+        const described = await describeLibrarySkill(skill, enabledTargets);
+        const update = updates.get(skill.name);
+        if (update?.kind === "unavailable") described.update = update;
+        else if (update) {
+          const { treeSha: _treeSha, ...summary } = update;
+          described.update = summary;
+        }
+        return described;
+      })
     );
   }
 
@@ -520,7 +572,7 @@ export function createCoreEngine({
           });
         }
         await placeCopies(plannedCopies, () =>
-          libraryManifest.addSkills(skills)
+          libraryManifest.saveSkills(skills)
         );
         return describeLibrarySkills(skills);
       });
@@ -528,7 +580,145 @@ export function createCoreEngine({
 
     async checkSkillForUpdate(skillName) {
       const { source } = await requireLibrarySkill(skillName);
-      return sourceAdapter.hasUpdate(source);
+      return !!(await sourceAdapter.createUpdateCheck()(source));
+    },
+
+    async checkForUpdates() {
+      const check = sourceAdapter.createUpdateCheck();
+      const checked = (await libraryManifest.read()).listSkills();
+      const results = new Map<string, UpdateResult>();
+      for (const skill of checked) {
+        try {
+          const update = await check(skill.source);
+          if (update) results.set(skill.name, update);
+        } catch (error) {
+          if (!(error instanceof SourceUnavailableError)) throw error;
+          results.set(skill.name, {
+            kind: "unavailable",
+            reason: error.message,
+          });
+        }
+      }
+      // Keep local operations available during network I/O. Only publish
+      // results for the same installed revisions we started with.
+      await runChangesSerially(async () => {
+        const current = await libraryManifest.read();
+        for (const { name, source } of checked) {
+          const installed = current.findSkill(name)?.source;
+          if (
+            !installed ||
+            !isSameSkillSource(source, installed) ||
+            installed.branch !== source.branch ||
+            installed.commitSha !== source.commitSha
+          )
+            continue;
+          const result = results.get(name);
+          if (result) updates.set(name, result);
+          else updates.delete(name);
+        }
+      });
+    },
+
+    async openSkillChanges(skillName, commitSha) {
+      const { compareUrl } = requireUpdate({ skillName, commitSha });
+      if (!compareUrl) throw new Error("This Source has no comparison page.");
+      await openExternal(compareUrl);
+    },
+
+    async updateSkills(requests) {
+      const downloads: (Pick<
+        DownloadedSkill,
+        "source" | "files" | "description" | "contentHash"
+      > & { request: SkillUpdateRequest })[] = [];
+      const manifest = await libraryManifest.read();
+      const seen = new Set<string>();
+      for (const request of requests) {
+        const { skillName, commitSha } = request;
+        const update = requireUpdate(request);
+        const installed = manifest.findSkill(skillName);
+        if (!installed || seen.has(skillName))
+          throw new Error(`Invalid update for ${skillName}.`);
+        seen.add(skillName);
+        const source = {
+          ...installed.source,
+          commitSha,
+          treeSha: update.treeSha,
+        };
+        try {
+          const files = await sourceAdapter.fetchPreviewedRevision(source);
+          const { name, description } = inspectValidSkill(files);
+          if (name !== skillName)
+            throw new SourceUnavailableError(
+              `The Source now declares ${name} instead of ${skillName}. Check its location.`
+            );
+          downloads.push({
+            request,
+            source,
+            files,
+            description,
+            contentHash: hashSkillFiles(files),
+          });
+        } catch (error) {
+          if (
+            error instanceof SourceUnavailableError &&
+            updates.get(skillName) === update
+          ) {
+            updates.set(skillName, {
+              kind: "unavailable",
+              reason: error.message,
+            });
+          }
+          throw error;
+        }
+      }
+      await runChangesSerially(async () => {
+        const [current, targets] = await Promise.all([
+          libraryManifest.read(),
+          listEnabledTargets(),
+        ]);
+        const copies: PlannedCopy[] = [];
+        const skills: ManagedSkill[] = [];
+        for (const {
+          request,
+          source,
+          files,
+          description,
+          contentHash,
+        } of downloads) {
+          const { skillName } = request;
+          requireUpdate(request);
+          const skill = current.findSkill(skillName);
+          if (!skill)
+            throw new Error(`${skillName} is no longer in the Library.`);
+          copies.push({
+            parentFolder: libraryFolder,
+            skillName,
+            files,
+            mode: "restore",
+          });
+          for (const target of targets) {
+            const placement = placementIn(skill, target.id);
+            if (!placement) continue;
+            const copy = await checkPlacedCopy(skill, target);
+            const decision = request.modifiedCopies?.[target.id];
+            if (copy === "missing" || decision === "skip") continue;
+            if (copy === "modified" && decision !== "overwrite")
+              throw modifiedCopyError(target, skillName, "overwrite");
+            copies.push({
+              parentFolder: target.skillsFolder,
+              skillName,
+              files,
+              mode: "restore",
+              expectedHash:
+                copy === "synced" ? placement.contentHash : undefined,
+            });
+            placement.contentHash = contentHash;
+          }
+          skills.push({ ...skill, source, description, contentHash });
+        }
+        await placeCopies(copies, () => libraryManifest.saveSkills(skills));
+        for (const skill of skills) updates.delete(skill.name);
+      });
     },
 
     async listLibrarySkills() {
@@ -581,6 +771,7 @@ export function createCoreEngine({
             )
         );
         await libraryManifest.removeSkill(skill.name);
+        updates.delete(skill.name);
         await removeSkillFolder(join(libraryFolder, skill.name));
         return {
           keptModifiedCopies: copies
