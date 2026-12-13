@@ -122,7 +122,7 @@ describe("Targets screen", () => {
     expect(within(claudeRow).getByText("Paused")).toBeInTheDocument();
     expect(
       within(claudeRow).getByText(
-        `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`
+        `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
       )
     ).toBeInTheDocument();
     expect(within(claudeRow).queryByRole("switch")).not.toBeInTheDocument();
@@ -131,7 +131,7 @@ describe("Targets screen", () => {
     expect(within(opencodeRow).getByText("Paused")).toBeInTheDocument();
     expect(
       within(opencodeRow).getByText(
-        `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`
+        `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
       )
     ).toBeInTheDocument();
     expect(within(opencodeRow).queryByRole("switch")).not.toBeInTheDocument();
@@ -158,7 +158,7 @@ describe("Targets screen", () => {
       expect(within(row).getByText("Paused")).toBeInTheDocument();
       expect(
         within(row).getByText(
-          `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout — both Targets will resume automatically with your saved choices.`
+          `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
         )
       ).toBeInTheDocument();
       expect(within(row).queryByRole("switch")).not.toBeInTheDocument();

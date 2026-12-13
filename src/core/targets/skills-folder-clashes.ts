@@ -227,15 +227,15 @@ function formatRecoveryGuidance(
   const subject = overlaps.length === 1 ? "both Targets" : "these Targets";
 
   if (envVars.length > 0 && viaLink) {
-    return `Change or unset ${disjunction.format(envVars)}, or remove or repoint the folder link, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+    return `Change or unset ${disjunction.format(envVars)}, or remove or repoint the folder link, then restart loadout - ${subject} will resume automatically with your saved choices.`;
   }
   if (envVars.length > 0) {
-    return `Change or unset ${disjunction.format(envVars)}, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+    return `Change or unset ${disjunction.format(envVars)}, then restart loadout - ${subject} will resume automatically with your saved choices.`;
   }
   if (viaLink) {
-    return `Remove or repoint the folder link, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+    return `Remove or repoint the folder link, then restart loadout - ${subject} will resume automatically with your saved choices.`;
   }
-  return `Point them at different folders, then restart loadout — ${subject} will resume automatically with your saved choices.`;
+  return `Point them at different folders, then restart loadout - ${subject} will resume automatically with your saved choices.`;
 }
 
 function formatOverlapExplanation(
