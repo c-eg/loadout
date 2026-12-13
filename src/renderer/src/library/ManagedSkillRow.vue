@@ -6,6 +6,7 @@ const props = defineProps<{
   skill: LibrarySkill;
   enabledTargets: Target[];
   busy: boolean;
+  checking: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -62,7 +63,7 @@ function onSwitchChange(target: Target, event: Event) {
           <button
             type="button"
             class="secondary-button"
-            :disabled="busy"
+            :disabled="busy || checking"
             @click="emit('update')"
           >
             Update

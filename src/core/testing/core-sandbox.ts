@@ -36,6 +36,9 @@ export interface CoreSandbox {
   launchEngineWithEnv(env: HostEnvironment["env"]): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
+  modifyBothCopies(
+    skillName: string
+  ): Promise<{ cursor: string; claude: string }>;
   installSkill(
     repository: string,
     files: Record<string, FakeFile>,
@@ -170,6 +173,15 @@ export function useCoreSandbox(): CoreSandbox {
         throw new Error(`Installing ${repository} returned no Skill.`);
       }
       return installed;
+    },
+    async modifyBothCopies(skillName) {
+      const cursor = await sandbox.seedTargetFolder("cursor", skillName, {
+        local: "mine",
+      });
+      const claude = await sandbox.seedTargetFolder("claude-code", skillName, {
+        local: "also mine",
+      });
+      return { cursor, claude };
     },
     skillsFolderOf(targetId) {
       return join(aiToolConfigFolder(targetId), "skills");

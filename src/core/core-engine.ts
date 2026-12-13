@@ -8,7 +8,6 @@ import type {
   GitHubAccount,
   InstallSkillRequest,
   LibrarySkill,
-  SkillUpdateRequest,
   Target,
   TargetCopyReference,
   TargetCopyState,
@@ -26,10 +25,8 @@ import {
   type ManagedSkill,
   type SkillPlacement,
 } from "./library/library-manifest-file";
-import {
-  assertNewToLibrary,
-  isSameSkillSource,
-} from "./library/library-status";
+import { assertNewToLibrary } from "./library/library-status";
+import { createLibraryUpdates } from "./library/skill-updates";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
@@ -37,21 +34,12 @@ import {
   placeSkillFolder,
   readSkillFolder,
   removeSkillFolder,
-  skillEntryPoint,
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
-import {
-  inspectSkill,
-  isValidSkillName,
-  type InspectedSkill,
-} from "./skills/skill-inspector";
-import {
-  SourceUnavailableError,
-  type SkillFile,
-  type SourceAdapter,
-  type SourceUpdate,
-} from "./sources/source-adapter";
+import { isValidSkillName } from "./skills/skill-inspector";
+import { downloadSkill } from "./sources/download-skill";
+import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
 import {
   builtInTargetPresets,
@@ -83,7 +71,6 @@ interface DownloadedSkill extends InstallSkillRequest {
 }
 
 interface PlannedCopy {
-  expectedHash?: string;
   parentFolder: string;
   skillName: string;
   files: SkillFile[];
@@ -125,31 +112,10 @@ async function placeCopies(
 ): Promise<void> {
   const placements: SkillFolderPlacement[] = [];
   try {
-    for (const {
-      parentFolder,
-      skillName,
-      files,
-      mode,
-      expectedHash,
-    } of plannedCopies) {
-      const placement = await placeSkillFolder(
-        parentFolder,
-        skillName,
-        files,
-        mode
+    for (const { parentFolder, skillName, files, mode } of plannedCopies) {
+      placements.push(
+        await placeSkillFolder(parentFolder, skillName, files, mode)
       );
-      placements.push(placement);
-      // Check the actual displaced copy, including edits during staging or rename retries.
-      if (
-        expectedHash &&
-        (!placement.displacedFolder ||
-          (await checkCopyFolder(placement.displacedFolder, expectedHash)) !==
-            "synced")
-      ) {
-        throw new Error(
-          `${skillName} changed during the update. Review its copies and try again.`
-        );
-      }
     }
     await recordPlacement();
   } catch (error) {
@@ -190,17 +156,6 @@ function resolveTargetById(
   return entry;
 }
 
-function inspectValidSkill(files: SkillFile[]): InspectedSkill {
-  const inspection = inspectSkill(
-    files.map((file) => file.path),
-    files.find((file) => file.path === skillEntryPoint)?.content
-  );
-  if (!inspection.valid) {
-    throw new Error(inspection.problem);
-  }
-  return inspection.skill;
-}
-
 function requirePlacement(skill: ManagedSkill, target: Target): SkillPlacement {
   const placement = placementIn(skill, target.id);
   if (!placement) {
@@ -219,6 +174,28 @@ async function checkPlacedCopy(
   );
 }
 
+function updateTargetCopy(
+  skillName: string,
+  incomingHash: string,
+  expectedHash?: string
+): SkillFolderPlacementMode {
+  return {
+    async verifyDisplaced(folder) {
+      if (
+        expectedHash &&
+        (await checkCopyFolder(folder, expectedHash)) !== "synced"
+      ) {
+        throw new Error(
+          `${skillName} changed during the update. Review its copies and try again.`
+        );
+      }
+    },
+    async canDiscardReplacement(folder) {
+      return (await checkCopyFolder(folder, incomingHash)) === "synced";
+    },
+  };
+}
+
 function modifiedCopyError(
   target: Target,
   skillName: string,
@@ -231,7 +208,8 @@ function modifiedCopyError(
 
 async function describeLibrarySkill(
   skill: ManagedSkill,
-  enabledTargets: readonly Target[]
+  enabledTargets: readonly Target[],
+  update: LibrarySkill["update"]
 ): Promise<LibrarySkill> {
   const activeTargets = await Promise.all(
     builtInTargetPresets
@@ -249,6 +227,7 @@ async function describeLibrarySkill(
     name: skill.name,
     description: skill.description,
     source: skill.source,
+    ...(update && { update }),
     activeTargets,
   };
 }
@@ -340,16 +319,7 @@ export function createCoreEngine({
   );
   const libraryFolder = join(dataDir, "library");
   const runChangesSerially = createSerialQueue();
-  type UpdateResult = SourceUpdate | { kind: "unavailable"; reason: string };
-  const updates = new Map<string, UpdateResult>();
-
-  function requireUpdate({ skillName, commitSha }: SkillUpdateRequest) {
-    const update = updates.get(skillName);
-    if (update?.kind !== "available" || update.commitSha !== commitSha) {
-      throw new Error(`Check for updates again before updating ${skillName}.`);
-    }
-    return update;
-  }
+  const updates = createLibraryUpdates(sourceAdapter, libraryManifest);
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
     return builtInTargetPresets.map((preset) => ({
@@ -362,13 +332,16 @@ export function createCoreEngine({
     const resolvedTargets = resolveBuiltInTargets();
     const [settings, clashes] = await Promise.all([
       targetSettings.read(),
-      detectSkillsFolderClashes(resolvedTargets, host),
+      detectSkillsFolderClashes(resolvedTargets, host, dataDir),
     ]);
     return { resolvedTargets, settings, clashes };
   }
 
-  async function describeAllTargets(): Promise<Target[]> {
-    const { resolvedTargets, settings, clashes } = await loadTargetSnapshot();
+  async function describeAllTargets(
+    snapshot?: TargetSnapshot
+  ): Promise<Target[]> {
+    const { resolvedTargets, settings, clashes } =
+      snapshot ?? (await loadTargetSnapshot());
     return Promise.all(
       resolvedTargets.map((entry) =>
         describeTarget(entry, settings, clashes.get(entry.preset.id))
@@ -376,8 +349,21 @@ export function createCoreEngine({
     );
   }
 
-  async function listEnabledTargets(): Promise<Target[]> {
-    return (await describeAllTargets()).filter((target) => target.enabled);
+  async function writableLibrarySnapshot() {
+    const snapshot = await loadTargetSnapshot();
+    for (const pause of snapshot.clashes.values()) {
+      if (pause.kind === "data-folder-clash")
+        throw new Error(pause.explanation);
+    }
+    return snapshot;
+  }
+
+  async function listEnabledTargets(
+    snapshot?: TargetSnapshot
+  ): Promise<Target[]> {
+    return (await describeAllTargets(snapshot)).filter(
+      (target) => target.enabled
+    );
   }
 
   async function requireLibrarySkill(skillName: string): Promise<ManagedSkill> {
@@ -425,16 +411,9 @@ export function createCoreEngine({
   ): Promise<LibrarySkill[]> {
     const enabledTargets = await listEnabledTargets();
     return Promise.all(
-      skills.map(async (skill) => {
-        const described = await describeLibrarySkill(skill, enabledTargets);
-        const update = updates.get(skill.name);
-        if (update?.kind === "unavailable") described.update = update;
-        else if (update) {
-          const { treeSha: _treeSha, ...summary } = update;
-          described.update = summary;
-        }
-        return described;
-      })
+      skills.map((skill) =>
+        describeLibrarySkill(skill, enabledTargets, updates.summary(skill))
+      )
     );
   }
 
@@ -445,7 +424,7 @@ export function createCoreEngine({
       requireLibrarySkill(skillName),
       listEnabledTargets(),
     ]);
-    return describeLibrarySkill(skill, enabledTargets);
+    return describeLibrarySkill(skill, enabledTargets, updates.summary(skill));
   }
 
   async function findUnmanagedSkill({
@@ -474,7 +453,11 @@ export function createCoreEngine({
       return runChangesSerially(async () => {
         const resolvedTargets = resolveBuiltInTargets();
         const entry = resolveTargetById(resolvedTargets, targetId);
-        const clashes = await detectSkillsFolderClashes(resolvedTargets, host);
+        const clashes = await detectSkillsFolderClashes(
+          resolvedTargets,
+          host,
+          dataDir
+        );
         const pause = clashes.get(entry.preset.id);
         if (pause) {
           throw new Error(pause.explanation);
@@ -504,21 +487,14 @@ export function createCoreEngine({
       // changes finish while waiting, then plan against the latest state.
       const downloads: DownloadedSkill[] = [];
       for (const request of requests) {
-        const files = await sourceAdapter.fetchPreviewedRevision(
-          request.source
-        );
-        const { name, description } = inspectValidSkill(files);
         downloads.push({
           ...request,
-          files,
-          name,
-          description,
-          contentHash: hashSkillFiles(files),
+          ...(await downloadSkill(sourceAdapter, request.source)),
         });
       }
       return runChangesSerially(async () => {
         const [snapshot, manifest] = await Promise.all([
-          loadTargetSnapshot(),
+          writableLibrarySnapshot(),
           libraryManifest.read(),
         ]);
         const skills: ManagedSkill[] = [];
@@ -583,99 +559,25 @@ export function createCoreEngine({
       return !!(await sourceAdapter.createUpdateCheck()(source));
     },
 
-    async checkForUpdates() {
-      const check = sourceAdapter.createUpdateCheck();
-      const checked = (await libraryManifest.read()).listSkills();
-      const results = new Map<string, UpdateResult>();
-      for (const skill of checked) {
-        try {
-          const update = await check(skill.source);
-          if (update) results.set(skill.name, update);
-        } catch (error) {
-          if (!(error instanceof SourceUnavailableError)) throw error;
-          results.set(skill.name, {
-            kind: "unavailable",
-            reason: error.message,
-          });
-        }
-      }
-      // Keep local operations available during network I/O. Only publish
-      // results for the same installed revisions we started with.
-      await runChangesSerially(async () => {
-        const current = await libraryManifest.read();
-        for (const { name, source } of checked) {
-          const installed = current.findSkill(name)?.source;
-          if (
-            !installed ||
-            !isSameSkillSource(source, installed) ||
-            installed.branch !== source.branch ||
-            installed.commitSha !== source.commitSha
-          )
-            continue;
-          const result = results.get(name);
-          if (result) updates.set(name, result);
-          else updates.delete(name);
-        }
-      });
-    },
+    checkForUpdates: updates.check,
 
     async openSkillChanges(skillName, commitSha) {
-      const { compareUrl } = requireUpdate({ skillName, commitSha });
+      const { compareUrl } = updates.requireUpdate(
+        await requireLibrarySkill(skillName),
+        commitSha
+      );
       if (!compareUrl) throw new Error("This Source has no comparison page.");
       await openExternal(compareUrl);
     },
 
     async updateSkills(requests) {
-      const downloads: (Pick<
-        DownloadedSkill,
-        "source" | "files" | "description" | "contentHash"
-      > & { request: SkillUpdateRequest })[] = [];
-      const manifest = await libraryManifest.read();
-      const seen = new Set<string>();
-      for (const request of requests) {
-        const { skillName, commitSha } = request;
-        const update = requireUpdate(request);
-        const installed = manifest.findSkill(skillName);
-        if (!installed || seen.has(skillName))
-          throw new Error(`Invalid update for ${skillName}.`);
-        seen.add(skillName);
-        const source = {
-          ...installed.source,
-          commitSha,
-          treeSha: update.treeSha,
-        };
-        try {
-          const files = await sourceAdapter.fetchPreviewedRevision(source);
-          const { name, description } = inspectValidSkill(files);
-          if (name !== skillName)
-            throw new SourceUnavailableError(
-              `The Source now declares ${name} instead of ${skillName}. Check its location.`
-            );
-          downloads.push({
-            request,
-            source,
-            files,
-            description,
-            contentHash: hashSkillFiles(files),
-          });
-        } catch (error) {
-          if (
-            error instanceof SourceUnavailableError &&
-            updates.get(skillName) === update
-          ) {
-            updates.set(skillName, {
-              kind: "unavailable",
-              reason: error.message,
-            });
-          }
-          throw error;
-        }
-      }
+      const downloads = await updates.download(requests);
       await runChangesSerially(async () => {
-        const [current, targets] = await Promise.all([
+        const [current, snapshot] = await Promise.all([
           libraryManifest.read(),
-          listEnabledTargets(),
+          writableLibrarySnapshot(),
         ]);
+        const targets = await listEnabledTargets(snapshot);
         const copies: PlannedCopy[] = [];
         const skills: ManagedSkill[] = [];
         for (const {
@@ -686,10 +588,10 @@ export function createCoreEngine({
           contentHash,
         } of downloads) {
           const { skillName } = request;
-          requireUpdate(request);
           const skill = current.findSkill(skillName);
           if (!skill)
             throw new Error(`${skillName} is no longer in the Library.`);
+          updates.requireUpdate(skill, request.commitSha);
           copies.push({
             parentFolder: libraryFolder,
             skillName,
@@ -708,16 +610,18 @@ export function createCoreEngine({
               parentFolder: target.skillsFolder,
               skillName,
               files,
-              mode: "restore",
-              expectedHash:
-                copy === "synced" ? placement.contentHash : undefined,
+              mode: updateTargetCopy(
+                skillName,
+                contentHash,
+                copy === "synced" ? placement.contentHash : undefined
+              ),
             });
             placement.contentHash = contentHash;
           }
           skills.push({ ...skill, source, description, contentHash });
         }
         await placeCopies(copies, () => libraryManifest.saveSkills(skills));
-        for (const skill of skills) updates.delete(skill.name);
+        for (const skill of skills) updates.forget(skill.name);
       });
     },
 
@@ -754,9 +658,9 @@ export function createCoreEngine({
     removeSkillFromLibrary(skillName) {
       return runChangesSerially(async () => {
         const skill = await requireLibrarySkill(skillName);
-        const placedTargets = (await listEnabledTargets()).filter((target) =>
-          isPlacedIn(skill, target.id)
-        );
+        const placedTargets = (
+          await listEnabledTargets(await writableLibrarySnapshot())
+        ).filter((target) => isPlacedIn(skill, target.id));
         const copies = await Promise.all(
           placedTargets.map(async (target) => ({
             target,
@@ -771,7 +675,7 @@ export function createCoreEngine({
             )
         );
         await libraryManifest.removeSkill(skill.name);
-        updates.delete(skill.name);
+        updates.forget(skill.name);
         await removeSkillFolder(join(libraryFolder, skill.name));
         return {
           keptModifiedCopies: copies

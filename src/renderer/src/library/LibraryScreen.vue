@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef, watchEffect } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
   ActiveTarget,
@@ -24,6 +24,11 @@ interface LibraryOverview {
 
 type Feedback =
   { kind: "none" } | { kind: "checked" } | { kind: "error"; message: string };
+
+type UpdateCheck =
+  | { kind: "idle" }
+  | { kind: "checking" }
+  | { kind: "finished"; feedback: Feedback };
 
 type PendingChoice =
   | {
@@ -53,6 +58,8 @@ type LibraryScreenState =
 
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
+const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
+const checking = computed(() => updateCheck.value.kind !== "idle");
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
@@ -176,22 +183,50 @@ async function runChange(
   await loadLibrary(outcome.feedback);
 }
 
-function checkForUpdates() {
-  void runChange(
-    async () => {
-      await bridge.checkForUpdates();
-      return { kind: "idle", feedback: { kind: "checked" } };
-    },
-    (message) => `loadout couldn't check for updates: ${message}`,
-    "Checking for updates…"
-  );
+async function checkForUpdates() {
+  if (checking.value) return;
+  settle(noFeedback);
+  updateCheck.value = { kind: "checking" };
+  try {
+    await bridge.checkForUpdates();
+    updateCheck.value = { kind: "finished", feedback: { kind: "checked" } };
+  } catch (error) {
+    updateCheck.value = {
+      kind: "finished",
+      feedback: {
+        kind: "error",
+        message: `loadout couldn't check for updates: ${messageOf(error)}`,
+      },
+    };
+  }
 }
 
+// Never interrupt a local change or a confirmation dialog when a check finishes.
+watchEffect(() => {
+  const check = updateCheck.value;
+  if (
+    check.kind !== "finished" ||
+    state.value.view !== "loaded" ||
+    state.value.activity.kind !== "idle"
+  )
+    return;
+  updateCheck.value = { kind: "idle" };
+  state.value = { ...state.value, activity: { kind: "working" } };
+  void loadLibrary(check.feedback);
+});
+
 async function viewChanges(skill: LibrarySkill) {
-  if (working.value || skill.update?.kind !== "available") return;
+  const shown = state.value;
+  if (
+    shown.view !== "loaded" ||
+    shown.activity.kind !== "idle" ||
+    skill.update?.kind !== "available"
+  )
+    return;
   try {
     await bridge.openSkillChanges(skill.name, skill.update.commitSha);
   } catch (error) {
+    if (state.value !== shown) return;
     settle({
       kind: "error",
       message: `loadout couldn't open the comparison: ${messageOf(error)}`,
@@ -498,7 +533,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             v-if="state.overview.skills.length"
             type="button"
             class="secondary-button"
-            :disabled="working"
+            :disabled="working || checking"
             @click="checkForUpdates"
           >
             Check for Updates
@@ -507,7 +542,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             v-if="availableUpdates.length"
             type="button"
             class="secondary-button"
-            :disabled="working"
+            :disabled="working || checking"
             @click="updateSkills(availableUpdates)"
           >
             Update All
@@ -527,8 +562,13 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
       </p>
       <p v-if="state.view === 'loading'">Opening your Library…</p>
       <template v-else-if="state.view === 'loaded'">
+        <p v-if="checking" role="status" class="progress-message">
+          Checking for updates…
+        </p>
         <p
-          v-if="state.activity.kind === 'working' && state.activity.progress"
+          v-else-if="
+            state.activity.kind === 'working' && state.activity.progress
+          "
           role="status"
           class="progress-message"
         >
@@ -552,6 +592,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             v-for="skill in state.overview.skills"
             :key="skill.name"
             :skill="skill"
+            :checking="checking"
             :enabled-targets="state.overview.enabledTargets"
             :busy="working"
             @toggle="(target, active) => onToggle(skill, target, active)"

@@ -1,5 +1,5 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { screen, within } from "@testing-library/vue";
+import { screen, within, waitFor } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
@@ -24,6 +24,28 @@ async function check(user: UserEvent) {
 }
 
 describe("Library updates", () => {
+  it("allows local toggles while the Source is still responding", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    let finish!: () => void;
+    const checking = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const user = userEvent.setup();
+    renderLoadout({ ...engine, checkForUpdates: () => checking });
+    await check(user);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Checking for updates"
+    );
+    await user.click(screen.getByRole("switch", { name: "Cursor" }));
+    expect(
+      await screen.findByRole("switch", { name: "Cursor", checked: true })
+    ).toBeEnabled();
+    finish();
+    expect(await screen.findByText("All Skills are up to date.")).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Cursor" })).toBeChecked();
+  });
   it("explains a missing Source folder, then clears the warning on recovery", async () => {
     await sandbox.installSkill(
       repository,
@@ -72,7 +94,7 @@ describe("Library updates", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(reason);
     }
   );
-  it("asks about each edited copy before Update All, then skips or overwrites only that copy", async () => {
+  it("asks about each Modified copy before Update All, then skips or overwrites only that copy", async () => {
     await sandbox.enableTargets("cursor", "claude-code");
     await sandbox.installSkill(repository, pdfToolsFiles, [
       "cursor",
@@ -93,12 +115,7 @@ describe("Library updates", () => {
     renderLoadout(sandbox.launchEngine());
     await check(user);
     const updateAll = await screen.findByRole("button", { name: "Update All" });
-    const cursor = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      local: "mine",
-    });
-    const claude = await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
-      local: "also mine",
-    });
+    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
     await user.click(updateAll);
     const first = await screen.findByRole("alertdialog", {
       name: /Claude Code.*pdf-tools/,
@@ -135,10 +152,26 @@ describe("Library updates", () => {
     );
     expect(await row.findByText("Update available")).toBeVisible();
     await user.click(row.getByRole("link", { name: "View changes" }));
-    expect(sandbox.openedUrls).toEqual([
-      `https://github.com/acme/tools/compare/${installed.source.commitSha}...${commitSha}`,
-    ]);
+    await waitFor(() =>
+      expect(sandbox.openedUrls).toEqual([
+        `https://github.com/acme/tools/compare/${installed.source.commitSha}...${commitSha}`,
+      ])
+    );
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      local: "my changes",
+    });
     await user.click(row.getByRole("button", { name: "Update" }));
+    const prompt = await screen.findByRole("alertdialog", {
+      name: /Cursor.*pdf-tools/,
+    });
+    await user.click(within(prompt).getByRole("button", { name: "Cancel" }));
+    expect(await filesIn(folder)).toEqual({
+      ...pdfToolsFiles,
+      local: "my changes",
+    });
+    expect(row.getByText("Update available")).toBeVisible();
+    await user.click(row.getByRole("button", { name: "Update" }));
+    await user.click(await screen.findByRole("button", { name: "Overwrite" }));
     expect(await row.findByText("Updated instructions.")).toBeVisible();
     expect(row.queryByText("Update available")).toBeNull();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(

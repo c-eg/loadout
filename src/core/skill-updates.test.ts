@@ -23,6 +23,61 @@ const files = {
 };
 
 describe("applying updates", () => {
+  it("leaves the reviewed revision unapplied if its folder disappeared in the meantime", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(
+      repository,
+      { "tools/SKILL.md": pdfToolsSkill },
+      ["cursor"]
+    );
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish(repository, {
+      files: { "tools/SKILL.md": revised["SKILL.md"] },
+    });
+    await engine.checkForUpdates();
+    sandbox.github.publish(repository, {
+      files: { "moved/SKILL.md": revised["SKILL.md"] },
+    });
+    await expect(
+      engine.updateSkills([{ skillName: "pdf-tools", commitSha }])
+    ).rejects.toThrow(/no folder/);
+    expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe(
+      "unavailable"
+    );
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      { "SKILL.md": pdfToolsSkill }
+    );
+  });
+  it("pauses updates when a Skills Folder links into the Library", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish(repository, {
+      files: revised,
+    });
+    await engine.checkForUpdates();
+    const folder = sandbox.skillsFolderOf("cursor");
+    await removePath(folder);
+    await linkFolder(join(sandbox.dataDir, "library"), folder);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", { local: "mine" });
+    await expect(
+      engine.updateSkills([
+        {
+          skillName: "pdf-tools",
+          commitSha,
+          modifiedCopies: { cursor: "skip" },
+        },
+      ])
+    ).rejects.toThrow(/overlaps.*data folder/);
+    expect(
+      (await engine.listTargets()).find((target) => target.id === "cursor")
+        ?.pause
+    ).toBeDefined();
+    expect(await filesIn(join(folder, "pdf-tools"))).toEqual({
+      ...pdfToolsFiles,
+      local: "mine",
+    });
+  });
   it("treats a folder link as Modified and never follows it when overwriting", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
@@ -98,12 +153,7 @@ describe("applying updates", () => {
       files: { "SKILL.md": files["other/SKILL.md"], guide: "updated" },
     });
     await engine.checkForUpdates();
-    const cursor = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      local: "mine",
-    });
-    const claude = await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
-      local: "also mine",
-    });
+    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
     const first = { skillName: "other", commitSha: other.commitSha };
     const second = { skillName: "pdf-tools", commitSha: pdf.commitSha };
     await expect(engine.updateSkills([first, second])).rejects.toThrow(
@@ -174,6 +224,29 @@ describe("applying updates", () => {
 });
 
 describe("manual update checks", () => {
+  it("keeps completed results when GitHub rate limits a later check", async () => {
+    await sandbox.installSkill(
+      repository,
+      { "tools/SKILL.md": pdfToolsSkill },
+      []
+    );
+    await sandbox.installSkill(
+      "z/last",
+      { "SKILL.md": skillMarkdown("name: zed\ndescription: Last.") },
+      []
+    );
+    sandbox.github.publish(repository, { files: pdfToolsFiles });
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) =>
+      url.includes("/z/last/")
+        ? new Response(null, { status: 429 })
+        : request(url, init);
+    const engine = sandbox.launchEngine();
+    await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+    expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe(
+      "unavailable"
+    );
+  });
   it("discards a delayed check after a same-name Skill is installed from another Source", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const { commitSha } = sandbox.github.publish(repository, {

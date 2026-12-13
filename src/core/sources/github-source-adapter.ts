@@ -143,15 +143,19 @@ function isRateLimited(response: Response): boolean {
   );
 }
 
-function unexpectedResponseError(response: Response): Error {
-  if ([301, 404, 410].includes(response.status)) {
-    return new SourceUnavailableError(
-      `GitHub couldn't find the requested files (HTTP ${response.status}). Check the repository address and your access.`
-    );
-  }
+function unexpectedResponseError(
+  response: Response,
+  unavailableMessage?: string
+): Error {
   if (isRateLimited(response)) {
     return new Error(
       "GitHub's rate limit has been reached. Wait a while and try again."
+    );
+  }
+  if ([301, 403, 404, 410].includes(response.status)) {
+    return new SourceUnavailableError(
+      unavailableMessage ??
+        `GitHub couldn't find the requested files (HTTP ${response.status}). Check the repository address and your access.`
     );
   }
   return new Error(
@@ -282,18 +286,15 @@ function createGitHubSourceAdapter(
   session: ReturnType<typeof createGitHubSession>
 ): SourceAdapter {
   async function get(path: string, publicFileUrl?: string) {
-    return getWithCredential(
-      path,
-      await session.currentCredential(),
-      publicFileUrl
-    );
+    return getWithCredential(path, await session.currentCredential(), {
+      publicFileUrl,
+    });
   }
 
   async function getWithCredential(
     path: string,
-    credential?: Credential,
-    publicFileUrl?: string,
-    etag?: string | null
+    credential: Credential | undefined,
+    { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
   ) {
     if (!credential && publicFileUrl) {
       return send(request, publicFileUrl, userAgentHeaders);
@@ -347,28 +348,20 @@ function createGitHubSourceAdapter(
     branchCaches.set(account, cache);
     const path = `/repos/${encodePath(repository)}/branches/${encodePath(branch)}`;
     const previous = cache.get(path);
-    const response = await getWithCredential(
-      path,
-      credential,
-      undefined,
-      previous?.etag
-    );
+    const response = await getWithCredential(path, credential, {
+      etag: previous?.etag,
+    });
     if (response.status === 304 && previous) return previous;
     if (response.status === 301) {
       throw new SourceUnavailableError(
         `The repository or branch at ${repository} has moved. Check its new address before adding it again.`
       );
     }
-    if (
-      response.status === 404 ||
-      response.status === 410 ||
-      (response.status === 403 && !isRateLimited(response))
-    ) {
-      throw new SourceUnavailableError(
-        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check the address and your access in Settings.`
+    if (!response.ok)
+      throw unexpectedResponseError(
+        response,
+        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or sign in through Settings.`
       );
-    }
-    if (!response.ok) throw unexpectedResponseError(response);
     const { commit } = (await response.json()) as BranchJson;
     const snapshot = {
       commit,
