@@ -1,28 +1,4 @@
-export type {
-  ActiveTarget,
-  BuiltInTargetId,
-  CoreEngine,
-  GitHubStatus,
-  InstallSkillRequest,
-  LibraryRemoval,
-  LibrarySkill,
-  LibraryStatus,
-  LinkedSource,
-  RejectedSkillFolder,
-  SkillPreview,
-  SkillSource,
-  SkillTargetChange,
-  SourcePreview,
-  Target,
-  TargetCopyReference,
-  TargetCopyRestore,
-  TargetCopyState,
-  TargetPause,
-  TargetReference,
-  UnmanagedCollision,
-  UnmanagedSkill,
-  UnmanagedSkillReference,
-} from "./api";
+export type * from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
 export type { FileManager } from "./file-manager";
 export { gitHubVerificationUrl } from "./sources/github-device-flow";

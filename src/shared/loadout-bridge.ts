@@ -1,29 +1,6 @@
 import type { CoreEngine } from "../core/api";
 
-export type {
-  ActiveTarget,
-  BuiltInTargetId,
-  GitHubStatus,
-  InstallSkillRequest,
-  LibraryRemoval,
-  LibrarySkill,
-  LibraryStatus,
-  LinkedSource,
-  RejectedSkillFolder,
-  SkillPreview,
-  SkillSource,
-  SkillTargetChange,
-  SourcePreview,
-  Target,
-  TargetCopyReference,
-  TargetCopyRestore,
-  TargetCopyState,
-  TargetPause,
-  TargetReference,
-  UnmanagedCollision,
-  UnmanagedSkill,
-  UnmanagedSkillReference,
-} from "../core/api";
+export type * from "../core/api";
 
 export interface LoadoutBridge extends Omit<CoreEngine, "checkSkillForUpdate"> {
   copyGitHubCode(): Promise<void>;

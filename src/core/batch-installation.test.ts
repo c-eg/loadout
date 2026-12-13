@@ -1,3 +1,4 @@
+// oxlint-disable-next-line no-restricted-imports -- `rename` is only read as the mock below.
 import { readdir, readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";

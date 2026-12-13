@@ -11,13 +11,13 @@ export function registerLoadoutBridgeHandlers(
   rendererUrl: string,
   bridge: LoadoutBridge
 ): void {
-  function handle<Args extends unknown[], T>(
-    method: keyof LoadoutBridge,
-    operation: (...args: Args) => Promise<T>
-  ) {
+  for (const [method, channel] of Object.entries(loadoutBridgeChannels)) {
+    const operation = bridge[method as keyof LoadoutBridge] as (
+      ...args: unknown[]
+    ) => Promise<unknown>;
     contents.ipc.handle(
-      loadoutBridgeChannels[method],
-      async (event, ...args: Args): Promise<LoadoutBridgeResponse<T>> => {
+      channel,
+      async (event, ...args): Promise<LoadoutBridgeResponse<unknown>> => {
         const frame = event.senderFrame;
         if (
           !frame ||
@@ -27,33 +27,11 @@ export function registerLoadoutBridgeHandlers(
           return { ok: false, message: "This page cannot access loadout." };
         }
         try {
-          return { ok: true, value: await operation(...args) };
+          return { ok: true, value: await operation.apply(bridge, args) };
         } catch (error) {
           return { ok: false, message: messageOf(error) };
         }
       }
     );
   }
-
-  handle("getGitHubStatus", bridge.getGitHubStatus);
-  handle("startGitHubSignIn", bridge.startGitHubSignIn);
-  handle("pollGitHubSignIn", bridge.pollGitHubSignIn);
-  handle("cancelGitHubSignIn", bridge.cancelGitHubSignIn);
-  handle("signOutOfGitHub", bridge.signOutOfGitHub);
-  handle("copyGitHubCode", bridge.copyGitHubCode);
-  handle("openGitHubVerification", bridge.openGitHubVerification);
-  handle("listTargets", bridge.listTargets);
-  handle("setTargetEnabled", bridge.setTargetEnabled);
-  handle("previewSource", bridge.previewSource);
-  handle("installSkills", bridge.installSkills);
-  handle("listLibrarySkills", bridge.listLibrarySkills);
-  handle("setSkillActiveInTarget", bridge.setSkillActiveInTarget);
-  handle("removeSkillFromLibrary", bridge.removeSkillFromLibrary);
-  handle("checkTargetCopy", bridge.checkTargetCopy);
-  handle("restoreTargetCopy", bridge.restoreTargetCopy);
-  handle("stopManagingTargetCopy", bridge.stopManagingTargetCopy);
-  handle("findUnmanagedCollisions", bridge.findUnmanagedCollisions);
-  handle("listUnmanagedSkills", bridge.listUnmanagedSkills);
-  handle("openUnmanagedSkillFolder", bridge.openUnmanagedSkillFolder);
-  handle("removeUnmanagedSkill", bridge.removeUnmanagedSkill);
 }

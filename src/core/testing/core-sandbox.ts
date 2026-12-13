@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
@@ -12,6 +12,7 @@ import { createCoreEngine } from "../core-engine";
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
 import { createGitHubConnection } from "../sources/github-source-adapter";
+import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import { createFakeGitHubAccount } from "./fake-github-account";
 import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 
@@ -101,7 +102,10 @@ export function useCoreSandbox(): CoreSandbox {
   afterEach(async () => {
     await github?.close();
     github = undefined;
-    await rm(rootDir, { recursive: true, force: true });
+    await removeWithTransientLockRetry(rootDir, {
+      recursive: true,
+      force: true,
+    });
   });
 
   const sandbox: CoreSandbox = {

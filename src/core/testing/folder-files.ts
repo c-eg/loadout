@@ -1,5 +1,6 @@
 import { readdir, readFile, symlink } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 
 export function linkFolder(target: string, linkPath: string): Promise<void> {
   return symlink(
@@ -7,6 +8,10 @@ export function linkFolder(target: string, linkPath: string): Promise<void> {
     linkPath,
     process.platform === "win32" ? "junction" : "dir"
   );
+}
+
+export function removePath(path: string): Promise<void> {
+  return removeWithTransientLockRetry(path, { recursive: true });
 }
 
 export async function filesIn(folder: string): Promise<Record<string, string>> {

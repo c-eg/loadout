@@ -53,9 +53,8 @@
     },
     {
       "files": [
-        "src/core/storage/**",
-        "src/core/testing/**",
-        "src/core/**/*.test.ts"
+        "src/core/storage/atomic-rename.ts",
+        "src/core/storage/remove-with-retry.ts"
       ],
       "rules": {
         "no-restricted-imports": [
@@ -75,6 +74,33 @@
               {
                 "group": ["electron/*", "vue/*"],
                 "message": "ADR-0001: src/core must remain decoupled from Electron and Vue."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/main/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "electron",
+                "importNames": ["ipcMain"],
+                "message": "Register IPC through registerLoadoutBridgeHandlers, which uses each window's contents.ipc.handle and checks senderFrame against the renderer URL."
+              },
+              {
+                "name": "node:fs/promises",
+                "importNames": ["rename", "rm"],
+                "message": "Use renameWithTransientLockRetry or removeWithTransientLockRetry from src/core/storage/ so Windows transient file locks are retried."
+              },
+              {
+                "name": "node:fs",
+                "importNames": ["rename", "rm", "renameSync", "rmSync"],
+                "message": "Use renameWithTransientLockRetry or removeWithTransientLockRetry from src/core/storage/ so Windows transient file locks are retried."
               }
             ]
           }

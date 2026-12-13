@@ -60,6 +60,10 @@ _Avoid_: Dirty, edited, changed
 A **Managed Skill**'s copy in an enabled **Target** that was deleted outside loadout while loadout still records the **Skill** as active there.
 _Avoid_: Deleted, removed
 
+**Drift**:
+A **Managed Skill**'s copy in an enabled **Target** becoming **Modified** or **Missing** because of changes made outside loadout. Each copy's state is still **Modified** or **Missing**.
+_Avoid_: Desync, out of sync, diverged
+
 **Paused Target**:
 A **Target** loadout temporarily stops writing to because an outside change broke a rule (such as an environment variable or folder link making two **Targets** share or overlap **Skills Folders**). A **Paused Target** cannot be enabled, keeps its saved enabled choice, and resumes automatically once the outside cause is gone.
 _Avoid_: Blocked target, errored target, disabled target

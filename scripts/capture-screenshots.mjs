@@ -1,3 +1,4 @@
+import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -5,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
+import { startFakeGitHub } from "../src/core/testing/fake-github.ts";
 
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -63,12 +65,16 @@ export async function captureScreenshot(page, outputPath, options = {}) {
 
 /**
  * Launches the built Electron app against a temp sandbox with a fixed initial
- * window size (set before load) and reduced motion enabled.
+ * window size (set before load) and reduced motion enabled. Pass `mainEntry`
+ * and `executablePath` (from `withBuiltRef`) to launch another build, and
+ * `fakeGitHub: true` to point the app at a local fake GitHub exposed as
+ * `session.github` for seeding state through the UI.
  */
 export async function launchCaptureSession(options = {}) {
-  if (!existsSync(mainEntry)) {
+  const entry = options.mainEntry ?? mainEntry;
+  if (!existsSync(entry)) {
     throw new Error(
-      `Built app entry not found at ${mainEntry}. Run "pnpm build" before capturing screenshots.`
+      `Built app entry not found at ${entry}. Run "pnpm build" before capturing screenshots.`
     );
   }
 
@@ -83,6 +89,7 @@ export async function launchCaptureSession(options = {}) {
   await mkdir(homeDir, { recursive: true });
 
   let app;
+  let github;
   let closed = false;
 
   const close = async () => {
@@ -93,6 +100,7 @@ export async function launchCaptureSession(options = {}) {
     try {
       await app?.close();
     } finally {
+      await github?.close();
       await rm(sandboxDir, {
         recursive: true,
         force: true,
@@ -103,13 +111,17 @@ export async function launchCaptureSession(options = {}) {
   };
 
   try {
+    if (options.fakeGitHub) {
+      github = await startFakeGitHub();
+    }
     if (options.setupSandbox) {
-      await options.setupSandbox({ sandboxDir, homeDir, userDataDir });
+      await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });
     }
 
     app = await electron.launch({
+      executablePath: options.executablePath,
       args: [
-        mainEntry,
+        entry,
         `--user-data-dir=${userDataDir}`,
         "--force-device-scale-factor=1",
       ],
@@ -117,7 +129,13 @@ export async function launchCaptureSession(options = {}) {
         homeDir,
         width,
         height,
-        extraEnv: options.env,
+        extraEnv: {
+          ...(github && {
+            LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
+            LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
+          }),
+          ...options.env,
+        },
       }),
     });
 
@@ -140,6 +158,7 @@ export async function launchCaptureSession(options = {}) {
       sandboxDir,
       homeDir,
       userDataDir,
+      github,
       capture: (outputPath, screenshotOptions) =>
         captureScreenshot(page, outputPath, screenshotOptions),
       close,
@@ -160,6 +179,41 @@ export async function withCaptureSession(options, run) {
     return await run(session);
   } finally {
     await session.close();
+  }
+}
+
+/**
+ * Builds a git ref (such as "origin/main") in a temporary worktree and passes
+ * `{ mainEntry, executablePath }` to `run` for `launchCaptureSession`, so one
+ * script can capture before/after screenshots. The worktree sits under a short
+ * temp path to stay within Windows path-length limits and is always removed.
+ */
+export async function withBuiltRef(ref, run) {
+  const worktreeDir = await mkdtemp(join(tmpdir(), "loadout-ref-"));
+  try {
+    execFileSync("git", ["worktree", "add", "--detach", worktreeDir, ref], {
+      cwd: repoRoot,
+      stdio: "inherit",
+    });
+    const build = {
+      cwd: worktreeDir,
+      stdio: "inherit",
+      env: { ...process.env, HUSKY: "0" },
+    };
+    execSync("pnpm install --frozen-lockfile --prefer-offline", build);
+    execSync("pnpm build", build);
+    return await run({
+      mainEntry: join(worktreeDir, "out", "main", "index.js"),
+      executablePath: require("electron"),
+    });
+  } finally {
+    await rm(worktreeDir, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
+    execFileSync("git", ["worktree", "prune"], { cwd: repoRoot });
   }
 }
 

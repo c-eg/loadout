@@ -21,7 +21,7 @@ pnpm install
 pnpm dev          # run the app with hot reload
 pnpm check        # lint, format check, type-check, and Vitest tests
 pnpm typecheck    # type-check main, preload, Core Engine and renderer
-pnpm test         # Core Engine and renderer tests (Vitest)
+pnpm test         # Core Engine, main process and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
 ```
 
@@ -42,6 +42,4 @@ On Linux distributions that restrict unprivileged user namespaces (such as Ubunt
 
 ## Testing seams
 
-1. **Core Engine** (`src/core/**/*.test.ts`): drives the public `createCoreEngine` API against real temporary directories.
-2. **Renderer** (`src/renderer/**/*.test.ts`): renders the Vue app with the real Core Engine supplied as the bridge.
-3. **Electron smoke** (`e2e/`): boots the built app and checks the window renders and talks to the Core Engine over IPC.
+See [`docs/agents/testing.md`](docs/agents/testing.md).

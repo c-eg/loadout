@@ -1,0 +1,149 @@
+import type { WebContents } from "electron";
+import { describe, expect, it, vi } from "vitest";
+import {
+  loadoutBridgeChannels,
+  type LoadoutBridge,
+} from "../shared/loadout-bridge";
+import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+
+type Listener = (
+  event: { senderFrame: unknown },
+  ...args: unknown[]
+) => Promise<unknown>;
+
+const preload = vi.hoisted(() => ({
+  bridge: undefined as LoadoutBridge | undefined,
+  invoke: undefined as
+    ((channel: string, ...args: unknown[]) => Promise<unknown>) | undefined,
+}));
+
+vi.mock("electron", () => ({
+  contextBridge: {
+    exposeInMainWorld(_key: string, api: LoadoutBridge) {
+      preload.bridge = api;
+    },
+  },
+  ipcRenderer: {
+    invoke(channel: string, ...args: unknown[]) {
+      if (!preload.invoke) throw new Error("No window is open.");
+      return preload.invoke(channel, ...args);
+    },
+  },
+}));
+
+await import("../preload/index");
+
+const rendererUrl = "file:///loadout/out/renderer/index.html";
+const bridgeMethods = Object.keys(loadoutBridgeChannels) as Array<
+  keyof LoadoutBridge
+>;
+
+// Mirrors the main process, which spreads the whole Core Engine into the bridge.
+function echoingEngine() {
+  return {
+    ...Object.fromEntries(
+      bridgeMethods.map((method) => [
+        method,
+        vi.fn<(...args: unknown[]) => Promise<unknown>>(async (...args) => ({
+          method,
+          args,
+        })),
+      ])
+    ),
+    checkSkillForUpdate: vi.fn<() => Promise<boolean>>(async () => true),
+  } as unknown as LoadoutBridge & { checkSkillForUpdate(): Promise<boolean> };
+}
+
+function openWindow(bridge: LoadoutBridge) {
+  const mainFrame = { url: rendererUrl };
+  const listeners = new Map<string, Listener>();
+  const contents = {
+    mainFrame,
+    ipc: {
+      handle(channel: string, listener: Listener) {
+        listeners.set(channel, listener);
+      },
+    },
+  };
+  registerLoadoutBridgeHandlers(
+    contents as unknown as WebContents,
+    rendererUrl,
+    bridge
+  );
+  function send(channel: string, senderFrame: unknown, ...args: unknown[]) {
+    const listener = listeners.get(channel);
+    if (!listener) throw new Error(`Nothing handles ${channel}.`);
+    return listener({ senderFrame }, ...args);
+  }
+  preload.invoke = (channel, ...args) => send(channel, mainFrame, ...args);
+  return { mainFrame, channels: [...listeners.keys()], send };
+}
+
+function rendererBridge(): LoadoutBridge {
+  if (!preload.bridge) throw new Error("The preload exposed no bridge.");
+  return preload.bridge;
+}
+
+describe("loadout bridge over IPC", () => {
+  it("answers every renderer bridge method with the main-process method of the same name", async () => {
+    openWindow(echoingEngine());
+    const renderer = rendererBridge();
+
+    expect(Object.keys(renderer).toSorted()).toEqual(bridgeMethods.toSorted());
+    for (const method of bridgeMethods) {
+      const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;
+      await expect(call("first", 2)).resolves.toEqual({
+        method,
+        args: ["first", 2],
+      });
+    }
+  });
+
+  it("never exposes checkSkillForUpdate to the renderer", () => {
+    const engine = echoingEngine();
+    const { channels } = openWindow(engine);
+
+    expect(channels.toSorted()).toEqual(
+      Object.values(loadoutBridgeChannels).toSorted()
+    );
+    expect(rendererBridge()).not.toHaveProperty("checkSkillForUpdate");
+  });
+
+  it.each([
+    { sender: "a request without a frame", frame: () => null },
+    {
+      sender: "a subframe showing the renderer page",
+      frame: () => ({ url: rendererUrl }),
+    },
+    {
+      sender: "the main frame after it navigated away",
+      frame: (mainFrame: { url: string }) => {
+        mainFrame.url = "https://example.com/";
+        return mainFrame;
+      },
+    },
+  ])("refuses $sender", async ({ frame }) => {
+    const engine = echoingEngine();
+    const { mainFrame, send } = openWindow(engine);
+
+    await expect(
+      send(loadoutBridgeChannels.listTargets, frame(mainFrame))
+    ).resolves.toEqual({
+      ok: false,
+      message: "This page cannot access loadout.",
+    });
+    expect(engine.listTargets).not.toHaveBeenCalled();
+  });
+
+  it("rejects in the renderer with the message of an error thrown in the main process", async () => {
+    const engine = echoingEngine();
+    vi.mocked(engine.listTargets).mockRejectedValue(
+      new Error("Targets are unavailable.")
+    );
+    openWindow(engine);
+
+    await expect(rendererBridge().listTargets()).rejects.toThrow(
+      "Targets are unavailable."
+    );
+  });
+});

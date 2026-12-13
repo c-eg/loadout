@@ -7,3 +7,5 @@ Design judgement calls for this repo (linting and formatting are enforced by too
 - **Domain identifiers**: Use narrow string unions for closed domain identifier sets (such as built-in Target IDs) in place of raw `string`.
 - **Filesystem mutation ordering**: Keep the Library manifest and Library copy consistent across partial failures: on placement, stage/write copies before updating the manifest and roll back on failure; on removal, remove Target copies and the manifest entry before deleting the Library folder.
 - **Test setup**: Extract a shared sandbox helper as soon as a filesystem or environment fixture repeats across test suites.
+- **Links in Skills Folders**: Code that reads, compares, replaces, or deletes inside a Skills Folder decides explicitly how symbolic links and junctions are treated (follow, reject, or count as changed), and covers that decision with a `linkFolder` test (`src/core/testing/folder-files.ts`).
+- **GitHub token handling**: Changes to GitHub sign-in, token storage, or GitHub requests keep the boundaries recorded in ADR-0008 (`docs/adr/0008-github-auth-and-electron-security-boundaries.md`).
