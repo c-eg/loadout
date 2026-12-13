@@ -21,10 +21,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm check
       - name: Download Electron binary
         run: node --eval "require('electron')"
       - name: Allow Electron's sandbox on Ubuntu

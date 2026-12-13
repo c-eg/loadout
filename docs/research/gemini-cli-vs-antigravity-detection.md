@@ -2,7 +2,7 @@
 
 > **Research date:** 2026-12-12  
 > **Scope:** Primary-source investigation of on-disk artifacts created/read by **Gemini CLI** (`google-gemini/gemini-cli`) and **Google Antigravity** (App, CLI, IDE, IDE extensions, and SDK) across Windows, macOS, and Linux, to eliminate false-positive Gemini CLI detection when only Antigravity is installed.  
-> **Builds on:** [`agent-skills-spec-and-providers.md`](./agent-skills-spec-and-providers.md) (§3.2 #6 Gemini CLI and #7 Google Antigravity).  
+> **Builds on:** [`provider-paths-and-symlinks.md`](./provider-paths-and-symlinks.md) (§1.2 #6 Gemini CLI and #7 Google Antigravity).  
 > **Verification standard:** Every claim cites first-party open-source code in `google-gemini/gemini-cli` or official Google Antigravity documentation/install scripts at `antigravity.google`. Items not confirmed in primary sources are explicitly marked **Unverified**.
 
 ---
