@@ -22,7 +22,98 @@ const files = {
   "other/SKILL.md": skillMarkdown("name: other\ndescription: Another Skill."),
 };
 
+async function updateWhileCursorIsDisabled() {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
+  const engine = sandbox.launchEngine();
+  await engine.setTargetEnabled("cursor", false);
+  const { commitSha } = sandbox.github.publish(repository, {
+    files: revised,
+  });
+  await engine.checkForUpdates();
+  await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  const folder = sandbox.skillFolderIn("cursor", "pdf-tools");
+  expect(await filesIn(folder)).toEqual(pdfToolsFiles);
+  return folder;
+}
+
 describe("applying updates", () => {
+  it("brings a re-enabled Target up to date from the Library after a restart, even offline", async () => {
+    const folder = await updateWhileCursorIsDisabled();
+    await sandbox.github.close();
+    await sandbox.launchEngine().setTargetEnabled("cursor", true);
+    expect(await filesIn(folder)).toEqual(revised);
+    expect(
+      await sandbox.launchEngine().checkTargetCopy({
+        targetId: "cursor",
+        skillName: "pdf-tools",
+      })
+    ).toBe("synced");
+  });
+
+  it("preserves a Modified copy when re-enabling a Target", async () => {
+    const folder = await updateWhileCursorIsDisabled();
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", { notes: "mine" });
+    const engine = sandbox.launchEngine();
+    await engine.setTargetEnabled("cursor", true);
+    expect(
+      await engine.checkTargetCopy({
+        targetId: "cursor",
+        skillName: "pdf-tools",
+      })
+    ).toBe("modified");
+    expect(await filesIn(folder)).toEqual({ ...pdfToolsFiles, notes: "mine" });
+  });
+
+  it("leaves a Missing copy for the user to restore when re-enabling a Target", async () => {
+    const folder = await updateWhileCursorIsDisabled();
+    await removePath(folder);
+    const engine = sandbox.launchEngine();
+    await engine.setTargetEnabled("cursor", true);
+    expect(
+      await engine.checkTargetCopy({
+        targetId: "cursor",
+        skillName: "pdf-tools",
+      })
+    ).toBe("missing");
+    await expect(lstat(folder)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("treats a linked copy as Modified when re-enabling a Target", async () => {
+    const folder = await updateWhileCursorIsDisabled();
+    await removePath(folder);
+    const personal = await sandbox.seedTargetFolder(
+      "claude-code",
+      "personal",
+      pdfToolsFiles
+    );
+    await linkFolder(personal, folder);
+    const engine = sandbox.launchEngine();
+    await engine.setTargetEnabled("cursor", true);
+    expect(
+      await engine.checkTargetCopy({
+        targetId: "cursor",
+        skillName: "pdf-tools",
+      })
+    ).toBe("modified");
+    expect((await lstat(folder)).isSymbolicLink()).toBe(true);
+    expect(await filesIn(personal)).toEqual(pdfToolsFiles);
+  });
+
+  it("keeps the Target disabled if the Library copy cannot be verified", async () => {
+    const folder = await updateWhileCursorIsDisabled();
+    await removePath(join(sandbox.dataDir, "library", "pdf-tools", "new.txt"));
+    const engine = sandbox.launchEngine();
+    await expect(engine.setTargetEnabled("cursor", true)).rejects.toThrow(
+      /Library copy of pdf-tools/
+    );
+    const targets = await sandbox.launchEngine().listTargets();
+    expect(targets.find((target) => target.id === "cursor")?.enabled).toBe(
+      false
+    );
+    expect(await filesIn(folder)).toEqual(pdfToolsFiles);
+  });
+
   it("leaves the reviewed revision unapplied if its folder disappeared in the meantime", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(

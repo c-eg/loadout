@@ -406,6 +406,40 @@ export function createCoreEngine({
     );
   }
 
+  // A disabled Target keeps its last placement hash. Only a copy that still
+  // matches that placement can safely catch up with the Library on enable.
+  async function refreshOutdatedCopies(target: Target) {
+    const manifest = await libraryManifest.read();
+    const copies: PlannedCopy[] = [];
+    const refreshed: ManagedSkill[] = [];
+    for (const skill of manifest.listSkills()) {
+      const placement = placementIn(skill, target.id);
+      if (!placement || placement.contentHash === skill.contentHash) continue;
+      if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
+      const files = await readSkillFolder(join(libraryFolder, skill.name));
+      if (hashSkillFiles(files) !== skill.contentHash) {
+        throw new Error(
+          `The Library copy of ${skill.name} changed outside loadout. Check its files and try again.`
+        );
+      }
+      copies.push({
+        parentFolder: target.skillsFolder,
+        skillName: skill.name,
+        files,
+        mode: updateTargetCopy(
+          skill.name,
+          skill.contentHash,
+          placement.contentHash
+        ),
+      });
+      placement.contentHash = skill.contentHash;
+      refreshed.push(skill);
+    }
+    if (copies.length > 0) {
+      await placeCopies(copies, () => libraryManifest.saveSkills(refreshed));
+    }
+  }
+
   async function describeLibrarySkills(
     skills: ManagedSkill[]
   ): Promise<LibrarySkill[]> {
@@ -451,14 +485,9 @@ export function createCoreEngine({
 
     setTargetEnabled(targetId, enabled) {
       return runChangesSerially(async () => {
-        const resolvedTargets = resolveBuiltInTargets();
-        const entry = resolveTargetById(resolvedTargets, targetId);
-        const clashes = await detectSkillsFolderClashes(
-          resolvedTargets,
-          host,
-          dataDir
-        );
-        const pause = clashes.get(entry.preset.id);
+        const snapshot = await loadTargetSnapshot();
+        const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
+        const pause = snapshot.clashes.get(entry.preset.id);
         if (pause) {
           throw new Error(pause.explanation);
         }
@@ -473,7 +502,16 @@ export function createCoreEngine({
           entry.preset.id,
           enabled
         );
-        return describeTarget(entry, settings);
+        const target = await describeTarget(entry, settings);
+        if (target.enabled && !snapshot.settings.isTargetEnabled(target.id)) {
+          try {
+            await refreshOutdatedCopies(target);
+          } catch (error) {
+            await targetSettings.saveEnabledChoice(target.id, false);
+            throw error;
+          }
+        }
+        return target;
       });
     },
 
