@@ -2,7 +2,11 @@ import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BuiltInTargetId } from "./api";
-import { useCoreSandbox, type SandboxTargetId } from "./testing/core-sandbox";
+import {
+  previewOnlySkill,
+  useCoreSandbox,
+  type SandboxTargetId,
+} from "./testing/core-sandbox";
 import { filesIn } from "./testing/folder-files";
 import {
   pdfToolsFiles,
@@ -22,11 +26,11 @@ async function launchEngineWithEnabledTargets(...targetIds: SandboxTargetId[]) {
 
 async function previewRepositoryWith(files: Record<string, string>) {
   sandbox.github.publish("acme/skill", { files });
-  return sandbox.launchEngine().previewSkill("acme/skill");
+  return previewOnlySkill(sandbox.launchEngine(), "acme/skill");
 }
 
 describe("previewing a Skill from a GitHub Source", () => {
-  it("previews a single-skill repository from its owner/repo shorthand, pinned to the latest commit on its default branch", async () => {
+  it("previews a single-skill repository from its owner/repo shorthand on its default branch", async () => {
     const { commitSha, treeSha } = sandbox.github.publish("acme/pdf-tools", {
       files: {
         "SKILL.md": pdfToolsSkill,
@@ -34,20 +38,33 @@ describe("previewing a Skill from a GitHub Source", () => {
       },
     });
 
-    const preview = await sandbox.launchEngine().previewSkill("acme/pdf-tools");
+    const preview = await sandbox
+      .launchEngine()
+      .previewSource("acme/pdf-tools");
 
     expect(preview).toEqual({
-      name: "pdf-tools",
-      description: "Fill in and merge PDF forms.",
-      files: ["SKILL.md", "reference/forms.md"],
-      scriptFiles: [],
-      source: {
-        repository: "acme/pdf-tools",
-        url: "https://github.com/acme/pdf-tools",
-        branch: "main",
-        commitSha,
-        treeSha,
-      },
+      repository: "acme/pdf-tools",
+      url: "https://github.com/acme/pdf-tools",
+      path: "",
+      branch: "main",
+      skills: [
+        {
+          name: "pdf-tools",
+          description: "Fill in and merge PDF forms.",
+          files: ["SKILL.md", "reference/forms.md"],
+          scriptFiles: [],
+          source: {
+            repository: "acme/pdf-tools",
+            url: "https://github.com/acme/pdf-tools",
+            path: "",
+            branch: "main",
+            commitSha,
+            treeSha,
+          },
+          libraryStatus: { kind: "not-in-library" },
+        },
+      ],
+      rejectedFolders: [],
     });
   });
 
@@ -64,9 +81,9 @@ describe("previewing a Skill from a GitHub Source", () => {
       files: { "SKILL.md": pdfToolsSkill },
     });
 
-    const preview = await sandbox.launchEngine().previewSkill(input);
+    const preview = await sandbox.launchEngine().previewSource(input);
 
-    expect(preview.source.repository).toBe("acme/pdf-tools");
+    expect(preview.repository).toBe("acme/pdf-tools");
   });
 
   it.each([
@@ -79,7 +96,7 @@ describe("previewing a Skill from a GitHub Source", () => {
   ])(
     "explains how to enter a GitHub repository when given %j",
     async (input) => {
-      await expect(sandbox.launchEngine().previewSkill(input)).rejects.toThrow(
+      await expect(sandbox.launchEngine().previewSource(input)).rejects.toThrow(
         "Enter a GitHub repository link, such as https://github.com/owner/repo, or its owner/repo shorthand."
       );
     }
@@ -87,7 +104,7 @@ describe("previewing a Skill from a GitHub Source", () => {
 
   it("explains when there is no public GitHub repository at that address", async () => {
     await expect(
-      sandbox.launchEngine().previewSkill("acme/missing")
+      sandbox.launchEngine().previewSource("acme/missing")
     ).rejects.toThrow("There's no public GitHub repository at acme/missing.");
   });
 
@@ -95,7 +112,7 @@ describe("previewing a Skill from a GitHub Source", () => {
     const engine = sandbox.launchEngine();
     await sandbox.github.close();
 
-    await expect(engine.previewSkill("acme/pdf-tools")).rejects.toThrow(
+    await expect(engine.previewSource("acme/pdf-tools")).rejects.toThrow(
       "GitHub couldn't be reached. Check your internet connection and try again."
     );
   });
@@ -105,7 +122,7 @@ describe("previewing a Skill from a GitHub Source", () => {
     sandbox.github.simulateRateLimit();
 
     await expect(
-      sandbox.launchEngine().previewSkill("acme/pdf-tools")
+      sandbox.launchEngine().previewSource("acme/pdf-tools")
     ).rejects.toThrow(
       "GitHub's rate limit has been reached. Wait a while and try again."
     );
@@ -118,9 +135,9 @@ describe("previewing a Skill from a GitHub Source", () => {
     });
 
     await expect(
-      sandbox.launchEngine().previewSkill("acme/huge-repo")
+      sandbox.launchEngine().previewSource("acme/huge-repo")
     ).rejects.toThrow(
-      "acme/huge-repo has too many files for loadout to fetch as a single Skill."
+      "There are too many files in acme/huge-repo for loadout to search for Skills. Link to the folder of the Skill you want instead."
     );
   });
 });
@@ -158,12 +175,12 @@ describe("validating SKILL.md", () => {
     {
       problem: "there is no SKILL.md",
       files: { "README.md": "# Not a Skill" },
-      message: "There's no SKILL.md file at the top level of this Source.",
+      message: "There's no SKILL.md file in acme/skill.",
     },
     {
       problem: "the entry point is not named exactly SKILL.md",
       files: { "skill.md": skillMarkdown("name: notes\ndescription: Notes.") },
-      message: "There's no SKILL.md file at the top level of this Source.",
+      message: "There's no SKILL.md file in acme/skill.",
     },
     {
       problem: "SKILL.md has no frontmatter",
@@ -296,22 +313,23 @@ describe("installing a Skill", () => {
       "claude-code",
       "cursor"
     );
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
-    const installed = await engine.installSkill({
-      source: preview.source,
-      targetIds: ["claude-code", "cursor"],
-    });
+    const installed = await engine.installSkills([
+      { source: preview.source, targetIds: ["claude-code", "cursor"] },
+    ]);
 
-    expect(installed).toEqual({
-      name: "pdf-tools",
-      description: "Fill in and merge PDF forms.",
-      source: preview.source,
-      activeTargets: [
-        { id: "claude-code", name: "Claude Code" },
-        { id: "cursor", name: "Cursor" },
-      ],
-    });
+    expect(installed).toEqual([
+      {
+        name: "pdf-tools",
+        description: "Fill in and merge PDF forms.",
+        source: preview.source,
+        activeTargets: [
+          { id: "claude-code", name: "Claude Code" },
+          { id: "cursor", name: "Cursor" },
+        ],
+      },
+    ]);
     expect(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
     ).toEqual(pdfToolsFiles);
@@ -331,11 +349,10 @@ describe("installing a Skill", () => {
       files: pdfToolsFiles,
     });
     const engine = await launchEngineWithEnabledTargets("claude-code");
-    const preview = await engine.previewSkill("acme/pdf-tools");
-    await engine.installSkill({
-      source: preview.source,
-      targetIds: ["claude-code"],
-    });
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
+    await engine.installSkills([
+      { source: preview.source, targetIds: ["claude-code"] },
+    ]);
 
     const restarted = sandbox.launchEngine();
 
@@ -346,6 +363,7 @@ describe("installing a Skill", () => {
         source: {
           repository: "acme/pdf-tools",
           url: "https://github.com/acme/pdf-tools",
+          path: "",
           branch: "main",
           commitSha,
           treeSha,
@@ -363,12 +381,11 @@ describe("installing a Skill", () => {
       "claude-code",
       "cursor"
     );
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
-    await engine.installSkill({
-      source: preview.source,
-      targetIds: ["claude-code", "cursor"],
-    });
+    await engine.installSkills([
+      { source: preview.source, targetIds: ["claude-code", "cursor"] },
+    ]);
 
     const rawManifest = await readFile(
       join(sandbox.dataDir, "library.json"),
@@ -394,6 +411,7 @@ describe("installing a Skill", () => {
       source: {
         repository: "acme/pdf-tools",
         url: "https://github.com/acme/pdf-tools",
+        path: "",
         branch: "main",
         commitSha,
         treeSha,
@@ -413,9 +431,9 @@ describe("installing a Skill", () => {
   it("parks the Skill in the Library when no Target is selected", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
-    await engine.installSkill({ source: preview.source, targetIds: [] });
+    await engine.installSkills([{ source: preview.source, targetIds: [] }]);
 
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       { name: "pdf-tools", activeTargets: [] },
@@ -426,13 +444,12 @@ describe("installing a Skill", () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = await launchEngineWithEnabledTargets("claude-code");
     await sandbox.installAiTool("cursor");
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
     await expect(
-      engine.installSkill({
-        source: preview.source,
-        targetIds: ["claude-code", "cursor"],
-      })
+      engine.installSkills([
+        { source: preview.source, targetIds: ["claude-code", "cursor"] },
+      ])
     ).rejects.toThrow("Cursor isn't enabled, so it can't receive Skills.");
     expect(await engine.listLibrarySkills()).toEqual([]);
     await expect(readdir(skillsFolderOf("claude-code"))).rejects.toThrow(
@@ -446,13 +463,12 @@ describe("installing a Skill", () => {
     const clashingEngine = sandbox.launchEngineWithEnv({
       OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
     });
-    const preview = await clashingEngine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(clashingEngine, "acme/pdf-tools");
 
     await expect(
-      clashingEngine.installSkill({
-        source: preview.source,
-        targetIds: ["claude-code"],
-      })
+      clashingEngine.installSkills([
+        { source: preview.source, targetIds: ["claude-code"] },
+      ])
     ).rejects.toThrow("Claude Code and OpenCode both use");
     expect(await clashingEngine.listLibrarySkills()).toEqual([]);
     await expect(readdir(skillsFolderOf("claude-code"))).rejects.toThrow(
@@ -463,45 +479,22 @@ describe("installing a Skill", () => {
   it("refuses to place a Skill into a Target loadout does not know about", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
     await expect(
-      engine.installSkill({
-        source: preview.source,
-        targetIds: ["not-a-tool" as BuiltInTargetId],
-      })
+      engine.installSkills([
+        {
+          source: preview.source,
+          targetIds: ["not-a-tool" as BuiltInTargetId],
+        },
+      ])
     ).rejects.toThrow("Unknown Target: not-a-tool");
-  });
-
-  it("refuses to install a second Skill with a name already in the Library", async () => {
-    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    sandbox.github.publish("someone-else/pdf-tools", {
-      files: {
-        "SKILL.md": skillMarkdown(
-          "name: pdf-tools\ndescription: A different PDF Skill."
-        ),
-      },
-    });
-    const engine = sandbox.launchEngine();
-    const original = await engine.previewSkill("acme/pdf-tools");
-    await engine.installSkill({ source: original.source, targetIds: [] });
-    const sameName = await engine.previewSkill("someone-else/pdf-tools");
-
-    await expect(
-      engine.installSkill({ source: sameName.source, targetIds: [] })
-    ).rejects.toThrow("A Skill named pdf-tools is already in your Library.");
-    expect(await engine.listLibrarySkills()).toMatchObject([
-      { name: "pdf-tools", source: { repository: "acme/pdf-tools" } },
-    ]);
-    expect(
-      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
-    ).toEqual(pdfToolsFiles);
   });
 
   it("installs exactly the version that was previewed, even if the Source has changed since", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = await launchEngineWithEnabledTargets("claude-code");
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
     sandbox.github.publish("acme/pdf-tools", {
       files: {
         "SKILL.md": skillMarkdown(
@@ -511,12 +504,11 @@ describe("installing a Skill", () => {
       },
     });
 
-    const installed = await engine.installSkill({
-      source: preview.source,
-      targetIds: ["claude-code"],
-    });
+    const [installed] = await engine.installSkills([
+      { source: preview.source, targetIds: ["claude-code"] },
+    ]);
 
-    expect(installed.description).toBe("Fill in and merge PDF forms.");
+    expect(installed?.description).toBe("Fill in and merge PDF forms.");
     expect(
       await filesIn(join(skillsFolderOf("claude-code"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
@@ -535,12 +527,11 @@ describe("installing a Skill", () => {
         },
       });
       const engine = await launchEngineWithEnabledTargets("claude-code");
-      const preview = await engine.previewSkill("acme/pdf-tools");
+      const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
-      await engine.installSkill({
-        source: preview.source,
-        targetIds: ["claude-code"],
-      });
+      await engine.installSkills([
+        { source: preview.source, targetIds: ["claude-code"] },
+      ]);
 
       const placedSkill = join(skillsFolderOf("claude-code"), "pdf-tools");
       const userExecuteBit = 0o100;
@@ -557,14 +548,13 @@ describe("installing a Skill", () => {
   it("ignores duplicate Target selections when installing", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = await launchEngineWithEnabledTargets("claude-code");
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
-    const installed = await engine.installSkill({
-      source: preview.source,
-      targetIds: ["claude-code", "claude-code"],
-    });
+    const [installed] = await engine.installSkills([
+      { source: preview.source, targetIds: ["claude-code", "claude-code"] },
+    ]);
 
-    expect(installed.activeTargets).toEqual([
+    expect(installed?.activeTargets).toEqual([
       { id: "claude-code", name: "Claude Code" },
     ]);
     expect(
@@ -581,9 +571,9 @@ describe("installing a Skill", () => {
     });
 
     await expect(
-      sandbox.launchEngine().previewSkill("acme/pdf-tools")
+      sandbox.launchEngine().previewSource("acme/pdf-tools")
     ).rejects.toThrow(
-      "This Source contains a symbolic link (reference/link.md), which loadout doesn't support."
+      "This Skill contains a symbolic link (reference/link.md), which loadout doesn't support."
     );
   });
 
@@ -596,7 +586,7 @@ describe("installing a Skill", () => {
     });
     const engine = await launchEngineWithEnabledTargets("claude-code");
 
-    await expect(engine.previewSkill("acme/pdf-tools")).rejects.toThrow(
+    await expect(engine.previewSource("acme/pdf-tools")).rejects.toThrow(
       "unsafe file path"
     );
   });
@@ -608,13 +598,12 @@ describe("installing a Skill", () => {
       "cursor"
     );
     await writeFile(skillsFolderOf("cursor"), "not a folder", "utf8");
-    const preview = await engine.previewSkill("acme/pdf-tools");
+    const preview = await previewOnlySkill(engine, "acme/pdf-tools");
 
     await expect(
-      engine.installSkill({
-        source: preview.source,
-        targetIds: ["claude-code", "cursor"],
-      })
+      engine.installSkills([
+        { source: preview.source, targetIds: ["claude-code", "cursor"] },
+      ])
     ).rejects.toThrow(/EEXIST|ENOTDIR/);
     expect(await engine.listLibrarySkills()).toEqual([]);
     expect(await readdir(skillsFolderOf("claude-code"))).toEqual([]);

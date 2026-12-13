@@ -1,4 +1,5 @@
-import type { SkillSource } from "../api";
+import type { LinkedSource, RejectedSkillFolder, SkillSource } from "../api";
+import type { InspectedSkill } from "../skills/skill-inspector";
 
 export interface SkillFile {
   path: string;
@@ -6,12 +7,12 @@ export interface SkillFile {
   executable: boolean;
 }
 
-export interface FetchedSkill {
-  source: SkillSource;
-  files: SkillFile[];
+export interface SourceDiscovery extends LinkedSource {
+  skills: (InspectedSkill & { source: SkillSource })[];
+  rejectedFolders: RejectedSkillFolder[];
 }
 
 export interface SourceAdapter {
-  fetchLatest(sourceInput: string): Promise<FetchedSkill>;
-  fetchPinned(source: SkillSource): Promise<SkillFile[]>;
+  discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
+  fetchPreviewedRevision(source: SkillSource): Promise<SkillFile[]>;
 }

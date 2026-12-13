@@ -1,7 +1,7 @@
 import { chmod, lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn } from "./testing/folder-files";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 
@@ -210,10 +210,14 @@ describe("removing a Skill from the Library", () => {
     expect(await restarted.listLibrarySkills()).toEqual([]);
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["notes"]);
-    const { source } = await restarted.previewSkill("acme/pdf-tools");
+    const { source, libraryStatus } = await previewOnlySkill(
+      restarted,
+      "acme/pdf-tools"
+    );
+    expect(libraryStatus).toEqual({ kind: "not-in-library" });
     expect(
-      await restarted.installSkill({ source, targetIds: ["claude-code"] })
-    ).toMatchObject({ name: "pdf-tools", activeTargets: [claudeCode] });
+      await restarted.installSkills([{ source, targetIds: ["claude-code"] }])
+    ).toMatchObject([{ name: "pdf-tools", activeTargets: [claudeCode] }]);
   });
 
   it("removes a parked Skill that isn't active in any Target", async () => {

@@ -11,7 +11,6 @@ import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
-import { findTargetsWithUnmanagedSkill } from "./unmanaged-collisions";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 
@@ -146,11 +145,24 @@ async function runChange(
   await loadLibrary(outcome.feedback);
 }
 
-function describeAddedSkill(skill: LibrarySkill): string {
-  const targetNames = skill.activeTargets.map((target) => target.name);
-  return targetNames.length > 0
-    ? `${skill.name} was installed in ${conjunction.format(targetNames)}.`
-    : `${skill.name} was added to your Library.`;
+function describeAddedSkills(skills: LibrarySkill[]): string {
+  const skillNamesByTargets = new Map<string, string[]>();
+  for (const skill of skills) {
+    const targets = conjunction.format(namesOf(skill.activeTargets));
+    skillNamesByTargets.set(targets, [
+      ...(skillNamesByTargets.get(targets) ?? []),
+      skill.name,
+    ]);
+  }
+  return [...skillNamesByTargets]
+    .map(([targets, skillNames]) => {
+      const names = conjunction.format(skillNames);
+      const verb = skillNames.length === 1 ? "was" : "were";
+      return targets === ""
+        ? `${names} ${verb} added to your Library.`
+        : `${names} ${verb} installed in ${targets}.`;
+    })
+    .join(" ");
 }
 
 async function applySkillTargetChange(
@@ -177,10 +189,9 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
       if (!active) {
         return applySkillTargetChange({ ...reference, active }, target);
       }
-      const collisions = await findTargetsWithUnmanagedSkill(
-        bridge,
-        skill.name,
-        [target]
+      const collisions = await bridge.findUnmanagedCollisions(
+        [skill.name],
+        [target.id]
       );
       if (collisions.length > 0) {
         return {
@@ -321,8 +332,8 @@ function cancelAdding() {
   };
 }
 
-async function onSkillAdded(skill: LibrarySkill) {
-  await loadLibrary({ kind: "status", message: describeAddedSkill(skill) });
+async function onSkillsAdded(skills: LibrarySkill[]) {
+  await loadLibrary({ kind: "status", message: describeAddedSkills(skills) });
 }
 
 onMounted(() => void loadLibrary());
@@ -332,7 +343,7 @@ onMounted(() => void loadLibrary());
   <div class="library-screen">
     <AddSkillFlow
       v-if="state.view === 'adding'"
-      @added="onSkillAdded"
+      @added="onSkillsAdded"
       @cancel="cancelAdding"
     />
     <template v-else>

@@ -36,13 +36,22 @@ export type Target =
       pause: TargetPause;
     });
 
-export interface SkillSource {
+export interface LinkedSource {
   repository: string;
   url: string;
+  path: string;
   branch: string;
+}
+
+export interface SkillSource extends LinkedSource {
   commitSha: string;
   treeSha: string;
 }
+
+export type LibraryStatus =
+  | { kind: "not-in-library" }
+  | { kind: "already-in-library" }
+  | { kind: "name-conflict"; explanation: string };
 
 export interface SkillPreview {
   name: string;
@@ -50,6 +59,17 @@ export interface SkillPreview {
   files: string[];
   scriptFiles: string[];
   source: SkillSource;
+  libraryStatus: LibraryStatus;
+}
+
+export interface RejectedSkillFolder {
+  path: string;
+  problem: string;
+}
+
+export interface SourcePreview extends LinkedSource {
+  skills: SkillPreview[];
+  rejectedFolders: RejectedSkillFolder[];
 }
 
 export interface InstallSkillRequest {
@@ -63,6 +83,11 @@ export interface LibrarySkill {
   description: string;
   source: SkillSource;
   activeTargets: Pick<Target, "id" | "name">[];
+}
+
+export interface UnmanagedCollision {
+  skillName: string;
+  target: TargetReference;
 }
 
 export interface UnmanagedSkill {
@@ -88,11 +113,15 @@ export type SkillTargetChange =
 export interface CoreEngine {
   listTargets(): Promise<Target[]>;
   setTargetEnabled(targetId: string, enabled: boolean): Promise<Target>;
-  previewSkill(sourceInput: string): Promise<SkillPreview>;
-  installSkill(request: InstallSkillRequest): Promise<LibrarySkill>;
+  previewSource(sourceInput: string): Promise<SourcePreview>;
+  installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
   removeSkillFromLibrary(skillName: string): Promise<void>;
+  findUnmanagedCollisions(
+    skillNames: string[],
+    targetIds: BuiltInTargetId[]
+  ): Promise<UnmanagedCollision[]>;
   listUnmanagedSkills(): Promise<UnmanagedSkill[]>;
   openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
   removeUnmanagedSkill(skill: UnmanagedSkillReference): Promise<void>;

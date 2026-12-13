@@ -20,15 +20,21 @@ const loadoutBridge: LoadoutBridge = {
   listTargets: () => invoke(loadoutBridgeChannels.listTargets),
   setTargetEnabled: (targetId, enabled) =>
     invoke(loadoutBridgeChannels.setTargetEnabled, targetId, enabled),
-  previewSkill: (sourceInput) =>
-    invoke(loadoutBridgeChannels.previewSkill, sourceInput),
-  installSkill: (request) =>
-    invoke(loadoutBridgeChannels.installSkill, request),
+  previewSource: (sourceInput) =>
+    invoke(loadoutBridgeChannels.previewSource, sourceInput),
+  installSkills: (requests) =>
+    invoke(loadoutBridgeChannels.installSkills, requests),
   listLibrarySkills: () => invoke(loadoutBridgeChannels.listLibrarySkills),
   setSkillActiveInTarget: (change) =>
     invoke(loadoutBridgeChannels.setSkillActiveInTarget, change),
   removeSkillFromLibrary: (skillName) =>
     invoke(loadoutBridgeChannels.removeSkillFromLibrary, skillName),
+  findUnmanagedCollisions: (skillNames, targetIds) =>
+    invoke(
+      loadoutBridgeChannels.findUnmanagedCollisions,
+      skillNames,
+      targetIds
+    ),
   listUnmanagedSkills: () => invoke(loadoutBridgeChannels.listUnmanagedSkills),
   openUnmanagedSkillFolder: (skill) =>
     invoke(loadoutBridgeChannels.openUnmanagedSkillFolder, skill),

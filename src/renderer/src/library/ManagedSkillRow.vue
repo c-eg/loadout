@@ -32,6 +32,9 @@ function onSwitchChange(target: Target, event: Event) {
       <span class="skill-source">
         From <span>{{ skill.source.repository }}</span>
       </span>
+      <code v-if="skill.source.path !== ''" class="skill-folder">
+        {{ skill.source.path }}
+      </code>
     </div>
     <div class="skill-controls">
       <fieldset

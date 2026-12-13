@@ -1,7 +1,7 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder } from "./testing/folder-files";
 import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
@@ -9,7 +9,7 @@ const sandbox = useCoreSandbox();
 
 async function previewPdfTools() {
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  return sandbox.launchEngine().previewSkill("acme/pdf-tools");
+  return previewOnlySkill(sandbox.launchEngine(), "acme/pdf-tools");
 }
 
 const claudeCode = { id: "claude-code", name: "Claude Code" };
@@ -227,7 +227,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
     const engine = sandbox.launchEngine();
 
     await expect(
-      engine.installSkill({ source, targetIds: ["claude-code", "cursor"] })
+      engine.installSkills([{ source, targetIds: ["claude-code", "cursor"] }])
     ).rejects.toThrow(
       "Cursor already has an Unmanaged Skill named pdf-tools, and loadout won't overwrite it unless you choose to."
     );
@@ -247,11 +247,13 @@ describe("placing a managed Skill where a same-named folder already exists", () 
     const engine = sandbox.launchEngine();
 
     await expect(
-      engine.installSkill({
-        source,
-        targetIds: ["cursor"],
-        overwriteUnmanagedSkillIn: ["cursor"],
-      })
+      engine.installSkills([
+        {
+          source,
+          targetIds: ["cursor"],
+          overwriteUnmanagedSkillIn: ["cursor"],
+        },
+      ])
     ).rejects.toThrow(
       "Cursor already has a folder named pdf-tools that isn't a Skill, and loadout won't overwrite it. Move or rename that folder, then try again."
     );
@@ -269,15 +271,17 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
-    const { source } = await engine.previewSkill("acme/pdf-tools");
+    const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
 
-    const installed = await engine.installSkill({
-      source,
-      targetIds: ["cursor"],
-      overwriteUnmanagedSkillIn: ["cursor"],
-    });
+    const [installed] = await engine.installSkills([
+      {
+        source,
+        targetIds: ["cursor"],
+        overwriteUnmanagedSkillIn: ["cursor"],
+      },
+    ]);
 
-    expect(installed.activeTargets).toEqual([cursor]);
+    expect(installed?.activeTargets).toEqual([cursor]);
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([
       "pdf-tools",
     ]);
@@ -297,14 +301,16 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     await writeFile(sandbox.skillsFolderOf("cursor"), "not a folder");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
-    const { source } = await engine.previewSkill("acme/pdf-tools");
+    const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
 
     await expect(
-      engine.installSkill({
-        source,
-        targetIds: ["claude-code", "cursor"],
-        overwriteUnmanagedSkillIn: ["claude-code"],
-      })
+      engine.installSkills([
+        {
+          source,
+          targetIds: ["claude-code", "cursor"],
+          overwriteUnmanagedSkillIn: ["claude-code"],
+        },
+      ])
     ).rejects.toThrow(/EEXIST|ENOTDIR/);
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
       "pdf-tools",
@@ -356,10 +362,10 @@ describe("protecting folders an AI Tool owns", () => {
       },
     });
     const engine = sandbox.launchEngine();
-    const { source } = await engine.previewSkill("acme/synced");
+    const { source } = await previewOnlySkill(engine, "acme/synced");
 
     await expect(
-      engine.installSkill({ source, targetIds: ["claude-code"] })
+      engine.installSkills([{ source, targetIds: ["claude-code"] }])
     ).rejects.toThrow(
       "Claude Code keeps its own synced folder in its Skills Folder, so loadout can't place a Skill named synced there."
     );

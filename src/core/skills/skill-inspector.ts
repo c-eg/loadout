@@ -1,9 +1,7 @@
 import { posix } from "node:path";
 import { parse, YAMLParseError } from "yaml";
-import type { SkillFile } from "../sources/source-adapter";
 import {
   findUnsafeSkillFilePath,
-  skillEntryPoint,
   unsafeSkillFilePathMessage,
 } from "./skill-folder";
 
@@ -55,7 +53,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isValidSkillName(name: unknown): name is string {
+export function isValidSkillName(name: unknown): name is string {
   return (
     typeof name === "string" &&
     name.length <= maxSkillNameLength &&
@@ -103,18 +101,18 @@ function parseFrontmatter(block: string): FrontmatterParse {
   }
 }
 
-export function inspectSkill(files: SkillFile[]): SkillInspection {
-  const unsafePath = findUnsafeSkillFilePath(files.map((file) => file.path));
+export function inspectSkill(
+  filePaths: string[],
+  entryPoint: Uint8Array | undefined
+): SkillInspection {
+  const unsafePath = findUnsafeSkillFilePath(filePaths);
   if (unsafePath !== undefined) {
     return invalid(unsafeSkillFilePathMessage(unsafePath));
   }
-  const entryPoint = files.find((file) => file.path === skillEntryPoint);
   if (!entryPoint) {
-    return invalid("There's no SKILL.md file at the top level of this Source.");
+    return invalid("There's no SKILL.md file at the top level of this Skill.");
   }
-  const block = frontmatterBlockOf(
-    new TextDecoder().decode(entryPoint.content)
-  );
+  const block = frontmatterBlockOf(new TextDecoder().decode(entryPoint));
   if (block === undefined) {
     return invalid(
       "SKILL.md must start with YAML frontmatter between two --- lines."
@@ -133,6 +131,8 @@ export function inspectSkill(files: SkillFile[]): SkillInspection {
       `The Skill name ${JSON.stringify(name)} in SKILL.md can only use lowercase letters, numbers, and single hyphens between them (up to ${maxSkillNameLength} characters).`
     );
   }
+  // Remote subfolder names are intentionally not required to match SKILL.md's
+  // name; loadout places every Skill under <name>/ locally (see ADR-0007).
   if (windowsReservedNamePattern.test(name)) {
     return invalid(
       `The Skill name ${JSON.stringify(name)} in SKILL.md is reserved by Windows and can't be used as a folder name.`
@@ -147,7 +147,7 @@ export function inspectSkill(files: SkillFile[]): SkillInspection {
       `SKILL.md frontmatter description must be ${maxDescriptionLength.toLocaleString("en-US")} characters or fewer.`
     );
   }
-  const paths = files.map((file) => file.path).toSorted();
+  const paths = filePaths.toSorted();
   return {
     valid: true,
     skill: {

@@ -2,6 +2,7 @@ import type { IpcMain } from "electron";
 import { messageOf } from "../shared/error-message";
 import {
   loadoutBridgeChannels,
+  type BuiltInTargetId,
   type InstallSkillRequest,
   type LoadoutBridge,
   type LoadoutBridgeResponse,
@@ -32,14 +33,14 @@ export function registerLoadoutBridgeHandlers(
       respond(() => bridge.setTargetEnabled(targetId, enabled))
   );
   ipcMain.handle(
-    loadoutBridgeChannels.previewSkill,
+    loadoutBridgeChannels.previewSource,
     (_event, sourceInput: string) =>
-      respond(() => bridge.previewSkill(sourceInput))
+      respond(() => bridge.previewSource(sourceInput))
   );
   ipcMain.handle(
-    loadoutBridgeChannels.installSkill,
-    (_event, request: InstallSkillRequest) =>
-      respond(() => bridge.installSkill(request))
+    loadoutBridgeChannels.installSkills,
+    (_event, requests: InstallSkillRequest[]) =>
+      respond(() => bridge.installSkills(requests))
   );
   ipcMain.handle(loadoutBridgeChannels.listLibrarySkills, () =>
     respond(() => bridge.listLibrarySkills())
@@ -53,6 +54,11 @@ export function registerLoadoutBridgeHandlers(
     loadoutBridgeChannels.removeSkillFromLibrary,
     (_event, skillName: string) =>
       respond(() => bridge.removeSkillFromLibrary(skillName))
+  );
+  ipcMain.handle(
+    loadoutBridgeChannels.findUnmanagedCollisions,
+    (_event, skillNames: string[], targetIds: BuiltInTargetId[]) =>
+      respond(() => bridge.findUnmanagedCollisions(skillNames, targetIds))
   );
   ipcMain.handle(loadoutBridgeChannels.listUnmanagedSkills, () =>
     respond(() => bridge.listUnmanagedSkills())

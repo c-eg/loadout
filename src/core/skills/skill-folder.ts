@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
+import { messageOf } from "../../shared/error-message";
 import type { SkillFile } from "../sources/source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
@@ -10,6 +11,8 @@ export const skillEntryPoint = "SKILL.md";
 export type SkillFolderPlacementMode = "create" | "replace";
 
 export interface SkillFolderPlacement {
+  folder: string;
+  displacedFolder?: string;
   commit(): Promise<void>;
   rollBack(): Promise<void>;
 }
@@ -129,6 +132,7 @@ export async function placeSkillFolder(
     if (mode === "create") {
       await moveFolder(stagingFolder, skillFolder);
       return {
+        folder: skillFolder,
         commit: () => Promise.resolve(),
         rollBack: () => removeSkillFolder(skillFolder),
       };
@@ -138,22 +142,56 @@ export async function placeSkillFolder(
       skillName,
       "displaced"
     );
+    // A case-insensitive lookup may have matched a differently spelled
+    // Unmanaged Skill. Restore its original spelling if the batch fails.
+    const names = await readdir(parentFolder);
+    const originalName = names.includes(skillName)
+      ? skillName
+      : (names.find((name) => name.toLowerCase() === skillName) ?? skillName);
+    const originalFolder = join(parentFolder, originalName);
+    const changed = () =>
+      new Error(
+        `${skillFolder} is no longer a Skill. Check that folder and try again.`
+      );
+    if (!(await isSkillFolder(skillFolder))) {
+      throw changed();
+    }
     await moveFolder(skillFolder, displacedFolder);
     try {
+      // Verify the folder we actually moved, including changes during rename retries.
+      if (!(await isSkillFolder(displacedFolder))) {
+        throw changed();
+      }
       await moveFolder(stagingFolder, skillFolder);
     } catch (error) {
-      await moveFolder(displacedFolder, skillFolder);
+      try {
+        await moveFolder(displacedFolder, originalFolder);
+      } catch (recoveryError) {
+        throw new Error(
+          `${messageOf(error)} Recovery incomplete for ${originalFolder} (${messageOf(recoveryError)}). Original preserved at ${displacedFolder}.`,
+          { cause: recoveryError }
+        );
+      }
       throw error;
     }
     return {
+      folder: originalFolder,
+      displacedFolder,
       commit: () => removeSkillFolder(displacedFolder),
       async rollBack() {
         await removeSkillFolder(skillFolder);
-        await moveFolder(displacedFolder, skillFolder);
+        await moveFolder(displacedFolder, originalFolder);
       },
     };
   } catch (error) {
-    await removeSkillFolder(stagingFolder);
+    try {
+      await removeSkillFolder(stagingFolder);
+    } catch (cleanupError) {
+      throw new Error(
+        `${messageOf(error)} Could not clean up ${stagingFolder} (${messageOf(cleanupError)}).`,
+        { cause: cleanupError }
+      );
+    }
     throw error;
   }
 }
