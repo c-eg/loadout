@@ -91,8 +91,17 @@ async function openTargets(window: Page): Promise<void> {
 
 async function enableClaudeCode(window: Page): Promise<void> {
   await openTargets(window);
-  await window.getByRole("switch", { name: "Enable Claude Code" }).click();
-  await expect(window.getByText("Claude Code is now enabled.")).toBeVisible();
+  const claudeSwitch = window.getByRole("switch", {
+    name: "Enable Claude Code",
+  });
+  await claudeSwitch.click();
+  await expect(claudeSwitch).toBeChecked();
+}
+
+function libraryRow(window: Page, skillName: string) {
+  return window
+    .getByRole("list", { name: "Skills" })
+    .getByRole("listitem", { name: skillName });
 }
 
 function signInEnvironment() {
@@ -207,9 +216,7 @@ test("keeps a Target enabled after the app restarts", async () => {
   });
   await expect(claudeSwitch).not.toBeChecked();
   await claudeSwitch.click();
-  await expect(
-    firstWindow.getByText("Claude Code is now enabled.")
-  ).toBeVisible();
+  await expect(claudeSwitch).toBeChecked();
   await firstRun.close();
   const secondWindow = await (await launchLoadout()).firstWindow();
   await openTargets(secondWindow);
@@ -256,8 +263,10 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
 
   await firstWindow.getByRole("button", { name: "Install Skill" }).click();
   await expect(
-    firstWindow.getByText("pdf-tools was installed in Claude Code.")
-  ).toBeVisible();
+    libraryRow(firstWindow, "pdf-tools").getByRole("switch", {
+      name: "Claude Code",
+    })
+  ).toBeChecked();
 
   const placedSkill = join(homeDir, ".claude", "skills", "pdf-tools");
   expect((await lstat(placedSkill)).isDirectory()).toBe(true);
@@ -293,20 +302,15 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
     .fill("acme/pdf-tools");
   await window.getByRole("button", { name: "Find Skill" }).click();
   await window.getByRole("button", { name: "Install Skill" }).click();
-  await expect(
-    window.getByText("pdf-tools was installed in Claude Code.")
-  ).toBeVisible();
 
-  const row = window.getByRole("listitem", { name: "pdf-tools" });
-  await row.getByRole("switch", { name: "Claude Code" }).click();
-  await expect(
-    window.getByText("pdf-tools is no longer active in Claude Code.")
-  ).toBeVisible();
+  const row = libraryRow(window, "pdf-tools");
+  const claudeSwitch = row.getByRole("switch", { name: "Claude Code" });
+  await expect(claudeSwitch).toBeChecked();
+  await claudeSwitch.click();
+  await expect(claudeSwitch).not.toBeChecked();
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes"]);
-  await row.getByRole("switch", { name: "Claude Code" }).click();
-  await expect(
-    window.getByText("pdf-tools is now active in Claude Code.")
-  ).toBeVisible();
+  await claudeSwitch.click();
+  await expect(claudeSwitch).toBeChecked();
   expect((await readdir(skillsFolder)).toSorted()).toEqual([
     "notes",
     "pdf-tools",
@@ -323,8 +327,6 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
     .getByRole("alertdialog")
     .getByRole("button", { name: "Remove from Library" })
     .click();
-  await expect(
-    window.getByText("pdf-tools was removed from your Library.")
-  ).toBeVisible();
+  await expect(row).toHaveCount(0);
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
 });

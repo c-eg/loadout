@@ -6,7 +6,6 @@ import type {
   LibrarySkill,
   SkillTargetChange,
   Target,
-  TargetReference,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
@@ -22,10 +21,7 @@ interface LibraryOverview {
   unmanagedSkills: UnmanagedSkill[];
 }
 
-type Feedback =
-  | { kind: "none" }
-  | { kind: "status"; message: string }
-  | { kind: "error"; message: string };
+type Feedback = { kind: "none" } | { kind: "error"; message: string };
 
 type PendingChoice =
   | { kind: "unmanaged-collision"; skill: LibrarySkill; target: Target }
@@ -51,15 +47,12 @@ const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
-const idle: Activity = { kind: "idle", feedback: noFeedback };
+const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
 
 const shownFeedback = computed(() =>
   state.value.view === "loaded" && state.value.activity.kind === "idle"
     ? state.value.activity.feedback
     : noFeedback
-);
-const statusMessage = computed(() =>
-  shownFeedback.value.kind === "status" ? shownFeedback.value.message : ""
 );
 const errorMessage = computed(() => {
   if (state.value.view === "failed") {
@@ -137,10 +130,6 @@ function askToChoose(choice: PendingChoice) {
   state.value = { ...state.value, activity: { kind: "choosing", choice } };
 }
 
-function done(message: string): ChangeOutcome {
-  return { kind: "idle", feedback: { kind: "status", message } };
-}
-
 async function runChange(
   change: () => Promise<ChangeOutcome>,
   describeFailure: (message: string) => string
@@ -170,36 +159,11 @@ async function runChange(
   await loadLibrary(outcome.feedback);
 }
 
-function describeAddedSkills(skills: LibrarySkill[]): string {
-  const skillNamesByTargets = new Map<string, string[]>();
-  for (const skill of skills) {
-    const targets = conjunction.format(namesOf(skill.activeTargets));
-    skillNamesByTargets.set(targets, [
-      ...(skillNamesByTargets.get(targets) ?? []),
-      skill.name,
-    ]);
-  }
-  return [...skillNamesByTargets]
-    .map(([targets, skillNames]) => {
-      const names = conjunction.format(skillNames);
-      const verb = skillNames.length === 1 ? "was" : "were";
-      return targets === ""
-        ? `${names} ${verb} added to your Library.`
-        : `${names} ${verb} installed in ${targets}.`;
-    })
-    .join(" ");
-}
-
 async function applySkillTargetChange(
-  change: SkillTargetChange,
-  target: Target
+  change: SkillTargetChange
 ): Promise<ChangeOutcome> {
   await bridge.setSkillActiveInTarget(change);
-  return done(
-    change.active
-      ? `${change.skillName} is now active in ${target.name}.`
-      : `${change.skillName} is no longer active in ${target.name}.`
-  );
+  return idle;
 }
 
 function describeChangeFailure(skill: LibrarySkill, target: Target) {
@@ -218,7 +182,7 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
             choice: { kind: "turn-off-modified-copy", skill, target },
           };
         }
-        return applySkillTargetChange({ ...reference, active }, target);
+        return applySkillTargetChange({ ...reference, active });
       }
       const collisions = await bridge.findUnmanagedCollisions(
         [skill.name],
@@ -230,7 +194,7 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
           choice: { kind: "unmanaged-collision", skill, target },
         };
       }
-      return applySkillTargetChange({ ...reference, active }, target);
+      return applySkillTargetChange({ ...reference, active });
     },
     describeChangeFailure(skill, target)
   );
@@ -239,15 +203,12 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
 function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
   void runChange(
     () =>
-      applySkillTargetChange(
-        {
-          skillName: skill.name,
-          targetId: target.id,
-          active: true,
-          overwriteUnmanagedSkill: true,
-        },
-        target
-      ),
+      applySkillTargetChange({
+        skillName: skill.name,
+        targetId: target.id,
+        active: true,
+        overwriteUnmanagedSkill: true,
+      }),
     describeChangeFailure(skill, target)
   );
 }
@@ -255,24 +216,14 @@ function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
 function deleteModifiedCopy(skill: LibrarySkill, target: Target) {
   void runChange(
     () =>
-      applySkillTargetChange(
-        {
-          skillName: skill.name,
-          targetId: target.id,
-          active: false,
-          deleteModifiedCopy: true,
-        },
-        target
-      ),
+      applySkillTargetChange({
+        skillName: skill.name,
+        targetId: target.id,
+        active: false,
+        deleteModifiedCopy: true,
+      }),
     describeChangeFailure(skill, target)
   );
-}
-
-function skipTarget(skill: LibrarySkill, target: Target) {
-  settle({
-    kind: "status",
-    message: `Skipped ${target.name}. Its Unmanaged Skill ${skill.name} was left as it is.`,
-  });
 }
 
 function restoreCopy(
@@ -287,9 +238,7 @@ function restoreCopy(
         targetId: target.id,
         overwriteModifiedCopy,
       });
-      return done(
-        `${skill.name} in ${target.name} was restored from your Library.`
-      );
+      return idle;
     },
     (message) =>
       `loadout couldn't restore ${skill.name} in ${target.name}: ${message}`
@@ -303,36 +252,29 @@ function keepLocalCopy(skill: LibrarySkill, target: Target) {
         skillName: skill.name,
         targetId: target.id,
       });
-      return done(
-        `loadout stopped managing ${skill.name} in ${target.name} and left its files as they are.`
-      );
+      return idle;
     },
     describeChangeFailure(skill, target)
   );
-}
-
-function namesOf(targets: TargetReference[]): string[] {
-  return targets.map((target) => target.name);
 }
 
 function namesWithCopy(
   skill: LibrarySkill,
   copy: ActiveTarget["copy"]
 ): string[] {
-  return namesOf(skill.activeTargets.filter((target) => target.copy === copy));
+  return skill.activeTargets
+    .filter((target) => target.copy === copy)
+    .map((target) => target.name);
 }
 
-function describeModifiedCopiesLeftOnDisk(
-  targetNames: string[],
-  outcome: "will leave" | "left"
-): string[] {
+function describeModifiedCopiesLeftOnDisk(targetNames: string[]): string[] {
   if (targetNames.length === 0) {
     return [];
   }
   return [
     targetNames.length === 1
-      ? `Its copy in ${targetNames[0]} has changes made outside loadout, so loadout ${outcome} it on disk.`
-      : `Its copies in ${conjunction.format(targetNames)} have changes made outside loadout, so loadout ${outcome} them on disk.`,
+      ? `Its copy in ${targetNames[0]} has changes made outside loadout, so loadout will leave it on disk.`
+      : `Its copies in ${conjunction.format(targetNames)} have changes made outside loadout, so loadout will leave them on disk.`,
   ];
 }
 
@@ -348,10 +290,7 @@ function explainRemovalFromLibrary(skill: LibrarySkill): string {
     sentences.push("It isn't active in any Target.");
   }
   sentences.push(
-    ...describeModifiedCopiesLeftOnDisk(
-      namesWithCopy(skill, "modified"),
-      "will leave"
-    )
+    ...describeModifiedCopiesLeftOnDisk(namesWithCopy(skill, "modified"))
   );
   if (keptIn.length === 1) {
     sentences.push(
@@ -376,18 +315,8 @@ function confirmRemovalFromLibrary(skill: LibrarySkill) {
 function removeFromLibrary(skill: LibrarySkill) {
   void runChange(
     async () => {
-      const { keptModifiedCopies } = await bridge.removeSkillFromLibrary(
-        skill.name
-      );
-      return done(
-        [
-          `${skill.name} was removed from your Library.`,
-          ...describeModifiedCopiesLeftOnDisk(
-            namesOf(keptModifiedCopies),
-            "left"
-          ),
-        ].join(" ")
-      );
+      await bridge.removeSkillFromLibrary(skill.name);
+      return idle;
     },
     (message) =>
       `loadout couldn't remove ${skill.name} from your Library: ${message}`
@@ -413,7 +342,7 @@ function removeUnmanagedSkill(skill: UnmanagedSkill) {
   void runChange(
     async () => {
       await bridge.removeUnmanagedSkill(toReference(skill));
-      return done(`${skill.name} was removed from ${skill.target.name}.`);
+      return idle;
     },
     (message) =>
       `loadout couldn't remove ${skill.name} from ${skill.target.name}: ${message}`
@@ -438,8 +367,8 @@ function cancelAdding() {
   };
 }
 
-async function onSkillsAdded(skills: LibrarySkill[]) {
-  await loadLibrary({ kind: "status", message: describeAddedSkills(skills) });
+async function onSkillsAdded() {
+  await loadLibrary();
 }
 
 onMounted(() => {
@@ -511,12 +440,11 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
         />
       </template>
     </template>
-    <p role="status" class="status-message">{{ statusMessage }}</p>
     <UnmanagedCollisionDialog
       v-if="pendingChoice?.kind === 'unmanaged-collision'"
       :skill-name="pendingChoice.skill.name"
       :target-name="pendingChoice.target.name"
-      @skip="skipTarget(pendingChoice.skill, pendingChoice.target)"
+      @skip="settle(noFeedback)"
       @overwrite="
         overwriteUnmanagedSkill(pendingChoice.skill, pendingChoice.target)
       "

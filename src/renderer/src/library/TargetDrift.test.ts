@@ -1,7 +1,7 @@
 import { readdir, rm } from "node:fs/promises";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
@@ -23,6 +23,25 @@ async function editCursorCopy() {
   return sandbox.seedTargetFolder("cursor", "pdf-tools", {
     "reference/forms.md": "# My own form notes",
   });
+}
+
+async function expectCopyNoticeCleared(targetName: string) {
+  const row = await findSkillRow("pdf-tools");
+  await vi.waitFor(() =>
+    expect(
+      within(row).queryByRole("group", { name: `pdf-tools in ${targetName}` })
+    ).not.toBeInTheDocument()
+  );
+}
+
+async function expectTurnedOffInCursor() {
+  const row = await findSkillRow("pdf-tools");
+  await vi.waitFor(() =>
+    expect(
+      within(row).getByRole("switch", { name: "Cursor" })
+    ).not.toBeChecked()
+  );
+  return row;
 }
 
 async function turnOffInCursor(user: ReturnType<typeof userEvent.setup>) {
@@ -109,16 +128,7 @@ describe("resolving a Modified copy", () => {
       within(confirmation).getByRole("button", { name: "Discard changes" })
     );
 
-    expect(
-      await screen.findByText(
-        "pdf-tools in Cursor was restored from your Library."
-      )
-    ).toHaveRole("status");
-    expect(
-      within(await findSkillRow("pdf-tools")).queryByRole("group", {
-        name: "pdf-tools in Cursor",
-      })
-    ).not.toBeInTheDocument();
+    await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
     );
@@ -136,15 +146,7 @@ describe("resolving a Modified copy", () => {
       })
     );
 
-    expect(
-      await screen.findByText(
-        "loadout stopped managing pdf-tools in Cursor and left its files as they are."
-      )
-    ).toHaveRole("status");
-    const row = await findSkillRow("pdf-tools");
-    expect(
-      within(row).getByRole("switch", { name: "Cursor" })
-    ).not.toBeChecked();
+    const row = await expectTurnedOffInCursor();
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -197,16 +199,7 @@ describe("resolving a Missing copy", () => {
     );
     await user.click(within(notice).getByRole("button", { name: "Restore" }));
 
-    expect(
-      await screen.findByText(
-        "pdf-tools in Cursor was restored from your Library."
-      )
-    ).toHaveRole("status");
-    expect(
-      within(await findSkillRow("pdf-tools")).queryByRole("group", {
-        name: "pdf-tools in Cursor",
-      })
-    ).not.toBeInTheDocument();
+    await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
     );
@@ -224,13 +217,7 @@ describe("resolving a Missing copy", () => {
       })
     );
 
-    expect(
-      await screen.findByText("pdf-tools is no longer active in Cursor.")
-    ).toHaveRole("status");
-    const row = await findSkillRow("pdf-tools");
-    expect(
-      within(row).getByRole("switch", { name: "Cursor" })
-    ).not.toBeChecked();
+    const row = await expectTurnedOffInCursor();
     expect(
       within(row).queryByRole("group", { name: "pdf-tools in Cursor" })
     ).not.toBeInTheDocument();
@@ -273,14 +260,7 @@ describe("turning a Skill off where its copy has local changes", () => {
       within(warning).getByRole("button", { name: "Delete and turn off" })
     );
 
-    expect(
-      await screen.findByText("pdf-tools is no longer active in Cursor.")
-    ).toHaveRole("status");
-    expect(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
-      })
-    ).not.toBeChecked();
+    await expectTurnedOffInCursor();
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(
       screen.queryByRole("region", { name: "Unmanaged Skills" })
@@ -300,16 +280,7 @@ describe("turning a Skill off where its copy has local changes", () => {
       })
     );
 
-    expect(
-      await screen.findByText(
-        "loadout stopped managing pdf-tools in Cursor and left its files as they are."
-      )
-    ).toHaveRole("status");
-    expect(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
-      })
-    ).not.toBeChecked();
+    await expectTurnedOffInCursor();
     expect(
       within(
         screen.getByRole("region", { name: "Unmanaged Skills" })
@@ -342,15 +313,13 @@ describe("removing a Skill from the Library while a copy has local changes", () 
     );
 
     expect(
-      await screen.findByText(
-        "pdf-tools was removed from your Library. Its copy in Cursor has changes made outside loadout, so loadout left it on disk."
-      )
-    ).toHaveRole("status");
-    expect(
       within(
-        screen.getByRole("region", { name: "Unmanaged Skills" })
+        await screen.findByRole("region", { name: "Unmanaged Skills" })
       ).getByRole("listitem", { name: "pdf-tools in Cursor" })
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("listitem", { name: "pdf-tools" })
+    ).not.toBeInTheDocument();
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
     expect(await filesIn(edited)).toEqual(editedFiles);
   });

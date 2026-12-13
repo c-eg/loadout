@@ -8,14 +8,9 @@ import TargetGroup from "./TargetGroup.vue";
 const bridge = useLoadoutBridge();
 const targets = ref<Target[]>([]);
 const loadState = ref<"loading" | "loaded" | "failed">("loading");
-const feedback = ref<
-  | { kind: "none" }
-  | { kind: "status"; message: string }
-  | { kind: "error"; message: string }
->({ kind: "none" });
-const statusMessage = computed(() =>
-  feedback.value.kind === "status" ? feedback.value.message : ""
-);
+const feedback = ref<{ kind: "none" } | { kind: "error"; message: string }>({
+  kind: "none",
+});
 const errorMessage = computed(() =>
   feedback.value.kind === "error" ? feedback.value.message : ""
 );
@@ -39,16 +34,6 @@ onMounted(async () => {
   }
 });
 
-function describeTargetState(target: Target): string {
-  return target.enabled
-    ? `${target.name} is now enabled.`
-    : `${target.name} is now disabled.`;
-}
-
-function showStatus(message: string) {
-  feedback.value = { kind: "status", message };
-}
-
 function showError(message: string) {
   feedback.value = { kind: "error", message };
 }
@@ -59,7 +44,7 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
     targets.value = targets.value.map((existing) =>
       existing.id === updated.id ? updated : existing
     );
-    showStatus(describeTargetState(updated));
+    feedback.value = { kind: "none" };
   } catch (error) {
     showError(
       `loadout couldn't save your choice for ${target.name}: ${messageOf(error)}`
@@ -95,6 +80,5 @@ async function setTargetEnabled(target: Target, enabled: boolean) {
         variant="undetected"
       />
     </template>
-    <p role="status" class="status-message">{{ statusMessage }}</p>
   </div>
 </template>
