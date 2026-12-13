@@ -43,3 +43,7 @@ _Avoid_: Custom folder, user target, local target
 **Skills Folder**:
 A local folder that holds **Skills**, one per subfolder. No two **Targets** may have the same or overlapping **Skills Folders**.
 _Avoid_: Skills directory, skills dir, path
+
+**Paused Target**:
+A **Target** loadout temporarily stops writing to because an outside change broke a rule (such as an environment variable or folder link making two **Targets** share or overlap **Skills Folders**). A **Paused Target** cannot be enabled, keeps its saved enabled choice, and resumes automatically once the outside cause is gone.
+_Avoid_: Blocked target, errored target, disabled target

@@ -1,5 +1,12 @@
-import { mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { join, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { HostEnvironment, Target } from "./index";
 import { useCoreSandbox } from "./testing/core-sandbox";
@@ -367,7 +374,7 @@ describe("enabling and disabling Targets", () => {
 });
 
 describe("detecting built-in Targets whose Skills Folders clash", () => {
-  it("pauses both built-in Targets when an environment override gives them the same Skills Folder, even if neither AI tool is detected", async () => {
+  it("pauses both Built-in Targets when an environment override gives them the same Skills Folder, even if neither AI Tool is detected", async () => {
     const sharedFolder = join(sandbox.homeDir, ".claude", "skills");
     const engine = sandbox.launchEngineWithEnv({
       OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
@@ -400,7 +407,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     expect(findTarget(targets, "cursor")?.pause).toBeUndefined();
   });
 
-  it("pauses both built-in Targets when one Skills Folder sits inside another", async () => {
+  it("pauses both Built-in Targets when one Skills Folder sits inside another", async () => {
     const outerFolder = join(sandbox.homeDir, ".claude", "skills");
     const engine = sandbox.launchEngineWithEnv({
       OPENCODE_CONFIG_DIR: outerFolder,
@@ -440,7 +447,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     expect(findTarget(targets, "opencode")?.pause).toBeUndefined();
   });
 
-  it("follows links and junctions to detect a same-folder clash even before either skills folder exists", async () => {
+  it("follows links and junctions to detect a same-folder clash even before either Skills Folder exists", async () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
     const opencodeLink = join(sandbox.rootDir, "opencode-link");
     await mkdir(claudeDir);
@@ -456,17 +463,17 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       kind: "skills-folder-clash",
       otherTargets: [{ id: "opencode", name: "OpenCode" }],
       sharedFolder,
-      explanation: `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, or remove or repoint the folder link, then restart loadout - both Targets will resume automatically with your saved choices.`,
+      explanation: `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR and restart loadout, or remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
     });
     expect(findTarget(targets, "opencode")?.pause).toMatchObject({
       kind: "skills-folder-clash",
       otherTargets: [{ id: "claude-code", name: "Claude Code" }],
       sharedFolder,
-      explanation: `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, or remove or repoint the folder link, then restart loadout - both Targets will resume automatically with your saved choices.`,
+      explanation: `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR and restart loadout, or remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
     });
   });
 
-  it("follows links and junctions on a skills folder to detect a nested clash", async () => {
+  it("follows links and junctions on a Skills Folder to detect a nested clash", async () => {
     const claudeSkills = join(sandbox.homeDir, ".claude", "skills");
     const nestedFolder = join(claudeSkills, "nested");
     const opencodeDir = join(sandbox.homeDir, ".config", "opencode");
@@ -481,17 +488,17 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       kind: "skills-folder-clash",
       otherTargets: [{ id: "opencode", name: "OpenCode" }],
       sharedFolder: claudeSkills,
-      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link, then restart loadout - both Targets will resume automatically with your saved choices.`,
+      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
     });
     expect(findTarget(targets, "opencode")?.pause).toMatchObject({
       kind: "skills-folder-clash",
       otherTargets: [{ id: "claude-code", name: "Claude Code" }],
       sharedFolder: claudeSkills,
-      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link, then restart loadout - both Targets will resume automatically with your saved choices.`,
+      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
     });
   });
 
-  it("follows dangling links and junctions when neither AI tool folder exists yet", async () => {
+  it("follows dangling links and junctions when neither AI Tool folder exists yet", async () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
     const danglingLink = join(sandbox.rootDir, "dangling-opencode");
     await linkFolder(claudeDir, danglingLink);
@@ -524,6 +531,42 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
 
       const engine = sandbox.launchEngineWithEnv({
         OPENCODE_CONFIG_DIR: ancestorLink,
+      });
+
+      const targets = await engine.listTargets();
+
+      expect(findTarget(targets, "claude-code")?.pause?.otherTargets).toEqual([
+        { id: "opencode", name: "OpenCode" },
+      ]);
+      expect(findTarget(targets, "opencode")?.pause?.otherTargets).toEqual([
+        { id: "claude-code", name: "Claude Code" },
+      ]);
+    }
+  );
+
+  it("ignores trailing separators and relative segments in real temp folders", async () => {
+    const claudeDir = join(sandbox.homeDir, ".claude");
+    await mkdir(claudeDir);
+    const engine = sandbox.launchEngineWithEnv({
+      OPENCODE_CONFIG_DIR: `${join(sandbox.homeDir, ".config", "..", ".claude")}${sep}${sep}`,
+    });
+
+    const targets = await engine.listTargets();
+
+    expect(findTarget(targets, "claude-code")?.pause?.otherTargets).toEqual([
+      { id: "opencode", name: "OpenCode" },
+    ]);
+    expect(findTarget(targets, "opencode")?.pause?.otherTargets).toEqual([
+      { id: "claude-code", name: "Claude Code" },
+    ]);
+  });
+
+  it.skipIf(process.platform !== "win32" && process.platform !== "darwin")(
+    "ignores letter case in real temp folders on Windows and macOS",
+    async () => {
+      await mkdir(join(sandbox.homeDir, ".claude"));
+      const engine = sandbox.launchEngineWithEnv({
+        OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".CLAUDE"),
       });
 
       const targets = await engine.listTargets();
@@ -636,8 +679,9 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
 
   it("never creates, changes, or deletes anything on disk when detecting a clash", async () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
+    const settingsFile = join(claudeDir, "settings.json");
     await mkdir(claudeDir);
-    await writeFile(join(claudeDir, "settings.json"), '{"keep":true}', "utf8");
+    await writeFile(settingsFile, '{"keep":true}', "utf8");
     const snapshot = async () =>
       (await readdir(sandbox.rootDir, { recursive: true })).toSorted();
     const before = await snapshot();
@@ -651,6 +695,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     );
 
     expect(await snapshot()).toEqual(before);
+    expect(await readFile(settingsFile, "utf8")).toBe('{"keep":true}');
   });
 
   it("pauses all three Targets when three built-in Targets share one Skills Folder", async () => {
@@ -676,11 +721,31 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
 
   it("names only the overriding environment variable when another variable is already at its default location", async () => {
     const engine = sandbox.launchEngine({
+      platform: "linux",
+      homeDir: "/home/ada",
+      env: {
+        XDG_CONFIG_HOME: "/home/ada/.config",
+        CLAUDE_CONFIG_DIR: "/home/ada/.config/opencode",
+      },
+    });
+
+    const targets = await engine.listTargets();
+
+    expect(findTarget(targets, "opencode")?.pause?.explanation).toContain(
+      "Change or unset CLAUDE_CONFIG_DIR, then restart loadout"
+    );
+    expect(findTarget(targets, "opencode")?.pause?.explanation).not.toContain(
+      "XDG_CONFIG_HOME"
+    );
+  });
+
+  it("never advises unsetting Windows APPDATA even when it points outside the default profile folder", async () => {
+    const engine = sandbox.launchEngine({
       platform: "win32",
       homeDir: "C:\\Users\\ada",
       env: {
-        APPDATA: "C:\\Users\\ada\\AppData\\Roaming",
-        OPENCODE_CONFIG_DIR: "C:\\Users\\ada\\AppData\\Roaming\\devin",
+        APPDATA: "D:\\Redirected\\Roaming",
+        OPENCODE_CONFIG_DIR: "D:\\Redirected\\Roaming\\devin",
       },
     });
 

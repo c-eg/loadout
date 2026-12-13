@@ -10,4 +10,4 @@ When something changed outside loadout stops it from working normally, loadout n
 ## Consequences
 
 - The first use is detecting **Built-in Targets** whose **Skills Folders** clash because of environment variables.
-- A paused **Target** resumes by itself once the outside cause is gone. The user is never forced to act inside loadout to undo a change they made elsewhere.
+- A paused **Target** resumes by itself once the outside cause is gone (after restarting loadout if the cause was an environment variable, since OS processes read environment variables at launch). The user is never forced to act inside loadout to undo a change they made elsewhere.

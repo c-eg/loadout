@@ -20,9 +20,7 @@ export interface TargetPause {
   explanation: string;
 }
 
-interface TargetDetails {
-  id: BuiltInTargetId;
-  name: string;
+interface TargetDetails extends TargetReference {
   skillsFolder: string;
   detected: boolean;
   sharedSkillsNote?: string;

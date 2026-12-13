@@ -1,15 +1,18 @@
-import { lstat, readlink, realpath } from "node:fs/promises";
 import type { PlatformPath } from "node:path";
 import type { BuiltInTargetId, TargetPause, TargetReference } from "../api";
-import { hostPaths, type HostEnvironment } from "../host-environment";
-import type { SkillsFolderEnvOverride } from "./built-in-target-presets";
-
-export interface TargetFolderEntry {
-  id: BuiltInTargetId;
-  name: string;
-  skillsFolder: string;
-  skillsFolderEnvOverride?: SkillsFolderEnvOverride;
-}
+import type { HostEnvironment } from "../host-environment";
+import type {
+  ResolvedBuiltInTarget,
+  SkillsFolderEnvVar,
+} from "./built-in-target-presets";
+import {
+  createFolderLocationResolver,
+  isKeyInside,
+  keysOverlap,
+  type FolderLocation,
+  type FolderLocationResolver,
+  type RealPathKey,
+} from "./real-folder-location";
 
 type OverlapRelation = "same" | "inside" | "contains";
 
@@ -18,224 +21,60 @@ interface Overlap {
   other: TargetReference;
   sharedFolder: string;
   viaLink: boolean;
-  otherEnvVar?: string;
+  otherEnvVar?: SkillsFolderEnvVar;
 }
 
-interface ResolvedTargetFolder extends TargetFolderEntry {
-  realDisplayPath: string;
-  lexicalComparablePath: string;
-  comparablePath: string;
-  activeEnvVar?: string;
+interface ResolvedTargetFolder {
+  id: BuiltInTargetId;
+  name: string;
+  location: FolderLocation;
+  activeEnvVar?: SkillsFolderEnvVar;
 }
 
-const MAX_SYMLINK_HOPS = 40;
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const disjunction = new Intl.ListFormat("en", { type: "disjunction" });
 
-function isCaseInsensitivePlatform(platform: NodeJS.Platform): boolean {
-  return platform === "win32" || platform === "darwin";
-}
-
-function stripWindowsExtendedPrefix(filePath: string): string {
-  if (filePath.startsWith("\\\\?\\UNC\\")) {
-    return `\\\\${filePath.slice("\\\\?\\UNC\\".length)}`;
-  }
-  if (filePath.startsWith("\\\\?\\")) {
-    return filePath.slice("\\\\?\\".length);
-  }
-  return filePath;
-}
-
-function stripTrailingSeparators(
-  filePath: string,
-  pathMod: PlatformPath
-): string {
-  const { root } = pathMod.parse(filePath);
-  let end = filePath.length;
-  while (
-    end > root.length &&
-    (filePath[end - 1] === pathMod.sep || filePath[end - 1] === "/")
-  ) {
-    end -= 1;
-  }
-  return filePath.slice(0, end);
-}
-
-function normalizeLocation(filePath: string, pathMod: PlatformPath): string {
-  return stripTrailingSeparators(
-    pathMod.normalize(stripWindowsExtendedPrefix(filePath)),
-    pathMod
-  );
-}
-
-function toComparablePath(filePath: string, caseInsensitive: boolean): string {
-  return caseInsensitive ? filePath.toLowerCase() : filePath;
-}
-
-function withTrailingSeparator(
-  filePath: string,
-  pathMod: PlatformPath
-): string {
-  return filePath.endsWith(pathMod.sep)
-    ? filePath
-    : `${filePath}${pathMod.sep}`;
-}
-
-function isPathInside(
-  outerPath: string,
-  innerPath: string,
-  pathMod: PlatformPath
-): boolean {
-  return (
-    outerPath !== innerPath &&
-    innerPath.startsWith(withTrailingSeparator(outerPath, pathMod))
-  );
-}
-
-async function resolveExistingParent(
-  filePath: string,
-  pathMod: PlatformPath
-): Promise<string> {
-  const parent = pathMod.dirname(filePath);
-  try {
-    return normalizeLocation(await realpath(parent), pathMod);
-  } catch {
-    return parent;
-  }
-}
-
-async function readDanglingLinkTarget(
-  filePath: string
-): Promise<string | undefined> {
-  try {
-    const entry = await lstat(filePath);
-    if (!entry.isSymbolicLink()) {
-      return undefined;
-    }
-    return stripWindowsExtendedPrefix(await readlink(filePath));
-  } catch {
-    return undefined;
-  }
-}
-
-async function resolveRealLocation(
-  rawPath: string,
-  host: HostEnvironment,
-  remainingHops = MAX_SYMLINK_HOPS
-): Promise<string> {
-  const pathMod = hostPaths(host);
-  let current = normalizeLocation(rawPath, pathMod);
-  const canInspectLocalFs =
-    (host.platform === "win32") === (process.platform === "win32");
-  if (!canInspectLocalFs || remainingHops <= 0) {
-    return current;
-  }
-
-  const tail: string[] = [];
-  for (;;) {
-    try {
-      const resolved = normalizeLocation(await realpath(current), pathMod);
-      return tail.length > 0
-        ? normalizeLocation(pathMod.join(resolved, ...tail), pathMod)
-        : resolved;
-    } catch {
-      const linkTarget = await readDanglingLinkTarget(current);
-      if (linkTarget !== undefined) {
-        const realParent = await resolveExistingParent(current, pathMod);
-        const resolvedTarget = pathMod.resolve(realParent, linkTarget);
-        const combined =
-          tail.length > 0
-            ? pathMod.join(resolvedTarget, ...tail)
-            : resolvedTarget;
-        return resolveRealLocation(combined, host, remainingHops - 1);
-      }
-
-      const parent = pathMod.dirname(current);
-      if (parent === current) {
-        return tail.length > 0
-          ? normalizeLocation(pathMod.join(current, ...tail), pathMod)
-          : current;
-      }
-      tail.unshift(pathMod.basename(current));
-      current = parent;
-    }
-  }
-}
-
-function mapRealHomeToHostHome(
-  realPath: string,
-  realHomeDir: string,
-  hostHomeDir: string,
-  pathMod: PlatformPath,
-  caseInsensitive: boolean
-): string {
-  const comparableReal = toComparablePath(realPath, caseInsensitive);
-  const comparableRealHome = toComparablePath(realHomeDir, caseInsensitive);
-  if (comparableReal === comparableRealHome) {
-    return hostHomeDir;
-  }
-  if (isPathInside(comparableRealHome, comparableReal, pathMod)) {
-    const prefixLength = withTrailingSeparator(realHomeDir, pathMod).length;
-    return pathMod.join(hostHomeDir, realPath.slice(prefixLength));
-  }
-  return realPath;
-}
-
-function pathsOverlap(
-  first: string,
-  second: string,
-  pathMod: PlatformPath
-): boolean {
-  return (
-    first === second ||
-    isPathInside(first, second, pathMod) ||
-    isPathInside(second, first, pathMod)
-  );
-}
-
 function resolveActiveEnvVar(
-  target: TargetFolderEntry,
-  lexicalComparablePath: string,
-  pathMod: PlatformPath,
-  caseInsensitive: boolean
-): string | undefined {
-  const override = target.skillsFolderEnvOverride;
+  target: ResolvedBuiltInTarget,
+  location: FolderLocation,
+  resolver: FolderLocationResolver
+): SkillsFolderEnvVar | undefined {
+  const override = target.paths.skillsFolderEnvOverride;
   if (!override) {
     return undefined;
   }
-  const defaultComparable = toComparablePath(
-    normalizeLocation(override.defaultSkillsFolder, pathMod),
-    caseInsensitive
-  );
-  return lexicalComparablePath === defaultComparable
+  return location.lexicalKey ===
+    resolver.toLexicalKey(override.defaultSkillsFolder)
     ? undefined
     : override.envVar;
 }
 
 function formatRecoveryGuidance(
-  targetEnvVar: string | undefined,
+  targetEnvVar: SkillsFolderEnvVar | undefined,
   overlaps: readonly Overlap[]
 ): string {
   const envVars = [
     ...new Set(
       [targetEnvVar, ...overlaps.map((overlap) => overlap.otherEnvVar)].filter(
-        (envVar): envVar is string => envVar !== undefined
+        (envVar): envVar is SkillsFolderEnvVar => envVar !== undefined
       )
     ),
   ];
   const viaLink = overlaps.some((overlap) => overlap.viaLink);
   const subject = overlaps.length === 1 ? "both Targets" : "these Targets";
 
+  let action: string;
   if (envVars.length > 0 && viaLink) {
-    return `Change or unset ${disjunction.format(envVars)}, or remove or repoint the folder link, then restart loadout - ${subject} will resume automatically with your saved choices.`;
+    action = `Change or unset ${disjunction.format(envVars)} and restart loadout, or remove or repoint the folder link`;
+  } else if (envVars.length > 0) {
+    action = `Change or unset ${disjunction.format(envVars)}, then restart loadout`;
+  } else if (viaLink) {
+    action = "Remove or repoint the folder link";
+  } else {
+    action = "Point them at different folders";
   }
-  if (envVars.length > 0) {
-    return `Change or unset ${disjunction.format(envVars)}, then restart loadout - ${subject} will resume automatically with your saved choices.`;
-  }
-  if (viaLink) {
-    return `Remove or repoint the folder link, then restart loadout - ${subject} will resume automatically with your saved choices.`;
-  }
-  return `Point them at different folders, then restart loadout - ${subject} will resume automatically with your saved choices.`;
+
+  return `${action} - ${subject} will resume automatically with your saved choices.`;
 }
 
 function formatOverlapExplanation(
@@ -285,59 +124,69 @@ function formatOverlapExplanation(
   return `${clauses.join("; ")}, so loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`;
 }
 
+function classifyOverlap(
+  target: ResolvedTargetFolder,
+  candidate: ResolvedTargetFolder,
+  sharedDisplayFolderFor: (entry: ResolvedTargetFolder) => string,
+  paths: PlatformPath
+): { relation: OverlapRelation; sharedFolder: string } | undefined {
+  if (target.location.realKey === candidate.location.realKey) {
+    return {
+      relation: "same",
+      sharedFolder: sharedDisplayFolderFor(target),
+    };
+  }
+  if (isKeyInside(target.location.realKey, candidate.location.realKey, paths)) {
+    return {
+      relation: "contains",
+      sharedFolder: sharedDisplayFolderFor(target),
+    };
+  }
+  if (isKeyInside(candidate.location.realKey, target.location.realKey, paths)) {
+    return {
+      relation: "inside",
+      sharedFolder: sharedDisplayFolderFor(candidate),
+    };
+  }
+  return undefined;
+}
+
+function sharedDisplayFolderByLocation(
+  resolvedTargets: readonly ResolvedTargetFolder[]
+): (entry: ResolvedTargetFolder) => string {
+  const canonicalDisplayByLocation = new Map<RealPathKey, string>();
+  for (const target of resolvedTargets) {
+    if (!canonicalDisplayByLocation.has(target.location.realKey)) {
+      canonicalDisplayByLocation.set(
+        target.location.realKey,
+        target.location.displayPath
+      );
+    }
+  }
+  return (target) =>
+    canonicalDisplayByLocation.get(target.location.realKey) ??
+    target.location.displayPath;
+}
+
 export async function detectSkillsFolderClashes(
-  targets: readonly TargetFolderEntry[],
+  targets: readonly ResolvedBuiltInTarget[],
   host: HostEnvironment
 ): Promise<ReadonlyMap<BuiltInTargetId, TargetPause>> {
-  const pathMod = hostPaths(host);
-  const caseInsensitive = isCaseInsensitivePlatform(host.platform);
-  const hostHomeDir = normalizeLocation(host.homeDir, pathMod);
-  const realHomeDir = await resolveRealLocation(host.homeDir, host);
-
+  const resolver = await createFolderLocationResolver(host);
   const resolvedTargets: ResolvedTargetFolder[] = await Promise.all(
     targets.map(async (target) => {
-      const lexicalComparablePath = toComparablePath(
-        normalizeLocation(target.skillsFolder, pathMod),
-        caseInsensitive
-      );
-      const realPath = await resolveRealLocation(target.skillsFolder, host);
-      const realDisplayPath = mapRealHomeToHostHome(
-        realPath,
-        realHomeDir,
-        hostHomeDir,
-        pathMod,
-        caseInsensitive
-      );
-      const activeEnvVar = resolveActiveEnvVar(
-        target,
-        lexicalComparablePath,
-        pathMod,
-        caseInsensitive
-      );
+      const location = await resolver.resolve(target.paths.skillsFolder);
+      const activeEnvVar = resolveActiveEnvVar(target, location, resolver);
       return {
-        ...target,
-        realDisplayPath,
-        lexicalComparablePath,
-        comparablePath: toComparablePath(realPath, caseInsensitive),
+        id: target.preset.id,
+        name: target.preset.name,
+        location,
         ...(activeEnvVar ? { activeEnvVar } : {}),
       };
     })
   );
 
-  // Pick one consistent display folder for each group of targets sharing the same comparable location.
-  const canonicalDisplayByComparable = new Map<string, string>();
-  for (const target of resolvedTargets) {
-    if (!canonicalDisplayByComparable.has(target.comparablePath)) {
-      canonicalDisplayByComparable.set(
-        target.comparablePath,
-        target.realDisplayPath
-      );
-    }
-  }
-  const sharedDisplayFolderFor = (target: ResolvedTargetFolder) =>
-    canonicalDisplayByComparable.get(target.comparablePath) ??
-    target.realDisplayPath;
-
+  const sharedDisplayFolderFor = sharedDisplayFolderByLocation(resolvedTargets);
   const clashes = new Map<BuiltInTargetId, TargetPause>();
 
   for (const target of resolvedTargets) {
@@ -346,41 +195,27 @@ export async function detectSkillsFolderClashes(
       if (candidate.id === target.id) {
         continue;
       }
-      const viaLink = !pathsOverlap(
-        target.lexicalComparablePath,
-        candidate.lexicalComparablePath,
-        pathMod
+      const match = classifyOverlap(
+        target,
+        candidate,
+        sharedDisplayFolderFor,
+        resolver.paths
+      );
+      if (!match) {
+        continue;
+      }
+      const viaLink = !keysOverlap(
+        target.location.lexicalKey,
+        candidate.location.lexicalKey,
+        resolver.paths
       );
       const otherEnvVar = candidate.activeEnvVar;
-      if (target.comparablePath === candidate.comparablePath) {
-        overlaps.push({
-          relation: "same",
-          other: { id: candidate.id, name: candidate.name },
-          sharedFolder: sharedDisplayFolderFor(target),
-          viaLink,
-          ...(otherEnvVar ? { otherEnvVar } : {}),
-        });
-      } else if (
-        isPathInside(target.comparablePath, candidate.comparablePath, pathMod)
-      ) {
-        overlaps.push({
-          relation: "contains",
-          other: { id: candidate.id, name: candidate.name },
-          sharedFolder: sharedDisplayFolderFor(target),
-          viaLink,
-          ...(otherEnvVar ? { otherEnvVar } : {}),
-        });
-      } else if (
-        isPathInside(candidate.comparablePath, target.comparablePath, pathMod)
-      ) {
-        overlaps.push({
-          relation: "inside",
-          other: { id: candidate.id, name: candidate.name },
-          sharedFolder: sharedDisplayFolderFor(candidate),
-          viaLink,
-          ...(otherEnvVar ? { otherEnvVar } : {}),
-        });
-      }
+      overlaps.push({
+        ...match,
+        other: { id: candidate.id, name: candidate.name },
+        viaLink,
+        ...(otherEnvVar ? { otherEnvVar } : {}),
+      });
     }
 
     if (overlaps.length === 0) {
