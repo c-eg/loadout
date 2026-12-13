@@ -1,5 +1,4 @@
 import { readdir, rm } from "node:fs/promises";
-import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
@@ -12,10 +11,6 @@ const sandbox = useCoreSandbox();
 
 async function findSkillRow(name: string) {
   return screen.findByRole("listitem", { name });
-}
-
-function placedCopyOf(targetId: "claude-code" | "cursor") {
-  return join(sandbox.skillsFolderOf(targetId), "pdf-tools");
 }
 
 async function findCopyNotice(targetName: string) {
@@ -124,7 +119,9 @@ describe("resolving a Modified copy", () => {
         name: "pdf-tools in Cursor",
       })
     ).not.toBeInTheDocument();
-    expect(await filesIn(placedCopyOf("cursor"))).toEqual(pdfToolsFiles);
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      pdfToolsFiles
+    );
   });
 
   it("stops managing it and lists it as an Unmanaged Skill when the user keeps the local copy", async () => {
@@ -180,14 +177,16 @@ describe("resolving a Modified copy", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(await findCopyNotice("Cursor")).toHaveTextContent("Modified");
-    expect(await filesIn(placedCopyOf("cursor"))).toEqual(editedFiles);
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      editedFiles
+    );
   });
 });
 
 describe("resolving a Missing copy", () => {
   it("badges a copy deleted outside loadout as Missing and re-copies it from the Library on Restore", async () => {
     await installInClaudeCodeAndCursor();
-    await rm(placedCopyOf("cursor"), { recursive: true });
+    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
@@ -208,12 +207,14 @@ describe("resolving a Missing copy", () => {
         name: "pdf-tools in Cursor",
       })
     ).not.toBeInTheDocument();
-    expect(await filesIn(placedCopyOf("cursor"))).toEqual(pdfToolsFiles);
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      pdfToolsFiles
+    );
   });
 
   it("turns the Skill off in that Target on Turn off for this Target", async () => {
     await installInClaudeCodeAndCursor();
-    await rm(placedCopyOf("cursor"), { recursive: true });
+    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 

@@ -10,10 +10,6 @@ const sandbox = useCoreSandbox();
 const claudeCode = { id: "claude-code", name: "Claude Code" };
 const cursor = { id: "cursor", name: "Cursor" };
 
-function placedCopyOf(targetId: "claude-code" | "cursor") {
-  return join(sandbox.skillsFolderOf(targetId), "pdf-tools");
-}
-
 describe("checking Target copies against the Library", () => {
   it("shows a managed copy as Synced until a real file inside it is edited, then as Modified", async () => {
     await sandbox.enableTargets("claude-code");
@@ -26,7 +22,11 @@ describe("checking Target copies against the Library", () => {
     ]);
 
     await writeFile(
-      join(placedCopyOf("claude-code"), "reference", "forms.md"),
+      join(
+        sandbox.skillFolderIn("claude-code", "pdf-tools"),
+        "reference",
+        "forms.md"
+      ),
       "# My own form notes"
     );
 
@@ -63,7 +63,7 @@ describe("checking Target copies against the Library", () => {
       "cursor",
     ]);
 
-    await rm(placedCopyOf("cursor"), { recursive: true });
+    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
 
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       {
@@ -110,7 +110,7 @@ describe("checking Target copies against the Library", () => {
     const engine = sandbox.launchEngine();
     await engine.setTargetEnabled("cursor", false);
 
-    await rm(placedCopyOf("cursor"), { recursive: true });
+    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
 
     expect(await engine.listLibrarySkills()).toMatchObject([
       {
@@ -169,7 +169,7 @@ describe("restoring a Target copy from the Library", () => {
       "claude-code",
       "cursor",
     ]);
-    await rm(placedCopyOf("cursor"), { recursive: true });
+    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
     await sandbox.github.close();
 
     const restored = await sandbox.launchEngine().restoreTargetCopy({
@@ -181,7 +181,30 @@ describe("restoring a Target copy from the Library", () => {
       { ...claudeCode, copy: "synced" },
       { ...cursor, copy: "synced" },
     ]);
-    expect(await filesIn(placedCopyOf("cursor"))).toEqual(pdfToolsFiles);
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      pdfToolsFiles
+    );
+  });
+
+  it("restores a Missing copy after the Target's whole Skills Folder was deleted", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    await rm(sandbox.skillsFolderOf("claude-code"), { recursive: true });
+    const engine = sandbox.launchEngine();
+    expect(await engine.listLibrarySkills()).toMatchObject([
+      { activeTargets: [{ ...claudeCode, copy: "missing" }] },
+    ]);
+
+    await engine.restoreTargetCopy({
+      skillName: "pdf-tools",
+      targetId: "claude-code",
+    });
+
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
   });
 
   it("restores a Modified copy that no longer has a SKILL.md", async () => {
@@ -189,7 +212,9 @@ describe("restoring a Target copy from the Library", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    await rm(join(placedCopyOf("claude-code"), "SKILL.md"));
+    await rm(
+      join(sandbox.skillFolderIn("claude-code", "pdf-tools"), "SKILL.md")
+    );
 
     await sandbox.launchEngine().restoreTargetCopy({
       skillName: "pdf-tools",
@@ -197,7 +222,9 @@ describe("restoring a Target copy from the Library", () => {
       overwriteModifiedCopy: true,
     });
 
-    expect(await filesIn(placedCopyOf("claude-code"))).toEqual(pdfToolsFiles);
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
   });
 
   it("refuses to restore a Skill that isn't active in that Target", async () => {
@@ -294,7 +321,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       "claude-code",
       "cursor",
     ]);
-    await rm(placedCopyOf("cursor"), { recursive: true });
+    await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
 
     const updated = await sandbox.launchEngine().setSkillActiveInTarget({
       skillName: "pdf-tools",

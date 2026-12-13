@@ -9,6 +9,7 @@ import type {
   InstallSkillRequest,
   LibrarySkill,
   Target,
+  TargetCopyReference,
   TargetCopyState,
   TargetPause,
   UnmanagedCollision,
@@ -344,6 +345,15 @@ export function createCoreEngine({
     return skill;
   }
 
+  async function resolveSkillInTarget({
+    skillName,
+    targetId,
+  }: TargetCopyReference): Promise<{ skill: ManagedSkill; target: Target }> {
+    const skill = await requireLibrarySkill(skillName);
+    const target = await enabledTarget(targetId, await loadTargetSnapshot());
+    return { skill, target };
+  }
+
   async function placeLibraryCopy(
     skill: ManagedSkill,
     target: Target,
@@ -376,7 +386,7 @@ export function createCoreEngine({
     );
   }
 
-  async function describeCurrentSkill(
+  async function describeLibrarySkillNamed(
     skillName: string
   ): Promise<LibrarySkill> {
     const [skill, enabledTargets] = await Promise.all([
@@ -528,13 +538,9 @@ export function createCoreEngine({
 
     setSkillActiveInTarget(change) {
       return runChangesSerially(async () => {
-        const skill = await requireLibrarySkill(change.skillName);
-        const target = await enabledTarget(
-          change.targetId,
-          await loadTargetSnapshot()
-        );
+        const { skill, target } = await resolveSkillInTarget(change);
         if (isPlacedIn(skill, target.id) === change.active) {
-          return describeCurrentSkill(skill.name);
+          return describeLibrarySkillNamed(skill.name);
         }
         if (!change.active) {
           const copy = await checkPlacedCopy(skill, target);
@@ -543,7 +549,7 @@ export function createCoreEngine({
           }
           await removeSkillFolder(join(target.skillsFolder, skill.name));
           await libraryManifest.removePlacement(skill.name, target.id);
-          return describeCurrentSkill(skill.name);
+          return describeLibrarySkillNamed(skill.name);
         }
         const mode = await choosePlacementMode(
           target,
@@ -551,7 +557,7 @@ export function createCoreEngine({
           change.overwriteUnmanagedSkill ?? false
         );
         await placeLibraryCopy(skill, target, mode);
-        return describeCurrentSkill(skill.name);
+        return describeLibrarySkillNamed(skill.name);
       });
     },
 
@@ -584,21 +590,16 @@ export function createCoreEngine({
       });
     },
 
-    async checkTargetCopy({ skillName, targetId }) {
-      const skill = await requireLibrarySkill(skillName);
-      const target = await enabledTarget(targetId, await loadTargetSnapshot());
+    async checkTargetCopy(copy) {
+      const { skill, target } = await resolveSkillInTarget(copy);
       return checkPlacedCopy(skill, target);
     },
 
-    restoreTargetCopy({ skillName, targetId, overwriteModifiedCopy = false }) {
+    restoreTargetCopy(restore) {
       return runChangesSerially(async () => {
-        const skill = await requireLibrarySkill(skillName);
-        const target = await enabledTarget(
-          targetId,
-          await loadTargetSnapshot()
-        );
+        const { skill, target } = await resolveSkillInTarget(restore);
         const copy = await checkPlacedCopy(skill, target);
-        if (copy === "modified" && !overwriteModifiedCopy) {
+        if (copy === "modified" && !restore.overwriteModifiedCopy) {
           throw modifiedCopyError(target, skill.name, "overwrite");
         }
         if (copy !== "synced") {
@@ -608,20 +609,16 @@ export function createCoreEngine({
             copy === "missing" ? "create" : "restore"
           );
         }
-        return describeCurrentSkill(skill.name);
+        return describeLibrarySkillNamed(skill.name);
       });
     },
 
-    stopManagingTargetCopy({ skillName, targetId }) {
+    stopManagingTargetCopy(copy) {
       return runChangesSerially(async () => {
-        const skill = await requireLibrarySkill(skillName);
-        const target = await enabledTarget(
-          targetId,
-          await loadTargetSnapshot()
-        );
+        const { skill, target } = await resolveSkillInTarget(copy);
         requirePlacement(skill, target);
         await libraryManifest.removePlacement(skill.name, target.id);
-        return describeCurrentSkill(skill.name);
+        return describeLibrarySkillNamed(skill.name);
       });
     },
 

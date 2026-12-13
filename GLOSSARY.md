@@ -54,7 +54,7 @@ _Avoid_: Clean, up to date
 
 **Modified**:
 A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside loadout. loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to.
-_Avoid_: Drifted, dirty, edited
+_Avoid_: Dirty, edited, changed
 
 **Missing**:
 A **Managed Skill**'s copy in an enabled **Target** that was deleted outside loadout while loadout still records the **Skill** as active there.
