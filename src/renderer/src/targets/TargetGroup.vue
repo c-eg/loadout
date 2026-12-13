@@ -30,15 +30,24 @@ const headingId = useId();
       {{ emptyMessage }}
     </p>
     <ul v-else class="target-list">
-      <li v-for="target in targets" :key="target.id" class="target-row">
+      <li
+        v-for="target in targets"
+        :key="target.id"
+        class="target-row"
+        :aria-label="target.name"
+      >
         <div class="target-details">
           <span class="target-name">{{ target.name }}</span>
           <code class="target-path">{{ target.skillsFolder }}</code>
           <p v-if="target.sharedSkillsNote" class="target-note">
             {{ target.sharedSkillsNote }}
           </p>
+          <p v-if="target.pause" class="target-pause-note">
+            {{ target.pause.explanation }}
+          </p>
         </div>
-        <span v-if="variant === 'undetected'" class="target-undetected">
+        <span v-if="target.pause" class="target-paused">Paused</span>
+        <span v-else-if="variant === 'undetected'" class="target-undetected">
           Not detected
         </span>
         <input

@@ -8,14 +8,35 @@ export type BuiltInTargetId =
   | "devin"
   | "opencode";
 
-export interface Target {
+export interface TargetReference {
+  id: BuiltInTargetId;
+  name: string;
+}
+
+export interface TargetPause {
+  kind: "skills-folder-clash";
+  otherTargets: TargetReference[];
+  sharedFolder: string;
+  explanation: string;
+}
+
+interface TargetDetails {
   id: BuiltInTargetId;
   name: string;
   skillsFolder: string;
   detected: boolean;
-  enabled: boolean;
   sharedSkillsNote?: string;
 }
+
+export type Target =
+  | (TargetDetails & {
+      enabled: boolean;
+      pause?: undefined;
+    })
+  | (TargetDetails & {
+      enabled: false;
+      pause: TargetPause;
+    });
 
 export interface SkillSource {
   repository: string;

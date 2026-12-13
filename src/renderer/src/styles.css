@@ -204,6 +204,27 @@ h2 {
   color: var(--text-muted);
 }
 
+.target-pause-note {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: 6px;
+  background: var(--warning-surface);
+  font-size: 0.85rem;
+  color: var(--warning-text);
+}
+
+.target-paused {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: 999px;
+  background: var(--warning-surface);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--warning-text);
+}
+
 .target-undetected {
   flex-shrink: 0;
   font-size: 0.8rem;

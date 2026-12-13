@@ -458,6 +458,27 @@ describe("installing a Skill", () => {
     );
   });
 
+  it("refuses to write a Skill into a previously enabled Target while it is paused by a Skills Folder clash", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    await sandbox.enableTargets("claude-code");
+    const clashingEngine = sandbox.launchEngine({
+      ...sandbox.localHost(),
+      env: { OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude") },
+    });
+    const preview = await clashingEngine.previewSkill("acme/pdf-tools");
+
+    await expect(
+      clashingEngine.installSkill({
+        source: preview.source,
+        targetIds: ["claude-code"],
+      })
+    ).rejects.toThrow("Claude Code and OpenCode both use");
+    expect(await clashingEngine.listLibrarySkills()).toEqual([]);
+    await expect(readdir(skillsFolderOf("claude-code"))).rejects.toThrow(
+      "ENOENT"
+    );
+  });
+
   it("refuses to place a Skill into a Target loadout does not know about", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();

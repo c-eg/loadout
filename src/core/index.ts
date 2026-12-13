@@ -6,6 +6,8 @@ export type {
   SkillPreview,
   SkillSource,
   Target,
+  TargetPause,
+  TargetReference,
 } from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
 export {

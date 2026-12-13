@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
@@ -115,6 +116,30 @@ describe("Add Skill", () => {
         "Not active in any Target"
       )
     ).toBeInTheDocument();
+  });
+
+  it("does not offer a previously enabled Target while it is paused by a Skills Folder clash", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(
+      sandbox.launchEngine({
+        ...sandbox.localHost(),
+        env: { OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude") },
+      })
+    );
+
+    await findSkill(user, "acme/pdf-tools");
+
+    const targetChoice = await screen.findByRole("group", {
+      name: "Install into",
+    });
+    expect(
+      within(targetChoice).queryByRole("checkbox", { name: "Claude Code" })
+    ).not.toBeInTheDocument();
+    expect(
+      within(targetChoice).getByRole("checkbox", { name: "Cursor" })
+    ).toBeChecked();
   });
 
   it("explains why a Source can't be added and lets the user try another link", async () => {

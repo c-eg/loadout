@@ -7,6 +7,8 @@ export type {
   SkillPreview,
   SkillSource,
   Target,
+  TargetPause,
+  TargetReference,
 } from "../core/api";
 
 export type LoadoutBridge = CoreEngine;
