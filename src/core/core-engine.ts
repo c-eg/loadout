@@ -416,8 +416,8 @@ export function createCoreEngine({
             removeSkillFolder(join(target.skillsFolder, skill.name))
           )
         );
-        await removeSkillFolder(join(libraryFolder, skill.name));
         await libraryManifest.removeSkill(skill.name);
+        await removeSkillFolder(join(libraryFolder, skill.name));
       });
     },
 

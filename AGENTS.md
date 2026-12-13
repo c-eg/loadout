@@ -1,8 +1,8 @@
 ## Repo references
 
 - **`SKILL.md` format, frontmatter validation, or provider extensions**: read `docs/research/skill-format-and-deviations.md`.
-- **Target config directories, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
-- **Build/CI constraints, Windows staging-rename locks, or worktree review/PR workflow**: see `docs/agents/build-and-ci.md`.
+- **Target config directories, tool-owned folders, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
+- **Build/CI constraints, Windows file-lock retries, Electron screenshots, or worktree review/PR workflow**: see `docs/agents/build-and-ci.md`.
 
 ## Agent skills
 

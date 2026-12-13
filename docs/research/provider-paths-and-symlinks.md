@@ -40,6 +40,7 @@
   - **Additional directories:** `--add-dir` / `/add-dir` loads `<dir>/.claude/skills/` (unlike `permissions.additionalDirectories` in `settings.json`, which grants file access only).
   - **Plugins:** `<plugin>/skills/<skill-name>/SKILL.md` (namespaced `/plugin-name:skill-name`).
   - **Synced claude.ai account skills:** Downloaded into `~/.claude/skills/synced/` on terminal sessions signed in with a claude.ai account (v2.1.273+; one-way download only; edits overwritten on next sync).
+  - **Reserved / tool-owned folder names:** Reserves `synced` (the account-synced cache above) and `anthropic-skills*` inside its skills directory ([code.claude.com/docs/en/skills](https://code.claude.com/docs/en/skills)).
 - **Precedence:** Enterprise > Personal > Project (notably the **reverse** of the `agentskills.io` convention where project overrides user!). Skills override `.claude/commands/` files; plugin skills and nested/added-dir collisions remain available under namespaced prefixes (`/plugin:name`, `/apps/web:name`, `/cli:name`).
 
 #### 2. Claude Desktop

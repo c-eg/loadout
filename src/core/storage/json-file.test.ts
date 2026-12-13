@@ -118,6 +118,35 @@ describe("atomic storage rename and JSON writes", () => {
     expect(await readdir(tempDir)).toEqual([]);
   });
 
+  it("retries transient lock errors when cleaning up the staging file after a failed rename", async () => {
+    const filePath = join(tempDir, "manifest.json");
+    let rmAttempts = 0;
+
+    await expect(
+      writeJsonFileAtomically(
+        filePath,
+        { ok: true },
+        {
+          retryDelaysMs: [10, 25],
+          delayFn: async () => {},
+          renameFn: async () => {
+            throw fsError("EXDEV", "rename failed");
+          },
+          rmFn: async (target, options) => {
+            rmAttempts += 1;
+            if (rmAttempts === 1) {
+              throw fsError("EBUSY", "staging file locked");
+            }
+            await rm(target, options);
+          },
+        }
+      )
+    ).rejects.toThrow("rename failed");
+
+    expect(rmAttempts).toBe(2);
+    expect(await readdir(tempDir)).toEqual([]);
+  });
+
   it("does not retry EPERM when overwrite is forbidden and the destination already exists", async () => {
     const stagingDir = join(tempDir, ".staging");
     const destinationDir = join(tempDir, "existing-skill");
