@@ -2,11 +2,12 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import type { BuiltInTargetId, CoreEngine } from "../api";
+import type { BuiltInTargetId, CoreEngine, LibrarySkill } from "../api";
 import { createCoreEngine } from "../core-engine";
+import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
 import { createGitHubSourceAdapter } from "../sources/github-source-adapter";
-import { startFakeGitHub, type FakeGitHub } from "./fake-github";
+import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 
 const aiToolConfigFolders = {
   "claude-code": ".claude",
@@ -20,11 +21,17 @@ export interface CoreSandbox {
   readonly homeDir: string;
   readonly dataDir: string;
   readonly github: FakeGitHub;
+  readonly openedFolders: readonly string[];
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment): CoreEngine;
   launchEngineWithEnv(env: HostEnvironment["env"]): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
+  installSkill(
+    repository: string,
+    files: Record<string, FakeFile>,
+    targetIds: SandboxTargetId[]
+  ): Promise<LibrarySkill>;
   skillsFolderOf(targetId: SandboxTargetId): string;
   seedTargetFolder(
     targetId: SandboxTargetId,
@@ -36,6 +43,12 @@ export interface CoreSandbox {
 export function useCoreSandbox(): CoreSandbox {
   let rootDir = "";
   let github: FakeGitHub | undefined;
+  let openedFolders: string[] = [];
+  const fileManager: FileManager = {
+    async openFolder(folder) {
+      openedFolders.push(folder);
+    },
+  };
   const homeDir = () => join(rootDir, "home");
   const dataDir = () => join(rootDir, "data");
   const localHost = (): HostEnvironment => ({
@@ -58,6 +71,7 @@ export function useCoreSandbox(): CoreSandbox {
     rootDir = await mkdtemp(join(tmpdir(), "loadout-test-"));
     await mkdir(homeDir());
     github = await startFakeGitHub();
+    openedFolders = [];
   });
 
   afterEach(async () => {
@@ -79,6 +93,9 @@ export function useCoreSandbox(): CoreSandbox {
     get github() {
       return runningGitHub();
     },
+    get openedFolders() {
+      return openedFolders;
+    },
     localHost,
     launchEngine(host = localHost()) {
       const { apiBaseUrl, rawBaseUrl } = runningGitHub();
@@ -86,6 +103,7 @@ export function useCoreSandbox(): CoreSandbox {
         dataDir: dataDir(),
         host,
         sourceAdapter: createGitHubSourceAdapter({ apiBaseUrl, rawBaseUrl }),
+        fileManager,
       });
     },
     launchEngineWithEnv(env) {
@@ -100,6 +118,12 @@ export function useCoreSandbox(): CoreSandbox {
         await sandbox.installAiTool(targetId);
         await engine.setTargetEnabled(targetId, true);
       }
+    },
+    async installSkill(repository, files, targetIds) {
+      sandbox.github.publish(repository, { files });
+      const engine = sandbox.launchEngine();
+      const { source } = await engine.previewSkill(repository);
+      return engine.installSkill({ source, targetIds });
     },
     skillsFolderOf(targetId) {
       return join(aiToolConfigFolder(targetId), "skills");

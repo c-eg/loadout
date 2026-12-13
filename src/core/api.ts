@@ -55,6 +55,7 @@ export interface SkillPreview {
 export interface InstallSkillRequest {
   source: SkillSource;
   targetIds: BuiltInTargetId[];
+  overwriteUnmanagedSkillIn?: BuiltInTargetId[];
 }
 
 export interface LibrarySkill {
@@ -64,10 +65,35 @@ export interface LibrarySkill {
   activeTargets: Pick<Target, "id" | "name">[];
 }
 
+export interface UnmanagedSkill {
+  name: string;
+  folder: string;
+  target: TargetReference;
+}
+
+export interface UnmanagedSkillReference {
+  targetId: BuiltInTargetId;
+  name: string;
+}
+
+export type SkillTargetChange =
+  | { skillName: string; targetId: BuiltInTargetId; active: false }
+  | {
+      skillName: string;
+      targetId: BuiltInTargetId;
+      active: true;
+      overwriteUnmanagedSkill?: boolean;
+    };
+
 export interface CoreEngine {
   listTargets(): Promise<Target[]>;
   setTargetEnabled(targetId: string, enabled: boolean): Promise<Target>;
   previewSkill(sourceInput: string): Promise<SkillPreview>;
   installSkill(request: InstallSkillRequest): Promise<LibrarySkill>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
+  setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
+  removeSkillFromLibrary(skillName: string): Promise<void>;
+  listUnmanagedSkills(): Promise<UnmanagedSkill[]>;
+  openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
+  removeUnmanagedSkill(skill: UnmanagedSkillReference): Promise<void>;
 }

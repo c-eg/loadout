@@ -3,6 +3,7 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { filesIn } from "../../../core/testing/folder-files";
 import {
   pdfToolsFiles,
   skillMarkdown,
@@ -91,10 +92,11 @@ describe("Add Skill", () => {
     ).toBeInTheDocument();
     expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
     expect(
-      listedTexts(
-        within(installed).getByRole("list", { name: "Active Targets" })
-      )
-    ).toEqual(["Claude Code"]);
+      within(installed).getByRole("switch", { name: "Claude Code" })
+    ).toBeChecked();
+    expect(
+      within(installed).getByRole("switch", { name: "Cursor" })
+    ).not.toBeChecked();
   });
 
   it("adds the Skill to the Library only when no Target is enabled yet", async () => {
@@ -162,7 +164,7 @@ describe("Add Skill", () => {
   it("keeps the preview open when installation fails so the user can deselect a conflicting Target and retry", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      "SKILL.md": "my own version",
+      "notes.md": "my notes, not a Skill",
     });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();
@@ -185,6 +187,67 @@ describe("Add Skill", () => {
     expect(
       await screen.findByText("pdf-tools was installed in Claude Code.")
     ).toHaveRole("status");
+  });
+
+  it("asks before installing over a same-named Unmanaged Skill, and leaves it alone when the user skips that Target", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Install Skill" })
+    );
+    const prompt = await screen.findByRole("alertdialog", {
+      name: "Cursor already has an Unmanaged Skill named pdf-tools",
+    });
+    await user.click(
+      within(prompt).getByRole("button", { name: "Skip that Target" })
+    );
+
+    expect(
+      await screen.findByText("pdf-tools was installed in Claude Code.")
+    ).toHaveRole("status");
+    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+    expect(
+      within(
+        screen.getByRole("region", { name: "Unmanaged Skills" })
+      ).getByRole("listitem", { name: "pdf-tools in Cursor" })
+    ).toBeInTheDocument();
+  });
+
+  it("installs over a same-named Unmanaged Skill when the user chooses to overwrite it", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Install Skill" })
+    );
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Overwrite unmanaged folder",
+      })
+    );
+
+    expect(
+      await screen.findByText(
+        "pdf-tools was installed in Claude Code and Cursor."
+      )
+    ).toHaveRole("status");
+    expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
+    expect(
+      screen.queryByRole("region", { name: "Unmanaged Skills" })
+    ).not.toBeInTheDocument();
   });
 
   it("lets the user cancel out of Add Skill back to the Library", async () => {
@@ -266,10 +329,10 @@ describe("Library", () => {
       name: "pdf-tools",
     });
     expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
-    expect(
-      listedTexts(
-        within(installed).getByRole("list", { name: "Active Targets" })
-      )
-    ).toEqual(["Claude Code", "Cursor"]);
+    for (const targetName of ["Claude Code", "Cursor"]) {
+      expect(
+        within(installed).getByRole("switch", { name: targetName })
+      ).toBeChecked();
+    }
   });
 });

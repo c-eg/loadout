@@ -1,4 +1,12 @@
-import { lstat, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -169,4 +177,62 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   await expect(installed).toBeVisible();
   await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
   await expect(installed.getByText("Claude Code")).toBeVisible();
+});
+
+test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes the Skill from the Library over IPC", async () => {
+  const skillsFolder = join(homeDir, ".claude", "skills");
+  await mkdir(join(skillsFolder, "notes"), { recursive: true });
+  await writeFile(join(skillsFolder, "notes", "SKILL.md"), "my notes Skill");
+  github.publish("acme/pdf-tools", {
+    files: {
+      "SKILL.md": skillMarkdown(
+        "name: pdf-tools\ndescription: Fill in and merge PDF forms."
+      ),
+    },
+  });
+  const window = await (await launchLoadout()).firstWindow();
+  await openTargets(window);
+  await window.getByRole("switch", { name: "Enable Claude Code" }).click();
+  await expect(window.getByText("Claude Code is now enabled.")).toBeVisible();
+  await window.getByRole("button", { name: "Library" }).click();
+  await window.getByRole("button", { name: "Add Skill" }).click();
+  await window
+    .getByRole("textbox", { name: "GitHub repository" })
+    .fill("acme/pdf-tools");
+  await window.getByRole("button", { name: "Find Skill" }).click();
+  await window.getByRole("button", { name: "Install Skill" }).click();
+  await expect(
+    window.getByText("pdf-tools was installed in Claude Code.")
+  ).toBeVisible();
+
+  const row = window.getByRole("listitem", { name: "pdf-tools" });
+  await row.getByRole("switch", { name: "Claude Code" }).click();
+  await expect(
+    window.getByText("pdf-tools is no longer active in Claude Code.")
+  ).toBeVisible();
+  expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes"]);
+  await row.getByRole("switch", { name: "Claude Code" }).click();
+  await expect(
+    window.getByText("pdf-tools is now active in Claude Code.")
+  ).toBeVisible();
+  expect((await readdir(skillsFolder)).toSorted()).toEqual([
+    "notes",
+    "pdf-tools",
+  ]);
+
+  await expect(
+    window
+      .getByRole("region", { name: "Unmanaged Skills" })
+      .getByRole("listitem", { name: "notes in Claude Code" })
+  ).toBeVisible();
+
+  await row.getByRole("button", { name: "Remove from Library" }).click();
+  await window
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove from Library" })
+    .click();
+  await expect(
+    window.getByText("pdf-tools was removed from your Library.")
+  ).toBeVisible();
+  expect(await readdir(skillsFolder)).toEqual(["notes"]);
 });

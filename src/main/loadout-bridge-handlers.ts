@@ -5,6 +5,8 @@ import {
   type InstallSkillRequest,
   type LoadoutBridge,
   type LoadoutBridgeResponse,
+  type SkillTargetChange,
+  type UnmanagedSkillReference,
 } from "../shared/loadout-bridge";
 
 async function respond<T>(
@@ -41,5 +43,28 @@ export function registerLoadoutBridgeHandlers(
   );
   ipcMain.handle(loadoutBridgeChannels.listLibrarySkills, () =>
     respond(() => bridge.listLibrarySkills())
+  );
+  ipcMain.handle(
+    loadoutBridgeChannels.setSkillActiveInTarget,
+    (_event, change: SkillTargetChange) =>
+      respond(() => bridge.setSkillActiveInTarget(change))
+  );
+  ipcMain.handle(
+    loadoutBridgeChannels.removeSkillFromLibrary,
+    (_event, skillName: string) =>
+      respond(() => bridge.removeSkillFromLibrary(skillName))
+  );
+  ipcMain.handle(loadoutBridgeChannels.listUnmanagedSkills, () =>
+    respond(() => bridge.listUnmanagedSkills())
+  );
+  ipcMain.handle(
+    loadoutBridgeChannels.openUnmanagedSkillFolder,
+    (_event, skill: UnmanagedSkillReference) =>
+      respond(() => bridge.openUnmanagedSkillFolder(skill))
+  );
+  ipcMain.handle(
+    loadoutBridgeChannels.removeUnmanagedSkill,
+    (_event, skill: UnmanagedSkillReference) =>
+      respond(() => bridge.removeUnmanagedSkill(skill))
   );
 }

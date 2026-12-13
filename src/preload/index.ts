@@ -25,6 +25,15 @@ const loadoutBridge: LoadoutBridge = {
   installSkill: (request) =>
     invoke(loadoutBridgeChannels.installSkill, request),
   listLibrarySkills: () => invoke(loadoutBridgeChannels.listLibrarySkills),
+  setSkillActiveInTarget: (change) =>
+    invoke(loadoutBridgeChannels.setSkillActiveInTarget, change),
+  removeSkillFromLibrary: (skillName) =>
+    invoke(loadoutBridgeChannels.removeSkillFromLibrary, skillName),
+  listUnmanagedSkills: () => invoke(loadoutBridgeChannels.listUnmanagedSkills),
+  openUnmanagedSkillFolder: (skill) =>
+    invoke(loadoutBridgeChannels.openUnmanagedSkillFolder, skill),
+  removeUnmanagedSkill: (skill) =>
+    invoke(loadoutBridgeChannels.removeUnmanagedSkill, skill),
 };
 
 contextBridge.exposeInMainWorld("loadout", loadoutBridge);

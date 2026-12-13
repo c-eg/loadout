@@ -1,8 +1,9 @@
 import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { BuiltInTargetId } from "./api";
 import { useCoreSandbox, type SandboxTargetId } from "./testing/core-sandbox";
+import { filesIn } from "./testing/folder-files";
 import {
   pdfToolsFiles,
   pdfToolsSkill,
@@ -17,25 +18,6 @@ const skillsFolderOf = (targetId: SandboxTargetId) =>
 async function launchEngineWithEnabledTargets(...targetIds: SandboxTargetId[]) {
   await sandbox.enableTargets(...targetIds);
   return sandbox.launchEngine();
-}
-
-async function filesIn(folder: string): Promise<Record<string, string>> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  const files = entries.filter((entry) => entry.isFile());
-  return Object.fromEntries(
-    await Promise.all(
-      files.map(async (file) => {
-        const path = join(file.parentPath, file.name);
-        return [
-          relative(folder, path).split(sep).join("/"),
-          await readFile(path, "utf8"),
-        ];
-      })
-    )
-  );
 }
 
 async function previewRepositoryWith(files: Record<string, string>) {
@@ -489,36 +471,6 @@ describe("installing a Skill", () => {
         targetIds: ["not-a-tool" as BuiltInTargetId],
       })
     ).rejects.toThrow("Unknown Target: not-a-tool");
-  });
-
-  it("never overwrites a folder with the same name that is already in a Target", async () => {
-    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const engine = await launchEngineWithEnabledTargets(
-      "claude-code",
-      "cursor"
-    );
-    const existingSkill = await sandbox.seedTargetFolder(
-      "cursor",
-      "pdf-tools",
-      { "SKILL.md": "my own version" }
-    );
-    const preview = await engine.previewSkill("acme/pdf-tools");
-
-    await expect(
-      engine.installSkill({
-        source: preview.source,
-        targetIds: ["claude-code", "cursor"],
-      })
-    ).rejects.toThrow(
-      "Cursor already has a folder named pdf-tools in its Skills Folder, and loadout won't overwrite it. Deselect Cursor or move that folder, then try again."
-    );
-    expect(await filesIn(existingSkill)).toEqual({
-      "SKILL.md": "my own version",
-    });
-    expect(await engine.listLibrarySkills()).toEqual([]);
-    await expect(readdir(skillsFolderOf("claude-code"))).rejects.toThrow(
-      "ENOENT"
-    );
   });
 
   it("refuses to install a second Skill with a name already in the Library", async () => {

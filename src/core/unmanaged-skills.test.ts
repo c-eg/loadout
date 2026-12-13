@@ -1,0 +1,379 @@
+import { mkdir, readdir, symlink, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { useCoreSandbox } from "./testing/core-sandbox";
+import { filesIn } from "./testing/folder-files";
+import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
+
+const sandbox = useCoreSandbox();
+
+function linkFolder(target: string, linkPath: string): Promise<void> {
+  return symlink(
+    target,
+    linkPath,
+    process.platform === "win32" ? "junction" : "dir"
+  );
+}
+
+async function previewPdfTools() {
+  sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  return sandbox.launchEngine().previewSkill("acme/pdf-tools");
+}
+
+const claudeCode = { id: "claude-code", name: "Claude Code" };
+const cursor = { id: "cursor", name: "Cursor" };
+
+describe("finding Unmanaged Skills", () => {
+  it("lists every subfolder with a SKILL.md in an enabled Target that loadout didn't install", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const claudeNotes = await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    const cursorReview = await sandbox.seedTargetFolder("cursor", "review", {
+      "SKILL.md": "my review Skill",
+      "reference/checklist.md": "# Checklist",
+    });
+    const cursorNotes = await sandbox.seedTargetFolder("cursor", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+
+    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([
+      { name: "notes", folder: claudeNotes, target: claudeCode },
+      { name: "notes", folder: cursorNotes, target: cursor },
+      { name: "review", folder: cursorReview, target: cursor },
+    ]);
+  });
+
+  it("ignores folders that aren't Skills, loose files, and Claude Code's own synced folder", async () => {
+    await sandbox.enableTargets("claude-code");
+    const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    await sandbox.seedTargetFolder("claude-code", "drafts", {
+      "README.md": "# Not a Skill",
+    });
+    await sandbox.seedTargetFolder("claude-code", "nested", {
+      "inner/SKILL.md": "a Skill one level too deep",
+    });
+    await sandbox.seedTargetFolder("claude-code", "lowercase", {
+      "skill.md": "not exactly SKILL.md",
+    });
+    await sandbox.seedTargetFolder("claude-code", "synced", {
+      "SKILL.md": "owned by Claude Code",
+      "team-skill/SKILL.md": "synced from claude.ai",
+    });
+    await writeFile(
+      join(sandbox.skillsFolderOf("claude-code"), "stray.md"),
+      "a loose file"
+    );
+
+    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([
+      { name: "notes", folder: notes, target: claudeCode },
+    ]);
+  });
+
+  it("only looks inside enabled Targets", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installAiTool("cursor");
+    await sandbox.seedTargetFolder("cursor", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+
+    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([]);
+  });
+
+  it("shows a copy left in a Target that was disabled during Remove from Library as Unmanaged once that Target is enabled again", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    const engine = sandbox.launchEngine();
+    await engine.setTargetEnabled("cursor", false);
+    await engine.removeSkillFromLibrary("pdf-tools");
+
+    await engine.setTargetEnabled("cursor", true);
+
+    expect(await engine.listUnmanagedSkills()).toEqual([
+      {
+        name: "pdf-tools",
+        folder: join(sandbox.skillsFolderOf("cursor"), "pdf-tools"),
+        target: cursor,
+      },
+    ]);
+  });
+});
+
+describe("acting on an Unmanaged Skill", () => {
+  it("opens an Unmanaged Skill's folder in the OS file manager", async () => {
+    await sandbox.enableTargets("claude-code");
+    const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+
+    await sandbox
+      .launchEngine()
+      .openUnmanagedSkillFolder({ targetId: "claude-code", name: "notes" });
+
+    expect(sandbox.openedFolders).toEqual([notes]);
+  });
+
+  it("deletes an Unmanaged Skill's folder from disk, leaving everything else in the Target alone", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+      "reference/meetings.md": "# Meetings",
+    });
+    await sandbox.seedTargetFolder("claude-code", "review", {
+      "SKILL.md": "my review Skill",
+    });
+    const engine = sandbox.launchEngine();
+
+    await engine.removeUnmanagedSkill({
+      targetId: "claude-code",
+      name: "notes",
+    });
+
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["pdf-tools", "review"]);
+    expect(await engine.listUnmanagedSkills()).toMatchObject([
+      { name: "review" },
+    ]);
+  });
+
+  it("deletes only the link when an Unmanaged Skill's folder is linked from elsewhere", async () => {
+    await sandbox.enableTargets("claude-code");
+    const linkedFolder = join(sandbox.rootDir, "my-skills", "notes");
+    await mkdir(linkedFolder, { recursive: true });
+    await writeFile(join(linkedFolder, "SKILL.md"), "my notes Skill");
+    await mkdir(sandbox.skillsFolderOf("claude-code"), { recursive: true });
+    const link = join(sandbox.skillsFolderOf("claude-code"), "notes");
+    await linkFolder(linkedFolder, link);
+    const engine = sandbox.launchEngine();
+    expect(await engine.listUnmanagedSkills()).toEqual([
+      { name: "notes", folder: link, target: claudeCode },
+    ]);
+
+    await engine.removeUnmanagedSkill({
+      targetId: "claude-code",
+      name: "notes",
+    });
+
+    expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
+    expect(await filesIn(linkedFolder)).toEqual({
+      "SKILL.md": "my notes Skill",
+    });
+  });
+
+  it.each([
+    { name: "pdf-tools", kind: "a managed copy" },
+    { name: "drafts", kind: "a folder that isn't a Skill" },
+    { name: "synced", kind: "Claude Code's own synced folder" },
+    { name: "missing", kind: "a folder that doesn't exist" },
+    { name: "..", kind: "the parent folder" },
+    { name: "../skills", kind: "a path outside the Skills Folder" },
+  ])(
+    "refuses to open or remove $kind as an Unmanaged Skill",
+    async ({ name }) => {
+      await sandbox.enableTargets("claude-code");
+      await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+        "claude-code",
+      ]);
+      await sandbox.seedTargetFolder("claude-code", "drafts", {
+        "README.md": "# Not a Skill",
+      });
+      await sandbox.seedTargetFolder("claude-code", "synced", {
+        "SKILL.md": "owned by Claude Code",
+      });
+      const engine = sandbox.launchEngine();
+      const reference = { targetId: "claude-code", name } as const;
+      const message = `Claude Code has no Unmanaged Skill named ${name}.`;
+
+      await expect(engine.openUnmanagedSkillFolder(reference)).rejects.toThrow(
+        message
+      );
+      await expect(engine.removeUnmanagedSkill(reference)).rejects.toThrow(
+        message
+      );
+
+      expect(sandbox.openedFolders).toEqual([]);
+      expect(
+        (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+      ).toEqual(["drafts", "pdf-tools", "synced"]);
+    }
+  );
+
+  it("refuses to act on an Unmanaged Skill in a Target that isn't enabled", async () => {
+    await sandbox.installAiTool("cursor");
+    await sandbox.seedTargetFolder("cursor", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+
+    await expect(
+      sandbox
+        .launchEngine()
+        .removeUnmanagedSkill({ targetId: "cursor", name: "notes" })
+    ).rejects.toThrow("Cursor isn't enabled");
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["notes"]);
+  });
+});
+
+describe("placing a managed Skill where a same-named folder already exists", () => {
+  it("won't install over a same-named Unmanaged Skill unless the user chooses to overwrite it", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    const { source } = await previewPdfTools();
+    const engine = sandbox.launchEngine();
+
+    await expect(
+      engine.installSkill({ source, targetIds: ["claude-code", "cursor"] })
+    ).rejects.toThrow(
+      "Cursor already has an Unmanaged Skill named pdf-tools, and loadout won't overwrite it unless you choose to."
+    );
+    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+    expect(await engine.listLibrarySkills()).toEqual([]);
+    await expect(
+      readdir(sandbox.skillsFolderOf("claude-code"))
+    ).rejects.toThrow("ENOENT");
+  });
+
+  it("never overwrites a same-named folder that isn't a Skill, even when asked to", async () => {
+    await sandbox.enableTargets("cursor");
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "notes.md": "my notes",
+    });
+    const { source } = await previewPdfTools();
+    const engine = sandbox.launchEngine();
+
+    await expect(
+      engine.installSkill({
+        source,
+        targetIds: ["cursor"],
+        overwriteUnmanagedSkillIn: ["cursor"],
+      })
+    ).rejects.toThrow(
+      "Cursor already has a folder named pdf-tools that isn't a Skill, and loadout won't overwrite it. Move or rename that folder, then try again."
+    );
+    expect(await filesIn(folder)).toEqual({ "notes.md": "my notes" });
+    expect(await engine.listLibrarySkills()).toEqual([]);
+  });
+});
+
+describe("overwriting a same-named Unmanaged Skill the user chose to replace", () => {
+  it("installs over the Unmanaged Skill and manages that copy from then on", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+      "extra.md": "only in my version",
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { source } = await engine.previewSkill("acme/pdf-tools");
+
+    const installed = await engine.installSkill({
+      source,
+      targetIds: ["cursor"],
+      overwriteUnmanagedSkillIn: ["cursor"],
+    });
+
+    expect(installed.activeTargets).toEqual([cursor]);
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([
+      "pdf-tools",
+    ]);
+    expect(
+      await filesIn(join(sandbox.skillsFolderOf("cursor"), "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+    expect(await engine.listUnmanagedSkills()).toEqual([]);
+  });
+
+  it("puts the Unmanaged Skill back when the install fails after overwriting it", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const unmanaged = await sandbox.seedTargetFolder(
+      "claude-code",
+      "pdf-tools",
+      { "SKILL.md": "my own version" }
+    );
+    await writeFile(sandbox.skillsFolderOf("cursor"), "not a folder");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { source } = await engine.previewSkill("acme/pdf-tools");
+
+    await expect(
+      engine.installSkill({
+        source,
+        targetIds: ["claude-code", "cursor"],
+        overwriteUnmanagedSkillIn: ["claude-code"],
+      })
+    ).rejects.toThrow(/EEXIST|ENOTDIR/);
+    expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
+      "pdf-tools",
+    ]);
+    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+    expect(await engine.listLibrarySkills()).toEqual([]);
+  });
+
+  it("turns a Skill on over a same-named Unmanaged Skill only when the user chooses to overwrite it", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    const engine = sandbox.launchEngine();
+
+    await expect(
+      engine.setSkillActiveInTarget({
+        skillName: "pdf-tools",
+        targetId: "cursor",
+        active: true,
+      })
+    ).rejects.toThrow(
+      "Cursor already has an Unmanaged Skill named pdf-tools, and loadout won't overwrite it unless you choose to."
+    );
+    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+
+    const updated = await engine.setSkillActiveInTarget({
+      skillName: "pdf-tools",
+      targetId: "cursor",
+      active: true,
+      overwriteUnmanagedSkill: true,
+    });
+
+    expect(updated.activeTargets).toEqual([claudeCode, cursor]);
+    expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
+    expect(await engine.listUnmanagedSkills()).toEqual([]);
+  });
+});
+
+describe("protecting folders an AI Tool owns", () => {
+  it("refuses to place a Skill named like Claude Code's own synced folder into Claude Code", async () => {
+    await sandbox.enableTargets("claude-code");
+    sandbox.github.publish("acme/synced", {
+      files: {
+        "SKILL.md": skillMarkdown("name: synced\ndescription: Syncs things."),
+      },
+    });
+    const engine = sandbox.launchEngine();
+    const { source } = await engine.previewSkill("acme/synced");
+
+    await expect(
+      engine.installSkill({ source, targetIds: ["claude-code"] })
+    ).rejects.toThrow(
+      "Claude Code keeps its own synced folder in its Skills Folder, so loadout can't place a Skill named synced there."
+    );
+    expect(await engine.listLibrarySkills()).toEqual([]);
+    await expect(
+      readdir(sandbox.skillsFolderOf("claude-code"))
+    ).rejects.toThrow("ENOENT");
+  });
+});

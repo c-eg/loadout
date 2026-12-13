@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import { useId } from "vue";
+import type { UnmanagedSkill } from "../../../shared/loadout-bridge";
+
+defineProps<{
+  skills: UnmanagedSkill[];
+  busy: boolean;
+}>();
+
+const emit = defineEmits<{
+  open: [skill: UnmanagedSkill];
+  remove: [skill: UnmanagedSkill];
+}>();
+
+const headingId = useId();
+</script>
+
+<template>
+  <section class="unmanaged-skills" :aria-labelledby="headingId">
+    <div>
+      <h2 :id="headingId">Unmanaged Skills</h2>
+      <p class="unmanaged-intro">
+        Skills already in your Targets that loadout didn't install. loadout
+        leaves them alone unless you remove them.
+      </p>
+    </div>
+    <ul class="skill-list">
+      <li
+        v-for="skill in skills"
+        :key="`${skill.target.id}/${skill.name}`"
+        class="skill-row"
+        :aria-label="`${skill.name} in ${skill.target.name}`"
+      >
+        <div class="skill-details">
+          <span class="skill-name">
+            {{ skill.name }}
+            <span class="unmanaged-badge">Unmanaged</span>
+          </span>
+          <span class="skill-source">In {{ skill.target.name }}</span>
+          <code class="skill-folder">{{ skill.folder }}</code>
+        </div>
+        <div class="unmanaged-actions">
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('open', skill)"
+          >
+            Open folder
+          </button>
+          <button
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('remove', skill)"
+          >
+            Remove
+          </button>
+        </div>
+      </li>
+    </ul>
+  </section>
+</template>

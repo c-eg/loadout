@@ -303,7 +303,8 @@ h2 {
 }
 
 .primary-button,
-.secondary-button {
+.secondary-button,
+.danger-button {
   flex-shrink: 0;
   padding: 8px 14px;
   border-radius: 8px;
@@ -325,19 +326,28 @@ h2 {
   color: var(--text);
 }
 
+.danger-button {
+  border: 1px solid var(--danger-text);
+  background: var(--danger-surface);
+  color: var(--danger-text);
+}
+
 .primary-button:hover:not(:disabled),
-.secondary-button:hover:not(:disabled) {
+.secondary-button:hover:not(:disabled),
+.danger-button:hover:not(:disabled) {
   filter: brightness(0.95);
 }
 
 .primary-button:disabled,
-.secondary-button:disabled {
+.secondary-button:disabled,
+.danger-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
 .primary-button:focus-visible,
 .secondary-button:focus-visible,
+.danger-button:focus-visible,
 .text-input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -391,30 +401,92 @@ h2 {
   color: var(--text-muted);
 }
 
-.target-badges {
+.skill-controls {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.skill-targets {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 6px;
   margin: 0;
   padding: 0;
-  list-style: none;
+  border: none;
 }
 
-.target-badge {
-  padding: 2px 10px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--badge-surface);
-  font-size: 0.8rem;
-  font-weight: 500;
+.skill-targets-legend {
+  float: right;
+  margin-bottom: 2px;
+  padding: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.skill-target-option {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
   white-space: nowrap;
+  cursor: pointer;
+}
+
+.skill-targets:disabled .skill-target-option {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .skill-parked {
   flex-shrink: 0;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+.unmanaged-skills {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.unmanaged-intro {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.unmanaged-badge {
+  margin-left: 6px;
+  padding: 1px 8px;
+  border: 1px solid var(--warning-border);
+  border-radius: 999px;
+  background: var(--warning-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--warning-text);
+  vertical-align: middle;
+}
+
+.skill-folder {
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unmanaged-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 8px;
 }
 
 .source-form {
@@ -563,4 +635,51 @@ h2 {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 45%);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 480px;
+  padding: 20px 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 25%);
+}
+
+.dialog-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+
+.dialog-message p {
+  margin: 0;
+}
+
+.dialog-message p + p {
+  margin-top: 8px;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
 }
