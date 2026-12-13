@@ -2,8 +2,9 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -18,7 +19,7 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
 
 describe("Targets screen", () => {
   it("lists detected AI tools separately from read-only undetected tools, with their skills folders", async () => {
-    await mkdir(join(sandbox.homeDir, ".claude"));
+    await sandbox.installAiTool("claude-code");
     await mkdir(join(sandbox.homeDir, ".codex"));
 
     await openTargetsScreen();
@@ -47,7 +48,7 @@ describe("Targets screen", () => {
   });
 
   it("enables a detected Target and keeps it enabled after loadout restarts", async () => {
-    await mkdir(join(sandbox.homeDir, ".claude"));
+    await sandbox.installAiTool("claude-code");
     const user = userEvent.setup();
     const { unmount } = await openTargetsScreen();
 
@@ -56,7 +57,7 @@ describe("Targets screen", () => {
     });
     expect(claudeCodeSwitch).not.toBeChecked();
     await user.click(claudeCodeSwitch);
-    await vi.waitFor(() => expect(claudeCodeSwitch).toBeChecked());
+    await waitForSwitch(document.body, "Enable Claude Code", "on");
     unmount();
     await openTargetsScreen();
 
@@ -66,7 +67,7 @@ describe("Targets screen", () => {
   });
 
   it("leaves the switch as it was and explains why when a choice cannot be saved", async () => {
-    await mkdir(join(sandbox.homeDir, ".claude"));
+    await sandbox.installAiTool("claude-code");
     const user = userEvent.setup();
     await openTargetsScreen({
       ...sandbox.launchEngine(),
@@ -108,7 +109,7 @@ describe("Targets screen", () => {
 
     await user.click(claudeCodeSwitch);
 
-    await vi.waitFor(() => expect(claudeCodeSwitch).toBeChecked());
+    await waitForSwitch(document.body, "Enable Claude Code", "on");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -129,7 +130,7 @@ describe("Targets screen", () => {
   it("shows both built-in Targets as paused with a plain-words explanation when an override gives them the same Skills Folder", async () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
     const sharedFolder = join(claudeDir, "skills");
-    await mkdir(claudeDir);
+    await sandbox.installAiTool("claude-code");
     await openTargetsScreen(
       sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: claudeDir })
     );

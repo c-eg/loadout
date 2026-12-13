@@ -11,5 +11,5 @@
     "src/shared/**/*.ts",
     "src/core/api.ts"
   ],
-  "exclude": ["src/renderer/src/**/*.test.ts"]
+  "exclude": ["src/renderer/src/**/*.test.ts", "src/renderer/src/testing/**"]
 }

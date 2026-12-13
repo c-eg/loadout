@@ -43,7 +43,10 @@ function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
 }
 
 /**
- * Captures a PNG with animations disabled and webfonts settled.
+ * Captures a full-page PNG with animations disabled and webfonts settled, so
+ * content below the window's fold (such as a long Targets list) is included.
+ * `options` are passed to `page.screenshot`; pass `fullPage: false` for a
+ * viewport-only capture.
  */
 export async function captureScreenshot(page, outputPath, options = {}) {
   await mkdir(dirname(outputPath), { recursive: true });
@@ -58,6 +61,7 @@ export async function captureScreenshot(page, outputPath, options = {}) {
   await page.screenshot({
     path: outputPath,
     animations: "disabled",
+    fullPage: true,
     ...options,
   });
   return outputPath;
