@@ -1,8 +1,8 @@
-import { readdir, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "./testing/core-sandbox";
-import { filesIn } from "./testing/folder-files";
+import { filesIn, linkFolder } from "./testing/folder-files";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
@@ -53,6 +53,50 @@ describe("checking Target copies against the Library", () => {
 
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       { name: "pdf-tools", activeTargets: [{ ...claudeCode, copy: "synced" }] },
+    ]);
+  });
+
+  it("shows a copy replaced by a folder link as Modified, even when the linked files match", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const copy = sandbox.skillFolderIn("claude-code", "pdf-tools");
+    const linkedFolder = join(sandbox.rootDir, "my-pdf-tools");
+    await cp(copy, linkedFolder, { recursive: true });
+    await rm(copy, { recursive: true });
+    await linkFolder(linkedFolder, copy);
+    const engine = sandbox.launchEngine();
+
+    expect(await engine.listLibrarySkills()).toMatchObject([
+      { activeTargets: [{ ...claudeCode, copy: "modified" }] },
+    ]);
+
+    await engine.restoreTargetCopy({
+      skillName: "pdf-tools",
+      targetId: "claude-code",
+      overwriteModifiedCopy: true,
+    });
+
+    expect((await lstat(copy)).isSymbolicLink()).toBe(false);
+    expect(await filesIn(copy)).toEqual(pdfToolsFiles);
+    expect(await filesIn(linkedFolder)).toEqual(pdfToolsFiles);
+  });
+
+  it("shows a copy with a folder link added inside it as Modified", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const sharedNotes = join(sandbox.rootDir, "shared-notes");
+    await mkdir(sharedNotes);
+    await linkFolder(
+      sharedNotes,
+      join(sandbox.skillFolderIn("claude-code", "pdf-tools"), "notes")
+    );
+
+    expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
+      { activeTargets: [{ ...claudeCode, copy: "modified" }] },
     ]);
   });
 
