@@ -28,6 +28,21 @@ function listedTexts(list: HTMLElement): string[] {
     .map((item) => item.textContent?.trim() ?? "");
 }
 
+async function findManagedSkillRow(name: string) {
+  return within(await screen.findByRole("list", { name: "Skills" })).getByRole(
+    "listitem",
+    { name }
+  );
+}
+
+async function findActiveTargets(skillName: string): Promise<string[]> {
+  return within(await findManagedSkillRow(skillName))
+    .queryAllByRole("switch", { checked: true })
+    .map(
+      (targetSwitch) => targetSwitch.closest("label")?.textContent?.trim() ?? ""
+    );
+}
+
 describe("Add Skill", () => {
   it("previews the Skill's name, description, Source and files before anything is installed", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
@@ -84,10 +99,7 @@ describe("Add Skill", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install Skill" }));
 
-    expect(
-      await screen.findByText("pdf-tools was installed in Claude Code.")
-    ).toHaveRole("status");
-    const installed = screen.getByRole("listitem", { name: "pdf-tools" });
+    const installed = await findManagedSkillRow("pdf-tools");
     expect(
       within(installed).getByText("Fill in and merge PDF forms.")
     ).toBeInTheDocument();
@@ -112,10 +124,7 @@ describe("Add Skill", () => {
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
     expect(
-      await screen.findByText("pdf-tools was added to your Library.")
-    ).toHaveRole("status");
-    expect(
-      within(screen.getByRole("listitem", { name: "pdf-tools" })).getByText(
+      within(await findManagedSkillRow("pdf-tools")).getByText(
         "Not active in any Target"
       )
     ).toBeInTheDocument();
@@ -185,9 +194,7 @@ describe("Add Skill", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install Skill" }));
 
-    expect(
-      await screen.findByText("pdf-tools was installed in Claude Code.")
-    ).toHaveRole("status");
+    expect(await findActiveTargets("pdf-tools")).toEqual(["Claude Code"]);
   });
 
   it("asks before installing over a same-named Unmanaged Skill, and leaves it alone when the user skips that Target", async () => {
@@ -210,9 +217,7 @@ describe("Add Skill", () => {
       within(prompt).getByRole("button", { name: "Skip that Target" })
     );
 
-    expect(
-      await screen.findByText("pdf-tools was installed in Claude Code.")
-    ).toHaveRole("status");
+    expect(await findActiveTargets("pdf-tools")).toEqual(["Claude Code"]);
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
     expect(
       within(
@@ -240,11 +245,10 @@ describe("Add Skill", () => {
       })
     );
 
-    expect(
-      await screen.findByText(
-        "pdf-tools was installed in Claude Code and Cursor."
-      )
-    ).toHaveRole("status");
+    expect(await findActiveTargets("pdf-tools")).toEqual([
+      "Claude Code",
+      "Cursor",
+    ]);
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
     expect(
       screen.queryByRole("region", { name: "Unmanaged Skills" })
@@ -279,7 +283,7 @@ describe("Library", () => {
     );
   });
 
-  it("shows only the error alert when refreshing the Library fails after adding a Skill", async () => {
+  it("explains why when refreshing the Library fails after adding a Skill", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
     let listCalls = 0;
@@ -302,7 +306,6 @@ describe("Library", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "loadout couldn't open your Library: disk read failed"
     );
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
   it("shows that the Library is empty on first launch", async () => {
     renderLoadout(sandbox.launchEngine());
@@ -406,15 +409,13 @@ describe("Add Skill from a multi-skill Source", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install Skill" }));
 
-    expect(
-      await screen.findByText("release-notes was installed in Claude Code.")
-    ).toHaveRole("status");
+    expect(await findActiveTargets("release-notes")).toEqual(["Claude Code"]);
     expect(
       (await sandbox.launchEngine().listLibrarySkills()).map(
         (skill) => skill.name
       )
     ).toEqual(["release-notes"]);
-    const installed = screen.getByRole("listitem", { name: "release-notes" });
+    const installed = await findManagedSkillRow("release-notes");
     expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
     expect(
       within(installed).getByText("skills/release-notes")
@@ -439,11 +440,9 @@ describe("Add Skill from a multi-skill Source", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
-    expect(
-      await screen.findByText(
-        "pdf-tools and release-notes were installed in Claude Code and Cursor."
-      )
-    ).toHaveRole("status");
+    for (const name of ["pdf-tools", "release-notes"]) {
+      expect(await findActiveTargets(name)).toEqual(["Claude Code", "Cursor"]);
+    }
   });
 
   it("asks about a same-named Unmanaged Skill only for the picked Skill it collides with", async () => {
@@ -475,11 +474,11 @@ describe("Add Skill from a multi-skill Source", () => {
       within(prompt).getByRole("button", { name: "Skip that Target" })
     );
 
-    expect(
-      await screen.findByText(
-        "pdf-tools was installed in Claude Code and Cursor. release-notes was installed in Claude Code."
-      )
-    ).toHaveRole("status");
+    expect(await findActiveTargets("pdf-tools")).toEqual([
+      "Claude Code",
+      "Cursor",
+    ]);
+    expect(await findActiveTargets("release-notes")).toEqual(["Claude Code"]);
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
   });
 
@@ -531,11 +530,8 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await filesIn(pdf)).toEqual(own);
     await user.click(screen.getByRole("checkbox", { name: "Claude Code" }));
     await resolveBoth();
-    expect(
-      await screen.findByText(
-        "pdf-tools was installed in Cursor. release-notes was added to your Library."
-      )
-    ).toHaveRole("status");
+    expect(await findActiveTargets("pdf-tools")).toEqual(["Cursor"]);
+    expect(await findActiveTargets("release-notes")).toEqual([]);
     expect(await filesIn(pdf)).toEqual(pdfToolsFiles);
     expect(await filesIn(notes)).toEqual(own);
   });
@@ -566,9 +562,7 @@ describe("Add Skill from a multi-skill Source", () => {
         })
       );
     }
-    expect(
-      await screen.findByText("pdf-tools was installed in Cursor.")
-    ).toHaveRole("status");
+    expect(await findActiveTargets("pdf-tools")).toEqual(["Cursor"]);
     expect((await readdir(skillsFolder)).toSorted()).toEqual(
       sameFolder ? ["pdf-tools"] : ["PDF-Tools", "pdf-tools"]
     );
@@ -655,12 +649,10 @@ describe("Add Skill from a multi-skill Source", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
-    expect(
-      await screen.findByText(
-        "pdf-tools and release-notes were installed in Claude Code."
-      )
-    ).toHaveRole("status");
-    const installed = screen.getByRole("listitem", { name: "pdf-tools" });
+    for (const name of ["pdf-tools", "release-notes"]) {
+      expect(await findActiveTargets(name)).toEqual(["Claude Code"]);
+    }
+    const installed = await findManagedSkillRow("pdf-tools");
     expect(
       within(installed).getByText("Experimental PDF tools.")
     ).toBeInTheDocument();

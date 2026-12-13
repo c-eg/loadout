@@ -3,7 +3,6 @@ import { computed, ref, shallowRef, useId } from "vue";
 import type {
   BuiltInTargetId,
   InstallSkillRequest,
-  LibrarySkill,
   SkillPreview,
   SourcePreview,
   Target,
@@ -45,7 +44,7 @@ type AddSkillState =
   | { step: "installing"; preview: SourcePreview; enabledTargets: Target[] };
 
 const emit = defineEmits<{
-  added: [skills: LibrarySkill[]];
+  added: [];
   cancel: [];
 }>();
 
@@ -167,10 +166,8 @@ async function installChosen(
 ) {
   state.value = { step: "installing", preview, enabledTargets };
   try {
-    emit(
-      "added",
-      await bridge.installSkills(requestsFor(installation, choices))
-    );
+    await bridge.installSkills(requestsFor(installation, choices));
+    emit("added");
   } catch (error) {
     showInstallProblem(preview, enabledTargets, installation, error);
   }

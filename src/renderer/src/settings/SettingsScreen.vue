@@ -156,7 +156,7 @@ function openGitHub() {
           <button type="button" class="secondary-button" @click="copyCode">
             Copy code
           </button>
-          <span role="status" class="status-message">{{ feedback }}</span>
+          <span role="status" class="inline-feedback">{{ feedback }}</span>
         </div>
         <div class="github-actions">
           <button type="button" class="primary-button" @click="openGitHub">

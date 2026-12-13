@@ -323,9 +323,7 @@ h2 {
   background: var(--danger-surface);
 }
 
-.status-message {
-  margin: 0;
-  min-height: 1.5em;
+.inline-feedback {
   color: var(--text-muted);
 }
 

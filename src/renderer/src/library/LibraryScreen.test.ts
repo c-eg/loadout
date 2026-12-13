@@ -33,13 +33,12 @@ describe("turning a Skill on or off per Target", () => {
     ).toBeChecked();
     await user.click(within(row).getByRole("switch", { name: "Cursor" }));
 
-    expect(
-      await screen.findByText("pdf-tools is no longer active in Cursor.")
-    ).toHaveRole("status");
     const updatedRow = await findSkillRow("pdf-tools");
-    expect(
-      within(updatedRow).getByRole("switch", { name: "Cursor" })
-    ).not.toBeChecked();
+    await vi.waitFor(() =>
+      expect(
+        within(updatedRow).getByRole("switch", { name: "Cursor" })
+      ).not.toBeChecked()
+    );
     expect(
       within(updatedRow).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -60,13 +59,12 @@ describe("turning a Skill on or off per Target", () => {
     ).toBeInTheDocument();
     await user.click(within(row).getByRole("switch", { name: "Claude Code" }));
 
-    expect(
-      await screen.findByText("pdf-tools is now active in Claude Code.")
-    ).toHaveRole("status");
     const updatedRow = await findSkillRow("pdf-tools");
-    expect(
-      within(updatedRow).getByRole("switch", { name: "Claude Code" })
-    ).toBeChecked();
+    await vi.waitFor(() =>
+      expect(
+        within(updatedRow).getByRole("switch", { name: "Claude Code" })
+      ).toBeChecked()
+    );
     expect(
       within(updatedRow).queryByText("Not active in any Target")
     ).not.toBeInTheDocument();
@@ -97,15 +95,15 @@ describe("turning a Skill on or off per Target", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(
-      await screen.findByText(
-        "Skipped Cursor. Its Unmanaged Skill pdf-tools was left as it is."
-      )
-    ).toHaveRole("status");
-    expect(
       within(await findSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     ).not.toBeChecked();
+    expect(
+      within(await findUnmanagedSkills()).getByRole("listitem", {
+        name: "pdf-tools in Cursor",
+      })
+    ).toBeInTheDocument();
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
   });
 
@@ -131,14 +129,13 @@ describe("turning a Skill on or off per Target", () => {
       })
     );
 
+    const row = await findSkillRow("pdf-tools");
+    await vi.waitFor(() =>
+      expect(within(row).getByRole("switch", { name: "Cursor" })).toBeChecked()
+    );
     expect(
-      await screen.findByText("pdf-tools is now active in Cursor.")
-    ).toHaveRole("status");
-    expect(
-      within(await findSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
-      })
-    ).toBeChecked();
+      screen.queryByRole("region", { name: "Unmanaged Skills" })
+    ).not.toBeInTheDocument();
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
   });
 
@@ -193,7 +190,6 @@ describe("when a change can't be made", () => {
         name: "Cursor",
       })
     ).toBeChecked();
-    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("explains why an Unmanaged Skill's folder couldn't be opened", async () => {
@@ -276,13 +272,13 @@ describe("removing a Skill from the Library", () => {
     );
 
     expect(
-      await screen.findByText("pdf-tools was removed from your Library.")
-    ).toHaveRole("status");
-    expect(
-      screen.getByText(
+      await screen.findByText(
         "Your Library is empty. Add a Skill from GitHub to get started."
       )
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("listitem", { name: "pdf-tools" })
+    ).not.toBeInTheDocument();
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
   });
@@ -404,12 +400,11 @@ describe("Unmanaged Skills", () => {
       })
     );
 
-    expect(
-      await screen.findByText("notes was removed from Claude Code.")
-    ).toHaveRole("status");
-    expect(
-      screen.queryByRole("region", { name: "Unmanaged Skills" })
-    ).not.toBeInTheDocument();
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: "Unmanaged Skills" })
+      ).not.toBeInTheDocument()
+    );
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
   });
 });

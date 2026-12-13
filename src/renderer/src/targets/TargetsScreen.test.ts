@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { renderLoadout } from "../testing/render-loadout";
 
@@ -56,10 +56,7 @@ describe("Targets screen", () => {
     });
     expect(claudeCodeSwitch).not.toBeChecked();
     await user.click(claudeCodeSwitch);
-    expect(await screen.findByText("Claude Code is now enabled.")).toHaveRole(
-      "status"
-    );
-    expect(claudeCodeSwitch).toBeChecked();
+    await vi.waitFor(() => expect(claudeCodeSwitch).toBeChecked());
     unmount();
     await openTargetsScreen();
 
@@ -85,6 +82,34 @@ describe("Targets screen", () => {
       "loadout couldn't save your choice for Claude Code: the disk is full"
     );
     expect(claudeCodeSwitch).not.toBeChecked();
+  });
+
+  it("clears the explanation once a later choice is saved", async () => {
+    await sandbox.installAiTool("claude-code");
+    const engine = sandbox.launchEngine();
+    let attempts = 0;
+    const user = userEvent.setup();
+    await openTargetsScreen({
+      ...engine,
+      setTargetEnabled: (targetId, enabled) => {
+        attempts += 1;
+        return attempts === 1
+          ? Promise.reject(new Error("the disk is full"))
+          : engine.setTargetEnabled(targetId, enabled);
+      },
+    });
+    const claudeCodeSwitch = await screen.findByRole("switch", {
+      name: "Enable Claude Code",
+    });
+    await user.click(claudeCodeSwitch);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "the disk is full"
+    );
+
+    await user.click(claudeCodeSwitch);
+
+    await vi.waitFor(() => expect(claudeCodeSwitch).toBeChecked());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("explains why when loadout cannot look for AI tools", async () => {
