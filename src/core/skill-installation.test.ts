@@ -325,8 +325,8 @@ describe("installing a Skill", () => {
         description: "Fill in and merge PDF forms.",
         source: preview.source,
         activeTargets: [
-          { id: "claude-code", name: "Claude Code" },
-          { id: "cursor", name: "Cursor" },
+          { id: "claude-code", name: "Claude Code", copy: "synced" },
+          { id: "cursor", name: "Cursor", copy: "synced" },
         ],
       },
     ]);
@@ -368,7 +368,9 @@ describe("installing a Skill", () => {
           commitSha,
           treeSha,
         },
-        activeTargets: [{ id: "claude-code", name: "Claude Code" }],
+        activeTargets: [
+          { id: "claude-code", name: "Claude Code", copy: "synced" },
+        ],
       },
     ]);
   });
@@ -555,7 +557,7 @@ describe("installing a Skill", () => {
     ]);
 
     expect(installed?.activeTargets).toEqual([
-      { id: "claude-code", name: "Claude Code" },
+      { id: "claude-code", name: "Claude Code", copy: "synced" },
     ]);
     expect(
       await filesIn(join(skillsFolderOf("claude-code"), "pdf-tools"))

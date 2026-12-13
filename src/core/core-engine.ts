@@ -2,12 +2,15 @@ import { lstat, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { messageOf } from "../shared/error-message";
 import type {
+  ActiveTarget,
   BuiltInTargetId,
   CoreEngine,
   GitHubAccount,
   InstallSkillRequest,
   LibrarySkill,
   Target,
+  TargetCopyReference,
+  TargetCopyState,
   TargetPause,
   UnmanagedCollision,
   UnmanagedSkill,
@@ -18,7 +21,9 @@ import type { HostEnvironment } from "./host-environment";
 import {
   isPlacedIn,
   openLibraryManifestFile,
+  placementIn,
   type ManagedSkill,
+  type SkillPlacement,
 } from "./library/library-manifest-file";
 import { assertNewToLibrary } from "./library/library-status";
 import { createSerialQueue } from "./serial-queue";
@@ -49,6 +54,7 @@ import {
   openTargetSettingsFile,
   type TargetSettings,
 } from "./targets/target-settings-file";
+import { checkCopyFolder } from "./targets/target-copies";
 import { findUnmanagedSkills } from "./targets/unmanaged-skills";
 
 export interface CoreEngineOptions {
@@ -163,17 +169,55 @@ function inspectValidSkill(files: SkillFile[]): InspectedSkill {
   return inspection.skill;
 }
 
-function toLibrarySkill(skill: ManagedSkill): LibrarySkill {
-  const placedTargetIds = new Set(
-    skill.placements.map((placement) => placement.targetId)
+function requirePlacement(skill: ManagedSkill, target: Target): SkillPlacement {
+  const placement = placementIn(skill, target.id);
+  if (!placement) {
+    throw new Error(`${skill.name} isn't active in ${target.name}.`);
+  }
+  return placement;
+}
+
+async function checkPlacedCopy(
+  skill: ManagedSkill,
+  target: Target
+): Promise<TargetCopyState> {
+  return checkCopyFolder(
+    join(target.skillsFolder, skill.name),
+    requirePlacement(skill, target).contentHash
+  );
+}
+
+function modifiedCopyError(
+  target: Target,
+  skillName: string,
+  change: "overwrite" | "delete"
+): Error {
+  return new Error(
+    `${target.name}'s copy of ${skillName} has changes made outside loadout, and loadout won't ${change} them unless you choose to.`
+  );
+}
+
+async function describeLibrarySkill(
+  skill: ManagedSkill,
+  enabledTargets: readonly Target[]
+): Promise<LibrarySkill> {
+  const activeTargets = await Promise.all(
+    builtInTargetPresets
+      .filter((preset) => isPlacedIn(skill, preset.id))
+      .map(async ({ id, name }): Promise<ActiveTarget> => {
+        const target = enabledTargets.find((candidate) => candidate.id === id);
+        return {
+          id,
+          name,
+          copy: target ? await checkPlacedCopy(skill, target) : "not-checked",
+        };
+      })
   );
   return {
     name: skill.name,
     description: skill.description,
     source: skill.source,
-    activeTargets: builtInTargetPresets
-      .filter((preset) => placedTargetIds.has(preset.id))
-      .map(({ id, name }) => ({ id, name })),
+    activeTargets,
   };
 }
 
@@ -299,6 +343,57 @@ export function createCoreEngine({
       throw new Error(`There's no Skill named ${skillName} in your Library.`);
     }
     return skill;
+  }
+
+  async function resolveSkillInTarget({
+    skillName,
+    targetId,
+  }: TargetCopyReference): Promise<{ skill: ManagedSkill; target: Target }> {
+    const skill = await requireLibrarySkill(skillName);
+    const target = await enabledTarget(targetId, await loadTargetSnapshot());
+    return { skill, target };
+  }
+
+  async function placeLibraryCopy(
+    skill: ManagedSkill,
+    target: Target,
+    mode: SkillFolderPlacementMode
+  ): Promise<void> {
+    const files = await readSkillFolder(join(libraryFolder, skill.name));
+    const placement = {
+      targetId: target.id,
+      contentHash: hashSkillFiles(files),
+    };
+    await placeCopies(
+      [
+        {
+          parentFolder: target.skillsFolder,
+          skillName: skill.name,
+          files,
+          mode,
+        },
+      ],
+      () => libraryManifest.addPlacement(skill.name, placement)
+    );
+  }
+
+  async function describeLibrarySkills(
+    skills: ManagedSkill[]
+  ): Promise<LibrarySkill[]> {
+    const enabledTargets = await listEnabledTargets();
+    return Promise.all(
+      skills.map((skill) => describeLibrarySkill(skill, enabledTargets))
+    );
+  }
+
+  async function describeLibrarySkillNamed(
+    skillName: string
+  ): Promise<LibrarySkill> {
+    const [skill, enabledTargets] = await Promise.all([
+      requireLibrarySkill(skillName),
+      listEnabledTargets(),
+    ]);
+    return describeLibrarySkill(skill, enabledTargets);
   }
 
   async function findUnmanagedSkill({
@@ -427,7 +522,7 @@ export function createCoreEngine({
         await placeCopies(plannedCopies, () =>
           libraryManifest.addSkills(skills)
         );
-        return skills.map(toLibrarySkill);
+        return describeLibrarySkills(skills);
       });
     },
 
@@ -438,54 +533,31 @@ export function createCoreEngine({
 
     async listLibrarySkills() {
       const manifest = await libraryManifest.read();
-      return manifest.listSkills().map(toLibrarySkill);
+      return describeLibrarySkills(manifest.listSkills());
     },
 
     setSkillActiveInTarget(change) {
       return runChangesSerially(async () => {
-        const skill = await requireLibrarySkill(change.skillName);
-        const target = await enabledTarget(
-          change.targetId,
-          await loadTargetSnapshot()
-        );
+        const { skill, target } = await resolveSkillInTarget(change);
         if (isPlacedIn(skill, target.id) === change.active) {
-          return toLibrarySkill(skill);
+          return describeLibrarySkillNamed(skill.name);
         }
         if (!change.active) {
+          const copy = await checkPlacedCopy(skill, target);
+          if (copy === "modified" && !change.deleteModifiedCopy) {
+            throw modifiedCopyError(target, skill.name, "delete");
+          }
           await removeSkillFolder(join(target.skillsFolder, skill.name));
           await libraryManifest.removePlacement(skill.name, target.id);
-          return toLibrarySkill({
-            ...skill,
-            placements: skill.placements.filter(
-              (placement) => placement.targetId !== target.id
-            ),
-          });
+          return describeLibrarySkillNamed(skill.name);
         }
         const mode = await choosePlacementMode(
           target,
           skill.name,
           change.overwriteUnmanagedSkill ?? false
         );
-        const files = await readSkillFolder(join(libraryFolder, skill.name));
-        const placement = {
-          targetId: target.id,
-          contentHash: hashSkillFiles(files),
-        };
-        await placeCopies(
-          [
-            {
-              parentFolder: target.skillsFolder,
-              skillName: skill.name,
-              files,
-              mode,
-            },
-          ],
-          () => libraryManifest.addPlacement(skill.name, placement)
-        );
-        return toLibrarySkill({
-          ...skill,
-          placements: [...skill.placements, placement],
-        });
+        await placeLibraryCopy(skill, target, mode);
+        return describeLibrarySkillNamed(skill.name);
       });
     },
 
@@ -495,13 +567,58 @@ export function createCoreEngine({
         const placedTargets = (await listEnabledTargets()).filter((target) =>
           isPlacedIn(skill, target.id)
         );
+        const copies = await Promise.all(
+          placedTargets.map(async (target) => ({
+            target,
+            modified: (await checkPlacedCopy(skill, target)) === "modified",
+          }))
+        );
         await Promise.all(
-          placedTargets.map((target) =>
-            removeSkillFolder(join(target.skillsFolder, skill.name))
-          )
+          copies
+            .filter(({ modified }) => !modified)
+            .map(({ target }) =>
+              removeSkillFolder(join(target.skillsFolder, skill.name))
+            )
         );
         await libraryManifest.removeSkill(skill.name);
         await removeSkillFolder(join(libraryFolder, skill.name));
+        return {
+          keptModifiedCopies: copies
+            .filter(({ modified }) => modified)
+            .map(({ target: { id, name } }) => ({ id, name })),
+        };
+      });
+    },
+
+    async checkTargetCopy(copy) {
+      const { skill, target } = await resolveSkillInTarget(copy);
+      return checkPlacedCopy(skill, target);
+    },
+
+    restoreTargetCopy(restore) {
+      return runChangesSerially(async () => {
+        const { skill, target } = await resolveSkillInTarget(restore);
+        const copy = await checkPlacedCopy(skill, target);
+        if (copy === "modified" && !restore.overwriteModifiedCopy) {
+          throw modifiedCopyError(target, skill.name, "overwrite");
+        }
+        if (copy !== "synced") {
+          await placeLibraryCopy(
+            skill,
+            target,
+            copy === "missing" ? "create" : "restore"
+          );
+        }
+        return describeLibrarySkillNamed(skill.name);
+      });
+    },
+
+    stopManagingTargetCopy(copy) {
+      return runChangesSerially(async () => {
+        const { skill, target } = await resolveSkillInTarget(copy);
+        requirePlacement(skill, target);
+        await libraryManifest.removePlacement(skill.name, target.id);
+        return describeLibrarySkillNamed(skill.name);
       });
     },
 

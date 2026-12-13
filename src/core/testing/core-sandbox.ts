@@ -40,6 +40,7 @@ export interface CoreSandbox {
     targetIds: SandboxTargetId[]
   ): Promise<LibrarySkill>;
   skillsFolderOf(targetId: SandboxTargetId): string;
+  skillFolderIn(targetId: SandboxTargetId, skillName: string): string;
   seedTargetFolder(
     targetId: SandboxTargetId,
     folderName: string,
@@ -159,6 +160,9 @@ export function useCoreSandbox(): CoreSandbox {
     },
     skillsFolderOf(targetId) {
       return join(aiToolConfigFolder(targetId), "skills");
+    },
+    skillFolderIn(targetId, skillName) {
+      return join(sandbox.skillsFolderOf(targetId), skillName);
     },
     async seedTargetFolder(targetId, folderName, files) {
       const folder = join(sandbox.skillsFolderOf(targetId), folderName);

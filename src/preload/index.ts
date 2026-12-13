@@ -37,6 +37,12 @@ const loadoutBridge: LoadoutBridge = {
     invoke(loadoutBridgeChannels.setSkillActiveInTarget, change),
   removeSkillFromLibrary: (skillName) =>
     invoke(loadoutBridgeChannels.removeSkillFromLibrary, skillName),
+  checkTargetCopy: (copy) =>
+    invoke(loadoutBridgeChannels.checkTargetCopy, copy),
+  restoreTargetCopy: (restore) =>
+    invoke(loadoutBridgeChannels.restoreTargetCopy, restore),
+  stopManagingTargetCopy: (copy) =>
+    invoke(loadoutBridgeChannels.stopManagingTargetCopy, copy),
   findUnmanagedCollisions: (skillNames, targetIds) =>
     invoke(
       loadoutBridgeChannels.findUnmanagedCollisions,

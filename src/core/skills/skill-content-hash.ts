@@ -3,13 +3,22 @@ import type { SkillFile } from "../sources/source-adapter";
 
 const hashAlgorithm = "sha256";
 
+// Finder and Explorer drop these into folders people merely browse.
+const osMetadataFileNames = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
+
+function isOsMetadataFile(file: SkillFile): boolean {
+  const fileName = file.path.slice(file.path.lastIndexOf("/") + 1);
+  return osMetadataFileNames.has(fileName.toLowerCase());
+}
+
 function byPath(a: SkillFile, b: SkillFile): number {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
 export function hashSkillFiles(files: SkillFile[]): string {
   const skillHash = createHash(hashAlgorithm);
-  for (const file of files.toSorted(byPath)) {
+  const skillFiles = files.filter((file) => !isOsMetadataFile(file));
+  for (const file of skillFiles.toSorted(byPath)) {
     const fileHash = createHash(hashAlgorithm)
       .update(file.content)
       .digest("hex");

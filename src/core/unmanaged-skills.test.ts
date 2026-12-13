@@ -281,7 +281,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       },
     ]);
 
-    expect(installed?.activeTargets).toEqual([cursor]);
+    expect(installed?.activeTargets).toEqual([{ ...cursor, copy: "synced" }]);
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([
       "pdf-tools",
     ]);
@@ -347,7 +347,10 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       overwriteUnmanagedSkill: true,
     });
 
-    expect(updated.activeTargets).toEqual([claudeCode, cursor]);
+    expect(updated.activeTargets).toEqual([
+      { ...claudeCode, copy: "synced" },
+      { ...cursor, copy: "synced" },
+    ]);
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
     expect(await engine.listUnmanagedSkills()).toEqual([]);
   });

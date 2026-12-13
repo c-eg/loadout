@@ -7,8 +7,8 @@ import { pdfToolsFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
-const claudeCode = { id: "claude-code", name: "Claude Code" };
-const cursor = { id: "cursor", name: "Cursor" };
+const claudeCode = { id: "claude-code", name: "Claude Code", copy: "synced" };
+const cursor = { id: "cursor", name: "Cursor", copy: "synced" };
 
 describe("turning a managed Skill on or off per Target", () => {
   it("turns a Skill off in one Target by deleting only that Target's managed copy", async () => {

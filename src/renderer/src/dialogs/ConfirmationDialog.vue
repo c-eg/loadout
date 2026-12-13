@@ -6,6 +6,7 @@ withDefaults(
     title: string;
     confirmLabel: string;
     cancelLabel?: string;
+    alternativeLabel?: string;
   }>(),
   { cancelLabel: "Cancel" }
 );
@@ -13,6 +14,7 @@ withDefaults(
 const emit = defineEmits<{
   confirm: [];
   cancel: [];
+  alternative: [];
 }>();
 
 const titleId = useId();
@@ -44,6 +46,14 @@ onMounted(() => cancelButton.value?.focus());
           @click="emit('cancel')"
         >
           {{ cancelLabel }}
+        </button>
+        <button
+          v-if="alternativeLabel"
+          type="button"
+          class="secondary-button"
+          @click="emit('alternative')"
+        >
+          {{ alternativeLabel }}
         </button>
         <button type="button" class="danger-button" @click="emit('confirm')">
           {{ confirmLabel }}

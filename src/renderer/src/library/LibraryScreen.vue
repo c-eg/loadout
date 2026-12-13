@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
+  ActiveTarget,
   LibrarySkill,
   SkillTargetChange,
   Target,
+  TargetReference,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
@@ -27,6 +29,8 @@ type Feedback =
 
 type PendingChoice =
   | { kind: "unmanaged-collision"; skill: LibrarySkill; target: Target }
+  | { kind: "turn-off-modified-copy"; skill: LibrarySkill; target: Target }
+  | { kind: "discard-modified-copy"; skill: LibrarySkill; target: Target }
   | { kind: "remove-from-library"; skill: LibrarySkill; explanation: string }
   | { kind: "remove-unmanaged-skill"; skill: UnmanagedSkill };
 
@@ -74,20 +78,24 @@ const pendingChoice = computed(() =>
     : undefined
 );
 
+async function readOverview(): Promise<LibraryOverview> {
+  const [skills, targets, unmanagedSkills] = await Promise.all([
+    bridge.listLibrarySkills(),
+    bridge.listTargets(),
+    bridge.listUnmanagedSkills(),
+  ]);
+  return {
+    skills,
+    enabledTargets: targets.filter((target) => target.enabled),
+    unmanagedSkills,
+  };
+}
+
 async function loadLibrary(feedback = noFeedback) {
   try {
-    const [skills, targets, unmanagedSkills] = await Promise.all([
-      bridge.listLibrarySkills(),
-      bridge.listTargets(),
-      bridge.listUnmanagedSkills(),
-    ]);
     state.value = {
       view: "loaded",
-      overview: {
-        skills,
-        enabledTargets: targets.filter((target) => target.enabled),
-        unmanagedSkills,
-      },
+      overview: await readOverview(),
       activity: { kind: "idle", feedback },
     };
   } catch (error) {
@@ -95,6 +103,23 @@ async function loadLibrary(feedback = noFeedback) {
       view: "failed",
       message: `loadout couldn't open your Library: ${messageOf(error)}`,
     };
+  }
+}
+
+// Target copies can change in other apps while loadout is open.
+async function refreshOverview() {
+  const shown = state.value;
+  if (shown.view !== "loaded" || shown.activity.kind !== "idle") {
+    return;
+  }
+  let overview: LibraryOverview;
+  try {
+    overview = await readOverview();
+  } catch {
+    return;
+  }
+  if (state.value === shown) {
+    state.value = { ...shown, overview };
   }
 }
 
@@ -187,6 +212,12 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
   void runChange(
     async () => {
       if (!active) {
+        if ((await bridge.checkTargetCopy(reference)) === "modified") {
+          return {
+            kind: "choosing",
+            choice: { kind: "turn-off-modified-copy", skill, target },
+          };
+        }
         return applySkillTargetChange({ ...reference, active }, target);
       }
       const collisions = await bridge.findUnmanagedCollisions(
@@ -221,6 +252,22 @@ function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
   );
 }
 
+function deleteModifiedCopy(skill: LibrarySkill, target: Target) {
+  void runChange(
+    () =>
+      applySkillTargetChange(
+        {
+          skillName: skill.name,
+          targetId: target.id,
+          active: false,
+          deleteModifiedCopy: true,
+        },
+        target
+      ),
+    describeChangeFailure(skill, target)
+  );
+}
+
 function skipTarget(skill: LibrarySkill, target: Target) {
   settle({
     kind: "status",
@@ -228,21 +275,70 @@ function skipTarget(skill: LibrarySkill, target: Target) {
   });
 }
 
-function namesOf(targets: LibrarySkill["activeTargets"]): string[] {
+function restoreCopy(
+  skill: LibrarySkill,
+  target: Target,
+  overwriteModifiedCopy: boolean
+) {
+  void runChange(
+    async () => {
+      await bridge.restoreTargetCopy({
+        skillName: skill.name,
+        targetId: target.id,
+        overwriteModifiedCopy,
+      });
+      return done(
+        `${skill.name} in ${target.name} was restored from your Library.`
+      );
+    },
+    (message) =>
+      `loadout couldn't restore ${skill.name} in ${target.name}: ${message}`
+  );
+}
+
+function keepLocalCopy(skill: LibrarySkill, target: Target) {
+  void runChange(
+    async () => {
+      await bridge.stopManagingTargetCopy({
+        skillName: skill.name,
+        targetId: target.id,
+      });
+      return done(
+        `loadout stopped managing ${skill.name} in ${target.name} and left its files as they are.`
+      );
+    },
+    describeChangeFailure(skill, target)
+  );
+}
+
+function namesOf(targets: TargetReference[]): string[] {
   return targets.map((target) => target.name);
 }
 
-function explainRemovalFromLibrary(
+function namesWithCopy(
   skill: LibrarySkill,
-  enabledTargets: Target[]
-): string {
-  const enabledTargetIds = new Set(enabledTargets.map((target) => target.id));
-  const removedFrom = namesOf(
-    skill.activeTargets.filter((target) => enabledTargetIds.has(target.id))
-  );
-  const keptIn = namesOf(
-    skill.activeTargets.filter((target) => !enabledTargetIds.has(target.id))
-  );
+  copy: ActiveTarget["copy"]
+): string[] {
+  return namesOf(skill.activeTargets.filter((target) => target.copy === copy));
+}
+
+function describeModifiedCopiesLeftOnDisk(
+  targetNames: string[],
+  outcome: "will leave" | "left"
+): string[] {
+  if (targetNames.length === 0) {
+    return [];
+  }
+  return [
+    targetNames.length === 1
+      ? `Its copy in ${targetNames[0]} has changes made outside loadout, so loadout ${outcome} it on disk.`
+      : `Its copies in ${conjunction.format(targetNames)} have changes made outside loadout, so loadout ${outcome} them on disk.`,
+  ];
+}
+
+function explainRemovalFromLibrary(skill: LibrarySkill): string {
+  const removedFrom = namesWithCopy(skill, "synced");
+  const keptIn = namesWithCopy(skill, "not-checked");
   const sentences = [
     removedFrom.length > 0
       ? `loadout will delete ${skill.name} from your Library and remove its ${removedFrom.length === 1 ? "copy" : "copies"} from ${conjunction.format(removedFrom)}.`
@@ -251,6 +347,12 @@ function explainRemovalFromLibrary(
   if (skill.activeTargets.length === 0) {
     sentences.push("It isn't active in any Target.");
   }
+  sentences.push(
+    ...describeModifiedCopiesLeftOnDisk(
+      namesWithCopy(skill, "modified"),
+      "will leave"
+    )
+  );
   if (keptIn.length === 1) {
     sentences.push(
       `Its copy in ${keptIn[0]} stays on disk because ${keptIn[0]} isn't enabled.`
@@ -264,24 +366,28 @@ function explainRemovalFromLibrary(
 }
 
 function confirmRemovalFromLibrary(skill: LibrarySkill) {
-  if (state.value.view !== "loaded") {
-    return;
-  }
   askToChoose({
     kind: "remove-from-library",
     skill,
-    explanation: explainRemovalFromLibrary(
-      skill,
-      state.value.overview.enabledTargets
-    ),
+    explanation: explainRemovalFromLibrary(skill),
   });
 }
 
 function removeFromLibrary(skill: LibrarySkill) {
   void runChange(
     async () => {
-      await bridge.removeSkillFromLibrary(skill.name);
-      return done(`${skill.name} was removed from your Library.`);
+      const { keptModifiedCopies } = await bridge.removeSkillFromLibrary(
+        skill.name
+      );
+      return done(
+        [
+          `${skill.name} was removed from your Library.`,
+          ...describeModifiedCopiesLeftOnDisk(
+            namesOf(keptModifiedCopies),
+            "left"
+          ),
+        ].join(" ")
+      );
     },
     (message) =>
       `loadout couldn't remove ${skill.name} from your Library: ${message}`
@@ -336,7 +442,11 @@ async function onSkillsAdded(skills: LibrarySkill[]) {
   await loadLibrary({ kind: "status", message: describeAddedSkills(skills) });
 }
 
-onMounted(() => void loadLibrary());
+onMounted(() => {
+  window.addEventListener("focus", refreshOverview);
+  void loadLibrary();
+});
+onUnmounted(() => window.removeEventListener("focus", refreshOverview));
 </script>
 
 <template>
@@ -382,6 +492,12 @@ onMounted(() => void loadLibrary());
             :busy="working"
             @toggle="(target, active) => onToggle(skill, target, active)"
             @remove="confirmRemovalFromLibrary(skill)"
+            @discard-changes="
+              (target) =>
+                askToChoose({ kind: 'discard-modified-copy', skill, target })
+            "
+            @keep-local-copy="(target) => keepLocalCopy(skill, target)"
+            @restore="(target) => restoreCopy(skill, target, false)"
           />
         </ul>
         <UnmanagedSkillList
@@ -405,6 +521,34 @@ onMounted(() => void loadLibrary());
         overwriteUnmanagedSkill(pendingChoice.skill, pendingChoice.target)
       "
     />
+    <ConfirmationDialog
+      v-else-if="pendingChoice?.kind === 'turn-off-modified-copy'"
+      :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside loadout`"
+      alternative-label="Keep local copy (stop managing)"
+      confirm-label="Delete and turn off"
+      @confirm="deleteModifiedCopy(pendingChoice.skill, pendingChoice.target)"
+      @alternative="keepLocalCopy(pendingChoice.skill, pendingChoice.target)"
+      @cancel="settle(noFeedback)"
+    >
+      <p>
+        Turning {{ pendingChoice.skill.name }} off in
+        {{ pendingChoice.target.name }} deletes that copy, including those
+        changes. Keep the local copy instead to stop managing it and leave its
+        files as they are.
+      </p>
+    </ConfirmationDialog>
+    <ConfirmationDialog
+      v-else-if="pendingChoice?.kind === 'discard-modified-copy'"
+      :title="`Discard the changes to ${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name}?`"
+      confirm-label="Discard changes"
+      @confirm="restoreCopy(pendingChoice.skill, pendingChoice.target, true)"
+      @cancel="settle(noFeedback)"
+    >
+      <p>
+        loadout will replace it with the copy in your Library. This permanently
+        deletes the changes made to it outside loadout.
+      </p>
+    </ConfirmationDialog>
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'remove-from-library'"
       :title="`Remove ${pendingChoice.skill.name} from your Library?`"
