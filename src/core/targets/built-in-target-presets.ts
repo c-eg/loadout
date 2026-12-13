@@ -1,9 +1,21 @@
 import type { BuiltInTargetId } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 
+export type SkillsFolderEnvVar =
+  | "CLAUDE_CONFIG_DIR"
+  | "GEMINI_CLI_HOME"
+  | "OPENCODE_CONFIG_DIR"
+  | "XDG_CONFIG_HOME";
+
+export interface SkillsFolderEnvOverride {
+  envVar: SkillsFolderEnvVar;
+  defaultSkillsFolder: string;
+}
+
 export interface ResolvedTargetPaths {
   skillsFolder: string;
   detectionPaths: string[];
+  skillsFolderEnvOverride?: SkillsFolderEnvOverride;
 }
 
 export interface BuiltInTargetPreset {
@@ -13,9 +25,19 @@ export interface BuiltInTargetPreset {
   resolvePaths(host: HostEnvironment): ResolvedTargetPaths;
 }
 
+export interface ResolvedBuiltInTarget {
+  preset: BuiltInTargetPreset;
+  paths: ResolvedTargetPaths;
+}
+
 interface PathHelpers {
   join(...segments: string[]): string;
   home(...segments: string[]): string;
+}
+
+interface ResolvedConfigDir {
+  configDir: string;
+  skillsFolderEnvOverride?: SkillsFolderEnvOverride;
 }
 
 const windsurfReleaseChannels = [
@@ -43,31 +65,56 @@ function pathHelpersFor(host: HostEnvironment): PathHelpers {
   return { join, home: (...segments) => join(host.homeDir, ...segments) };
 }
 
+function buildTargetPaths(
+  skillsFolder: string,
+  detectionPaths: string[],
+  skillsFolderEnvOverride?: SkillsFolderEnvOverride
+): ResolvedTargetPaths {
+  return skillsFolderEnvOverride
+    ? { skillsFolder, detectionPaths, skillsFolderEnvOverride }
+    : { skillsFolder, detectionPaths };
+}
+
 function configDirPreset(
   id: BuiltInTargetId,
   name: string,
-  resolveConfigDir: (paths: PathHelpers, env: HostEnvironment["env"]) => string
+  resolveConfigDir: (
+    paths: PathHelpers,
+    env: HostEnvironment["env"]
+  ) => ResolvedConfigDir
 ): BuiltInTargetPreset {
   return {
     id,
     name,
     resolvePaths(host) {
       const paths = pathHelpersFor(host);
-      const configDir = resolveConfigDir(paths, host.env);
-      return {
-        skillsFolder: paths.join(configDir, "skills"),
-        detectionPaths: [configDir],
-      };
+      const { configDir, skillsFolderEnvOverride } = resolveConfigDir(
+        paths,
+        host.env
+      );
+      return buildTargetPaths(
+        paths.join(configDir, "skills"),
+        [configDir],
+        skillsFolderEnvOverride
+      );
     },
   };
 }
 
 export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
-  configDirPreset(
-    "claude-code",
-    "Claude Code",
-    ({ home }, env) => env.CLAUDE_CONFIG_DIR ?? home(".claude")
-  ),
+  configDirPreset("claude-code", "Claude Code", ({ home }, env) => {
+    const defaultConfigDir = home(".claude");
+    if (env.CLAUDE_CONFIG_DIR !== undefined) {
+      return {
+        configDir: env.CLAUDE_CONFIG_DIR,
+        skillsFolderEnvOverride: {
+          envVar: "CLAUDE_CONFIG_DIR",
+          defaultSkillsFolder: home(".claude", "skills"),
+        },
+      };
+    }
+    return { configDir: defaultConfigDir };
+  }),
   {
     id: "codex",
     name: "OpenAI Codex",
@@ -75,10 +122,9 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       "Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.",
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
-      return {
-        skillsFolder: home(".agents", "skills"),
-        detectionPaths: [host.env.CODEX_HOME ?? home(".codex")],
-      };
+      return buildTargetPaths(home(".agents", "skills"), [
+        host.env.CODEX_HOME ?? home(".codex"),
+      ]);
     },
   },
   {
@@ -86,33 +132,40 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     name: "Cursor",
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
-      return {
-        skillsFolder: home(".cursor", "skills"),
-        detectionPaths: [home(".cursor"), home(".grok")],
-      };
+      return buildTargetPaths(home(".cursor", "skills"), [
+        home(".cursor"),
+        home(".grok"),
+      ]);
     },
   },
-  configDirPreset("github-copilot", "GitHub Copilot", ({ home }) =>
-    home(".copilot")
-  ),
+  configDirPreset("github-copilot", "GitHub Copilot", ({ home }) => ({
+    configDir: home(".copilot"),
+  })),
   {
     id: "gemini-cli",
     name: "Gemini CLI",
     resolvePaths(host) {
       const { join, home } = pathHelpersFor(host);
+      const defaultBaseDir = home(".gemini");
       const baseDir = host.env.GEMINI_CLI_HOME
         ? join(host.env.GEMINI_CLI_HOME, ".gemini")
-        : home(".gemini");
+        : defaultBaseDir;
       const detectionPaths = geminiCliExclusiveMarkers.map((marker) =>
         join(baseDir, marker)
       );
       if (host.platform === "darwin") {
         detectionPaths.push(home(".cache", ".gemini"));
       }
-      return {
-        skillsFolder: join(baseDir, "skills"),
+      return buildTargetPaths(
+        join(baseDir, "skills"),
         detectionPaths,
-      };
+        host.env.GEMINI_CLI_HOME
+          ? {
+              envVar: "GEMINI_CLI_HOME",
+              defaultSkillsFolder: join(defaultBaseDir, "skills"),
+            }
+          : undefined
+      );
     },
   },
   {
@@ -120,16 +173,13 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     name: "Google Antigravity",
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
-      return {
-        skillsFolder: home(".gemini", "config", "skills"),
-        detectionPaths: [
-          home(".gemini", "config"),
-          home(".gemini", "antigravity"),
-          home(".gemini", "antigravity-cli"),
-          home(".gemini", "antigravity-ide"),
-          home(".gemini", "bin"),
-        ],
-      };
+      return buildTargetPaths(home(".gemini", "config", "skills"), [
+        home(".gemini", "config"),
+        home(".gemini", "antigravity"),
+        home(".gemini", "antigravity-cli"),
+        home(".gemini", "antigravity-ide"),
+        home(".gemini", "bin"),
+      ]);
     },
   },
   {
@@ -144,17 +194,33 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       const windsurfConfigDirs = windsurfReleaseChannels.map((channel) =>
         home(".codeium", channel)
       );
-      return {
-        skillsFolder: join(configDir, "skills"),
-        detectionPaths: [configDir, ...windsurfConfigDirs],
-      };
+      return buildTargetPaths(join(configDir, "skills"), [
+        configDir,
+        ...windsurfConfigDirs,
+      ]);
     },
   },
-  configDirPreset(
-    "opencode",
-    "OpenCode",
-    ({ join, home }, env) =>
-      env.OPENCODE_CONFIG_DIR ??
-      join(env.XDG_CONFIG_HOME ?? home(".config"), "opencode")
-  ),
+  configDirPreset("opencode", "OpenCode", ({ join, home }, env) => {
+    const defaultConfigDir = join(home(".config"), "opencode");
+    const defaultSkillsFolder = join(defaultConfigDir, "skills");
+    if (env.OPENCODE_CONFIG_DIR !== undefined) {
+      return {
+        configDir: env.OPENCODE_CONFIG_DIR,
+        skillsFolderEnvOverride: {
+          envVar: "OPENCODE_CONFIG_DIR",
+          defaultSkillsFolder,
+        },
+      };
+    }
+    if (env.XDG_CONFIG_HOME !== undefined) {
+      return {
+        configDir: join(env.XDG_CONFIG_HOME, "opencode"),
+        skillsFolderEnvOverride: {
+          envVar: "XDG_CONFIG_HOME",
+          defaultSkillsFolder,
+        },
+      };
+    }
+    return { configDir: defaultConfigDir };
+  }),
 ];

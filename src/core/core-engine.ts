@@ -1,6 +1,12 @@
 import { lstat, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import type { BuiltInTargetId, CoreEngine, LibrarySkill, Target } from "./api";
+import type {
+  BuiltInTargetId,
+  CoreEngine,
+  LibrarySkill,
+  Target,
+  TargetPause,
+} from "./api";
 import type { HostEnvironment } from "./host-environment";
 import {
   openLibraryManifestFile,
@@ -13,8 +19,9 @@ import { inspectSkill, type InspectedSkill } from "./skills/skill-inspector";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import {
   builtInTargetPresets,
-  type BuiltInTargetPreset,
+  type ResolvedBuiltInTarget,
 } from "./targets/built-in-target-presets";
+import { detectSkillsFolderClashes } from "./targets/skills-folder-clashes";
 import {
   openTargetSettingsFile,
   type TargetSettings,
@@ -24,6 +31,12 @@ export interface CoreEngineOptions {
   dataDir: string;
   host: HostEnvironment;
   sourceAdapter: SourceAdapter;
+}
+
+interface TargetSnapshot {
+  resolvedTargets: ResolvedBuiltInTarget[];
+  settings: TargetSettings;
+  clashes: ReadonlyMap<BuiltInTargetId, TargetPause>;
 }
 
 async function targetMarkerExists(path: string): Promise<boolean> {
@@ -55,14 +68,17 @@ async function removeFolders(folders: string[]): Promise<void> {
   );
 }
 
-function findBuiltInPreset(targetId: string): BuiltInTargetPreset {
-  const preset = builtInTargetPresets.find(
-    (candidate) => candidate.id === targetId
+function resolveTargetById(
+  resolvedTargets: readonly ResolvedBuiltInTarget[],
+  targetId: string
+): ResolvedBuiltInTarget {
+  const entry = resolvedTargets.find(
+    (candidate) => candidate.preset.id === targetId
   );
-  if (!preset) {
+  if (!entry) {
     throw new Error(`Unknown Target: ${targetId}`);
   }
-  return preset;
+  return entry;
 }
 
 function inspectValidSkill(files: SkillFile[]): InspectedSkill {
@@ -87,6 +103,52 @@ function toLibrarySkill(skill: ManagedSkill): LibrarySkill {
   };
 }
 
+async function describeTarget(
+  { preset, paths }: ResolvedBuiltInTarget,
+  settings: TargetSettings,
+  pause?: TargetPause
+): Promise<Target> {
+  const { skillsFolder, detectionPaths } = paths;
+  const detected = await anyTargetMarkerExists(detectionPaths);
+  const base = {
+    id: preset.id,
+    name: preset.name,
+    skillsFolder,
+    detected,
+    ...(preset.sharedSkillsNote
+      ? { sharedSkillsNote: preset.sharedSkillsNote }
+      : {}),
+  };
+  if (pause) {
+    return { ...base, enabled: false, pause };
+  }
+  return {
+    ...base,
+    enabled: detected && settings.isTargetEnabled(preset.id),
+  };
+}
+
+async function enabledTarget(
+  targetId: BuiltInTargetId,
+  snapshot: TargetSnapshot
+): Promise<Target> {
+  const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
+  const target = await describeTarget(
+    entry,
+    snapshot.settings,
+    snapshot.clashes.get(entry.preset.id)
+  );
+  if (target.pause) {
+    throw new Error(target.pause.explanation);
+  }
+  if (!target.enabled) {
+    throw new Error(
+      `${target.name} isn't enabled, so it can't receive Skills.`
+    );
+  }
+  return target;
+}
+
 export function createCoreEngine({
   dataDir,
   host,
@@ -99,36 +161,20 @@ export function createCoreEngine({
   const libraryFolder = join(dataDir, "library");
   const runInstallsSerially = createSerialQueue();
 
-  async function describeTarget(
-    preset: BuiltInTargetPreset,
-    settings: TargetSettings
-  ): Promise<Target> {
-    const { skillsFolder, detectionPaths } = preset.resolvePaths(host);
-    const detected = await anyTargetMarkerExists(detectionPaths);
-    const enabled = detected && settings.isTargetEnabled(preset.id);
-    return {
-      id: preset.id,
-      name: preset.name,
-      skillsFolder,
-      detected,
-      enabled,
-      ...(preset.sharedSkillsNote
-        ? { sharedSkillsNote: preset.sharedSkillsNote }
-        : {}),
-    };
+  function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
+    return builtInTargetPresets.map((preset) => ({
+      preset,
+      paths: preset.resolvePaths(host),
+    }));
   }
 
-  async function enabledTarget(
-    targetId: BuiltInTargetId,
-    settings: TargetSettings
-  ): Promise<Target> {
-    const target = await describeTarget(findBuiltInPreset(targetId), settings);
-    if (!target.enabled) {
-      throw new Error(
-        `${target.name} isn't enabled, so it can't receive Skills.`
-      );
-    }
-    return target;
+  async function loadTargetSnapshot(): Promise<TargetSnapshot> {
+    const resolvedTargets = resolveBuiltInTargets();
+    const [settings, clashes] = await Promise.all([
+      targetSettings.read(),
+      detectSkillsFolderClashes(resolvedTargets, host),
+    ]);
+    return { resolvedTargets, settings, clashes };
   }
 
   async function ensureNameIsFree(name: string, targets: Target[]) {
@@ -146,25 +192,34 @@ export function createCoreEngine({
 
   return {
     async listTargets() {
-      const settings = await targetSettings.read();
+      const { resolvedTargets, settings, clashes } = await loadTargetSnapshot();
       return Promise.all(
-        builtInTargetPresets.map((preset) => describeTarget(preset, settings))
+        resolvedTargets.map((entry) =>
+          describeTarget(entry, settings, clashes.get(entry.preset.id))
+        )
       );
     },
 
     async setTargetEnabled(targetId, enabled) {
-      const preset = findBuiltInPreset(targetId);
+      const resolvedTargets = resolveBuiltInTargets();
+      const entry = resolveTargetById(resolvedTargets, targetId);
+      const clashes = await detectSkillsFolderClashes(resolvedTargets, host);
+      const pause = clashes.get(entry.preset.id);
+      if (pause) {
+        throw new Error(pause.explanation);
+      }
       if (enabled) {
-        const { detectionPaths } = preset.resolvePaths(host);
-        if (!(await anyTargetMarkerExists(detectionPaths))) {
-          throw new Error(`Cannot enable undetected Target: ${preset.name}`);
+        if (!(await anyTargetMarkerExists(entry.paths.detectionPaths))) {
+          throw new Error(
+            `Cannot enable undetected Target: ${entry.preset.name}`
+          );
         }
       }
       const settings = await targetSettings.saveEnabledChoice(
-        preset.id,
+        entry.preset.id,
         enabled
       );
-      return describeTarget(preset, settings);
+      return describeTarget(entry, settings);
     },
 
     async previewSkill(sourceInput) {
@@ -174,10 +229,10 @@ export function createCoreEngine({
 
     installSkill({ source, targetIds }) {
       return runInstallsSerially(async () => {
-        const settings = await targetSettings.read();
+        const snapshot = await loadTargetSnapshot();
         const uniqueTargetIds = [...new Set(targetIds)];
         const targets = await Promise.all(
-          uniqueTargetIds.map((targetId) => enabledTarget(targetId, settings))
+          uniqueTargetIds.map((targetId) => enabledTarget(targetId, snapshot))
         );
         const files = await sourceAdapter.fetchPinned(source);
         const { name, description } = inspectValidSkill(files);

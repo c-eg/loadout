@@ -100,4 +100,108 @@ describe("Targets screen", () => {
       screen.queryByText("Looking for AI tools on this computer…")
     ).not.toBeInTheDocument();
   });
+
+  it("shows both built-in Targets as paused with a plain-words explanation when an override gives them the same Skills Folder", async () => {
+    const claudeDir = join(sandbox.homeDir, ".claude");
+    const sharedFolder = join(claudeDir, "skills");
+    await mkdir(claudeDir);
+    await openTargetsScreen(
+      sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: claudeDir })
+    );
+
+    const detected = await screen.findByRole("region", {
+      name: "Detected on this computer",
+    });
+    const claudeRow = within(detected).getByRole("listitem", {
+      name: "Claude Code",
+    });
+    const opencodeRow = within(detected).getByRole("listitem", {
+      name: "OpenCode",
+    });
+
+    expect(within(claudeRow).getByText("Paused")).toBeInTheDocument();
+    expect(
+      within(claudeRow).getByText(
+        `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
+      )
+    ).toBeInTheDocument();
+    expect(within(claudeRow).queryByRole("switch")).not.toBeInTheDocument();
+    expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
+
+    expect(within(opencodeRow).getByText("Paused")).toBeInTheDocument();
+    expect(
+      within(opencodeRow).getByText(
+        `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
+      )
+    ).toBeInTheDocument();
+    expect(within(opencodeRow).queryByRole("switch")).not.toBeInTheDocument();
+    expect(within(opencodeRow).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("shows both built-in Targets as paused when one Skills Folder sits inside another, even when undetected", async () => {
+    const outerFolder = join(sandbox.homeDir, ".claude", "skills");
+    await openTargetsScreen(
+      sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: outerFolder })
+    );
+
+    const others = await screen.findByRole("region", {
+      name: "Other supported AI tools",
+    });
+    const claudeRow = within(others).getByRole("listitem", {
+      name: "Claude Code",
+    });
+    const opencodeRow = within(others).getByRole("listitem", {
+      name: "OpenCode",
+    });
+
+    for (const row of [claudeRow, opencodeRow]) {
+      expect(within(row).getByText("Paused")).toBeInTheDocument();
+      expect(
+        within(row).getByText(
+          `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
+        )
+      ).toBeInTheDocument();
+      expect(within(row).queryByRole("switch")).not.toBeInTheDocument();
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    }
+  });
+
+  it("returns paused Targets to their saved enabled state once the clashing override is removed", async () => {
+    const claudeDir = join(sandbox.homeDir, ".claude");
+    await sandbox.enableTargets("claude-code");
+
+    const { unmount } = await openTargetsScreen(
+      sandbox.launchEngineWithEnv({ OPENCODE_CONFIG_DIR: claudeDir })
+    );
+    const detectedWhileClashing = await screen.findByRole("region", {
+      name: "Detected on this computer",
+    });
+    const claudeWhileClashing = within(detectedWhileClashing).getByRole(
+      "listitem",
+      { name: "Claude Code" }
+    );
+    expect(within(claudeWhileClashing).getByText("Paused")).toBeInTheDocument();
+    expect(
+      within(claudeWhileClashing).queryByRole("switch")
+    ).not.toBeInTheDocument();
+    unmount();
+
+    await openTargetsScreen();
+
+    const detectedAfterRecovery = await screen.findByRole("region", {
+      name: "Detected on this computer",
+    });
+    const claudeAfterRecovery = within(detectedAfterRecovery).getByRole(
+      "listitem",
+      { name: "Claude Code" }
+    );
+    expect(
+      within(claudeAfterRecovery).queryByText("Paused")
+    ).not.toBeInTheDocument();
+    expect(
+      within(claudeAfterRecovery).getByRole("switch", {
+        name: "Enable Claude Code",
+      })
+    ).toBeChecked();
+  });
 });
