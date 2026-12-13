@@ -12,6 +12,7 @@ import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
+import { isNewToLibrary } from "./skill-source";
 import {
   findUnmanagedCollisions,
   type UnmanagedCollision,
@@ -59,10 +60,6 @@ const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
-function canInstall(skill: SkillPreview): boolean {
-  return skill.libraryStatus.kind === "not-in-library";
-}
-
 function onlySkillIn(preview: SourcePreview): SkillPreview | undefined {
   const [skill, ...otherSkills] = preview.skills;
   return otherSkills.length === 0 && preview.rejectedFolders.length === 0
@@ -77,7 +74,7 @@ const onlySkill = computed(
   () => shownPreview.value && onlySkillIn(shownPreview.value)
 );
 const installableSkills = computed(
-  () => shownPreview.value?.skills.filter(canInstall) ?? []
+  () => shownPreview.value?.skills.filter(isNewToLibrary) ?? []
 );
 const chosenSkills = computed(() =>
   installableSkills.value.filter((skill) =>
@@ -116,7 +113,7 @@ async function findSkill() {
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets.map((target) => target.id);
-    pickedSkillNames.value = skill && canInstall(skill) ? [skill.name] : [];
+    pickedSkillNames.value = skill && isNewToLibrary(skill) ? [skill.name] : [];
     state.value = { step: "previewing", preview, enabledTargets };
   } catch (error) {
     state.value = {
@@ -149,17 +146,17 @@ function requestsFor(
     const choicesForSkill = choices.filter(
       (choice) => choice.skillName === name
     );
-    const targetIdsChosen = (overwrite: boolean) =>
-      choicesForSkill
-        .filter((choice) => choice.overwrite === overwrite)
-        .map((choice) => choice.target.id);
-    const skippedTargetIds = targetIdsChosen(false);
+    const skippedTargetIds = choicesForSkill
+      .filter((choice) => !choice.overwrite)
+      .map((choice) => choice.target.id);
     return {
       source,
       targetIds: targetIds.filter(
         (targetId) => !skippedTargetIds.includes(targetId)
       ),
-      overwriteUnmanagedSkillIn: targetIdsChosen(true),
+      overwriteUnmanagedSkillIn: choicesForSkill
+        .filter((choice) => choice.overwrite)
+        .map((choice) => choice.target.id),
     };
   });
 }

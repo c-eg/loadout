@@ -4,6 +4,7 @@ import type {
   BuiltInTargetId,
   CoreEngine,
   LibrarySkill,
+  SkillSource,
   Target,
   TargetPause,
   UnmanagedSkill,
@@ -24,14 +25,16 @@ import {
   placeSkillFolder,
   readSkillFolder,
   removeSkillFolder,
+  skillEntryPoint,
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
+import { inspectSkill, type InspectedSkill } from "./skills/skill-inspector";
 import {
-  inspectSkillFiles,
-  type InspectedSkill,
-} from "./skills/skill-inspector";
-import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
+  skillFolderNameOf,
+  type SkillFile,
+  type SourceAdapter,
+} from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
 import {
   builtInTargetPresets,
@@ -122,8 +125,15 @@ function resolveTargetById(
   return entry;
 }
 
-function inspectValidSkill(files: SkillFile[]): InspectedSkill {
-  const inspection = inspectSkillFiles(files);
+function inspectValidSkill(
+  files: SkillFile[],
+  source: SkillSource
+): InspectedSkill {
+  const inspection = inspectSkill(
+    files.map((file) => file.path),
+    files.find((file) => file.path === skillEntryPoint)?.content,
+    skillFolderNameOf(source)
+  );
   if (!inspection.valid) {
     throw new Error(inspection.problem);
   }
@@ -333,7 +343,7 @@ export function createCoreEngine({
             uniqueTargetIds.map((targetId) => enabledTarget(targetId, snapshot))
           );
           const files = await sourceAdapter.fetchPinned(source);
-          const { name, description } = inspectValidSkill(files);
+          const { name, description } = inspectValidSkill(files, source);
           assertNewToLibrary(manifest, name, source);
           if (skills.some((skill) => skill.name === name)) {
             throw new Error(

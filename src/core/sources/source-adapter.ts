@@ -1,16 +1,9 @@
-import type { SkillSource, SkillSourceRef } from "../api";
+import type { LinkedSource, SkillSource } from "../api";
 
 export interface SkillFile {
   path: string;
   content: Uint8Array;
   executable: boolean;
-}
-
-export interface LinkedSource {
-  repository: string;
-  url: string;
-  path: string;
-  ref: SkillSourceRef;
 }
 
 export type DiscoveredSkillFolder =
@@ -30,7 +23,11 @@ export function describeSourceLocation({
   repository,
   path,
 }: Pick<LinkedSource, "repository" | "path">): string {
-  return path === "" ? repository : `${repository}/${path}`;
+  return path === "" ? repository : `the ${path} folder of ${repository}`;
+}
+
+export function skillFolderNameOf({ path }: SkillSource): string | undefined {
+  return path === "" ? undefined : path.split("/").at(-1);
 }
 
 export interface SourceAdapter {

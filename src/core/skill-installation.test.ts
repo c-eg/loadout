@@ -137,7 +137,7 @@ describe("previewing a Skill from a GitHub Source", () => {
     await expect(
       sandbox.launchEngine().previewSource("acme/huge-repo")
     ).rejects.toThrow(
-      "acme/huge-repo has too many files for loadout to search for Skills. Link to the folder of the Skill you want instead."
+      "There are too many files in acme/huge-repo for loadout to search for Skills. Link to the folder of the Skill you want instead."
     );
   });
 });

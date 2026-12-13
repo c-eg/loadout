@@ -1,3 +1,5 @@
+import { skillEntryPoint } from "../skills/skill-folder";
+
 export interface GitHubLinkedLocation {
   ref: string;
   path: string;
@@ -18,7 +20,6 @@ const schemelessGitHubUrlPattern = /^(www\.)?github\.com\//i;
 const ownerPattern = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const repoPattern = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const gitSuffixPattern = /\.git$/i;
-const skillEntryPoint = "SKILL.md";
 
 function decodeSegments(segments: string[]): string[] | undefined {
   try {

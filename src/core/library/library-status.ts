@@ -23,7 +23,6 @@ export function libraryStatusOf(
   }
   return {
     kind: "name-conflict",
-    existingSource: existing.source,
     explanation: `Your Library already has a Skill named ${name} from ${describeSourceLocation(existing.source)}. Remove that Skill from your Library first if you want to install this one instead.`,
   };
 }

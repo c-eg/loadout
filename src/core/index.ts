@@ -4,6 +4,7 @@ export type {
   InstallSkillRequest,
   LibrarySkill,
   LibraryStatus,
+  LinkedSource,
   RejectedSkillFolder,
   SkillPreview,
   SkillSource,

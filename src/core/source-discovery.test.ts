@@ -161,6 +161,24 @@ describe("discovering every Skill in a multi-skill Source", () => {
     ]);
   });
 
+  it("rejects a Skill whose SKILL.md name doesn't match the folder holding it", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: { ...acmeSkillsFiles, "skills/pdf/SKILL.md": pdfToolsSkill },
+    });
+    const engine = sandbox.launchEngine();
+    const problem =
+      'The Skill name "pdf-tools" in SKILL.md doesn\'t match its folder name "pdf".';
+
+    const preview = await engine.previewSource("acme/skills");
+
+    expect(preview.rejectedFolders).toEqual([{ path: "skills/pdf", problem }]);
+    await expect(
+      engine.previewSource(
+        "https://github.com/acme/skills/tree/main/skills/pdf"
+      )
+    ).rejects.toThrow(problem);
+  });
+
   it("installs only the chosen Skills, each from its own folder and named after the Skill", async () => {
     const commit = sandbox.github.publish("acme/skills", {
       files: acmeSkillsFiles,
@@ -360,7 +378,9 @@ describe("scoping discovery to a linked folder", () => {
       sandbox
         .launchEngine()
         .previewSource("https://github.com/acme/skills/tree/main/docs")
-    ).rejects.toThrow("There's no SKILL.md file in acme/skills/docs.");
+    ).rejects.toThrow(
+      "There's no SKILL.md file in the docs folder of acme/skills."
+    );
   });
 
   it.each([

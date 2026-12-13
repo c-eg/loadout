@@ -4,6 +4,7 @@ import { libraryStatusOf } from "../library/library-status";
 import { inspectSkill } from "../skills/skill-inspector";
 import {
   describeSourceLocation,
+  skillFolderNameOf,
   type DiscoveredSkillFolder,
   type SourceDiscovery,
 } from "./source-adapter";
@@ -21,7 +22,11 @@ function inspectFolder(folder: DiscoveredSkillFolder): FolderInspection {
       folder: { path: folder.path, problem: folder.problem },
     };
   }
-  const inspection = inspectSkill(folder.paths, folder.entryPoint);
+  const inspection = inspectSkill(
+    folder.paths,
+    folder.entryPoint,
+    skillFolderNameOf(folder.source)
+  );
   if (!inspection.valid) {
     return {
       valid: false,
@@ -61,22 +66,26 @@ export function previewDiscoveredSkills(
     inspection.valid ? [inspection.skill] : []
   );
   const nameCounts = countNames(discovered);
-  const skills = discovered
-    .filter(({ name }) => nameCounts.get(name) === 1)
-    .map((skill) => ({
-      ...skill,
-      libraryStatus: libraryStatusOf(manifest, skill.name, skill.source),
-    }));
+  const previews = discovered.map((skill) => ({
+    ...skill,
+    libraryStatus: libraryStatusOf(manifest, skill.name, skill.source),
+  }));
+  // Same-named folders already in the Library are explained by their Library
+  // status, so only folders that would otherwise be offered are ambiguous.
+  const isAmbiguous = ({ name, libraryStatus }: SkillPreview) =>
+    nameCounts.get(name) !== 1 && libraryStatus.kind === "not-in-library";
   const rejectedFolders = [
     ...inspections.flatMap((inspection) =>
       inspection.valid ? [] : [inspection.folder]
     ),
-    ...discovered
-      .filter(({ name }) => nameCounts.get(name) !== 1)
-      .map(({ name, source }) => ({
-        path: source.path,
-        problem: sharedNameProblem(name),
-      })),
+    ...previews.filter(isAmbiguous).map(({ name, source }) => ({
+      path: source.path,
+      problem: sharedNameProblem(name),
+    })),
   ].toSorted((a, b) => (a.path < b.path ? -1 : 1));
-  return { ...linked, skills, rejectedFolders };
+  return {
+    ...linked,
+    skills: previews.filter((preview) => !isAmbiguous(preview)),
+    rejectedFolders,
+  };
 }

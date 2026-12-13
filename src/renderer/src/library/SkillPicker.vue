@@ -1,12 +1,9 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import type {
-  SkillPreview,
-  SourcePreview,
-} from "../../../shared/loadout-bridge";
+import type { SourcePreview } from "../../../shared/loadout-bridge";
 import LibraryStatusNote from "./LibraryStatusNote.vue";
 import ScriptSafetyNotice from "./ScriptSafetyNotice.vue";
-import { sourceLocation } from "./skill-source";
+import { describeSourceLocation, isNewToLibrary } from "./skill-source";
 import SourceFacts from "./SourceFacts.vue";
 
 defineProps<{
@@ -17,10 +14,6 @@ defineProps<{
 const pickedSkillNames = defineModel<string[]>({ required: true });
 
 const rejectedHeadingId = useId();
-
-function canPick(skill: SkillPreview): boolean {
-  return skill.libraryStatus.kind === "not-in-library";
-}
 </script>
 
 <template>
@@ -30,11 +23,11 @@ function canPick(skill: SkillPreview): boolean {
     class="skill-checklist"
     :disabled="disabled"
   >
-    <legend>Skills in {{ sourceLocation(preview) }}</legend>
+    <legend>Skills in {{ describeSourceLocation(preview) }}</legend>
     <ul class="skill-choices">
       <li
         v-for="skill in preview.skills"
-        :key="skill.name"
+        :key="skill.source.path"
         class="skill-choice"
         :aria-label="skill.name"
       >
@@ -43,7 +36,7 @@ function canPick(skill: SkillPreview): boolean {
             v-model="pickedSkillNames"
             type="checkbox"
             :value="skill.name"
-            :disabled="!canPick(skill)"
+            :disabled="!isNewToLibrary(skill)"
           />
           <span class="skill-name">{{ skill.name }}</span>
         </label>

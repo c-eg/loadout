@@ -1,9 +1,7 @@
 import { posix } from "node:path";
 import { parse, YAMLParseError } from "yaml";
-import type { SkillFile } from "../sources/source-adapter";
 import {
   findUnsafeSkillFilePath,
-  skillEntryPoint,
   unsafeSkillFilePathMessage,
 } from "./skill-folder";
 
@@ -103,16 +101,10 @@ function parseFrontmatter(block: string): FrontmatterParse {
   }
 }
 
-export function inspectSkillFiles(files: SkillFile[]): SkillInspection {
-  return inspectSkill(
-    files.map((file) => file.path),
-    files.find((file) => file.path === skillEntryPoint)?.content
-  );
-}
-
 export function inspectSkill(
   filePaths: string[],
-  entryPoint: Uint8Array | undefined
+  entryPoint: Uint8Array | undefined,
+  folderName: string | undefined
 ): SkillInspection {
   const unsafePath = findUnsafeSkillFilePath(filePaths);
   if (unsafePath !== undefined) {
@@ -143,6 +135,11 @@ export function inspectSkill(
   if (windowsReservedNamePattern.test(name)) {
     return invalid(
       `The Skill name ${JSON.stringify(name)} in SKILL.md is reserved by Windows and can't be used as a folder name.`
+    );
+  }
+  if (folderName !== undefined && name !== folderName) {
+    return invalid(
+      `The Skill name ${JSON.stringify(name)} in SKILL.md doesn't match its folder name ${JSON.stringify(folderName)}.`
     );
   }
   if (typeof description !== "string" || description.trim() === "") {

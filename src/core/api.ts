@@ -39,11 +39,14 @@ export type Target =
 export type SkillSourceRef =
   { kind: "branch"; name: string } | { kind: "pinned"; name: string };
 
-export interface SkillSource {
+export interface LinkedSource {
   repository: string;
   url: string;
   path: string;
   ref: SkillSourceRef;
+}
+
+export interface SkillSource extends LinkedSource {
   commitSha: string;
   treeSha: string;
 }
@@ -51,7 +54,7 @@ export interface SkillSource {
 export type LibraryStatus =
   | { kind: "not-in-library" }
   | { kind: "already-in-library" }
-  | { kind: "name-conflict"; existingSource: SkillSource; explanation: string };
+  | { kind: "name-conflict"; explanation: string };
 
 export interface SkillPreview {
   name: string;
@@ -67,11 +70,7 @@ export interface RejectedSkillFolder {
   problem: string;
 }
 
-export interface SourcePreview {
-  repository: string;
-  url: string;
-  path: string;
-  ref: SkillSourceRef;
+export interface SourcePreview extends LinkedSource {
   skills: SkillPreview[];
   rejectedFolders: RejectedSkillFolder[];
 }

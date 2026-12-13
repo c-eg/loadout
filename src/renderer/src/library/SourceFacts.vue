@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import type { SkillSource } from "../../../shared/loadout-bridge";
-import { refName } from "./skill-source";
+import type { LinkedSource } from "../../../shared/loadout-bridge";
+import { refLabel } from "./skill-source";
 
 defineProps<{
-  source: Pick<SkillSource, "repository" | "path" | "ref">;
+  source: LinkedSource;
 }>();
 </script>
 
@@ -16,6 +16,6 @@ defineProps<{
       <dd>{{ source.path }}</dd>
     </template>
     <dt>{{ source.ref.kind === "branch" ? "Branch" : "Pinned to" }}</dt>
-    <dd>{{ refName(source.ref) }}</dd>
+    <dd>{{ refLabel(source.ref) }}</dd>
   </dl>
 </template>

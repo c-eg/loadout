@@ -114,10 +114,6 @@ describe("adding a same-named Skill from a different Source", () => {
 
     expect(skill.libraryStatus).toEqual({
       kind: "name-conflict",
-      existingSource: expect.objectContaining({
-        repository: "acme/pdf-tools",
-        path: "",
-      }),
       explanation:
         "Your Library already has a Skill named pdf-tools from acme/pdf-tools. Remove that Skill from your Library first if you want to install this one instead.",
     });
@@ -164,11 +160,39 @@ describe("adding a same-named Skill from a different Source", () => {
       "https://github.com/acme/skills/tree/main/legacy/pdf-tools"
     );
 
-    expect(legacy.libraryStatus).toMatchObject({
+    expect(legacy.libraryStatus).toEqual({
       kind: "name-conflict",
       explanation:
-        "Your Library already has a Skill named pdf-tools from acme/skills/skills/pdf-tools. Remove that Skill from your Library first if you want to install this one instead.",
+        "Your Library already has a Skill named pdf-tools from the skills/pdf-tools folder of acme/skills. Remove that Skill from your Library first if you want to install this one instead.",
     });
+  });
+
+  it("still says which same-named folder is already in the Library when the whole repository is pasted", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: {
+        "skills/pdf-tools/SKILL.md": pdfToolsSkill,
+        "legacy/pdf-tools/SKILL.md": pdfToolsSkill,
+      },
+    });
+    const engine = sandbox.launchEngine();
+    const { source } = await previewOnlySkill(
+      engine,
+      "https://github.com/acme/skills/tree/main/skills/pdf-tools"
+    );
+    await engine.installSkills([{ source, targetIds: [] }]);
+
+    const preview = await engine.previewSource("acme/skills");
+
+    expect(
+      preview.skills.map((skill) => [
+        skill.source.path,
+        skill.libraryStatus.kind,
+      ])
+    ).toEqual([
+      ["legacy/pdf-tools", "name-conflict"],
+      ["skills/pdf-tools", "already-in-library"],
+    ]);
+    expect(preview.rejectedFolders).toEqual([]);
   });
 
   it("can install the other Skill once the existing one is removed from the Library", async () => {

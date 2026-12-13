@@ -1,4 +1,4 @@
-import type { SkillSource, SkillSourceRef } from "../api";
+import type { LinkedSource, SkillSource, SkillSourceRef } from "../api";
 import {
   assertSafeSkillFilePath,
   isSafeSkillFilePath,
@@ -12,7 +12,6 @@ import {
 import {
   describeSourceLocation,
   type DiscoveredSkillFolder,
-  type LinkedSource,
   type SkillFile,
   type SourceAdapter,
 } from "./source-adapter";
@@ -263,7 +262,7 @@ export function createGitHubSourceAdapter({
     );
     if (truncated) {
       throw new Error(
-        `${describeSourceLocation(source)} has too many files for loadout to fetch as a single Skill.`
+        `There are too many files in ${describeSourceLocation(source)} for loadout to fetch as a single Skill.`
       );
     }
     const blobs = blobsInFolder(tree, "");
@@ -317,7 +316,7 @@ export function createGitHubSourceAdapter({
       );
       if (truncated) {
         throw new Error(
-          `${describeSourceLocation(linked)} has too many files for loadout to search for Skills. Link to the folder of the Skill you want instead.`
+          `There are too many files in ${describeSourceLocation(linked)} for loadout to search for Skills. Link to the folder of the Skill you want instead.`
         );
       }
       const folderTreeShas = new Map([

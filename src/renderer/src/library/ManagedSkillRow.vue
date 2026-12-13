@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
-import { refName, sourceLocation } from "./skill-source";
+import { refLabel } from "./skill-source";
 
 const props = defineProps<{
   skill: LibrarySkill;
@@ -31,13 +31,16 @@ function onSwitchChange(target: Target, event: Event) {
       <span class="skill-name">
         {{ skill.name }}
         <span v-if="skill.source.ref.kind === 'pinned'" class="pinned-badge">
-          Pinned to {{ refName(skill.source.ref) }}
+          Pinned to {{ refLabel(skill.source.ref) }}
         </span>
       </span>
       <p class="skill-description">{{ skill.description }}</p>
       <span class="skill-source">
-        From <span>{{ sourceLocation(skill.source) }}</span>
+        From <span>{{ skill.source.repository }}</span>
       </span>
+      <code v-if="skill.source.path !== ''" class="skill-folder">
+        {{ skill.source.path }}
+      </code>
     </div>
     <div class="skill-controls">
       <fieldset

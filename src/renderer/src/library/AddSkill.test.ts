@@ -413,10 +413,10 @@ describe("Add Skill from a multi-skill Source", () => {
         (skill) => skill.name
       )
     ).toEqual(["release-notes"]);
+    const installed = screen.getByRole("listitem", { name: "release-notes" });
+    expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
     expect(
-      within(screen.getByRole("listitem", { name: "release-notes" })).getByText(
-        "acme/skills/skills/release-notes"
-      )
+      within(installed).getByText("skills/release-notes")
     ).toBeInTheDocument();
   });
 
@@ -549,9 +549,8 @@ describe("Add Skill from a folder, branch, tag or commit link", () => {
       name: "pdf-tools",
     });
     expect(within(installed).getByText("Pinned to v1.0")).toBeInTheDocument();
-    expect(
-      within(installed).getByText("acme/skills/skills/pdf-tools")
-    ).toBeInTheDocument();
+    expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
+    expect(within(installed).getByText("skills/pdf-tools")).toBeInTheDocument();
   });
 
   it("shortens a full commit SHA when showing what a Skill is pinned to", async () => {
