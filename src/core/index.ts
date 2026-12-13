@@ -8,7 +8,6 @@ export type {
   RejectedSkillFolder,
   SkillPreview,
   SkillSource,
-  SkillSourceRef,
   SkillTargetChange,
   SourcePreview,
   Target,

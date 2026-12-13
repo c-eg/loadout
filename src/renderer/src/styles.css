@@ -613,17 +613,6 @@ h2 {
   font-size: 0.9rem;
 }
 
-.pinned-badge {
-  margin-left: 6px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: var(--badge-surface);
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  vertical-align: middle;
-}
-
 .skill-checklist {
   margin: 0;
   padding: 0;
@@ -668,6 +657,44 @@ h2 {
 
 .skill-choice-label:has(input:disabled) {
   cursor: not-allowed;
+}
+
+.skill-group {
+  gap: 10px;
+}
+
+.skill-group-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+
+.skill-group-note {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.skill-variants {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.skill-variant {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+}
+
+.skill-variant + .skill-variant {
+  border-top: 1px solid var(--border);
 }
 
 .skill-files summary {

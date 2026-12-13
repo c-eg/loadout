@@ -30,7 +30,7 @@ async function previewRepositoryWith(files: Record<string, string>) {
 }
 
 describe("previewing a Skill from a GitHub Source", () => {
-  it("previews a single-skill repository from its owner/repo shorthand, pinned to the latest commit on its default branch", async () => {
+  it("previews a single-skill repository from its owner/repo shorthand on its default branch", async () => {
     const { commitSha, treeSha } = sandbox.github.publish("acme/pdf-tools", {
       files: {
         "SKILL.md": pdfToolsSkill,
@@ -46,7 +46,7 @@ describe("previewing a Skill from a GitHub Source", () => {
       repository: "acme/pdf-tools",
       url: "https://github.com/acme/pdf-tools",
       path: "",
-      ref: { kind: "branch", name: "main" },
+      branch: "main",
       skills: [
         {
           name: "pdf-tools",
@@ -57,7 +57,7 @@ describe("previewing a Skill from a GitHub Source", () => {
             repository: "acme/pdf-tools",
             url: "https://github.com/acme/pdf-tools",
             path: "",
-            ref: { kind: "branch", name: "main" },
+            branch: "main",
             commitSha,
             treeSha,
           },
@@ -364,7 +364,7 @@ describe("installing a Skill", () => {
           repository: "acme/pdf-tools",
           url: "https://github.com/acme/pdf-tools",
           path: "",
-          ref: { kind: "branch", name: "main" },
+          branch: "main",
           commitSha,
           treeSha,
         },

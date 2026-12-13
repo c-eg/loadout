@@ -34,7 +34,7 @@ function findSkill(preview: SourcePreview, name: string) {
 }
 
 describe("discovering every Skill in a multi-skill Source", () => {
-  it("finds each folder holding a SKILL.md and previews its files and scripts, pinned to that folder", async () => {
+  it("finds each folder holding a SKILL.md and previews its files and scripts", async () => {
     const commit = sandbox.github.publish("acme/skills", {
       files: acmeSkillsFiles,
     });
@@ -45,7 +45,7 @@ describe("discovering every Skill in a multi-skill Source", () => {
       repository: "acme/skills",
       url: "https://github.com/acme/skills",
       path,
-      ref: { kind: "branch", name: "main" },
+      branch: "main",
       commitSha: commit.commitSha,
       treeSha: commit.treeShaOf(path),
     });
@@ -53,7 +53,7 @@ describe("discovering every Skill in a multi-skill Source", () => {
       repository: "acme/skills",
       url: "https://github.com/acme/skills",
       path: "",
-      ref: { kind: "branch", name: "main" },
+      branch: "main",
       skills: [
         {
           name: "pdf-tools",
@@ -142,41 +142,69 @@ describe("discovering every Skill in a multi-skill Source", () => {
     ]);
   });
 
-  it("can't tell apart folders whose Skills share a name, so it offers neither", async () => {
+  it("offers every valid folder even when two folders declare the same Skill name, so the user can choose one", async () => {
+    const legacyPdfSkill = skillMarkdown(
+      "name: pdf-tools\ndescription: Older PDF helper."
+    );
     sandbox.github.publish("acme/skills", {
       files: {
         ...acmeSkillsFiles,
-        "legacy/pdf-tools/SKILL.md": pdfToolsSkill,
+        "legacy/pdf-tools/SKILL.md": legacyPdfSkill,
       },
     });
-
-    const preview = await sandbox.launchEngine().previewSource("acme/skills");
-
-    expect(skillNamesIn(preview)).toEqual(["release-notes"]);
-    const problem =
-      "Other folders in this Source also hold a Skill named pdf-tools, so loadout can't tell them apart. Link to the folder of the one you want instead.";
-    expect(preview.rejectedFolders).toEqual([
-      { path: "legacy/pdf-tools", problem },
-      { path: "skills/pdf-tools", problem },
-    ]);
-  });
-
-  it("rejects a Skill whose SKILL.md name doesn't match the folder holding it", async () => {
-    sandbox.github.publish("acme/skills", {
-      files: { ...acmeSkillsFiles, "skills/pdf/SKILL.md": pdfToolsSkill },
-    });
+    await sandbox.enableTargets("claude-code");
     const engine = sandbox.launchEngine();
-    const problem =
-      'The Skill name "pdf-tools" in SKILL.md doesn\'t match its folder name "pdf".';
 
     const preview = await engine.previewSource("acme/skills");
 
-    expect(preview.rejectedFolders).toEqual([{ path: "skills/pdf", problem }]);
-    await expect(
-      engine.previewSource(
-        "https://github.com/acme/skills/tree/main/skills/pdf"
-      )
-    ).rejects.toThrow(problem);
+    expect(
+      preview.skills.map(({ name, source }) => [name, source.path])
+    ).toEqual([
+      ["pdf-tools", "legacy/pdf-tools"],
+      ["pdf-tools", "skills/pdf-tools"],
+      ["release-notes", "skills/release-notes"],
+    ]);
+    expect(preview.rejectedFolders).toEqual([]);
+
+    const chosen = preview.skills.find(
+      (skill) => skill.source.path === "legacy/pdf-tools"
+    );
+    if (!chosen) {
+      throw new Error("Expected legacy/pdf-tools in preview.");
+    }
+    await engine.installSkills([
+      { source: chosen.source, targetIds: ["claude-code"] },
+    ]);
+    expect(
+      await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
+    ).toEqual({ "SKILL.md": legacyPdfSkill });
+  });
+
+  it("accepts a Skill whose remote subfolder name differs from SKILL.md's name and places it under the SKILL.md name", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: {
+        "packages/pdf/skill/SKILL.md": pdfToolsSkill,
+        "packages/pdf/skill/reference/forms.md": "# Filling in forms",
+      },
+    });
+    await sandbox.enableTargets("claude-code");
+    const engine = sandbox.launchEngine();
+
+    const skill = await previewOnlySkill(engine, "acme/skills");
+
+    expect(skill).toMatchObject({
+      name: "pdf-tools",
+      source: { path: "packages/pdf/skill" },
+    });
+    await engine.installSkills([
+      { source: skill.source, targetIds: ["claude-code"] },
+    ]);
+    expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
+      "pdf-tools",
+    ]);
+    expect(await readdir(join(sandbox.dataDir, "library"))).toEqual([
+      "pdf-tools",
+    ]);
   });
 
   it("installs only the chosen Skills, each from its own folder and named after the Skill", async () => {
@@ -294,7 +322,7 @@ describe("scoping discovery to a linked folder", () => {
     expect(preview).toMatchObject({
       repository: "acme/skills",
       path: "skills/pdf-tools",
-      ref: { kind: "branch", name: "main" },
+      branch: "main",
       rejectedFolders: [],
     });
     expect(preview.skills).toMatchObject([
@@ -397,37 +425,10 @@ describe("scoping discovery to a linked folder", () => {
   });
 });
 
-describe("tracking a branch or pinning a tag or commit", () => {
-  it("tracks the branch named in a branch link", async () => {
-    sandbox.github.publish("acme/pdf-tools", {
-      files: { "SKILL.md": pdfToolsSkill },
-    });
-    const next = sandbox.github.publish("acme/pdf-tools", {
-      branch: "next",
-      files: {
-        "SKILL.md": skillMarkdown(
-          "name: pdf-tools\ndescription: Also signs PDFs, on the next branch."
-        ),
-      },
-    });
-
-    const skill = await previewOnlySkill(
-      sandbox.launchEngine(),
-      "https://github.com/acme/pdf-tools/tree/next"
-    );
-
-    expect(skill).toMatchObject({
-      description: "Also signs PDFs, on the next branch.",
-      source: {
-        ref: { kind: "branch", name: "next" },
-        commitSha: next.commitSha,
-      },
-    });
-  });
-
-  it("tracks a branch whose name contains slashes, scoped to the linked folder", async () => {
+describe("default-branch-only links", () => {
+  it("accepts a link to a repository's default branch, including one whose name contains slashes", async () => {
     const release = sandbox.github.publish("acme/skills", {
-      branch: "release/2.0",
+      defaultBranch: "release/2.0",
       files: acmeSkillsFiles,
     });
 
@@ -439,90 +440,37 @@ describe("tracking a branch or pinning a tag or commit", () => {
 
     expect(preview).toMatchObject({
       path: "skills/release-notes",
-      ref: { kind: "branch", name: "release/2.0" },
+      branch: "release/2.0",
     });
     expect(preview.skills).toMatchObject([
       { name: "release-notes", source: { commitSha: release.commitSha } },
     ]);
   });
 
-  it.each([
-    ["a tag link", "https://github.com/acme/pdf-tools/tree/v1.0", "v1.0"],
-    [
-      "a release link",
-      "https://github.com/acme/pdf-tools/releases/tag/v1.0",
-      "v1.0",
-    ],
-  ])(
-    "pins the Skill to the tag in %s, even after the default branch moves on",
-    async (_kind, link, tag) => {
-      const tagged = sandbox.github.publish("acme/pdf-tools", {
-        files: { "SKILL.md": pdfToolsSkill },
-      });
-      sandbox.github.tag("acme/pdf-tools", "v1.0", tagged.commitSha);
-      sandbox.github.publish("acme/pdf-tools", {
-        files: {
-          "SKILL.md": skillMarkdown(
-            "name: pdf-tools\ndescription: Now also signs PDFs."
-          ),
-        },
-      });
+  it("accepts a link to a root SKILL.md file on the default branch", async () => {
+    sandbox.github.publish("acme/pdf-tools", {
+      files: { "SKILL.md": pdfToolsSkill },
+    });
 
-      const skill = await previewOnlySkill(sandbox.launchEngine(), link);
+    const skill = await previewOnlySkill(
+      sandbox.launchEngine(),
+      "https://github.com/acme/pdf-tools/blob/main/SKILL.md"
+    );
 
-      expect(skill).toMatchObject({
-        description: "Fill in and merge PDF forms.",
-        source: {
-          ref: { kind: "pinned", name: tag },
-          commitSha: tagged.commitSha,
-        },
-      });
-    }
-  );
+    expect(skill).toMatchObject({
+      name: "pdf-tools",
+      source: { path: "", branch: "main" },
+    });
+  });
 
-  it.each([
-    ["full", (sha: string) => sha],
-    ["short", (sha: string) => sha.slice(0, 7)],
-  ])(
-    "pins the Skill to the commit in a tree or commit link with a %s SHA",
-    async (_length, shaInLink) => {
-      const pinned = sandbox.github.publish("acme/pdf-tools", {
-        files: { "SKILL.md": pdfToolsSkill },
-      });
-      sandbox.github.publish("acme/pdf-tools", {
-        files: {
-          "SKILL.md": skillMarkdown(
-            "name: pdf-tools\ndescription: Now also signs PDFs."
-          ),
-        },
-      });
-      const sha = shaInLink(pinned.commitSha);
-      const engine = sandbox.launchEngine();
-
-      for (const link of [
-        `https://github.com/acme/pdf-tools/tree/${sha}`,
-        `https://github.com/acme/pdf-tools/commit/${sha}`,
-      ]) {
-        expect(await previewOnlySkill(engine, link)).toMatchObject({
-          description: "Fill in and merge PDF forms.",
-          source: {
-            ref: { kind: "pinned", name: sha },
-            commitSha: pinned.commitSha,
-          },
-        });
-      }
-    }
-  );
-
-  it("records a pinned Skill as pinned in the Library and its manifest", async () => {
-    const tagged = sandbox.github.publish("acme/skills", {
+  it("records the default branch and folder path in the Library manifest", async () => {
+    const commit = sandbox.github.publish("acme/skills", {
       files: acmeSkillsFiles,
     });
-    sandbox.github.tag("acme/skills", "v1.0", tagged.commitSha);
     const engine = sandbox.launchEngine();
     const { source } = await previewOnlySkill(
       engine,
-      "https://github.com/acme/skills/tree/v1.0/skills/pdf-tools"
+      "https://github.com/acme/skills/tree/main/skills/pdf-tools"
     );
 
     await engine.installSkills([{ source, targetIds: [] }]);
@@ -532,8 +480,8 @@ describe("tracking a branch or pinning a tag or commit", () => {
         name: "pdf-tools",
         source: {
           path: "skills/pdf-tools",
-          ref: { kind: "pinned", name: "v1.0" },
-          commitSha: tagged.commitSha,
+          branch: "main",
+          commitSha: commit.commitSha,
         },
       },
     ]);
@@ -544,21 +492,50 @@ describe("tracking a branch or pinning a tag or commit", () => {
       repository: "acme/skills",
       url: "https://github.com/acme/skills",
       path: "skills/pdf-tools",
-      pinnedRef: "v1.0",
-      commitSha: tagged.commitSha,
-      treeSha: tagged.treeShaOf("skills/pdf-tools"),
+      branch: "main",
+      commitSha: commit.commitSha,
+      treeSha: commit.treeShaOf("skills/pdf-tools"),
     });
   });
 
-  it("explains when a link names no branch, tag, or commit in the repository", async () => {
-    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+  it.each([
+    "https://github.com/acme/skills/tree/next",
+    "https://github.com/acme/skills/tree/next/skills/pdf-tools",
+    "https://github.com/acme/skills/tree/main-2/skills/pdf-tools",
+    "https://github.com/acme/skills/tree/v1.0/skills/pdf-tools",
+    "https://github.com/acme/skills/blob/next/skills/pdf-tools/SKILL.md",
+  ])(
+    "explains that only the default branch is supported when given %j",
+    async (link) => {
+      sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+      sandbox.github.publish("acme/skills", {
+        branch: "next",
+        files: acmeSkillsFiles,
+      });
 
-    await expect(
-      sandbox
-        .launchEngine()
-        .previewSource("https://github.com/acme/skills/tree/nope/skills")
-    ).rejects.toThrow(
-      "acme/skills has no branch, tag, or commit that matches that link."
-    );
-  });
+      await expect(sandbox.launchEngine().previewSource(link)).rejects.toThrow(
+        "loadout only installs Skills from acme/skills's default branch (main). Paste a link to the repository or a folder on main instead."
+      );
+    }
+  );
+
+  it.each([
+    [
+      "a commit link",
+      "https://github.com/acme/pdf-tools/commit/abcdef1234567",
+      "commit",
+    ],
+    [
+      "a release tag link",
+      "https://github.com/acme/pdf-tools/releases/tag/v1.0",
+      "tag",
+    ],
+  ])(
+    "explains that only the default branch is supported when given %s",
+    async (_kind, link, refKind) => {
+      await expect(sandbox.launchEngine().previewSource(link)).rejects.toThrow(
+        `loadout only installs Skills from a repository's default branch, not from a specific ${refKind}. Paste a link to the repository or a folder on its default branch instead.`
+      );
+    }
+  );
 });

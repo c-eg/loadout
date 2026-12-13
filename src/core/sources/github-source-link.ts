@@ -1,16 +1,13 @@
 import { skillEntryPoint } from "../skills/skill-folder";
 
-export interface GitHubLinkedLocation {
-  ref: string;
-  path: string;
-}
+export type GitHubSourceLinkTarget =
+  | { kind: "tree"; segments: string[] }
+  | { kind: "unsupported-ref"; refKind: "commit" | "tag" };
 
 export interface GitHubSourceLink {
   owner: string;
   repo: string;
-  // Every way to split the linked ref from the folder path, shortest ref
-  // first; absent when the link names only the repository.
-  locations?: GitHubLinkedLocation[];
+  target?: GitHubSourceLinkTarget;
 }
 
 const gitHubHosts = new Set(["github.com", "www.github.com"]);
@@ -40,29 +37,24 @@ function gitHubUrlPathSegments(input: string): string[] | undefined {
   return decodeSegments(url.pathname.split("/").filter(Boolean));
 }
 
-function splitsOfRefAndPath(segments: string[]): GitHubLinkedLocation[] {
-  return segments.map((_, index) => ({
-    ref: segments.slice(0, index + 1).join("/"),
-    path: segments.slice(index + 1).join("/"),
-  }));
-}
-
-function linkedLocations(
+function parseLinkTarget(
   view: string,
   rest: string[]
-): GitHubLinkedLocation[] | undefined {
+): GitHubSourceLinkTarget | undefined {
   switch (view) {
     case "tree":
-      return rest.length > 0 ? splitsOfRefAndPath(rest) : undefined;
+      return rest.length > 0 ? { kind: "tree", segments: rest } : undefined;
     case "blob":
       return rest.length > 1 && rest.at(-1) === skillEntryPoint
-        ? splitsOfRefAndPath(rest.slice(0, -1))
+        ? { kind: "tree", segments: rest.slice(0, -1) }
         : undefined;
     case "commit":
-      return rest.length === 1 ? splitsOfRefAndPath(rest) : undefined;
+      return rest.length === 1
+        ? { kind: "unsupported-ref", refKind: "commit" }
+        : undefined;
     case "releases":
       return rest[0] === "tag" && rest.length > 1
-        ? [{ ref: rest.slice(1).join("/"), path: "" }]
+        ? { kind: "unsupported-ref", refKind: "tag" }
         : undefined;
     default:
       return undefined;
@@ -72,7 +64,7 @@ function linkedLocations(
 function repositoryName(
   owner: string,
   repoSegment: string
-): Omit<GitHubSourceLink, "locations"> | undefined {
+): Omit<GitHubSourceLink, "target"> | undefined {
   const repo = repoSegment.replace(gitSuffixPattern, "");
   return ownerPattern.test(owner) && repoPattern.test(repo)
     ? { owner, repo }
@@ -86,8 +78,8 @@ function parseGitHubUrl(input: string): GitHubSourceLink | undefined {
   if (!name || view === undefined) {
     return name;
   }
-  const locations = linkedLocations(view, rest);
-  return locations ? { ...name, locations } : undefined;
+  const target = parseLinkTarget(view, rest);
+  return target ? { ...name, target } : undefined;
 }
 
 function parseShorthand(input: string): GitHubSourceLink | undefined {

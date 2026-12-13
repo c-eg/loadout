@@ -36,14 +36,11 @@ export type Target =
       pause: TargetPause;
     });
 
-export type SkillSourceRef =
-  { kind: "branch"; name: string } | { kind: "pinned"; name: string };
-
 export interface LinkedSource {
   repository: string;
   url: string;
   path: string;
-  ref: SkillSourceRef;
+  branch: string;
 }
 
 export interface SkillSource extends LinkedSource {

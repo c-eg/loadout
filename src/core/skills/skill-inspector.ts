@@ -103,8 +103,7 @@ function parseFrontmatter(block: string): FrontmatterParse {
 
 export function inspectSkill(
   filePaths: string[],
-  entryPoint: Uint8Array | undefined,
-  folderName: string | undefined
+  entryPoint: Uint8Array | undefined
 ): SkillInspection {
   const unsafePath = findUnsafeSkillFilePath(filePaths);
   if (unsafePath !== undefined) {
@@ -132,14 +131,11 @@ export function inspectSkill(
       `The Skill name ${JSON.stringify(name)} in SKILL.md can only use lowercase letters, numbers, and single hyphens between them (up to ${maxSkillNameLength} characters).`
     );
   }
+  // Remote subfolder names are intentionally not required to match SKILL.md's
+  // name; loadout places every Skill under <name>/ locally (see ADR-0007).
   if (windowsReservedNamePattern.test(name)) {
     return invalid(
       `The Skill name ${JSON.stringify(name)} in SKILL.md is reserved by Windows and can't be used as a folder name.`
-    );
-  }
-  if (folderName !== undefined && name !== folderName) {
-    return invalid(
-      `The Skill name ${JSON.stringify(name)} in SKILL.md doesn't match its folder name ${JSON.stringify(folderName)}.`
     );
   }
   if (typeof description !== "string" || description.trim() === "") {

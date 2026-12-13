@@ -326,7 +326,6 @@ describe("Library", () => {
       name: "pdf-tools",
     });
     expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
-    expect(within(installed).queryByText(/Pinned/)).not.toBeInTheDocument();
     for (const targetName of ["Claude Code", "Cursor"]) {
       expect(
         within(installed).getByRole("switch", { name: targetName })
@@ -501,10 +500,125 @@ describe("Add Skill from a multi-skill Source", () => {
       "skills/broken: SKILL.md frontmatter needs a description.",
     ]);
   });
+
+  it("groups same-named folders under one Skill heading and lets the user switch between them or uncheck both", async () => {
+    await sandbox.enableTargets("claude-code");
+    sandbox.github.publish("acme/skills", {
+      files: {
+        "stable/pdf-tools/SKILL.md": skillMarkdown(
+          "name: pdf-tools\ndescription: Stable PDF tools."
+        ),
+        "experimental/pdf-tools/SKILL.md": skillMarkdown(
+          "name: pdf-tools\ndescription: Experimental PDF tools."
+        ),
+        "experimental/pdf-tools/scripts/beta.py": "print('beta')",
+        "skills/release-notes/SKILL.md": releaseNotesSkill,
+      },
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(user, "acme/skills");
+
+    await screen.findByRole("group", { name: "Skills in acme/skills" });
+    const group = skillChoice("pdf-tools");
+    expect(
+      within(group).getByText("Found in 2 folders — choose at most one")
+    ).toBeInTheDocument();
+    const stableCheckbox = within(group).getByRole("checkbox", {
+      name: "stable/pdf-tools",
+    });
+    const experimentalCheckbox = within(group).getByRole("checkbox", {
+      name: "experimental/pdf-tools",
+    });
+    expect(stableCheckbox).not.toBeChecked();
+    expect(experimentalCheckbox).not.toBeChecked();
+
+    await user.click(stableCheckbox);
+    expect(stableCheckbox).toBeChecked();
+    expect(experimentalCheckbox).not.toBeChecked();
+
+    await user.click(experimentalCheckbox);
+    expect(stableCheckbox).not.toBeChecked();
+    expect(experimentalCheckbox).toBeChecked();
+
+    await user.click(experimentalCheckbox);
+    expect(stableCheckbox).not.toBeChecked();
+    expect(experimentalCheckbox).not.toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Install Skill" })
+    ).toBeDisabled();
+
+    await user.click(experimentalCheckbox);
+    await user.click(
+      within(screen.getByRole("group", { name: /^Skills in / })).getByRole(
+        "checkbox",
+        { name: "release-notes" }
+      )
+    );
+    await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
+
+    expect(
+      await screen.findByText(
+        "pdf-tools and release-notes were installed in Claude Code."
+      )
+    ).toHaveRole("status");
+    const installed = screen.getByRole("listitem", { name: "pdf-tools" });
+    expect(
+      within(installed).getByText("Experimental PDF tools.")
+    ).toBeInTheDocument();
+    expect(
+      within(installed).getByText("experimental/pdf-tools")
+    ).toBeInTheDocument();
+  });
+
+  it("shows Library statuses for each folder in a duplicate-name group when one folder is already installed", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: {
+        "stable/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "experimental/pdf-tools/SKILL.md": skillMarkdown(
+          "name: pdf-tools\ndescription: Experimental PDF tools."
+        ),
+      },
+    });
+    const engine = sandbox.launchEngine();
+    const { skills } = await engine.previewSource(
+      "https://github.com/acme/skills/tree/main/stable/pdf-tools"
+    );
+    await engine.installSkills(
+      skills.map(({ source }) => ({ source, targetIds: [] }))
+    );
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(user, "acme/skills");
+
+    await screen.findByRole("group", { name: /^Skills in / });
+    const group = skillChoice("pdf-tools");
+    expect(
+      within(group).queryByText(/choose at most one/)
+    ).not.toBeInTheDocument();
+    const stable = within(group).getByRole("listitem", {
+      name: "stable/pdf-tools",
+    });
+    expect(within(stable).getByRole("checkbox")).toBeDisabled();
+    expect(
+      within(stable).getByText("Already in your Library")
+    ).toBeInTheDocument();
+    const experimental = within(group).getByRole("listitem", {
+      name: "experimental/pdf-tools",
+    });
+    expect(within(experimental).getByRole("checkbox")).toBeDisabled();
+    expect(
+      within(experimental).getByText(
+        /already has a Skill named pdf-tools from the stable\/pdf-tools folder of acme\/skills/
+      )
+    ).toBeInTheDocument();
+  });
 });
 
-describe("Add Skill from a folder, branch, tag or commit link", () => {
-  it("previews only the Skill in a linked folder, with the branch it tracks", async () => {
+describe("Add Skill from a folder link on the default branch", () => {
+  it("previews only the Skill in a linked folder, with the repository's default branch", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
@@ -525,11 +639,28 @@ describe("Add Skill from a folder, branch, tag or commit link", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows a tag link as pinned, and keeps the installed Skill marked as pinned in the Library", async () => {
-    const tagged = sandbox.github.publish("acme/skills", {
-      files: acmeSkillsFiles,
+  it("shows repository and folder separately in the Library after installing a folder Skill", async () => {
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(
+      user,
+      "https://github.com/acme/skills/tree/main/skills/pdf-tools"
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+
+    const installed = await screen.findByRole("listitem", {
+      name: "pdf-tools",
     });
-    sandbox.github.tag("acme/skills", "v1.0", tagged.commitSha);
+    expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
+    expect(within(installed).getByText("skills/pdf-tools")).toBeInTheDocument();
+  });
+
+  it("explains that only the default branch is supported when given a tag or non-default branch link", async () => {
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
@@ -537,36 +668,10 @@ describe("Add Skill from a folder, branch, tag or commit link", () => {
       user,
       "https://github.com/acme/skills/tree/v1.0/skills/pdf-tools"
     );
-    const preview = await screen.findByRole("region", { name: "pdf-tools" });
-    expect(factsIn(preview)).toEqual({
-      Source: "acme/skills",
-      Folder: "skills/pdf-tools",
-      "Pinned to": "v1.0",
-    });
-    await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
-    const installed = await screen.findByRole("listitem", {
-      name: "pdf-tools",
-    });
-    expect(within(installed).getByText("Pinned to v1.0")).toBeInTheDocument();
-    expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
-    expect(within(installed).getByText("skills/pdf-tools")).toBeInTheDocument();
-  });
-
-  it("shortens a full commit SHA when showing what a Skill is pinned to", async () => {
-    const pinned = sandbox.github.publish("acme/pdf-tools", {
-      files: pdfToolsFiles,
-    });
-    const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
-
-    await findSkill(
-      user,
-      `https://github.com/acme/pdf-tools/commit/${pinned.commitSha}`
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "loadout only installs Skills from acme/skills's default branch (main)."
     );
-
-    const preview = await screen.findByRole("region", { name: "pdf-tools" });
-    expect(factsIn(preview)["Pinned to"]).toBe(pinned.commitSha.slice(0, 7));
   });
 });
 

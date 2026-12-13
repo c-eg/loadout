@@ -55,7 +55,7 @@ const emit = defineEmits<{
 const bridge = useLoadoutBridge();
 const sourceInput = ref("");
 const selectedTargetIds = ref<BuiltInTargetId[]>([]);
-const pickedSkillNames = ref<string[]>([]);
+const pickedSkillPaths = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
@@ -78,7 +78,7 @@ const installableSkills = computed(
 );
 const chosenSkills = computed(() =>
   installableSkills.value.filter((skill) =>
-    pickedSkillNames.value.includes(skill.name)
+    pickedSkillPaths.value.includes(skill.source.path)
   )
 );
 const busy = computed(
@@ -113,7 +113,8 @@ async function findSkill() {
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets.map((target) => target.id);
-    pickedSkillNames.value = skill && isNewToLibrary(skill) ? [skill.name] : [];
+    pickedSkillPaths.value =
+      skill && isNewToLibrary(skill) ? [skill.source.path] : [];
     state.value = { step: "previewing", preview, enabledTargets };
   } catch (error) {
     state.value = {
@@ -243,7 +244,7 @@ async function resolveCollision(overwrite: boolean) {
         <h1>Add Skill</h1>
         <p class="screen-intro">
           Paste a link to a public GitHub repository that holds one or more
-          Skills, or to a branch, tag, commit, or folder in it.
+          Skills, or to a folder on its default branch.
         </p>
       </div>
       <button
@@ -285,7 +286,7 @@ async function resolveCollision(overwrite: boolean) {
       <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />
       <SkillPicker
         v-else
-        v-model="pickedSkillNames"
+        v-model="pickedSkillPaths"
         :preview="state.preview"
         :disabled="busy"
       />

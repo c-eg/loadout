@@ -26,7 +26,6 @@ export interface FakeGitHub {
   readonly apiBaseUrl: string;
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
-  tag(fullName: string, tagName: string, commitSha: string): void;
   simulateRateLimit(): void;
   close(): Promise<void>;
 }
@@ -50,8 +49,6 @@ interface StoredRepository {
   fullName: string;
   defaultBranch: string;
   branches: Map<string, string>;
-  tags: Map<string, string>;
-  commitShas: string[];
 }
 
 interface TreeEntry {
@@ -61,9 +58,6 @@ interface TreeEntry {
   sha: string;
   size?: number;
 }
-
-const minimumShortShaLength = 7;
-const hexPattern = /^[0-9a-f]+$/i;
 
 function sha1(...parts: (string | Buffer)[]): string {
   const hash = createHash("sha1");
@@ -145,17 +139,6 @@ function sendNotFound(response: ServerResponse) {
   });
 }
 
-function findCommitShaByPrefix(
-  repository: StoredRepository,
-  ref: string
-): string | undefined {
-  if (ref.length < minimumShortShaLength || !hexPattern.test(ref)) {
-    return undefined;
-  }
-  const prefix = ref.toLowerCase();
-  return repository.commitShas.find((sha) => sha.startsWith(prefix));
-}
-
 export async function startFakeGitHub(): Promise<FakeGitHub> {
   const repositories = new Map<string, StoredRepository>();
   const commits = new Map<string, StoredCommit>();
@@ -166,50 +149,10 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const findRepository = (owner: string, repo: string) =>
     repositories.get(`${owner}/${repo}`.toLowerCase());
 
-  const requireRepository = (fullName: string): StoredRepository => {
-    const repository = repositories.get(fullName.toLowerCase());
-    if (!repository) {
-      throw new Error(`Publish ${fullName} to the fake GitHub first.`);
-    }
-    return repository;
-  };
-
   function storeTree(files: Map<string, StoredFile>, truncated: boolean) {
     const treeSha = treeShaFor(files);
     trees.set(treeSha, { files, truncated });
     return treeSha;
-  }
-
-  function resolveCommitSha(
-    repository: StoredRepository,
-    ref: string
-  ): string | undefined {
-    return (
-      repository.branches.get(ref) ??
-      repository.tags.get(ref) ??
-      findCommitShaByPrefix(repository, ref)
-    );
-  }
-
-  function sendCommit(
-    response: ServerResponse,
-    repository: StoredRepository,
-    ref: string
-  ) {
-    const commitSha = resolveCommitSha(repository, ref);
-    const commit = commitSha ? commits.get(commitSha) : undefined;
-    if (!commitSha || !commit) {
-      sendJson(response, 422, {
-        message: `No commit found for SHA: ${ref}`,
-        documentation_url: "https://docs.github.com/rest",
-        status: "422",
-      });
-      return;
-    }
-    sendJson(response, 200, {
-      sha: commitSha,
-      commit: { tree: { sha: commit.treeSha } },
-    });
   }
 
   function sendBranch(
@@ -260,10 +203,6 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     }
     if (rest[0] === "branches" && rest.length >= 2) {
       sendBranch(response, repository, rest.slice(1).join("/"));
-      return;
-    }
-    if (rest[0] === "commits" && rest.length >= 2) {
-      sendCommit(response, repository, rest.slice(1).join("/"));
       return;
     }
     if (rest[0] === "git" && rest[1] === "trees" && rest.length === 3) {
@@ -348,11 +287,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         fullName,
         defaultBranch,
         branches: new Map<string, string>(),
-        tags: new Map<string, string>(),
-        commitShas: [],
       };
       repository.branches.set(branch ?? repository.defaultBranch, commitSha);
-      repository.commitShas.push(commitSha);
       repositories.set(key, repository);
       return {
         commitSha,
@@ -365,10 +301,6 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
           return folderTreeSha;
         },
       };
-    },
-
-    tag(fullName, tagName, commitSha) {
-      requireRepository(fullName).tags.set(tagName, commitSha);
     },
 
     simulateRateLimit() {

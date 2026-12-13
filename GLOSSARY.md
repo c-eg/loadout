@@ -11,12 +11,16 @@ A self-contained, reusable directory of instructions and optional supporting fil
 _Avoid_: Prompt, rule, plugin, extension
 
 **Source**:
-A remote repository—optionally scoped to a specific branch, tag, or subfolder—from which loadout discovers and downloads one or more **Skills**.
+A remote repository—or a folder within it—from which loadout discovers and installs one or more **Skills**. Each **Managed Skill** records the exact repository and folder it came from as its **Source**.
 _Avoid_: Registry, remote, upstream
 
 **Library**:
-Loadout's central local collection of downloaded **Skills** and their **Source** metadata, from which managed copies are placed into **Targets**.
+Loadout's central local collection of **Managed Skills** and their **Source** metadata, from which managed copies are placed into **Targets**.
 _Avoid_: Store, cache, vault
+
+**Managed Skill**:
+A **Skill** installed in the **Library** and tracked by loadout, whether active in one or more **Targets** or kept only in the **Library**.
+_Avoid_: Installed skill, tracked skill, library skill
 
 **Unmanaged Skill**:
 A **Skill** found in a **Target**'s **Skills Folder** that loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.

@@ -1,14 +1,11 @@
-import type { LinkedSource, SkillSource, SkillSourceRef } from "../api";
+import type { LinkedSource, SkillSource } from "../api";
 import {
   assertSafeSkillFilePath,
   isSafeSkillFilePath,
   skillEntryPoint,
   unsafeSkillFilePathMessage,
 } from "../skills/skill-folder";
-import {
-  parseGitHubSourceLink,
-  type GitHubLinkedLocation,
-} from "./github-source-link";
+import { parseGitHubSourceLink } from "./github-source-link";
 import {
   describeSourceLocation,
   type DiscoveredSkillFolder,
@@ -48,17 +45,10 @@ interface TreeJson {
   truncated?: boolean;
 }
 
-interface ResolvedLocation {
-  ref: SkillSourceRef;
-  path: string;
-  commit: CommitJson;
-}
-
 const defaultApiBaseUrl = "https://api.github.com";
 const defaultRawBaseUrl = "https://raw.githubusercontent.com";
 const executableFileMode = "100755";
 const symlinkFileMode = "120000";
-const notFoundStatuses = new Set([404, 422]);
 const userAgentHeaders = { "User-Agent": "loadout" };
 const apiHeaders = {
   ...userAgentHeaders,
@@ -151,27 +141,38 @@ function blobsInFolder(tree: TreeEntryJson[], folder: string): TreeEntryJson[] {
     .map((entry) => ({ ...entry, path: entry.path.slice(prefixLength) }));
 }
 
+function scopedFolderOnDefaultBranch(
+  repository: RepositoryJson,
+  segments: string[] | undefined
+): string {
+  if (!segments) {
+    return "";
+  }
+  const branchSegments = repository.default_branch.split("/");
+  const matchesDefaultBranch =
+    segments.length >= branchSegments.length &&
+    branchSegments.every((segment, index) => segments[index] === segment);
+  if (!matchesDefaultBranch) {
+    throw new Error(
+      `loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}). Paste a link to the repository or a folder on ${repository.default_branch} instead.`
+    );
+  }
+  return segments.slice(branchSegments.length).join("/");
+}
+
 export function createGitHubSourceAdapter({
   apiBaseUrl = defaultApiBaseUrl,
   rawBaseUrl = defaultRawBaseUrl,
 }: GitHubSourceAdapterOptions = {}): SourceAdapter {
-  async function findJson<T>(path: string): Promise<T | undefined> {
+  async function getJson<T>(path: string, notFoundMessage: string): Promise<T> {
     const response = await send(`${apiBaseUrl}${path}`, apiHeaders);
-    if (notFoundStatuses.has(response.status)) {
-      return undefined;
+    if (response.status === 404) {
+      throw new Error(notFoundMessage);
     }
     if (!response.ok) {
       throw unexpectedResponseError(response);
     }
     return (await response.json()) as T;
-  }
-
-  async function getJson<T>(path: string, notFoundMessage: string): Promise<T> {
-    const json = await findJson<T>(path);
-    if (json === undefined) {
-      throw new Error(notFoundMessage);
-    }
-    return json;
   }
 
   function getTree(
@@ -197,39 +198,6 @@ export function createGitHubSourceAdapter({
       throw unexpectedResponseError(response);
     }
     return new Uint8Array(await response.arrayBuffer());
-  }
-
-  async function resolveRef(
-    repository: string,
-    ref: string
-  ): Promise<Omit<ResolvedLocation, "path"> | undefined> {
-    const branch = await findJson<BranchJson>(
-      `/repos/${encodePath(repository)}/branches/${encodePath(ref)}`
-    );
-    if (branch) {
-      return { ref: { kind: "branch", name: ref }, commit: branch.commit };
-    }
-    const commit = await findJson<CommitJson>(
-      `/repos/${encodePath(repository)}/commits/${encodePath(ref)}`
-    );
-    return commit && { ref: { kind: "pinned", name: ref }, commit };
-  }
-
-  async function resolveLocation(
-    repository: RepositoryJson,
-    locations: GitHubLinkedLocation[] = [
-      { ref: repository.default_branch, path: "" },
-    ]
-  ): Promise<ResolvedLocation> {
-    for (const { ref, path } of locations) {
-      const resolved = await resolveRef(repository.full_name, ref);
-      if (resolved) {
-        return { ...resolved, path };
-      }
-    }
-    throw new Error(
-      `${repository.full_name} has no branch, tag, or commit that matches that link.`
-    );
   }
 
   async function findFolderTreeSha(
@@ -289,20 +257,29 @@ export function createGitHubSourceAdapter({
           "Enter a GitHub repository link, such as https://github.com/owner/repo, or its owner/repo shorthand."
         );
       }
+      if (link.target?.kind === "unsupported-ref") {
+        throw new Error(
+          `loadout only installs Skills from a repository's default branch, not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on its default branch instead.`
+        );
+      }
       const { owner, repo } = link;
       const repository = await getJson<RepositoryJson>(
         `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
         `There's no public GitHub repository at ${owner}/${repo}.`
       );
-      const { ref, path, commit } = await resolveLocation(
+      const path = scopedFolderOnDefaultBranch(
         repository,
-        link.locations
+        link.target?.segments
+      );
+      const { commit } = await getJson<BranchJson>(
+        `/repos/${encodePath(repository.full_name)}/branches/${encodePath(repository.default_branch)}`,
+        `GitHub couldn't find the ${repository.default_branch} branch of ${repository.full_name}. Try again later.`
       );
       const linked: LinkedSource = {
         repository: repository.full_name,
         url: repository.html_url,
         path,
-        ref,
+        branch: repository.default_branch,
       };
       const scopeTreeSha = await findFolderTreeSha(
         repository.full_name,

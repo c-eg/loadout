@@ -1,64 +1,141 @@
 <script setup lang="ts">
-import { useId } from "vue";
-import type { SourcePreview } from "../../../shared/loadout-bridge";
-import LibraryStatusNote from "./LibraryStatusNote.vue";
-import ScriptSafetyNotice from "./ScriptSafetyNotice.vue";
+import { computed, useId } from "vue";
+import type {
+  SkillPreview,
+  SourcePreview,
+} from "../../../shared/loadout-bridge";
+import SkillChoiceDetails from "./SkillChoiceDetails.vue";
 import { describeSourceLocation, isNewToLibrary } from "./skill-source";
 import SourceFacts from "./SourceFacts.vue";
 
-defineProps<{
+type SkillChoiceEntry =
+  | { kind: "single"; skill: SkillPreview }
+  | {
+      kind: "group";
+      name: string;
+      skills: SkillPreview[];
+      installableCount: number;
+    };
+
+const props = defineProps<{
   preview: SourcePreview;
   disabled: boolean;
 }>();
 
-const pickedSkillNames = defineModel<string[]>({ required: true });
+const pickedSkillPaths = defineModel<string[]>({ required: true });
 
 const rejectedHeadingId = useId();
+
+const entries = computed<SkillChoiceEntry[]>(() => {
+  const byName = new Map<string, SkillPreview[]>();
+  for (const skill of props.preview.skills) {
+    const existing = byName.get(skill.name);
+    if (existing) {
+      existing.push(skill);
+    } else {
+      byName.set(skill.name, [skill]);
+    }
+  }
+  return [...byName.entries()].map(([name, skills]) => {
+    const [onlySkill, ...otherSkills] = skills;
+    if (onlySkill && otherSkills.length === 0) {
+      return { kind: "single", skill: onlySkill };
+    }
+    return {
+      kind: "group",
+      name,
+      skills,
+      installableCount: skills.filter(isNewToLibrary).length,
+    };
+  });
+});
+
+function isPicked(skill: SkillPreview): boolean {
+  return pickedSkillPaths.value.includes(skill.source.path);
+}
+
+function toggleSkill(skill: SkillPreview) {
+  if (!isNewToLibrary(skill)) {
+    return;
+  }
+  const { path } = skill.source;
+  if (pickedSkillPaths.value.includes(path)) {
+    pickedSkillPaths.value = pickedSkillPaths.value.filter(
+      (pickedPath) => pickedPath !== path
+    );
+    return;
+  }
+  const sameNamePaths = new Set(
+    props.preview.skills
+      .filter((candidate) => candidate.name === skill.name)
+      .map((candidate) => candidate.source.path)
+  );
+  pickedSkillPaths.value = [
+    ...pickedSkillPaths.value.filter(
+      (pickedPath) => !sameNamePaths.has(pickedPath)
+    ),
+    path,
+  ];
+}
 </script>
 
 <template>
   <SourceFacts :source="preview" />
   <fieldset
-    v-if="preview.skills.length > 0"
+    v-if="entries.length > 0"
     class="skill-checklist"
     :disabled="disabled"
   >
     <legend>Skills in {{ describeSourceLocation(preview) }}</legend>
     <ul class="skill-choices">
-      <li
-        v-for="skill in preview.skills"
-        :key="skill.source.path"
-        class="skill-choice"
-        :aria-label="skill.name"
+      <template
+        v-for="entry in entries"
+        :key="entry.kind === 'single' ? entry.skill.source.path : entry.name"
       >
-        <label class="skill-choice-label">
-          <input
-            v-model="pickedSkillNames"
-            type="checkbox"
-            :value="skill.name"
-            :disabled="!isNewToLibrary(skill)"
-          />
-          <span class="skill-name">{{ skill.name }}</span>
-        </label>
-        <p class="skill-description">{{ skill.description }}</p>
-        <code class="skill-folder">{{ skill.source.path }}</code>
-        <LibraryStatusNote :status="skill.libraryStatus" />
-        <ScriptSafetyNotice :script-files="skill.scriptFiles" />
-        <details class="skill-files">
-          <summary>
-            {{
-              skill.files.length === 1
-                ? "1 file"
-                : `${skill.files.length} files`
-            }}
-          </summary>
-          <ul class="file-list" aria-label="Files">
-            <li v-for="file in skill.files" :key="file">
-              <code>{{ file }}</code>
+        <li
+          v-if="entry.kind === 'single'"
+          class="skill-choice"
+          :aria-label="entry.skill.name"
+        >
+          <label class="skill-choice-label">
+            <input
+              type="checkbox"
+              :checked="isPicked(entry.skill)"
+              :disabled="!isNewToLibrary(entry.skill)"
+              @change="toggleSkill(entry.skill)"
+            />
+            <span class="skill-name">{{ entry.skill.name }}</span>
+          </label>
+          <SkillChoiceDetails :skill="entry.skill" show-folder />
+        </li>
+        <li v-else class="skill-choice skill-group" :aria-label="entry.name">
+          <div class="skill-group-header">
+            <span class="skill-name">{{ entry.name }}</span>
+            <span v-if="entry.installableCount > 1" class="skill-group-note">
+              Found in {{ entry.skills.length }} folders — choose at most one
+            </span>
+          </div>
+          <ul class="skill-variants" :aria-label="`${entry.name} folders`">
+            <li
+              v-for="skill in entry.skills"
+              :key="skill.source.path"
+              class="skill-variant"
+              :aria-label="skill.source.path"
+            >
+              <label class="skill-choice-label">
+                <input
+                  type="checkbox"
+                  :checked="isPicked(skill)"
+                  :disabled="!isNewToLibrary(skill)"
+                  @change="toggleSkill(skill)"
+                />
+                <code class="skill-folder">{{ skill.source.path }}</code>
+              </label>
+              <SkillChoiceDetails :skill="skill" />
             </li>
           </ul>
-        </details>
-      </li>
+        </li>
+      </template>
     </ul>
   </fieldset>
   <section

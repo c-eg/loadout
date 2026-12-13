@@ -26,10 +26,6 @@ export function describeSourceLocation({
   return path === "" ? repository : `the ${path} folder of ${repository}`;
 }
 
-export function skillFolderNameOf({ path }: SkillSource): string | undefined {
-  return path === "" ? undefined : path.split("/").at(-1);
-}
-
 export interface SourceAdapter {
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   fetchPinned(source: SkillSource): Promise<SkillFile[]>;

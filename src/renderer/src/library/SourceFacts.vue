@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { LinkedSource } from "../../../shared/loadout-bridge";
-import { refLabel } from "./skill-source";
 
 defineProps<{
   source: LinkedSource;
@@ -15,7 +14,7 @@ defineProps<{
       <dt>Folder</dt>
       <dd>{{ source.path }}</dd>
     </template>
-    <dt>{{ source.ref.kind === "branch" ? "Branch" : "Pinned to" }}</dt>
-    <dd>{{ refLabel(source.ref) }}</dd>
+    <dt>Branch</dt>
+    <dd>{{ source.branch }}</dd>
   </dl>
 </template>

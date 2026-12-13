@@ -41,21 +41,6 @@ describe("re-adding a Skill from the same Source", () => {
     }
   );
 
-  it("marks a Skill pinned to a tag as already in the Library when it was installed from its branch", async () => {
-    const commit = sandbox.github.publish("acme/pdf-tools", {
-      files: pdfToolsFiles,
-    });
-    sandbox.github.tag("acme/pdf-tools", "v1.0", commit.commitSha);
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-
-    const skill = await previewOnlySkill(
-      sandbox.launchEngine(),
-      "https://github.com/acme/pdf-tools/tree/v1.0"
-    );
-
-    expect(skill.libraryStatus).toEqual({ kind: "already-in-library" });
-  });
-
   it("refuses to install the same Skill twice and leaves the Library copy as it is", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     sandbox.github.publish("acme/pdf-tools", {

@@ -1,4 +1,4 @@
-import type { BuiltInTargetId, SkillSource, SkillSourceRef } from "../api";
+import type { BuiltInTargetId, SkillSource } from "../api";
 import { createSerialQueue } from "../serial-queue";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
@@ -35,17 +35,15 @@ export interface LibraryManifestFile {
   removeSkill(skillName: string): Promise<void>;
 }
 
-type SkillSourceJson = {
+interface SkillSourceJson {
   repository: string;
   url: string;
   // Manifests written before Sources could be scoped to a folder have no path.
   path?: string;
+  branch: string;
   commitSha: string;
   treeSha: string;
-} & (
-  | { branch: string; pinnedRef?: undefined }
-  | { pinnedRef: string; branch?: undefined }
-);
+}
 
 interface ManagedSkillJson {
   description: string;
@@ -61,20 +59,13 @@ interface LibraryManifestJson {
 const emptyManifestJson: LibraryManifestJson = { skills: {} };
 
 function toSkillSourceJson(source: SkillSource): SkillSourceJson {
-  const { repository, url, path, ref, commitSha, treeSha } = source;
-  const base = { repository, url, path, commitSha, treeSha };
-  return ref.kind === "branch"
-    ? { ...base, branch: ref.name }
-    : { ...base, pinnedRef: ref.name };
+  const { repository, url, path, branch, commitSha, treeSha } = source;
+  return { repository, url, path, branch, commitSha, treeSha };
 }
 
 function toSkillSource(json: SkillSourceJson): SkillSource {
-  const { repository, url, path = "", commitSha, treeSha } = json;
-  const ref: SkillSourceRef =
-    json.pinnedRef === undefined
-      ? { kind: "branch", name: json.branch }
-      : { kind: "pinned", name: json.pinnedRef };
-  return { repository, url, path, ref, commitSha, treeSha };
+  const { repository, url, path = "", branch, commitSha, treeSha } = json;
+  return { repository, url, path, branch, commitSha, treeSha };
 }
 
 function toManagedSkillJson(skill: ManagedSkill): ManagedSkillJson {
