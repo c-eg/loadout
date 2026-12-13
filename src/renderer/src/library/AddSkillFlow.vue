@@ -237,8 +237,8 @@ async function resolveCollision(overwrite: boolean) {
       <div>
         <h1>Add Skill</h1>
         <p class="screen-intro">
-          Paste a link to a public GitHub repository that holds one or more
-          Skills, or to a folder on its default branch.
+          Paste a GitHub repository link or a folder on its default branch. For
+          private repositories, sign in with GitHub in Settings.
         </p>
       </div>
       <button

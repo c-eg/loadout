@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
+import SettingsScreen from "./settings/SettingsScreen.vue";
 import TargetsScreen from "./targets/TargetsScreen.vue";
 
 const screens = [
   { id: "library", label: "Library" },
   { id: "targets", label: "Targets" },
+  { id: "settings", label: "Settings" },
 ] as const;
 
 type ScreenId = (typeof screens)[number]["id"];
@@ -32,7 +34,8 @@ const currentScreen = ref<ScreenId>("library");
     </header>
     <main class="app-main">
       <LibraryScreen v-if="currentScreen === 'library'" />
-      <TargetsScreen v-else />
+      <TargetsScreen v-else-if="currentScreen === 'targets'" />
+      <SettingsScreen v-else />
     </main>
   </div>
 </template>

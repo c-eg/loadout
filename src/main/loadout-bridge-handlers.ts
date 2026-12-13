@@ -1,76 +1,57 @@
-import type { IpcMain } from "electron";
+import type { WebContents } from "electron";
 import { messageOf } from "../shared/error-message";
 import {
   loadoutBridgeChannels,
-  type BuiltInTargetId,
-  type InstallSkillRequest,
   type LoadoutBridge,
   type LoadoutBridgeResponse,
-  type SkillTargetChange,
-  type UnmanagedSkillReference,
 } from "../shared/loadout-bridge";
 
-async function respond<T>(
-  operation: () => Promise<T>
-): Promise<LoadoutBridgeResponse<T>> {
-  try {
-    return { ok: true, value: await operation() };
-  } catch (error) {
-    return { ok: false, message: messageOf(error) };
-  }
-}
-
 export function registerLoadoutBridgeHandlers(
-  ipcMain: IpcMain,
+  contents: WebContents,
+  rendererUrl: string,
   bridge: LoadoutBridge
 ): void {
-  ipcMain.handle(loadoutBridgeChannels.listTargets, () =>
-    respond(() => bridge.listTargets())
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.setTargetEnabled,
-    (_event, targetId: string, enabled: boolean) =>
-      respond(() => bridge.setTargetEnabled(targetId, enabled))
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.previewSource,
-    (_event, sourceInput: string) =>
-      respond(() => bridge.previewSource(sourceInput))
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.installSkills,
-    (_event, requests: InstallSkillRequest[]) =>
-      respond(() => bridge.installSkills(requests))
-  );
-  ipcMain.handle(loadoutBridgeChannels.listLibrarySkills, () =>
-    respond(() => bridge.listLibrarySkills())
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.setSkillActiveInTarget,
-    (_event, change: SkillTargetChange) =>
-      respond(() => bridge.setSkillActiveInTarget(change))
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.removeSkillFromLibrary,
-    (_event, skillName: string) =>
-      respond(() => bridge.removeSkillFromLibrary(skillName))
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.findUnmanagedCollisions,
-    (_event, skillNames: string[], targetIds: BuiltInTargetId[]) =>
-      respond(() => bridge.findUnmanagedCollisions(skillNames, targetIds))
-  );
-  ipcMain.handle(loadoutBridgeChannels.listUnmanagedSkills, () =>
-    respond(() => bridge.listUnmanagedSkills())
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.openUnmanagedSkillFolder,
-    (_event, skill: UnmanagedSkillReference) =>
-      respond(() => bridge.openUnmanagedSkillFolder(skill))
-  );
-  ipcMain.handle(
-    loadoutBridgeChannels.removeUnmanagedSkill,
-    (_event, skill: UnmanagedSkillReference) =>
-      respond(() => bridge.removeUnmanagedSkill(skill))
-  );
+  function handle<Args extends unknown[], T>(
+    method: keyof LoadoutBridge,
+    operation: (...args: Args) => Promise<T>
+  ) {
+    contents.ipc.handle(
+      loadoutBridgeChannels[method],
+      async (event, ...args: Args): Promise<LoadoutBridgeResponse<T>> => {
+        const frame = event.senderFrame;
+        if (
+          !frame ||
+          frame !== contents.mainFrame ||
+          frame.url !== rendererUrl
+        ) {
+          return { ok: false, message: "This page cannot access loadout." };
+        }
+        try {
+          return { ok: true, value: await operation(...args) };
+        } catch (error) {
+          return { ok: false, message: messageOf(error) };
+        }
+      }
+    );
+  }
+
+  handle("getGitHubStatus", bridge.getGitHubStatus);
+  handle("startGitHubSignIn", bridge.startGitHubSignIn);
+  handle("pollGitHubSignIn", bridge.pollGitHubSignIn);
+  handle("cancelGitHubSignIn", bridge.cancelGitHubSignIn);
+  handle("signOutOfGitHub", bridge.signOutOfGitHub);
+  handle("copyGitHubCode", bridge.copyGitHubCode);
+  handle("openGitHubVerification", bridge.openGitHubVerification);
+  handle("checkSkillForUpdate", bridge.checkSkillForUpdate);
+  handle("listTargets", bridge.listTargets);
+  handle("setTargetEnabled", bridge.setTargetEnabled);
+  handle("previewSource", bridge.previewSource);
+  handle("installSkills", bridge.installSkills);
+  handle("listLibrarySkills", bridge.listLibrarySkills);
+  handle("setSkillActiveInTarget", bridge.setSkillActiveInTarget);
+  handle("removeSkillFromLibrary", bridge.removeSkillFromLibrary);
+  handle("findUnmanagedCollisions", bridge.findUnmanagedCollisions);
+  handle("listUnmanagedSkills", bridge.listUnmanagedSkills);
+  handle("openUnmanagedSkillFolder", bridge.openUnmanagedSkillFolder);
+  handle("removeUnmanagedSkill", bridge.removeUnmanagedSkill);
 }

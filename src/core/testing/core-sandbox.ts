@@ -11,7 +11,8 @@ import type {
 import { createCoreEngine } from "../core-engine";
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
-import { createGitHubSourceAdapter } from "../sources/github-source-adapter";
+import { createGitHubConnection } from "../sources/github-source-adapter";
+import { createFakeGitHubAccount } from "./fake-github-account";
 import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 
 const aiToolConfigFolders = {
@@ -26,6 +27,7 @@ export interface CoreSandbox {
   readonly homeDir: string;
   readonly dataDir: string;
   readonly github: FakeGitHub;
+  readonly account: ReturnType<typeof createFakeGitHubAccount>;
   readonly openedFolders: readonly string[];
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment): CoreEngine;
@@ -62,6 +64,7 @@ export async function previewOnlySkill(
 export function useCoreSandbox(): CoreSandbox {
   let rootDir = "";
   let github: FakeGitHub | undefined;
+  let account: ReturnType<typeof createFakeGitHubAccount>;
   let openedFolders: string[] = [];
   const fileManager: FileManager = {
     async openFolder(folder) {
@@ -90,6 +93,7 @@ export function useCoreSandbox(): CoreSandbox {
     rootDir = await mkdtemp(join(tmpdir(), "loadout-test-"));
     await mkdir(homeDir());
     github = await startFakeGitHub();
+    account = createFakeGitHubAccount();
     openedFolders = [];
   });
 
@@ -112,6 +116,9 @@ export function useCoreSandbox(): CoreSandbox {
     get github() {
       return runningGitHub();
     },
+    get account() {
+      return account;
+    },
     get openedFolders() {
       return openedFolders;
     },
@@ -121,7 +128,28 @@ export function useCoreSandbox(): CoreSandbox {
       return createCoreEngine({
         dataDir: dataDir(),
         host,
-        sourceAdapter: createGitHubSourceAdapter({ apiBaseUrl, rawBaseUrl }),
+        ...createGitHubConnection({
+          signIn: account,
+          request(url, init) {
+            const endpoint = new URL(url);
+            if (
+              endpoint.origin === "https://api.github.com" &&
+              endpoint.pathname.startsWith("/repos/")
+            ) {
+              return fetch(
+                apiBaseUrl + endpoint.pathname + endpoint.search,
+                init
+              );
+            }
+            if (
+              endpoint.origin === "https://raw.githubusercontent.com" &&
+              !new Headers(init.headers).has("authorization")
+            ) {
+              return fetch(rawBaseUrl + endpoint.pathname, init);
+            }
+            return account.request(url, init);
+          },
+        }),
         fileManager,
       });
     },

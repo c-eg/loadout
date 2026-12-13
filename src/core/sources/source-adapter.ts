@@ -15,4 +15,5 @@ export interface SourceDiscovery extends LinkedSource {
 export interface SourceAdapter {
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   fetchPreviewedRevision(source: SkillSource): Promise<SkillFile[]>;
+  hasUpdate(source: SkillSource): Promise<boolean>;
 }
