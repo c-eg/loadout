@@ -1,15 +1,9 @@
 import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import type { SkillFile } from "../sources/source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
+import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 
 export const skillEntryPoint = "SKILL.md";
 
@@ -23,7 +17,6 @@ export interface SkillFolderPlacement {
 const executableFileMode = 0o777;
 const regularFileMode = 0o666;
 const anyExecuteBit = 0o111;
-const transientLockRetries = 5;
 const windowsDrivePrefix = /^[a-zA-Z]:/;
 
 export function isSafeSkillFilePath(path: string): boolean {
@@ -107,11 +100,7 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
 }
 
 export async function removeSkillFolder(folder: string): Promise<void> {
-  await rm(folder, {
-    recursive: true,
-    force: true,
-    maxRetries: transientLockRetries,
-  });
+  await removeWithTransientLockRetry(folder, { recursive: true, force: true });
 }
 
 function workingFolderFor(

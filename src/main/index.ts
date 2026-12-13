@@ -27,13 +27,49 @@ function gitHubEndpointOverrides() {
   };
 }
 
+const defaultWindowWidth = 960;
+const defaultWindowHeight = 700;
+const minWindowWidth = 640;
+const minWindowHeight = 480;
+
+function parseWindowDimension(
+  value: string | undefined,
+  fallback: number,
+  minimum: number
+): number {
+  if (!value) {
+    return fallback;
+  }
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed >= minimum ? parsed : fallback;
+}
+
+function initialWindowSize(): { width: number; height: number } {
+  if (app.isPackaged) {
+    return { width: defaultWindowWidth, height: defaultWindowHeight };
+  }
+  return {
+    width: parseWindowDimension(
+      process.env.LOADOUT_WINDOW_WIDTH,
+      defaultWindowWidth,
+      minWindowWidth
+    ),
+    height: parseWindowDimension(
+      process.env.LOADOUT_WINDOW_HEIGHT,
+      defaultWindowHeight,
+      minWindowHeight
+    ),
+  };
+}
+
 function createMainWindow(): BrowserWindow {
+  const { width, height } = initialWindowSize();
   const window = new BrowserWindow({
     title: "loadout",
-    width: 960,
-    height: 700,
-    minWidth: 640,
-    minHeight: 480,
+    width,
+    height,
+    minWidth: minWindowWidth,
+    minHeight: minWindowHeight,
     show: false,
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),

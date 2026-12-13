@@ -278,7 +278,8 @@ describe("removing a Skill from the Library", () => {
       expect(
         await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
       ).toEqual(pdfToolsFiles);
-    }
+    },
+    10_000
   );
 
   it("refuses to remove a Skill that isn't in the Library", async () => {

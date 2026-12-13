@@ -1,12 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   renameWithTransientLockRetry,
   type AtomicRenameOptions,
 } from "./atomic-rename";
+import {
+  removeWithTransientLockRetry,
+  type RemoveWithRetryOptions,
+} from "./remove-with-retry";
 
-export type JsonFileWriteOptions = Omit<AtomicRenameOptions, "overwrite">;
+export type JsonFileWriteOptions = Omit<AtomicRenameOptions, "overwrite"> &
+  Pick<RemoveWithRetryOptions, "rmFn">;
 
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -37,7 +42,12 @@ export async function writeJsonFileAtomically(
       overwrite: "replace",
     });
   } catch (error) {
-    await rm(stagingPath, { force: true });
+    await removeWithTransientLockRetry(stagingPath, {
+      force: true,
+      retryDelaysMs: options.retryDelaysMs,
+      delayFn: options.delayFn,
+      rmFn: options.rmFn,
+    });
     throw error;
   }
 }
