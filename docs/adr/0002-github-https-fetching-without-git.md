@@ -10,4 +10,4 @@ In v1, **loadout** only supports GitHub **Sources** and fetches repository metad
 ## Consequences
 
 - Other Git hosts (GitLab, Bitbucket, self-hosted Git) are deferred to post-v1; the fetching layer should still sit behind a clean Source adapter interface so additional hosts can be added later without changing the core model.
-- Unauthenticated GitHub API requests are subject to GitHub's per-IP rate limit (60 requests/hour). Update checks should use conditional HTTP requests (`ETag` / `If-None-Match`), and Settings will offer an optional browser-based GitHub Device Flow sign-in (token stored in the OS keychain) to unlock 5,000 requests/hour and private repositories while keeping zero sign-in as the default.
+- Unauthenticated GitHub API requests are subject to GitHub's per-IP rate limit (60 requests/hour). Update checks should use conditional HTTP requests (`ETag` / `If-None-Match`), and Settings will offer an optional browser-based GitHub Device Flow sign-in (token stored in the OS keychain) to unlock 5,000 requests/hour and private repositories while keeping zero sign-in as the default. ADR-0008 records how that token is protected.

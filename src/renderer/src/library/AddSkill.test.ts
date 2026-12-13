@@ -314,7 +314,7 @@ describe("Library", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists installed Skills with their Source and active Targets after loadout restarts", async () => {
+  it("lists Managed Skills with their Source and active Targets after loadout restarts", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "cursor",

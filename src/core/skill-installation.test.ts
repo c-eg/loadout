@@ -344,7 +344,7 @@ describe("installing a Skill", () => {
     }
   });
 
-  it("lists installed Skills in the Library after loadout restarts", async () => {
+  it("lists Managed Skills in the Library after loadout restarts", async () => {
     const { commitSha, treeSha } = sandbox.github.publish("acme/pdf-tools", {
       files: pdfToolsFiles,
     });
