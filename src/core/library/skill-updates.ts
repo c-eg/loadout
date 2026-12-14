@@ -10,7 +10,22 @@ import type {
   ManagedSkill,
 } from "./library-manifest-file";
 import { isSameSkillSource } from "./library-status";
-import type { UpdateHistoryFile } from "./update-history-file";
+import type { LastCheck, UpdateHistoryFile } from "./update-history-file";
+
+const retryDelayMs = 15 * 60_000;
+const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
+
+function checkIsDue(
+  frequency: UpdateSettings["frequency"],
+  lastCheck: LastCheck | undefined,
+  now: number
+) {
+  if (frequency === "manual") return false;
+  if (!lastCheck) return true;
+  const interval =
+    lastCheck.outcome === "retry" ? retryDelayMs : intervalMs[frequency];
+  return now - lastCheck.at >= interval;
+}
 
 // Keep the timestamp and its results together so a fresh launch can show
 // pending updates offline. Only the adapter can supply an external URL.
@@ -22,7 +37,7 @@ export async function createLibraryUpdates(
   now: () => number
 ) {
   const saved = await history.read();
-  let lastCheckedAt = saved.lastCheckedAt;
+  let lastCheck = saved.lastCheck;
   const checked = saved.checked;
   const runChecksSerially = createSerialQueue();
 
@@ -60,18 +75,11 @@ export async function createLibraryUpdates(
     ) {
       return runChecksSerially(async () => {
         const { frequency, autoApplyUpdates } = await getSettings();
-        if (trigger === "scheduled") {
-          if (frequency === "manual") return false;
-          const interval = (frequency === "6h" ? 6 : 24) * 3_600_000;
-          if (lastCheckedAt !== undefined && now() - lastCheckedAt < interval)
-            return false;
-        }
+        if (trigger === "scheduled" && !checkIsDue(frequency, lastCheck, now()))
+          return false;
         const check = adapter.createUpdateCheck();
         const skills = (await manifest.read()).listSkills();
         if (!skills.length) return false;
-        // Throttle failed attempts in this session too. Only a completed
-        // check should suppress a new attempt after restarting the app.
-        lastCheckedAt = now();
         const available: SkillUpdateRequest[] = [];
         for (const skill of skills) {
           try {
@@ -84,15 +92,24 @@ export async function createLibraryUpdates(
               });
             } else checked.delete(skill.name);
           } catch (error) {
-            if (!(error instanceof SourceUnavailableError)) throw error;
+            if (!(error instanceof SourceUnavailableError)) {
+              lastCheck = { at: now(), outcome: "retry" };
+              throw error;
+            }
             unavailable(skill, error);
           }
         }
-        lastCheckedAt = now();
+        let outcome: LastCheck["outcome"] = "retry";
         try {
           if (autoApplyUpdates && available.length) await autoApply(available);
+          if (
+            skills.some((skill) => resultFor(skill)?.kind !== "unavailable")
+          ) {
+            outcome = "completed";
+          }
         } finally {
-          await history.save(lastCheckedAt, checked);
+          lastCheck = { at: now(), outcome };
+          await history.save(lastCheck, checked);
         }
         return true;
       });
@@ -145,8 +162,7 @@ export async function createLibraryUpdates(
           ) {
             unavailable(skill, error);
             if (mode === "automatic") continue;
-            if (lastCheckedAt !== undefined)
-              await history.save(lastCheckedAt, checked);
+            if (lastCheck) await history.save(lastCheck, checked);
           }
           throw error;
         }

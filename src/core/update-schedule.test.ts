@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
@@ -8,6 +9,53 @@ const sandbox = useCoreSandbox();
 const repository = "acme/tools";
 const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
+const minute = 60_000;
+
+it("keeps warnings across restart but retries when every Source was unavailable", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  sandbox.github.publish(repository, { files: revised, private: true });
+  let now = 0;
+  await sandbox.launchEngine(undefined, () => now).checkForUpdatesIfDue();
+  now += minute;
+  const reopened = sandbox.launchEngine(undefined, () => now);
+  expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
+    "unavailable"
+  );
+  expect(await reopened.checkForUpdatesIfDue()).toBe(false);
+  sandbox.github.publish(repository, { files: revised });
+  now = 15 * minute;
+  expect(await reopened.checkForUpdatesIfDue()).toBe(true);
+  expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
+    "available"
+  );
+});
+
+it("retries a failed check after 15 minutes and resumes Daily after success", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 0;
+  let offline = false;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) => {
+    if (offline) return Promise.reject(new Error("Offline"));
+    return request(url, init);
+  };
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await engine.checkForUpdatesIfDue();
+  now += 24 * hour;
+  offline = true;
+  await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(
+    /internet connection/
+  );
+  offline = false;
+  sandbox.github.publish(repository, { files: revised });
+  now += 15 * minute - 1;
+  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  now++;
+  expect(await engine.checkForUpdatesIfDue()).toBe(true);
+  expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
+  now += 15 * minute;
+  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+});
 
 it("doesn't write settings or history into a Skills Folder linked to loadout's data folder", async () => {
   await sandbox.enableTargets("cursor");
@@ -78,6 +126,29 @@ it("doesn't repeat a failed scheduled request on every focus or timer tick", asy
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
 });
 
+it("retries an interrupted auto-apply download without waiting a day", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  sandbox.github.publish(repository, { files: revised });
+  let now = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) =>
+    now === 0 && url.startsWith("https://raw.githubusercontent.com/")
+      ? Promise.resolve(new Response(null, { status: 503 }))
+      : request(url, init);
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await engine.setUpdateSettings({
+    frequency: "daily",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/503/);
+  expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
+  now = 15 * minute;
+  await engine.checkForUpdatesIfDue();
+  expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
+    revised
+  );
+});
+
 it("honors turning off auto-apply while an update is downloading", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   const { request } = sandbox.account;
@@ -137,7 +208,7 @@ it("auto-applies to the Library and Synced copies, keeping local edits flagged a
   expect(await filesIn(edited)).toEqual({ ...pdfToolsFiles, notes: "mine" });
 });
 
-it("suppresses scheduled checks in Manual but still auto-applies an explicit check when opted in", async () => {
+it("only checks on request in Manual and catches up a disabled Target offline after auto-apply", async () => {
   await sandbox.enableTargets("cursor");
   await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
   await sandbox
@@ -155,6 +226,11 @@ it("suppresses scheduled checks in Manual but still auto-applies an explicit che
   );
   expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
     pdfToolsFiles
+  );
+  await sandbox.github.close();
+  await sandbox.launchEngine().setTargetEnabled("cursor", true);
+  expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+    revised
   );
 });
 
@@ -179,6 +255,32 @@ it("keeps a manual check fresh and its update actionable after a restart", async
     (await sandbox.launchEngine().listLibrarySkills())[0]?.update
   ).toBeUndefined();
 });
+
+it.each([
+  "{",
+  "null",
+  '{"frequency":"often","autoApplyUpdates":true}',
+  '{"frequency":"daily","autoApplyUpdates":"yes"}',
+])(
+  "recovers from damaged settings (%s) without silently applying updates",
+  async (corrupt) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    await writeFile(join(sandbox.dataDir, "update-settings.json"), corrupt);
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe(
+      "available"
+    );
+    expect(await engine.getUpdateSettings()).toEqual({
+      frequency: "daily",
+      autoApplyUpdates: false,
+    });
+    const choice = { frequency: "manual", autoApplyUpdates: false } as const;
+    await engine.setUpdateSettings(choice);
+    expect(await sandbox.launchEngine().getUpdateSettings()).toEqual(choice);
+  }
+);
 
 it("defaults to daily checks without auto-apply and remembers both choices across restarts", async () => {
   const engine = sandbox.launchEngine();

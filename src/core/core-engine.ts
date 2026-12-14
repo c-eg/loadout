@@ -341,10 +341,10 @@ export function createCoreEngine({
     libraryManifest,
     {
       read: history.read,
-      save(lastCheckedAt, checked) {
+      save(lastCheck, checked) {
         return runChangesSerially(async () => {
           if (findDataFolderClash(await loadTargetSnapshot())) return;
-          await history.save(lastCheckedAt, checked);
+          await history.save(lastCheck, checked);
         });
       },
     },

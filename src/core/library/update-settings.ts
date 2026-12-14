@@ -6,25 +6,40 @@ const defaults: UpdateSettings = {
   autoApplyUpdates: false,
 };
 
-function validate({
-  frequency,
-  autoApplyUpdates,
-}: UpdateSettings): UpdateSettings {
+function parseSettings(value: unknown): UpdateSettings | undefined {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("frequency" in value) ||
+    !("autoApplyUpdates" in value)
+  )
+    return;
+  const { frequency, autoApplyUpdates } = value;
   if (
     (frequency !== "manual" && frequency !== "6h" && frequency !== "daily") ||
     typeof autoApplyUpdates !== "boolean"
   )
-    throw new Error("Invalid update settings.");
+    return;
   return { frequency, autoApplyUpdates };
 }
 
 export function openUpdateSettingsFile(path: string) {
   return {
     async getUpdateSettings() {
-      return validate(await readJsonFile(path, defaults));
+      // A damaged file can't establish consent to auto-apply. Leave it on
+      // disk until the user saves a choice, and surface real I/O errors.
+      try {
+        const saved = await readJsonFile<unknown>(path, defaults);
+        return parseSettings(saved) ?? { ...defaults };
+      } catch (error) {
+        if (error instanceof SyntaxError) return { ...defaults };
+        throw error;
+      }
     },
     async setUpdateSettings(settings: UpdateSettings) {
-      await writeJsonFileAtomically(path, validate(settings));
+      const choice = parseSettings(settings);
+      if (!choice) throw new Error("Invalid update settings.");
+      await writeJsonFileAtomically(path, choice);
     },
   };
 }

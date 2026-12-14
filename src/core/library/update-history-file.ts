@@ -7,8 +7,14 @@ interface CheckedRevision {
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
+export interface LastCheck {
+  at: number;
+  outcome: "completed" | "retry";
+}
+
 interface UpdateHistoryJson {
   lastCheckedAt: number;
+  retry?: boolean;
   revisions: [string, CheckedRevision][];
 }
 
@@ -44,8 +50,12 @@ export function openUpdateHistoryFile(path: string) {
           Number.isFinite(saved.lastCheckedAt) &&
           saved.revisions.every(validRevision)
         ) {
+          const lastCheck: LastCheck = {
+            at: saved.lastCheckedAt,
+            outcome: saved.retry === true ? "retry" : "completed",
+          };
           return {
-            lastCheckedAt: saved.lastCheckedAt,
+            lastCheck,
             checked: new Map(saved.revisions),
           };
         }
@@ -53,16 +63,17 @@ export function openUpdateHistoryFile(path: string) {
         // Fall back to a fresh check.
       }
       return {
-        lastCheckedAt: undefined,
+        lastCheck: undefined,
         checked: new Map<string, CheckedRevision>(),
       };
     },
     async save(
-      lastCheckedAt: number,
+      lastCheck: LastCheck,
       checked: ReadonlyMap<string, CheckedRevision>
     ) {
       await writeJsonFileAtomically(path, {
-        lastCheckedAt,
+        lastCheckedAt: lastCheck.at,
+        retry: lastCheck.outcome === "retry",
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },

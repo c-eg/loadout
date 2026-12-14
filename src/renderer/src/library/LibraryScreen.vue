@@ -202,7 +202,9 @@ async function checkForUpdates() {
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  if (checking.value) return;
+  // A dialog may stay open through a retry. Replace any queued feedback
+  // with the latest result, but let an active manual check finish.
+  if (updateCheck.value.kind === "checking") return;
   updateCheck.value = {
     kind: "finished",
     feedback:
