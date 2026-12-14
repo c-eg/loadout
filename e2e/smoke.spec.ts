@@ -67,6 +67,7 @@ function isolatedEnvironment(): Record<string, string> {
     APPDATA: join(homeDir, "AppData", "Roaming"),
     LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
     LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
+    LOADOUT_HEADLESS: process.env.LOADOUT_HEADLESS ?? "1",
   };
 }
 
@@ -193,8 +194,21 @@ test("keeps development endpoint overrides anonymous", async () => {
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await mkdir(join(homeDir, ".claude"));
 
-  const window = await (await launchLoadout()).firstWindow();
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
   await openTargets(window);
+
+  const headlessSetting = process.env.LOADOUT_HEADLESS?.trim().toLowerCase();
+  if (headlessSetting !== "0" && headlessSetting !== "false") {
+    const windowState = await app.evaluate(({ BrowserWindow }) => {
+      const mainWindow = BrowserWindow.getAllWindows()[0];
+      return {
+        isVisible: mainWindow?.isVisible() ?? false,
+        isFocused: mainWindow?.isFocused() ?? false,
+      };
+    });
+    expect(windowState).toEqual({ isVisible: false, isFocused: false });
+  }
 
   const detected = window.getByRole("region", {
     name: "Detected on this computer",

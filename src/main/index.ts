@@ -10,6 +10,7 @@ import {
   type FileManager,
 } from "../core";
 import { gitHubSecretStore } from "./github-secret-store";
+import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 
 const osFileManager: FileManager = {
@@ -81,7 +82,10 @@ function rendererLocation() {
     .href;
 }
 
-function createMainWindow(engine: CoreEngine): BrowserWindow {
+function createMainWindow(
+  engine: CoreEngine,
+  headless: boolean
+): BrowserWindow {
   const { width, height } = initialWindowSize();
   const window = new BrowserWindow({
     title: "loadout",
@@ -90,15 +94,22 @@ function createMainWindow(engine: CoreEngine): BrowserWindow {
     minWidth: minWindowWidth,
     minHeight: minWindowHeight,
     show: false,
+    ...(headless && {
+      skipTaskbar: true,
+      focusable: false,
+    }),
     webPreferences: {
       preload: join(import.meta.dirname, "../preload/index.cjs"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      ...(headless && { backgroundThrottling: false }),
     },
   });
 
-  window.once("ready-to-show", () => window.show());
+  if (!headless) {
+    window.once("ready-to-show", () => window.show());
+  }
   const contents = window.webContents;
   const rendererUrl = rendererLocation();
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -134,6 +145,14 @@ function createMainWindow(engine: CoreEngine): BrowserWindow {
 }
 
 void app.whenReady().then(() => {
+  const headless = isHeadlessLaunch({
+    isPackaged: app.isPackaged,
+    env: process.env,
+    isPlaywright: isPlaywrightElectron(),
+  });
+  if (headless) {
+    app.dock?.hide();
+  }
   const dataDir = app.getPath("userData");
   const engine = createCoreEngine({
     dataDir,
@@ -148,11 +167,11 @@ void app.whenReady().then(() => {
     fileManager: osFileManager,
     openExternal: (url) => shell.openExternal(url),
   });
-  createMainWindow(engine);
+  createMainWindow(engine, headless);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow(engine);
+      createMainWindow(engine, headless);
     }
   });
 });
