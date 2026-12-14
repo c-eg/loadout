@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { onMounted, useId, useTemplateRef } from "vue";
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     title: string;
     confirmLabel: string;
     cancelLabel?: string;
     alternativeLabel?: string;
+    // The button focused when the dialog opens, so Enter chooses it.
+    defaultChoice?: "cancel" | "alternative";
   }>(),
-  { cancelLabel: "Cancel" }
+  { cancelLabel: "Cancel", defaultChoice: "cancel" }
 );
 
 const emit = defineEmits<{
@@ -20,8 +22,15 @@ const emit = defineEmits<{
 const titleId = useId();
 const messageId = useId();
 const cancelButton = useTemplateRef<HTMLButtonElement>("cancelButton");
+const alternativeButton =
+  useTemplateRef<HTMLButtonElement>("alternativeButton");
 
-onMounted(() => cancelButton.value?.focus());
+onMounted(() =>
+  (props.defaultChoice === "alternative" && alternativeButton.value
+    ? alternativeButton.value
+    : cancelButton.value
+  )?.focus()
+);
 </script>
 
 <template>
@@ -49,8 +58,13 @@ onMounted(() => cancelButton.value?.focus());
         </button>
         <button
           v-if="alternativeLabel"
+          ref="alternativeButton"
           type="button"
-          class="secondary-button"
+          :class="
+            defaultChoice === 'alternative'
+              ? 'primary-button'
+              : 'secondary-button'
+          "
           @click="emit('alternative')"
         >
           {{ alternativeLabel }}

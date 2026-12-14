@@ -301,6 +301,13 @@ h2 {
   color: var(--text-muted);
 }
 
+.target-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 14px;
+}
+
 .target-switch {
   appearance: none;
   position: relative;
@@ -332,6 +339,11 @@ h2 {
 
 .target-switch:checked::after {
   transform: translateX(18px);
+}
+
+.target-switch:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .target-switch:focus-visible {

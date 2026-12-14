@@ -1,13 +1,22 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { filesIn } from "../../../core/testing/folder-files";
+import {
+  pdfToolsFiles,
+  skillMarkdown,
+} from "../../../core/testing/skill-fixtures";
 import { waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
+
+const slidesFiles = {
+  "SKILL.md": skillMarkdown("name: slides\ndescription: Build slide decks."),
+};
 
 async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   const rendered = renderLoadout(bridge);
@@ -111,6 +120,250 @@ describe("Targets screen", () => {
 
     await waitForSwitch("Enable Claude Code", "on");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("disables a Target holding no Managed Skills without asking", async () => {
+    await sandbox.enableTargets("claude-code");
+    const user = userEvent.setup();
+    await openTargetsScreen();
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+
+    await waitForSwitch("Enable Claude Code", "off");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("asks before disabling a Target holding Managed Skills, defaulting to keeping its files, and Cancel leaves it enabled", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const user = userEvent.setup();
+    const { unmount } = await openTargetsScreen();
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    expect(dialog).toHaveTextContent("Claude Code holds 1 Managed Skill");
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Disable Target (keep files)",
+      })
+    ).toHaveFocus();
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Disable Target & clean up managed skills",
+      })
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+    unmount();
+    await openTargetsScreen();
+    expect(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+  });
+
+  it("disables a Target and keeps its files, then catches up its unmodified copies once it is enabled again", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    const skillsFolder = sandbox.skillsFolderOf("claude-code");
+    const before = await filesIn(skillsFolder);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "Disable Target (keep files)" })
+    );
+
+    await waitForSwitch("Enable Claude Code", "off");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(await filesIn(skillsFolder)).toEqual(before);
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+      files: { ...pdfToolsFiles, "new.md": "new" },
+    });
+    await engine.checkForUpdates();
+    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    expect(await filesIn(skillsFolder)).toEqual(before);
+
+    await user.click(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    );
+
+    await waitForSwitch("Enable Claude Code", "on");
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual({ ...pdfToolsFiles, "new.md": "new" });
+  });
+
+  it("disables a Target after cleaning up its unmodified managed copies, reporting the Modified copies it kept", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
+    const edited = await sandbox.seedTargetFolder("claude-code", "slides", {
+      "notes.md": "mine",
+    });
+    await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    const user = userEvent.setup();
+    await openTargetsScreen();
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Claude Code holds 2 Managed Skills");
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Disable Target & clean up managed skills",
+      })
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "loadout disabled Claude Code and removed its managed Skills. Its copy of slides has changes made outside loadout, so loadout left it in place."
+    );
+    await waitForSwitch("Enable Claude Code", "off");
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["notes", "slides"]);
+    expect(await filesIn(edited)).toEqual({
+      ...slidesFiles,
+      "notes.md": "mine",
+    });
+  });
+
+  it("keeps a Target enabled and explains why when cleaning it up fails", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const user = userEvent.setup();
+    await openTargetsScreen({
+      ...sandbox.launchEngine(),
+      removeManagedSkillsFromTarget: () =>
+        Promise.reject(new Error("the folder is locked")),
+    });
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Disable Target & clean up managed skills",
+      })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "loadout couldn't disable Claude Code: the folder is locked"
+    );
+    expect(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+  });
+
+  it("removes all managed skills from an enabled Target after confirming, keeping it enabled and reporting the Modified copies it kept", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      "notes.md": "mine",
+    });
+    await sandbox.seedTargetFolder("claude-code", "slides", {
+      "notes.md": "also mine",
+    });
+    await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    const row = await screen.findByRole("listitem", { name: "Claude Code" });
+
+    await user.click(
+      within(row).getByRole("button", { name: "Remove all managed skills" })
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Remove all managed skills from Claude Code?",
+    });
+    expect(dialog).toHaveTextContent("Claude Code stays enabled");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove all managed skills" })
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "loadout removed its managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside loadout, so loadout left them in place."
+    );
+    expect(
+      within(row).getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["notes", "pdf-tools", "slides"]);
+  });
+
+  it("offers Remove all managed skills only on enabled Targets holding Managed Skills", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    const { unmount } = await openTargetsScreen();
+    const cursorRow = await screen.findByRole("listitem", { name: "Cursor" });
+    const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
+    expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
+
+    await user.click(
+      within(cursorRow).getByRole("button", {
+        name: "Remove all managed skills",
+      })
+    );
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Remove all managed skills",
+      })
+    );
+
+    await screen.findByRole("status");
+    expect(within(cursorRow).queryByRole("button")).not.toBeInTheDocument();
+    unmount();
+    await sandbox.installSkill("acme/slides", slidesFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    await sandbox.launchEngine().setTargetEnabled("cursor", false);
+    await openTargetsScreen(
+      sandbox.launchEngineWithEnv({
+        OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
+      })
+    );
+    for (const name of ["Claude Code", "Cursor"]) {
+      const row = await screen.findByRole("listitem", { name });
+      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+    }
   });
 
   it("explains why when loadout cannot look for AI tools", async () => {
