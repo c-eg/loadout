@@ -1,45 +1,118 @@
-# loadout
+<h1 align="center">Loadout</h1>
 
-A desktop app (Windows, macOS, Linux) for installing and managing AI **Skills** across the AI tools on your computer. See [`GLOSSARY.md`](GLOSSARY.md) for the domain language and [`docs/adr/`](docs/adr/) for architecture decisions.
+<p align="center">The open-source desktop manager for AI skills.</p>
+
+<p align="center">
+  <a href="#get-started"><strong>Get started</strong></a> ·
+  <a href="#supported-ai-tools">Supported AI tools</a> ·
+  <a href="#github-access">GitHub access</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="#development">Development</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library showing Managed Skills toggled across Claude Code, OpenAI Codex, and Cursor, with an available update on code-review" />
+  </picture>
+</p>
+
+Loadout installs AI **Skills** from GitHub repositories into the folders each **AI Tool** reads them from, tracks installed versions in a central **Library**, and keeps every tool up to date.
+
+It works with Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Google Antigravity, Devin / Windsurf, and OpenCode. If a supported AI tool is installed on your computer, Loadout detects it automatically.
+
+## What you get
+
+- **No Git or terminal required.** Loadout fetches Skills from GitHub directly over HTTPS. Paste a repository or subfolder URL, inspect the files, and install.
+- **One Library, every AI tool.** Keep a canonical local **Library** and toggle each **Skill** per **Target**. Loadout writes clean, atomic copies—never symlinks—so it works the same on Windows, macOS, and Linux with zero elevated privileges.
+- **Drift-safe by default.** Edited a Skill copy inside an AI tool? Loadout detects **Modified** and **Missing** copies and never silently overwrites or deletes your local changes.
+- **Updates on your terms.** Check for updates manually, every 6 hours, or daily. Review the GitHub diff before applying, or opt in to automatic updates for unmodified copies.
+- **Built-in guardrails.** Flags bundled scripts before you install, surfaces **Unmanaged Skills** already in your folders, and pauses **Targets** automatically if an environment variable or folder link causes two tools to overlap.
+- **Public by default, private when you want it.** Public GitHub repositories work without an account. Sign in with GitHub when you need private repositories or higher API rate limits, with short-lived tokens encrypted in your OS keychain.
+- **Open.** Source code is MIT licensed and built around a framework-agnostic TypeScript Core Engine.
+
+## Supported AI tools
+
+Loadout auto-detects these **Built-in Targets** and manages their **Skills Folders**:
+
+| AI tool            | Default Skills Folder                                        | Notes                                                                           |
+| ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| Claude Code        | `~/.claude/skills`                                           | Respects `CLAUDE_CONFIG_DIR`                                                    |
+| OpenAI Codex       | `~/.agents/skills`                                           | Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode |
+| Cursor             | `~/.cursor/skills`                                           |                                                                                 |
+| GitHub Copilot     | `~/.copilot/skills`                                          |                                                                                 |
+| Gemini CLI         | `~/.gemini/skills`                                           | Respects `GEMINI_CLI_HOME`                                                      |
+| Google Antigravity | `~/.gemini/config/skills`                                    |                                                                                 |
+| Devin / Windsurf   | `%APPDATA%\devin\skills` (Windows), `~/.config/devin/skills` |                                                                                 |
+| OpenCode           | `~/.config/opencode/skills`                                  | Respects `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`                            |
+
+## Get started
+
+Packaged installers are not published yet. For now, run Loadout from source on Windows, macOS, or Linux.
+
+Requires **Node.js 24** and **pnpm 10**.
+
+```sh
+git clone https://github.com/c-eg/loadout.git
+cd loadout
+pnpm install
+pnpm dev
+```
+
+On Linux distributions that restrict unprivileged user namespaces (such as Ubuntu 24.04 and later), the unpackaged Electron binary in `node_modules` can fail to start its sandbox. Allow unprivileged user namespaces for local development:
+
+```sh
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+```
 
 ## GitHub access
 
-Public repositories work without an account. For private repositories and a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), choose **Settings → Sign in with GitHub**. Copy the code, open [GitHub's device page](https://github.com/login/device) and confirm the app name and permissions. Keep Settings open until you see your username.
+Public repositories work without an account. For private repositories and a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), open **Settings → Sign in with GitHub**. Copy the one-time code, open [GitHub's device page](https://github.com/login/device), and confirm the app name and permissions. Keep Settings open until you see your username.
 
-The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) must be installed on the account or organization that owns each private repository. Grant access only to the repositories you need. You must also have read access yourself. Maintainers should enable Device Flow, keep **Contents** read-only and leave other optional permissions disabled. The desktop client uses the public client ID in [the main process](src/main/index.ts). It needs no client secret or private key.
+- **Repository permissions.** The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) must be installed on the account or organization that owns each private repository, and you must have read access yourself. Grant access only to the repositories you need. Maintainers should enable Device Flow, keep **Contents** read-only, and leave other optional permissions disabled. The desktop client uses the public client ID in [src/main/index.ts](./src/main/index.ts) and needs no client secret or private key.
+- **Token storage.** Loadout stores the account name, access token, and expiry in `github.enc` under Electron's user data folder, encrypted with [`safeStorage`](https://www.electronjs.org/docs/latest/api/safe-storage). Sign-in requires an available system keychain (on Linux, a supported keyring such as Secret Service or KWallet). OS encryption has platform-specific limits, particularly for other programs running as the same Windows user.
+- **Signing out and revoking.** **Sign out** removes the saved account from your computer while keeping your Managed Skills and Source metadata on disk. To revoke authorization on GitHub, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations). Loadout discards refresh tokens and prompts you to sign in again when access expires or is revoked.
 
-Loadout stores the account name, token and expiry in `github.enc` under Electron's user data folder, encrypted with [`safeStorage`](https://www.electronjs.org/docs/latest/api/safe-storage). Sign-in requires an available system keychain. Linux requires a supported keyring such as Secret Service or KWallet. OS encryption has platform-specific limits, particularly for other programs running as the same Windows user.
+## "Wait, why copies instead of symlinks?"
 
-**Sign out** removes the saved account from this computer. Managed Skills and their Source metadata stay on disk. To revoke the app's authorization on GitHub, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations). Loadout discards refresh tokens and prompts you to sign in again when access expires or is revoked.
+Because symlinks break in subtle ways across operating systems and AI tools. On Windows, creating NTFS symlinks requires Administrator elevation or Developer Mode, and several AI tools do not document or guarantee symlink traversal inside their skills folders. Requiring local `git` and SSH keys also turns installing a plain folder of Markdown into a developer setup chore.
+
+Loadout maintains a single canonical **Library** and copies Skills strictly one way (`Source → Library → Targets`). Enabling a Skill in a new tool works offline, local edits are caught as **Drift** before anything is overwritten, and fetching happens over plain HTTPS. If you want to customize a Skill and keep it synced across tools, fork or create your own GitHub repository and track it in Loadout.
+
+## Documentation
+
+- [Domain glossary](./GLOSSARY.md) — Skills, Sources, Library, Targets, and Drift
+- [Architecture decision records](./docs/adr/) — Why Electron + Vue, HTTPS fetching, one-way copies, and security boundaries
+- [Coding standards](./CODING_STANDARDS.md)
+- [Testing seams](./docs/agents/testing.md)
+- [Build and CI notes](./docs/agents/build-and-ci.md)
+- [AI tool paths and symlink research](./docs/research/provider-paths-and-symlinks.md)
+- [`SKILL.md` format and tool extensions](./docs/research/skill-format-and-deviations.md)
 
 ## Development
 
-Requires Node.js 24 and pnpm 10.
-
 ```sh
-pnpm install
 pnpm dev          # run the app with hot reload
 pnpm check        # lint, format check, type-check, and Vitest tests
-pnpm typecheck    # type-check main, preload, Core Engine and renderer
-pnpm test         # Core Engine, main process and renderer tests (Vitest)
+pnpm typecheck    # type-check main, preload, Core Engine, and renderer
+pnpm test         # Core Engine, main process, and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
 ```
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 
-On Linux distributions that restrict unprivileged user namespaces (such as Ubuntu 24.04 and later), the unpackaged Electron binary in `node_modules` can fail to start its sandbox. CI works around this with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, and the same setting works for local development.
-
-## Layout
+### Layout
 
 | Path            | What lives there                                                                        |
 | --------------- | --------------------------------------------------------------------------------------- |
 | `src/core/`     | The **Core Engine**: framework-agnostic TypeScript with no Electron or Vue imports.     |
-| `src/shared/`   | The typed IPC bridge contract shared by the main, preload and renderer processes.       |
+| `src/shared/`   | The typed IPC bridge contract shared by the main, preload, and renderer processes.      |
 | `src/main/`     | Electron main process: window lifecycle and IPC handlers that call the Core Engine.     |
 | `src/preload/`  | Exposes the typed bridge to the renderer as `window.loadout`.                           |
 | `src/renderer/` | Vue 3 UI. Talks to the Core Engine only through the bridge.                             |
 | `e2e/`          | Playwright smoke tests that boot the built app against a temporary user data directory. |
 
-## Testing seams
+## License
 
-See [`docs/agents/testing.md`](docs/agents/testing.md).
+The source code in this repository is licensed under the [MIT License](./LICENSE).
