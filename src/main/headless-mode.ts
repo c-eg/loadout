@@ -5,6 +5,23 @@ export interface HeadlessLaunchContext {
 }
 
 const playwrightHookKey = "__playwright_run";
+const automatedShellEnvVars = [
+  "CI",
+  "ANTIGRAVITY_AGENT",
+  "CLAUDECODE",
+  "CODEX_CI",
+  "CODEX_THREAD_ID",
+] as const;
+
+function isTruthyEnv(value: string | undefined): boolean {
+  const normalized = value?.trim().toLowerCase();
+  return (
+    normalized !== undefined &&
+    normalized !== "" &&
+    normalized !== "0" &&
+    normalized !== "false"
+  );
+}
 
 export function isPlaywrightElectron(
   globalObject: Readonly<Record<string, unknown>> = globalThis as Readonly<
@@ -25,5 +42,8 @@ export function isHeadlessLaunch(context: HeadlessLaunchContext): boolean {
   if (setting === "0" || setting === "false") {
     return false;
   }
-  return context.isPlaywright;
+  if (context.isPlaywright) {
+    return true;
+  }
+  return automatedShellEnvVars.some((name) => isTruthyEnv(context.env[name]));
 }

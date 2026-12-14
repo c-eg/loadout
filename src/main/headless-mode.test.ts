@@ -6,7 +6,7 @@ describe("headless launch detection", () => {
     expect(
       isHeadlessLaunch({
         isPackaged: true,
-        env: { LOADOUT_HEADLESS: "1" },
+        env: { LOADOUT_HEADLESS: "1", CI: "true", CLAUDECODE: "1" },
         isPlaywright: true,
       })
     ).toBe(false);
@@ -45,13 +45,42 @@ describe("headless launch detection", () => {
     ).toBe(true);
   });
 
-  it.each(["0", "false", " FALSE "])(
-    "allows opting into a visible window under Playwright with LOADOUT_HEADLESS=%s",
+  it.each([
+    ["CI", "true"],
+    ["ANTIGRAVITY_AGENT", "1"],
+    ["CLAUDECODE", "1"],
+    ["CODEX_CI", "1"],
+    ["CODEX_THREAD_ID", "thread-123"],
+  ])("defaults to headless in automated shells when %s=%s", (name, value) => {
+    expect(
+      isHeadlessLaunch({
+        isPackaged: false,
+        env: { [name]: value },
+        isPlaywright: false,
+      })
+    ).toBe(true);
+  });
+
+  it.each(["", "0", "false", " FALSE "])(
+    "ignores falsy automated-shell flags like CI=%s",
     (value) => {
       expect(
         isHeadlessLaunch({
           isPackaged: false,
-          env: { LOADOUT_HEADLESS: value },
+          env: { CI: value, CLAUDECODE: value },
+          isPlaywright: false,
+        })
+      ).toBe(false);
+    }
+  );
+
+  it.each(["0", "false", " FALSE "])(
+    "allows opting into a visible window under Playwright or agent shells with LOADOUT_HEADLESS=%s",
+    (value) => {
+      expect(
+        isHeadlessLaunch({
+          isPackaged: false,
+          env: { LOADOUT_HEADLESS: value, CLAUDECODE: "1", CI: "true" },
           isPlaywright: true,
         })
       ).toBe(false);

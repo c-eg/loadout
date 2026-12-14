@@ -21,6 +21,7 @@ import {
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
 import { skillMarkdown } from "../src/core/testing/skill-fixtures";
+import { isHeadlessLaunch } from "../src/main/headless-mode";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
 const strippedEnvVars = [
@@ -194,12 +195,18 @@ test("keeps development endpoint overrides anonymous", async () => {
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await mkdir(join(homeDir, ".claude"));
 
-  const app = await launchLoadout();
+  const env = isolatedEnvironment();
+  const app = await launchLoadout(env);
   const window = await app.firstWindow();
   await openTargets(window);
 
-  const headlessSetting = process.env.LOADOUT_HEADLESS?.trim().toLowerCase();
-  if (headlessSetting !== "0" && headlessSetting !== "false") {
+  if (
+    isHeadlessLaunch({
+      isPackaged: false,
+      env,
+      isPlaywright: true,
+    })
+  ) {
     const windowState = await app.evaluate(({ BrowserWindow }) => {
       const mainWindow = BrowserWindow.getAllWindows()[0];
       return {

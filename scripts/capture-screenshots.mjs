@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
 import { startFakeGitHub } from "../src/core/testing/fake-github.ts";
+import { isHeadlessLaunch } from "../src/main/headless-mode.ts";
 
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -135,9 +136,11 @@ export async function launchCaptureSession(options = {}) {
         ...options.env,
       },
     });
-    const headlessSetting = launchEnv.LOADOUT_HEADLESS?.trim().toLowerCase();
-    const expectsVisibleWindow =
-      headlessSetting === "0" || headlessSetting === "false";
+    const expectsVisibleWindow = !isHeadlessLaunch({
+      isPackaged: false,
+      env: launchEnv,
+      isPlaywright: true,
+    });
 
     app = await electron.launch({
       executablePath: options.executablePath,
