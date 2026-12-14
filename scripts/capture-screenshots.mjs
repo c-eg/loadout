@@ -1,13 +1,25 @@
 import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
+import {
+  openLibrary,
+  openSettings,
+  openTargets,
+  signInWithGitHub,
+} from "../e2e/loadout-ui.ts";
+import { createFakeGitHubAccount } from "../src/core/testing/fake-github-account.ts";
 import { startFakeGitHub } from "../src/core/testing/fake-github.ts";
 import { isHeadlessLaunch } from "../src/main/headless-mode.ts";
+
+// One-off capture scripts drive the app with the same helpers as the Electron
+// smoke tests.
+export * from "../e2e/loadout-ui.ts";
 
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -24,6 +36,96 @@ const strippedEnvVars = new Set([
 
 const defaultWidth = 960;
 const defaultHeight = 700;
+
+// The client ID built into the main process. The fake account only completes
+// sign-in for the app that asks for it.
+const gitHubClientId = "Iv23ctLqQDE9sSBRx8QL";
+const gitHubAccountStates = ["unavailable", "signed-out", "signed-in"];
+
+/**
+ * Answers the main process's GitHub requests from the shared fake GitHub
+ * account in this process, which serves Sources from `github`, completes
+ * device sign-in as @octocat and rejects every other request. Each request URL
+ * is recorded in `requests`.
+ */
+async function startGitHubGateway(github) {
+  const account = createFakeGitHubAccount(github, gitHubClientId);
+  account.device.interval = 1;
+  const requests = [];
+  const server = createServer(async (incoming, outgoing) => {
+    try {
+      const chunks = [];
+      for await (const chunk of incoming) chunks.push(chunk);
+      const { url, ...init } = JSON.parse(Buffer.concat(chunks).toString());
+      requests.push(url);
+      const response = await account.request(url, init);
+      const headers = [...response.headers].filter(
+        ([name]) =>
+          !["content-encoding", "content-length", "transfer-encoding"].includes(
+            name
+          )
+      );
+      const body = Buffer.from(await response.arrayBuffer());
+      outgoing.writeHead(response.status, Object.fromEntries(headers));
+      outgoing.end(body);
+    } catch (error) {
+      outgoing.writeHead(502, {
+        "x-fixture-error": encodeURIComponent(error.message),
+      });
+      outgoing.end();
+    }
+  });
+  await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
+  return {
+    url: `http://127.0.0.1:${server.address().port}/`,
+    requests,
+    close: () => new Promise((closed) => server.close(closed)),
+  };
+}
+
+/**
+ * Sends every main-process `fetch` to the gateway and swaps `safeStorage` for a
+ * fixture cipher, so sign-in works with no endpoint overrides (which keep the
+ * app anonymous, as ADR-0008 requires) while no request leaves this computer
+ * and no saved account touches the real keychain. Nothing in the main process
+ * fetches until the user acts, so patching after launch is early enough.
+ */
+async function routeGitHubThroughGateway(app, gatewayUrl) {
+  await app.evaluate(({ safeStorage }, gateway) => {
+    const send = globalThis.fetch;
+    globalThis.fetch = async (input, init = {}) => {
+      const response = await send(gateway, {
+        method: "POST",
+        redirect: "manual",
+        signal: init.signal,
+        body: JSON.stringify({
+          url: String(input),
+          method: init.method,
+          headers: Object.fromEntries(new Headers(init.headers)),
+          body: init.body == null ? undefined : String(init.body),
+          redirect: init.redirect,
+        }),
+      });
+      const failure = response.headers.get("x-fixture-error");
+      if (failure !== null) throw new Error(decodeURIComponent(failure));
+      return response;
+    };
+    const prefix = "loadout-screenshot-fixture:";
+    const decrypt = (data) => data.toString("utf8").slice(prefix.length);
+    Object.assign(safeStorage, {
+      isEncryptionAvailable: () => true,
+      isAsyncEncryptionAvailable: async () => true,
+      getSelectedStorageBackend: () => "gnome_libsecret",
+      encryptString: (text) => Buffer.from(prefix + text),
+      encryptStringAsync: async (text) => Buffer.from(prefix + text),
+      decryptString: decrypt,
+      decryptStringAsync: async (data) => ({
+        result: decrypt(data),
+        shouldReEncrypt: false,
+      }),
+    });
+  }, gatewayUrl);
+}
 
 function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
   const env = {};
@@ -75,12 +177,29 @@ export async function captureScreenshot(page, outputPath, options = {}) {
  * and `executablePath` (from `withBuiltRef`) to launch another build, and
  * `fakeGitHub: true` to point the app at a local fake GitHub exposed as
  * `session.github` for seeding state through the UI.
+ *
+ * `githubAccount` picks a deterministic GitHub account state, backed by the
+ * local fake GitHub, without real accounts or requests leaving this computer:
+ * - `"unavailable"` (the default with `fakeGitHub: true`): endpoint overrides
+ *   keep the development build anonymous, so sign-in isn't configured.
+ * - `"signed-out"`: sign-in is available through a fake GitHub account.
+ * - `"signed-in"`: as `"signed-out"`, then signs in as @octocat through
+ *   Settings and returns to the Library.
+ * With `"signed-out"` or `"signed-in"`, `session.githubRequests` lists every
+ * GitHub URL the app requested.
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
   if (!existsSync(entry)) {
     throw new Error(
       `Built app entry not found at ${entry}. Run "pnpm build" before capturing screenshots.`
+    );
+  }
+  const githubAccount =
+    options.githubAccount ?? (options.fakeGitHub ? "unavailable" : undefined);
+  if (githubAccount && !gitHubAccountStates.includes(githubAccount)) {
+    throw new Error(
+      `Unknown githubAccount "${githubAccount}". Use one of: ${gitHubAccountStates.join(", ")}.`
     );
   }
 
@@ -96,6 +215,7 @@ export async function launchCaptureSession(options = {}) {
 
   let app;
   let github;
+  let gateway;
   let closed = false;
 
   const close = async () => {
@@ -106,6 +226,7 @@ export async function launchCaptureSession(options = {}) {
     try {
       await app?.close();
     } finally {
+      await gateway?.close();
       await github?.close();
       await rm(sandboxDir, {
         recursive: true,
@@ -117,8 +238,11 @@ export async function launchCaptureSession(options = {}) {
   };
 
   try {
-    if (options.fakeGitHub) {
+    if (githubAccount) {
       github = await startFakeGitHub();
+    }
+    if (githubAccount === "signed-out" || githubAccount === "signed-in") {
+      gateway = await startGitHubGateway(github);
     }
     if (options.setupSandbox) {
       await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });
@@ -129,7 +253,7 @@ export async function launchCaptureSession(options = {}) {
       width,
       height,
       extraEnv: {
-        ...(github && {
+        ...(githubAccount === "unavailable" && {
           LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
           LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
         }),
@@ -166,6 +290,13 @@ export async function launchCaptureSession(options = {}) {
       });
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
+    if (gateway) {
+      await routeGitHubThroughGateway(app, gateway.url);
+    }
+    if (githubAccount === "signed-in") {
+      await signInWithGitHub(page);
+      await openLibrary(page);
+    }
 
     return {
       app,
@@ -174,6 +305,7 @@ export async function launchCaptureSession(options = {}) {
       homeDir,
       userDataDir,
       github,
+      githubRequests: gateway?.requests,
       capture: (outputPath, screenshotOptions) =>
         captureScreenshot(page, outputPath, screenshotOptions),
       close,
@@ -237,11 +369,15 @@ function parseCliArgs(argv) {
     outDir: undefined,
     width: defaultWidth,
     height: defaultHeight,
+    githubAccount: undefined,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = argv[index + 1];
-    if (arg === "--out" && next) {
+    if (arg === "--github-account" && next) {
+      parsed.githubAccount = next;
+      index += 1;
+    } else if (arg === "--out" && next) {
       parsed.outDir = resolve(next);
       index += 1;
     } else if (arg === "--width" && next) {
@@ -256,7 +392,9 @@ function parseCliArgs(argv) {
 }
 
 async function runDefaultCaptureCli() {
-  const { outDir, width, height } = parseCliArgs(process.argv.slice(2));
+  const { outDir, width, height, githubAccount } = parseCliArgs(
+    process.argv.slice(2)
+  );
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
 
@@ -264,6 +402,7 @@ async function runDefaultCaptureCli() {
     {
       width,
       height,
+      githubAccount,
       async setupSandbox({ homeDir }) {
         await mkdir(join(homeDir, ".claude"), { recursive: true });
       },
@@ -272,15 +411,20 @@ async function runDefaultCaptureCli() {
       await page
         .getByRole("heading", { name: "Library", exact: true })
         .waitFor();
-      const libraryPath = await capture(join(targetDir, "library.png"));
+      const saved = [await capture(join(targetDir, "library.png"))];
 
-      await page.getByRole("button", { name: "Targets" }).click();
-      await page
-        .getByRole("heading", { name: "Targets", exact: true })
-        .waitFor();
-      const targetsPath = await capture(join(targetDir, "targets.png"));
+      await openTargets(page);
+      saved.push(await capture(join(targetDir, "targets.png")));
 
-      return [libraryPath, targetsPath];
+      if (githubAccount) {
+        await openSettings(page);
+        await page.getByRole("heading", { name: "GitHub" }).waitFor();
+        await page.getByText("Checking sign-in…").waitFor({ state: "hidden" });
+        saved.push(
+          await capture(join(targetDir, `settings-${githubAccount}.png`))
+        );
+      }
+      return saved;
     }
   );
 

@@ -13,15 +13,26 @@ import {
   expect,
   test,
   type ElectronApplication,
-  type Page,
 } from "@playwright/test";
+import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../src/core/storage/remove-with-retry";
 import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
+import { linkFolder, removePath } from "../src/core/testing/folder-files";
 import { skillMarkdown } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
+import {
+  checkForUpdates,
+  installSkill,
+  libraryRow,
+  openLibrary,
+  openSettings,
+  openTargets,
+  setSwitch,
+  setTargetEnabled,
+} from "./loadout-ui";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
 const strippedEnvVars = [
@@ -84,28 +95,6 @@ async function launchLoadout(
   return app;
 }
 
-async function openTargets(window: Page): Promise<void> {
-  await window.getByRole("button", { name: "Targets" }).click();
-  await expect(
-    window.getByRole("heading", { name: "Targets", exact: true })
-  ).toBeVisible();
-}
-
-async function enableClaudeCode(window: Page): Promise<void> {
-  await openTargets(window);
-  const claudeSwitch = window.getByRole("switch", {
-    name: "Enable Claude Code",
-  });
-  await claudeSwitch.click();
-  await expect(claudeSwitch).toBeChecked();
-}
-
-function libraryRow(window: Page, skillName: string) {
-  return window
-    .getByRole("list", { name: "Skills" })
-    .getByRole("listitem", { name: skillName });
-}
-
 function signInEnvironment() {
   const env = isolatedEnvironment();
   delete env.LOADOUT_GITHUB_API_URL;
@@ -124,7 +113,7 @@ test("refuses Linux basic_text storage before requesting a GitHub code", async (
     };
   });
   const window = await app.firstWindow();
-  await window.getByRole("button", { name: "Settings" }).click();
+  await openSettings(window);
   await window.getByRole("button", { name: "Sign in with GitHub" }).click();
   await expect(window.getByRole("alert")).toContainText(
     "Secure storage is unavailable"
@@ -169,7 +158,7 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
     };
   });
   const window = await app.firstWindow();
-  await window.getByRole("button", { name: "Settings" }).click();
+  await openSettings(window);
   await window.getByRole("button", { name: "Sign in with GitHub" }).click();
   await expect(window.getByText("WDJB-MJHT")).toBeVisible();
   await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();
@@ -177,7 +166,7 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
   expect((await readFile(path)).includes("ghu_windowsfixture")).toBe(false);
   await app.close();
   const reopened = await (await launchLoadout(env)).firstWindow();
-  await reopened.getByRole("button", { name: "Settings" }).click();
+  await openSettings(reopened);
   await expect(reopened.getByText(/Signed in as @octocat/)).toBeVisible();
   await reopened.getByRole("button", { name: "Sign out" }).click();
   await expect(
@@ -188,7 +177,7 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
 
 test("keeps development endpoint overrides anonymous", async () => {
   const window = await (await launchLoadout()).firstWindow();
-  await window.getByRole("button", { name: "Settings" }).click();
+  await openSettings(window);
   await expect(window.getByRole("alert")).toContainText("isn't configured");
 });
 
@@ -232,12 +221,10 @@ test("keeps a Target enabled after the app restarts", async () => {
   const firstWindow = await firstRun.firstWindow();
   await openTargets(firstWindow);
 
-  const claudeSwitch = firstWindow.getByRole("switch", {
-    name: "Enable Claude Code",
-  });
-  await expect(claudeSwitch).not.toBeChecked();
-  await claudeSwitch.click();
-  await expect(claudeSwitch).toBeChecked();
+  await expect(
+    firstWindow.getByRole("switch", { name: "Enable Claude Code" })
+  ).not.toBeChecked();
+  await setTargetEnabled(firstWindow, "Claude Code", true);
   await firstRun.close();
   const secondWindow = await (await launchLoadout()).firstWindow();
   await openTargets(secondWindow);
@@ -261,8 +248,8 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   const firstRun = await launchLoadout();
   const firstWindow = await firstRun.firstWindow();
 
-  await enableClaudeCode(firstWindow);
-  await firstWindow.getByRole("button", { name: "Library" }).click();
+  await setTargetEnabled(firstWindow, "Claude Code", true);
+  await openLibrary(firstWindow);
   await firstWindow.getByRole("button", { name: "Add Skill" }).click();
   const repoInput = firstWindow.getByRole("textbox", {
     name: "GitHub repository",
@@ -297,7 +284,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
 
   await firstRun.close();
   const secondWindow = await (await launchLoadout()).firstWindow();
-  const installed = secondWindow.getByRole("listitem", { name: "pdf-tools" });
+  const installed = libraryRow(secondWindow, "pdf-tools");
   await expect(installed).toBeVisible();
   await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
   await expect(installed.getByText("Claude Code")).toBeVisible();
@@ -305,30 +292,93 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
     "name: pdf-tools\ndescription: Updated PDF instructions."
   );
   github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
-  await secondWindow.getByRole("button", { name: "Check for Updates" }).click();
+  await checkForUpdates(secondWindow);
   await expect(installed.getByText("Update available")).toBeVisible();
   await installed.getByRole("button", { name: "Update", exact: true }).click();
   await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
 
-  await openTargets(secondWindow);
-  const claude = secondWindow.getByRole("switch", {
-    name: "Enable Claude Code",
-  });
-  await claude.click();
-  await expect(claude).not.toBeChecked();
-  await secondWindow.getByRole("button", { name: "Library" }).click();
+  await setTargetEnabled(secondWindow, "Claude Code", false);
+  await openLibrary(secondWindow);
   const latest = skillMarkdown(
     "name: pdf-tools\ndescription: New PDF instructions."
   );
   github.publish("acme/pdf-tools", { files: { "SKILL.md": latest } });
-  await secondWindow.getByRole("button", { name: "Check for Updates" }).click();
+  await checkForUpdates(secondWindow);
   await secondWindow.getByRole("button", { name: "Update All" }).click();
   await expect(installed.getByText("New PDF instructions.")).toBeVisible();
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
-  await enableClaudeCode(secondWindow);
+  await setTargetEnabled(secondWindow, "Claude Code", true);
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(latest);
 });
+
+const claudeFolder = () => join(homeDir, ".claude");
+const movedClaudeFolder = () => join(homeDir, ".claude-moved");
+const opencodeSkillsFolder = () =>
+  join(homeDir, ".config", "opencode", "skills");
+
+// Each way Claude Code becomes unavailable while its saved enabled choice stays
+// on, and where its copy of pdf-tools sits in the meantime.
+const claudeCodeInterruptions = {
+  "its config folder comes back": {
+    interrupt: () =>
+      renameWithTransientLockRetry(claudeFolder(), movedClaudeFolder(), {
+        overwrite: "forbid",
+      }),
+    recover: () =>
+      renameWithTransientLockRetry(movedClaudeFolder(), claudeFolder(), {
+        overwrite: "forbid",
+      }),
+    copyWhileUnavailable: () =>
+      join(movedClaudeFolder(), "skills", "pdf-tools"),
+  },
+  "its Skills Folder clash is resolved": {
+    async interrupt() {
+      await mkdir(join(homeDir, ".config", "opencode"), { recursive: true });
+      await linkFolder(join(claudeFolder(), "skills"), opencodeSkillsFolder());
+    },
+    recover: () => removePath(opencodeSkillsFolder()),
+    copyWhileUnavailable: () => join(claudeFolder(), "skills", "pdf-tools"),
+  },
+};
+
+for (const [recovery, lifecycle] of Object.entries(claudeCodeInterruptions)) {
+  test(`brings Claude Code's unmodified copy up to date from the Library once ${recovery}`, async () => {
+    await mkdir(claudeFolder());
+    const original = skillMarkdown(
+      "name: pdf-tools\ndescription: Fill in and merge PDF forms."
+    );
+    github.publish("acme/pdf-tools", { files: { "SKILL.md": original } });
+    const window = await (await launchLoadout()).firstWindow();
+    await setTargetEnabled(window, "Claude Code", true);
+    const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+
+    await lifecycle.interrupt();
+    const updated = skillMarkdown(
+      "name: pdf-tools\ndescription: Updated PDF instructions."
+    );
+    github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
+    await checkForUpdates(window);
+    await row.getByRole("button", { name: "Update", exact: true }).click();
+    await expect(row.getByText("Updated PDF instructions.")).toBeVisible();
+    const unavailableCopy = join(lifecycle.copyWhileUnavailable(), "SKILL.md");
+    expect(await readFile(unavailableCopy, "utf8")).toBe(original);
+
+    await lifecycle.recover();
+    await openTargets(window);
+    await expect(
+      window.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+    const copy = join(claudeFolder(), "skills", "pdf-tools", "SKILL.md");
+    expect(await readFile(copy, "utf8")).toBe(updated);
+    await openLibrary(window);
+    await checkForUpdates(window);
+    await expect(window.getByText("All Skills are up to date.")).toBeVisible();
+    await expect(
+      row.getByRole("switch", { name: "Claude Code" })
+    ).toBeChecked();
+  });
+}
 
 test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes the Skill from the Library over IPC", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
@@ -342,23 +392,12 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
     },
   });
   const window = await (await launchLoadout()).firstWindow();
-  await enableClaudeCode(window);
-  await window.getByRole("button", { name: "Library" }).click();
-  await window.getByRole("button", { name: "Add Skill" }).click();
-  await window
-    .getByRole("textbox", { name: "GitHub repository" })
-    .fill("acme/pdf-tools");
-  await window.getByRole("button", { name: "Find Skill" }).click();
-  await window.getByRole("button", { name: "Install Skill" }).click();
-
-  const row = libraryRow(window, "pdf-tools");
-  const claudeSwitch = row.getByRole("switch", { name: "Claude Code" });
-  await expect(claudeSwitch).toBeChecked();
-  await claudeSwitch.click();
-  await expect(claudeSwitch).not.toBeChecked();
+  await setTargetEnabled(window, "Claude Code", true);
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await expect(row.getByRole("switch", { name: "Claude Code" })).toBeChecked();
+  await setSwitch(row, "Claude Code", false);
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes"]);
-  await claudeSwitch.click();
-  await expect(claudeSwitch).toBeChecked();
+  await setSwitch(row, "Claude Code", true);
   expect((await readdir(skillsFolder)).toSorted()).toEqual([
     "notes",
     "pdf-tools",

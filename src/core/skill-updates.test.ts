@@ -1,6 +1,8 @@
-import { lstat } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { CoreEngine } from "./api";
+import { renameWithTransientLockRetry } from "./storage/atomic-rename";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { useCoreSandbox } from "./testing/core-sandbox";
 import {
@@ -22,86 +24,160 @@ const files = {
   "other/SKILL.md": skillMarkdown("name: other\ndescription: Another Skill."),
 };
 
-async function updateWhileCursorIsDisabled() {
+interface Interruption {
+  // Makes Cursor unavailable while keeping its saved enabled choice where the
+  // lifecycle allows it.
+  interrupt(engine: CoreEngine): Promise<void>;
+  // Makes Cursor available again, then lets the engine look at it.
+  recover(engine: CoreEngine): Promise<void>;
+  // Where Cursor's copy of pdf-tools sits while Cursor is unavailable.
+  copyWhileUnavailable(): string;
+}
+
+const cursorConfigFolder = () => join(sandbox.homeDir, ".cursor");
+const movedCursorFolder = () => join(sandbox.homeDir, ".cursor-moved");
+const opencodeSkillsFolder = () =>
+  join(sandbox.homeDir, ".config", "opencode", "skills");
+const cursorCopy = () => sandbox.skillFolderIn("cursor", "pdf-tools");
+
+const lifecycles = {
+  "explicitly re-enabled": {
+    async interrupt(engine) {
+      await engine.setTargetEnabled("cursor", false);
+    },
+    async recover(engine) {
+      await engine.setTargetEnabled("cursor", true);
+    },
+    copyWhileUnavailable: cursorCopy,
+  },
+  "no longer clashing with another Skills Folder": {
+    async interrupt() {
+      await mkdir(join(sandbox.homeDir, ".config", "opencode"), {
+        recursive: true,
+      });
+      await linkFolder(
+        sandbox.skillsFolderOf("cursor"),
+        opencodeSkillsFolder()
+      );
+    },
+    async recover(engine) {
+      await removePath(opencodeSkillsFolder());
+      await engine.listLibrarySkills();
+    },
+    copyWhileUnavailable: cursorCopy,
+  },
+  "detected again": {
+    async interrupt() {
+      await renameWithTransientLockRetry(
+        cursorConfigFolder(),
+        movedCursorFolder(),
+        { overwrite: "forbid" }
+      );
+    },
+    async recover(engine) {
+      await renameWithTransientLockRetry(
+        movedCursorFolder(),
+        cursorConfigFolder(),
+        { overwrite: "forbid" }
+      );
+      await engine.listLibrarySkills();
+    },
+    copyWhileUnavailable: () =>
+      join(movedCursorFolder(), "skills", "pdf-tools"),
+  },
+} satisfies Record<string, Interruption>;
+
+async function updateWhileCursorIsUnavailable(interruption: Interruption) {
   await sandbox.enableTargets("cursor");
   await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
   const engine = sandbox.launchEngine();
-  await engine.setTargetEnabled("cursor", false);
+  await interruption.interrupt(engine);
   const { commitSha } = sandbox.github.publish(repository, {
     files: revised,
   });
   await engine.checkForUpdates();
   await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-  const folder = sandbox.skillFolderIn("cursor", "pdf-tools");
-  expect(await filesIn(folder)).toEqual(pdfToolsFiles);
-  return folder;
+  await engine.listTargets();
+  await engine.listLibrarySkills();
+  const copy = interruption.copyWhileUnavailable();
+  expect(await filesIn(copy)).toEqual(pdfToolsFiles);
+  // Nothing recreates the folder of an AI tool that went away.
+  const cursorDetected = await lstat(cursorConfigFolder()).then(
+    () => true,
+    () => false
+  );
+  expect(cursorDetected).toBe(copy === cursorCopy());
+  return { engine, copy };
 }
 
+function checkCursorCopy(engine: CoreEngine) {
+  return engine.checkTargetCopy({ targetId: "cursor", skillName: "pdf-tools" });
+}
+
+describe.each(Object.entries(lifecycles))(
+  "catching up a Target once it is %s",
+  (_, lifecycle: Interruption) => {
+    it("updates an unmodified copy from the Library in the same session and keeps Unmanaged Skills", async () => {
+      await sandbox.installAiTool("cursor");
+      const notes = await sandbox.seedTargetFolder("cursor", "notes", {
+        "SKILL.md": "mine",
+      });
+      const { engine } = await updateWhileCursorIsUnavailable(lifecycle);
+      await lifecycle.recover(engine);
+      expect(await filesIn(cursorCopy())).toEqual(revised);
+      expect(await checkCursorCopy(engine)).toBe("synced");
+      expect(await filesIn(notes)).toEqual({ "SKILL.md": "mine" });
+    });
+
+    it("updates an unmodified copy from the Library after a restart, even offline", async () => {
+      await updateWhileCursorIsUnavailable(lifecycle);
+      await sandbox.github.close();
+      await lifecycle.recover(sandbox.launchEngine());
+      expect(await filesIn(cursorCopy())).toEqual(revised);
+      expect(await checkCursorCopy(sandbox.launchEngine())).toBe("synced");
+    });
+
+    it("preserves a copy modified while the Target was unavailable", async () => {
+      const { engine, copy } = await updateWhileCursorIsUnavailable(lifecycle);
+      await writeFile(join(copy, "notes"), "mine", "utf8");
+      await lifecycle.recover(engine);
+      expect(await checkCursorCopy(engine)).toBe("modified");
+      expect(await filesIn(cursorCopy())).toEqual({
+        ...pdfToolsFiles,
+        notes: "mine",
+      });
+    });
+
+    it("leaves a Missing copy for the user to restore", async () => {
+      const { engine, copy } = await updateWhileCursorIsUnavailable(lifecycle);
+      await removePath(copy);
+      await lifecycle.recover(engine);
+      expect(await checkCursorCopy(engine)).toBe("missing");
+      await expect(lstat(cursorCopy())).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+
+    it("treats a linked copy as Modified and never follows it", async () => {
+      const { engine, copy } = await updateWhileCursorIsUnavailable(lifecycle);
+      await removePath(copy);
+      const personal = await sandbox.seedTargetFolder(
+        "claude-code",
+        "personal",
+        pdfToolsFiles
+      );
+      await linkFolder(personal, copy);
+      await lifecycle.recover(engine);
+      expect(await checkCursorCopy(engine)).toBe("modified");
+      expect((await lstat(cursorCopy())).isSymbolicLink()).toBe(true);
+      expect(await filesIn(personal)).toEqual(pdfToolsFiles);
+    });
+  }
+);
+
 describe("applying updates", () => {
-  it("brings a re-enabled Target up to date from the Library after a restart, even offline", async () => {
-    const folder = await updateWhileCursorIsDisabled();
-    await sandbox.github.close();
-    await sandbox.launchEngine().setTargetEnabled("cursor", true);
-    expect(await filesIn(folder)).toEqual(revised);
-    expect(
-      await sandbox.launchEngine().checkTargetCopy({
-        targetId: "cursor",
-        skillName: "pdf-tools",
-      })
-    ).toBe("synced");
-  });
-
-  it("preserves a Modified copy when re-enabling a Target", async () => {
-    const folder = await updateWhileCursorIsDisabled();
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", { notes: "mine" });
-    const engine = sandbox.launchEngine();
-    await engine.setTargetEnabled("cursor", true);
-    expect(
-      await engine.checkTargetCopy({
-        targetId: "cursor",
-        skillName: "pdf-tools",
-      })
-    ).toBe("modified");
-    expect(await filesIn(folder)).toEqual({ ...pdfToolsFiles, notes: "mine" });
-  });
-
-  it("leaves a Missing copy for the user to restore when re-enabling a Target", async () => {
-    const folder = await updateWhileCursorIsDisabled();
-    await removePath(folder);
-    const engine = sandbox.launchEngine();
-    await engine.setTargetEnabled("cursor", true);
-    expect(
-      await engine.checkTargetCopy({
-        targetId: "cursor",
-        skillName: "pdf-tools",
-      })
-    ).toBe("missing");
-    await expect(lstat(folder)).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("treats a linked copy as Modified when re-enabling a Target", async () => {
-    const folder = await updateWhileCursorIsDisabled();
-    await removePath(folder);
-    const personal = await sandbox.seedTargetFolder(
-      "claude-code",
-      "personal",
-      pdfToolsFiles
-    );
-    await linkFolder(personal, folder);
-    const engine = sandbox.launchEngine();
-    await engine.setTargetEnabled("cursor", true);
-    expect(
-      await engine.checkTargetCopy({
-        targetId: "cursor",
-        skillName: "pdf-tools",
-      })
-    ).toBe("modified");
-    expect((await lstat(folder)).isSymbolicLink()).toBe(true);
-    expect(await filesIn(personal)).toEqual(pdfToolsFiles);
-  });
-
-  it("keeps the Target disabled if the Library copy cannot be verified", async () => {
-    const folder = await updateWhileCursorIsDisabled();
+  it("keeps the Target disabled if the Library copy cannot be verified when re-enabling it", async () => {
+    await updateWhileCursorIsUnavailable(lifecycles["explicitly re-enabled"]);
     await removePath(join(sandbox.dataDir, "library", "pdf-tools", "new.txt"));
     const engine = sandbox.launchEngine();
     await expect(engine.setTargetEnabled("cursor", true)).rejects.toThrow(
@@ -111,8 +187,25 @@ describe("applying updates", () => {
     expect(targets.find((target) => target.id === "cursor")?.enabled).toBe(
       false
     );
-    expect(await filesIn(folder)).toEqual(pdfToolsFiles);
+    expect(await filesIn(cursorCopy())).toEqual(pdfToolsFiles);
   });
+
+  it.each([
+    "no longer clashing with another Skills Folder",
+    "detected again",
+  ] as const)(
+    "keeps the Library open but leaves the copy as placed if the Library copy cannot be verified once the Target is %s",
+    async (name) => {
+      const lifecycle = lifecycles[name];
+      const { engine } = await updateWhileCursorIsUnavailable(lifecycle);
+      await removePath(
+        join(sandbox.dataDir, "library", "pdf-tools", "new.txt")
+      );
+      await lifecycle.recover(engine);
+      expect(await engine.listLibrarySkills()).toHaveLength(1);
+      expect(await filesIn(cursorCopy())).toEqual(pdfToolsFiles);
+    }
+  );
 
   it("leaves the reviewed revision unapplied if its folder disappeared in the meantime", async () => {
     await sandbox.enableTargets("cursor");

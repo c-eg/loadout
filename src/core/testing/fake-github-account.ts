@@ -3,10 +3,10 @@ import type { GitHubFetch } from "../sources/github-device-flow";
 
 import type { FakeGitHub } from "./fake-github";
 
-export function createFakeGitHubAccount({
-  apiBaseUrl,
-  rawBaseUrl,
-}: FakeGitHub) {
+export function createFakeGitHubAccount(
+  { apiBaseUrl, rawBaseUrl }: FakeGitHub,
+  clientId = "test-app"
+) {
   let secret: string | undefined;
   const secretStore: SecretStore = {
     async isAvailable() {
@@ -22,7 +22,6 @@ export function createFakeGitHubAccount({
       secret = undefined;
     },
   };
-  const clientId = "test-app";
   const device = { interval: 5, expires_in: 900 };
   const replies: Record<string, unknown>[] = [];
   const accessToken = "ghu_fixture";

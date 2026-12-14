@@ -276,7 +276,9 @@ function createGitHubSourceAdapter(
   {
     apiBaseUrl = defaultApiBaseUrl,
     rawBaseUrl = defaultRawBaseUrl,
-    request = fetch,
+    // Look fetch up per request, like the GitHub session does, so a test
+    // harness that replaces it in the main process routes every request.
+    request = (url, init) => fetch(url, init),
   }: GitHubSourceAdapterOptions,
   session: ReturnType<typeof createGitHubSession>
 ): SourceAdapter {
