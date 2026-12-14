@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
 import { startFakeGitHub } from "../src/core/testing/fake-github.ts";
+import { isHeadlessLaunch } from "../src/main/headless-mode.ts";
 
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -38,6 +39,7 @@ function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
     APPDATA: join(homeDir, "AppData", "Roaming"),
     LOADOUT_WINDOW_WIDTH: String(width),
     LOADOUT_WINDOW_HEIGHT: String(height),
+    LOADOUT_HEADLESS: process.env.LOADOUT_HEADLESS ?? "1",
     ...extraEnv,
   };
 }
@@ -122,6 +124,24 @@ export async function launchCaptureSession(options = {}) {
       await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });
     }
 
+    const launchEnv = isolatedEnvironment({
+      homeDir,
+      width,
+      height,
+      extraEnv: {
+        ...(github && {
+          LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
+          LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
+        }),
+        ...options.env,
+      },
+    });
+    const expectsVisibleWindow = !isHeadlessLaunch({
+      isPackaged: false,
+      env: launchEnv,
+      isPlaywright: true,
+    });
+
     app = await electron.launch({
       executablePath: options.executablePath,
       args: [
@@ -129,31 +149,22 @@ export async function launchCaptureSession(options = {}) {
         `--user-data-dir=${userDataDir}`,
         "--force-device-scale-factor=1",
       ],
-      env: isolatedEnvironment({
-        homeDir,
-        width,
-        height,
-        extraEnv: {
-          ...(github && {
-            LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
-            LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-          }),
-          ...options.env,
-        },
-      }),
+      env: launchEnv,
     });
 
     const page = await app.firstWindow();
     await page.waitForLoadState("load");
-    await app.evaluate(async ({ BrowserWindow }) => {
-      const win = BrowserWindow.getAllWindows()[0];
-      if (!win || win.isVisible()) {
-        return;
-      }
-      await new Promise((resolveReady) => {
-        win.once("show", () => resolveReady());
+    if (expectsVisibleWindow) {
+      await app.evaluate(async ({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows()[0];
+        if (!win || win.isVisible()) {
+          return;
+        }
+        await new Promise((resolveReady) => {
+          win.once("show", () => resolveReady());
+        });
       });
-    });
+    }
     await page.emulateMedia({ reducedMotion: "reduce" });
 
     return {

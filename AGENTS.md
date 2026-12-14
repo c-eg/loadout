@@ -2,8 +2,9 @@
 
 - **`SKILL.md` format, frontmatter validation, or provider extensions**: read `docs/research/skill-format-and-deviations.md`.
 - **Target config directories, tool-owned folders, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
-- **Build/CI constraints, Windows file-lock retries, Electron screenshots, or the `/code-review` base in worktrees**: see `docs/agents/build-and-ci.md`.
+- **Build/CI constraints, Windows file-lock retries, headless Electron runs (`LOADOUT_HEADLESS`), Electron screenshots, or the `/code-review` base in worktrees**: see `docs/agents/build-and-ci.md`.
 - **Test seams, sandboxes, or fixtures**: see `docs/agents/testing.md`.
+- **Never steal OS focus when launching Electron**: `pnpm test:e2e`, `scripts/capture-screenshots.mjs`, and Playwright-launched runs stay hidden by default (`LOADOUT_HEADLESS=1`); if you run `pnpm dev` or `pnpm start` directly during automated work, set `LOADOUT_HEADLESS=1`.
 
 ## Handoff
 
