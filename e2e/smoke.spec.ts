@@ -216,6 +216,54 @@ test("opens the main window and lists Targets detected by the Core Engine over I
   ).toBeVisible();
 });
 
+test("checks on launch and refreshes an open Library after waking and regaining focus", async () => {
+  const repository = "acme/tools";
+  function publish(description: string) {
+    github.publish(repository, {
+      files: {
+        "SKILL.md": skillMarkdown(
+          `name: pdf-tools\ndescription: ${description}`
+        ),
+      },
+    });
+  }
+  publish("Original.");
+  await mkdir(join(homeDir, ".claude"));
+  const first = await launchLoadout();
+  const window = await first.firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkill(window, repository, "pdf-tools");
+  await openSettings(window);
+  await window
+    .getByRole("combobox", { name: "Update check frequency" })
+    .selectOption({ label: "Every 6 hours" });
+  await setSwitch(window, "Auto-apply updates", true);
+  await first.close();
+
+  publish("Updated on launch.");
+  const app = await launchLoadout();
+  const row = libraryRow(await app.firstWindow(), "pdf-tools");
+  await expect(row.getByText("Updated on launch.")).toBeVisible();
+  function afterSixHours(event: "resume" | "focus") {
+    return app.evaluate(({ powerMonitor, BrowserWindow }, trigger) => {
+      const now = Date.now() + 6 * 3_600_000;
+      Date.now = () => now;
+      if (trigger === "resume") powerMonitor.emit("resume");
+      else BrowserWindow.getAllWindows()[0]!.emit("focus");
+    }, event);
+  }
+  publish("Updated after sleep.");
+  await afterSixHours("resume");
+  await expect(row.getByText("Updated after sleep.")).toBeVisible();
+  const copy = join(homeDir, ".claude", "skills", "pdf-tools", "SKILL.md");
+  await writeFile(copy, "My local edits");
+  publish("Updated on focus.");
+  await afterSixHours("focus");
+  await expect(row.getByText("Updated on focus.")).toBeVisible();
+  await expect(row.getByText("Modified", { exact: true })).toBeVisible();
+  expect(await readFile(copy, "utf8")).toBe("My local edits");
+});
+
 test("keeps a Target enabled after the app restarts", async () => {
   await mkdir(join(homeDir, ".claude"));
   const firstRun = await launchLoadout();

@@ -597,6 +597,9 @@ function createGitHubSourceAdapter(
       return discovery;
     },
     fetchPreviewedRevision,
+    compareUrl({ repository, commitSha }, incoming) {
+      return `https://github.com/${encodePath(repository)}/compare/${encodeURIComponent(commitSha)}...${encodeURIComponent(incoming)}`;
+    },
     createUpdateCheck() {
       const branches = new Map<string, Promise<BranchSnapshot>>();
       return async ({ repository, branch, path, treeSha, commitSha }) => {
@@ -626,7 +629,6 @@ function createGitHubSourceAdapter(
           kind: "available",
           treeSha: latest,
           commitSha: commit.sha,
-          compareUrl: `https://github.com/${encodePath(repository)}/compare/${encodeURIComponent(commitSha)}...${encodeURIComponent(commit.sha)}`,
         };
       };
     },

@@ -19,11 +19,12 @@ export interface SourceDiscovery extends LinkedSource {
 
 export class SourceUnavailableError extends Error {}
 
-export interface SourceUpdate extends AvailableUpdate {
+export interface SourceUpdate extends Omit<AvailableUpdate, "compareUrl"> {
   treeSha: string;
 }
 
 export interface SourceAdapter {
+  compareUrl?(source: SkillSource, commitSha: string): string;
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   fetchPreviewedRevision(source: SkillSource): Promise<SkillFile[]>;
   createUpdateCheck(): (

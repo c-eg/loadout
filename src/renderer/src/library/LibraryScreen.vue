@@ -201,6 +201,23 @@ async function checkForUpdates() {
   }
 }
 
+const unsubscribe = bridge.onScheduledCheck((result) => {
+  // A dialog may stay open through a retry. Replace any queued feedback
+  // with the latest result, but let an active manual check finish.
+  if (updateCheck.value.kind === "checking") return;
+  updateCheck.value = {
+    kind: "finished",
+    feedback:
+      result.kind === "error"
+        ? {
+            kind: "error",
+            message: `Automatic update check failed: ${result.message}`,
+          }
+        : noFeedback,
+  };
+});
+onUnmounted(unsubscribe);
+
 // Never interrupt a local change or a confirmation dialog when a check finishes.
 watchEffect(() => {
   const check = updateCheck.value;

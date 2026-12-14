@@ -2,9 +2,22 @@ import type { CoreEngine } from "../core/api";
 
 export type * from "../core/api";
 
-export interface LoadoutBridge extends Omit<CoreEngine, "checkSkillForUpdate"> {
+export const scheduledCheckFinished = "loadout:scheduled-check-finished";
+export type ScheduledCheckResult =
+  { kind: "checked" } | { kind: "error"; message: string };
+
+export interface LoadoutOperations extends Omit<
+  CoreEngine,
+  "checkSkillForUpdate" | "checkForUpdatesIfDue"
+> {
   copyGitHubCode(): Promise<void>;
   openGitHubVerification(): Promise<void>;
+}
+
+export interface LoadoutBridge extends LoadoutOperations {
+  onScheduledCheck(
+    listener: (result: ScheduledCheckResult) => void
+  ): () => void;
 }
 
 export type LoadoutBridgeResponse<T> =
@@ -22,6 +35,8 @@ export const loadoutBridgeChannels = {
   setTargetEnabled: "loadout:set-target-enabled",
   previewSource: "loadout:preview-source",
   installSkills: "loadout:install-skills",
+  getUpdateSettings: "loadout:get-update-settings",
+  setUpdateSettings: "loadout:set-update-settings",
   checkForUpdates: "loadout:check-for-updates",
   openSkillChanges: "loadout:open-skill-changes",
   updateSkills: "loadout:update-skills",
@@ -35,4 +50,4 @@ export const loadoutBridgeChannels = {
   listUnmanagedSkills: "loadout:list-unmanaged-skills",
   openUnmanagedSkillFolder: "loadout:open-unmanaged-skill-folder",
   removeUnmanagedSkill: "loadout:remove-unmanaged-skill",
-} as const satisfies Record<keyof LoadoutBridge, string>;
+} as const satisfies Record<keyof LoadoutOperations, string>;

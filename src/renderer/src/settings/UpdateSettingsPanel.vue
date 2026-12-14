@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import { onMounted, shallowRef } from "vue";
+import type { UpdateSettings } from "../../../shared/loadout-bridge";
+import { messageOf } from "../../../shared/error-message";
+import { useLoadoutBridge } from "../loadout-bridge";
+
+const bridge = useLoadoutBridge();
+type State =
+  | { kind: "loading" }
+  | { kind: "load-failed"; error: string }
+  | { kind: "ready" | "saving"; settings: UpdateSettings }
+  | { kind: "save-failed"; settings: UpdateSettings; error: string };
+const state = shallowRef<State>({ kind: "loading" });
+
+onMounted(async () => {
+  try {
+    state.value = { kind: "ready", settings: await bridge.getUpdateSettings() };
+  } catch (cause) {
+    state.value = {
+      kind: "load-failed",
+      error: `Couldn't load update settings: ${messageOf(cause)}`,
+    };
+  }
+});
+
+async function save(settings: UpdateSettings, next: UpdateSettings) {
+  state.value = { kind: "saving", settings };
+  try {
+    await bridge.setUpdateSettings(next);
+    state.value = { kind: "ready", settings: next };
+  } catch (cause) {
+    state.value = {
+      kind: "save-failed",
+      settings,
+      error: `Couldn't save update settings: ${messageOf(cause)}`,
+    };
+  }
+}
+
+function changeFrequency(settings: UpdateSettings, event: Event) {
+  const select = event.target as HTMLSelectElement;
+  const frequency = select.value as UpdateSettings["frequency"];
+  select.value = settings.frequency;
+  void save(settings, { ...settings, frequency });
+}
+
+function toggleAutoApply(settings: UpdateSettings, event: Event) {
+  const toggle = event.target as HTMLInputElement;
+  toggle.checked = settings.autoApplyUpdates;
+  void save(settings, { ...settings, autoApplyUpdates: !toggle.checked });
+}
+</script>
+
+<template>
+  <section class="settings-panel" aria-labelledby="updates-heading">
+    <h2 id="updates-heading">Skill updates</h2>
+    <template v-if="'settings' in state">
+      <label class="update-setting">
+        Update check frequency
+        <select
+          :value="state.settings.frequency"
+          :disabled="state.kind === 'saving'"
+          @change="changeFrequency(state.settings, $event)"
+        >
+          <option value="manual">Manual</option>
+          <option value="6h">Every 6 hours</option>
+          <option value="daily">Daily</option>
+        </select>
+      </label>
+      <div>
+        <label class="update-setting">
+          Auto-apply updates
+          <input
+            type="checkbox"
+            class="target-switch"
+            role="switch"
+            :checked="state.settings.autoApplyUpdates"
+            :disabled="state.kind === 'saving'"
+            aria-describedby="auto-apply-help"
+            @change="toggleAutoApply(state.settings, $event)"
+          />
+        </label>
+        <p id="auto-apply-help" class="screen-intro">
+          When a check finds updates, loadout automatically updates your Library
+          and managed Skill copies in enabled Targets. It skips Modified copies
+          so you can review your local changes.
+        </p>
+      </div>
+    </template>
+    <p v-if="'error' in state" role="alert" class="error-message">
+      {{ state.error }}
+    </p>
+  </section>
+</template>

@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
   loadoutBridgeChannels,
+  scheduledCheckFinished,
   type LoadoutBridge,
+  type LoadoutOperations,
+  type ScheduledCheckResult,
   type LoadoutBridgeResponse,
 } from "../shared/loadout-bridge";
 
@@ -16,11 +19,23 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   return response.value;
 }
 
-const loadoutBridge = Object.fromEntries(
+const operations = Object.fromEntries(
   Object.entries(loadoutBridgeChannels).map(([method, channel]) => [
     method,
     (...args: unknown[]) => invoke(channel, ...args),
   ])
-) as unknown as LoadoutBridge;
+) as unknown as LoadoutOperations;
+
+const loadoutBridge: LoadoutBridge = {
+  ...operations,
+  onScheduledCheck(listener) {
+    const notify = (_event: unknown, result: ScheduledCheckResult) =>
+      listener(result);
+    ipcRenderer.on(scheduledCheckFinished, notify);
+    return () => {
+      ipcRenderer.off(scheduledCheckFinished, notify);
+    };
+  },
+};
 
 contextBridge.exposeInMainWorld("loadout", loadoutBridge);

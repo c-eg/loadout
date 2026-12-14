@@ -32,7 +32,7 @@ export interface CoreSandbox {
   readonly openedFolders: readonly string[];
   readonly openedUrls: readonly string[];
   localHost(): HostEnvironment;
-  launchEngine(host?: HostEnvironment): CoreEngine;
+  launchEngine(host?: HostEnvironment, now?: () => number): CoreEngine;
   launchEngineWithEnv(env: HostEnvironment["env"]): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
@@ -137,8 +137,9 @@ export function useCoreSandbox(): CoreSandbox {
       return openedUrls;
     },
     localHost,
-    launchEngine(host = localHost()) {
+    launchEngine(host = localHost(), now) {
       return createCoreEngine({
+        now,
         dataDir: dataDir(),
         host,
         ...createGitHubConnection({

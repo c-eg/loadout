@@ -8,6 +8,7 @@ import {
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
+import { findManagedSkillRow } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
@@ -24,6 +25,46 @@ async function check(user: UserEvent) {
 }
 
 describe("Library updates", () => {
+  it("keeps confirmation open and shows only the latest scheduled result after cancellation", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const row = await findManagedSkillRow("pdf-tools");
+    await user.click(
+      within(row).getByRole("button", { name: "Remove from Library" })
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    finishScheduledCheck({ kind: "error", message: "Offline." });
+    sandbox.github.publish(repository, { files: revised });
+    await engine.checkForUpdatesIfDue();
+    finishScheduledCheck({ kind: "checked" });
+    expect(dialog).toBeVisible();
+    expect(screen.queryByText("Update available")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Update available")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows a scheduled check error and replaces it with results after recovery", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const { finishScheduledCheck } = renderLoadout(engine);
+    await findManagedSkillRow("pdf-tools");
+    finishScheduledCheck({
+      kind: "error",
+      message: "GitHub couldn't be reached.",
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Automatic update check failed: GitHub couldn't be reached."
+    );
+    sandbox.github.publish(repository, { files: revised });
+    await engine.checkForUpdatesIfDue();
+    finishScheduledCheck({ kind: "checked" });
+    expect(await screen.findByText("Update available")).toBeVisible();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("allows local toggles while the Source is still responding", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, []);

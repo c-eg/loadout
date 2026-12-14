@@ -2,7 +2,10 @@ import type { WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import {
   loadoutBridgeChannels,
+  scheduledCheckFinished,
   type LoadoutBridge,
+  type LoadoutOperations,
+  type ScheduledCheckResult,
 } from "../shared/loadout-bridge";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 
@@ -11,8 +14,10 @@ type Listener = (
   ...args: unknown[]
 ) => Promise<unknown>;
 
+type CheckListener = (event: unknown, result: ScheduledCheckResult) => void;
 const preload = vi.hoisted(() => ({
   bridge: undefined as LoadoutBridge | undefined,
+  events: new Map<string, CheckListener>(),
   invoke: undefined as
     ((channel: string, ...args: unknown[]) => Promise<unknown>) | undefined,
 }));
@@ -24,6 +29,13 @@ vi.mock("electron", () => ({
     },
   },
   ipcRenderer: {
+    on(channel: string, listener: CheckListener) {
+      preload.events.set(channel, listener);
+    },
+    off(channel: string, listener: CheckListener) {
+      if (preload.events.get(channel) === listener)
+        preload.events.delete(channel);
+    },
     invoke(channel: string, ...args: unknown[]) {
       if (!preload.invoke) throw new Error("No window is open.");
       return preload.invoke(channel, ...args);
@@ -35,7 +47,7 @@ await import("../preload/index");
 
 const rendererUrl = "file:///loadout/out/renderer/index.html";
 const bridgeMethods = Object.keys(loadoutBridgeChannels) as Array<
-  keyof LoadoutBridge
+  keyof LoadoutOperations
 >;
 
 // Mirrors the main process, which spreads the whole Core Engine into the bridge.
@@ -51,10 +63,12 @@ function echoingEngine() {
       ])
     ),
     checkSkillForUpdate: vi.fn<() => Promise<boolean>>(async () => true),
-  } as unknown as LoadoutBridge & { checkSkillForUpdate(): Promise<boolean> };
+  } as unknown as LoadoutOperations & {
+    checkSkillForUpdate(): Promise<boolean>;
+  };
 }
 
-function openWindow(bridge: LoadoutBridge) {
+function openWindow(bridge: LoadoutOperations) {
   const mainFrame = { url: rendererUrl };
   const listeners = new Map<string, Listener>();
   const contents = {
@@ -89,7 +103,9 @@ describe("loadout bridge over IPC", () => {
     openWindow(echoingEngine());
     const renderer = rendererBridge();
 
-    expect(Object.keys(renderer).toSorted()).toEqual(bridgeMethods.toSorted());
+    expect(Object.keys(renderer).toSorted()).toEqual(
+      [...bridgeMethods, "onScheduledCheck"].toSorted()
+    );
     for (const method of bridgeMethods) {
       const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;
       await expect(call("first", 2)).resolves.toEqual({
@@ -99,7 +115,20 @@ describe("loadout bridge over IPC", () => {
     }
   });
 
-  it("never exposes checkSkillForUpdate to the renderer", () => {
+  it("forwards only check feedback and stops when the Library unsubscribes", () => {
+    const feedback = vi.fn<(result: ScheduledCheckResult) => void>();
+    const unsubscribe = rendererBridge().onScheduledCheck(feedback);
+    const failure = { kind: "error", message: "Offline" } as const;
+    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
+    unsubscribe();
+    preload.events.get(scheduledCheckFinished)?.(
+      { sender: "main" },
+      { kind: "checked" }
+    );
+    expect(feedback.mock.calls).toEqual([[failure]]);
+  });
+
+  it("never exposes internal check methods to the renderer", () => {
     const engine = echoingEngine();
     const { channels } = openWindow(engine);
 
@@ -107,6 +136,7 @@ describe("loadout bridge over IPC", () => {
       Object.values(loadoutBridgeChannels).toSorted()
     );
     expect(rendererBridge()).not.toHaveProperty("checkSkillForUpdate");
+    expect(rendererBridge()).not.toHaveProperty("checkForUpdatesIfDue");
   });
 
   it.each([

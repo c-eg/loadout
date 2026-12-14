@@ -1,9 +1,10 @@
 import userEvent from "@testing-library/user-event";
-import { fireEvent, screen } from "@testing-library/vue";
+import { fireEvent, screen, waitFor } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
+import { waitForSwitch } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 
@@ -25,6 +26,51 @@ async function openSettings() {
   await click("Settings");
   return { user, click, copyGitHubCode, openGitHubVerification };
 }
+
+it("explains automatic updates and saves the frequency and opt-in in Settings", async () => {
+  const { user, click } = await openSettings();
+  const frequency = await screen.findByRole("combobox", {
+    name: "Update check frequency",
+  });
+  expect(frequency).toHaveDisplayValue("Daily");
+  const toggle = screen.getByRole("switch", { name: "Auto-apply updates" });
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toHaveAccessibleDescription(
+    /automatically.*Library.*managed.*enabled Targets.*skip.*Modified/i
+  );
+  for (const label of ["Manual", "Every 6 hours"]) {
+    await user.selectOptions(frequency, label);
+    await waitFor(() => expect(frequency).toHaveDisplayValue(label));
+  }
+  await user.click(toggle);
+  await waitForSwitch("Auto-apply updates", "on");
+  await click("Library");
+  await click("Settings");
+  expect(
+    await screen.findByRole("combobox", { name: "Update check frequency" })
+  ).toHaveDisplayValue("Every 6 hours");
+  expect(
+    screen.getByRole("switch", { name: "Auto-apply updates" })
+  ).toBeChecked();
+});
+
+it("keeps auto-apply off if the setting can't be saved", async () => {
+  const user = userEvent.setup();
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    async setUpdateSettings() {
+      throw new Error("Disk full.");
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const toggle = await screen.findByRole("switch", {
+    name: "Auto-apply updates",
+  });
+  await user.click(toggle);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toBeEnabled();
+});
 
 describe("GitHub in Settings", () => {
   afterEach(() => {
