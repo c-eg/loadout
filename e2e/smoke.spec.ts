@@ -244,20 +244,24 @@ test("checks on launch and refreshes an open Library after waking and regaining 
   const app = await launchLoadout();
   const row = libraryRow(await app.firstWindow(), "pdf-tools");
   await expect(row.getByText("Updated on launch.")).toBeVisible();
+  function afterSixHours(event: "resume" | "focus") {
+    return app.evaluate(({ powerMonitor, BrowserWindow }, trigger) => {
+      const now = Date.now() + 6 * 3_600_000;
+      Date.now = () => now;
+      if (trigger === "resume") powerMonitor.emit("resume");
+      else BrowserWindow.getAllWindows()[0]!.emit("focus");
+    }, event);
+  }
   publish("Updated after sleep.");
-  await app.evaluate(({ powerMonitor }) => {
-    const now = Date.now() + 6 * 3_600_000;
-    Date.now = () => now;
-    powerMonitor.emit("resume");
-  });
+  await afterSixHours("resume");
   await expect(row.getByText("Updated after sleep.")).toBeVisible();
+  const copy = join(homeDir, ".claude", "skills", "pdf-tools", "SKILL.md");
+  await writeFile(copy, "My local edits");
   publish("Updated on focus.");
-  await app.evaluate(({ BrowserWindow }) => {
-    const now = Date.now() + 6 * 3_600_000;
-    Date.now = () => now;
-    BrowserWindow.getAllWindows()[0]!.emit("focus");
-  });
+  await afterSixHours("focus");
   await expect(row.getByText("Updated on focus.")).toBeVisible();
+  await expect(row.getByText("Modified", { exact: true })).toBeVisible();
+  expect(await readFile(copy, "utf8")).toBe("My local edits");
 });
 
 test("keeps a Target enabled after the app restarts", async () => {

@@ -1,48 +1,29 @@
-import type {
-  LibrarySkill,
-  SkillSource,
-  SkillUpdateRequest,
-  UpdateSettings,
-} from "../api";
+import type { LibrarySkill, SkillUpdateRequest, UpdateSettings } from "../api";
 import { createSerialQueue } from "../serial-queue";
-import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { downloadSkill } from "../sources/download-skill";
 import {
   SourceUnavailableError,
   type SourceAdapter,
-  type SourceUpdate,
 } from "../sources/source-adapter";
 import type {
   LibraryManifestFile,
   ManagedSkill,
 } from "./library-manifest-file";
 import { isSameSkillSource } from "./library-status";
-
-interface CheckedRevision {
-  installed: SkillSource;
-  result: SourceUpdate | { kind: "unavailable"; reason: string };
-}
-
-interface CheckHistory {
-  lastCheckedAt: number;
-  revisions: [string, CheckedRevision][];
-}
+import type { UpdateHistoryFile } from "./update-history-file";
 
 // Keep the timestamp and its results together so a fresh launch can show
 // pending updates offline. Only the adapter can supply an external URL.
 export async function createLibraryUpdates(
   adapter: SourceAdapter,
   manifest: LibraryManifestFile,
-  historyPath: string,
+  history: UpdateHistoryFile,
   getSettings: () => Promise<UpdateSettings>,
   now: () => number
 ) {
-  const history = await readJsonFile<CheckHistory | undefined>(
-    historyPath,
-    undefined
-  ).catch(() => undefined);
-  let lastCheckedAt = history?.lastCheckedAt;
-  const checked = new Map(history?.revisions);
+  const saved = await history.read();
+  let lastCheckedAt = saved.lastCheckedAt;
+  const checked = saved.checked;
   const runChecksSerially = createSerialQueue();
 
   function resultFor({ name, source }: ManagedSkill) {
@@ -88,6 +69,9 @@ export async function createLibraryUpdates(
         const check = adapter.createUpdateCheck();
         const skills = (await manifest.read()).listSkills();
         if (!skills.length) return false;
+        // Throttle failed attempts in this session too. Only a completed
+        // check should suppress a new attempt after restarting the app.
+        lastCheckedAt = now();
         const available: SkillUpdateRequest[] = [];
         for (const skill of skills) {
           try {
@@ -105,11 +89,11 @@ export async function createLibraryUpdates(
           }
         }
         lastCheckedAt = now();
-        await writeJsonFileAtomically(historyPath, {
-          lastCheckedAt,
-          revisions: [...checked],
-        });
-        if (autoApplyUpdates && available.length) await autoApply(available);
+        try {
+          if (autoApplyUpdates && available.length) await autoApply(available);
+        } finally {
+          await history.save(lastCheckedAt, checked);
+        }
         return true;
       });
     },
@@ -124,7 +108,10 @@ export async function createLibraryUpdates(
     forget(name: string) {
       checked.delete(name);
     },
-    async download(requests: SkillUpdateRequest[]) {
+    async download(
+      requests: SkillUpdateRequest[],
+      mode: "manual" | "automatic"
+    ) {
       const installed = await manifest.read();
       const check = adapter.createUpdateCheck();
       const seen = new Set<string>();
@@ -155,8 +142,12 @@ export async function createLibraryUpdates(
           if (
             error instanceof SourceUnavailableError &&
             resultFor(skill) === update
-          )
+          ) {
             unavailable(skill, error);
+            if (mode === "automatic") continue;
+            if (lastCheckedAt !== undefined)
+              await history.save(lastCheckedAt, checked);
+          }
           throw error;
         }
       }

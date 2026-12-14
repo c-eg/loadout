@@ -4,6 +4,7 @@ import {
   scheduledCheckFinished,
   type LoadoutBridge,
   type LoadoutOperations,
+  type ScheduledCheckResult,
   type LoadoutBridgeResponse,
 } from "../shared/loadout-bridge";
 
@@ -28,7 +29,8 @@ const operations = Object.fromEntries(
 const loadoutBridge: LoadoutBridge = {
   ...operations,
   onScheduledCheck(listener) {
-    const notify = (_event: unknown, failure?: string) => listener(failure);
+    const notify = (_event: unknown, result: ScheduledCheckResult) =>
+      listener(result);
     ipcRenderer.on(scheduledCheckFinished, notify);
     return () => {
       ipcRenderer.off(scheduledCheckFinished, notify);

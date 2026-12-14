@@ -2,7 +2,10 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, clipboard, powerMonitor, shell } from "electron";
 import { messageOf } from "../shared/error-message";
-import { scheduledCheckFinished } from "../shared/loadout-bridge";
+import {
+  scheduledCheckFinished,
+  type ScheduledCheckResult,
+} from "../shared/loadout-bridge";
 import {
   createCoreEngine,
   createGitHubConnection,
@@ -143,14 +146,16 @@ function createMainWindow(
       await shell.openExternal(gitHubVerificationUrl);
     },
   });
+
   async function checkIfDue() {
-    let failure: string | undefined;
+    let result: ScheduledCheckResult;
     try {
       if (!(await engine.checkForUpdatesIfDue())) return;
+      result = { kind: "checked" };
     } catch (error) {
-      failure = messageOf(error);
+      result = { kind: "error", message: messageOf(error) };
     }
-    if (!contents.isDestroyed()) contents.send(scheduledCheckFinished, failure);
+    if (!contents.isDestroyed()) contents.send(scheduledCheckFinished, result);
   }
 
   contents.once("did-finish-load", checkIfDue);

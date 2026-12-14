@@ -54,6 +54,24 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   ).toBeChecked();
 });
 
+it("keeps auto-apply off if the setting can't be saved", async () => {
+  const user = userEvent.setup();
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    async setUpdateSettings() {
+      throw new Error("Disk full.");
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const toggle = await screen.findByRole("switch", {
+    name: "Auto-apply updates",
+  });
+  await user.click(toggle);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toBeEnabled();
+});
+
 describe("GitHub in Settings", () => {
   afterEach(() => {
     vi.useRealTimers();

@@ -1,61 +1,66 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from "vue";
+import { onMounted, shallowRef } from "vue";
 import type { UpdateSettings } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 const bridge = useLoadoutBridge();
-const settings = shallowRef<UpdateSettings>();
-const saving = ref(false);
-const error = ref("");
+type State =
+  | { kind: "loading" }
+  | { kind: "load-failed"; error: string }
+  | { kind: "ready" | "saving"; settings: UpdateSettings }
+  | { kind: "save-failed"; settings: UpdateSettings; error: string };
+const state = shallowRef<State>({ kind: "loading" });
 
 onMounted(async () => {
   try {
-    settings.value = await bridge.getUpdateSettings();
+    state.value = { kind: "ready", settings: await bridge.getUpdateSettings() };
   } catch (cause) {
-    error.value = `Couldn't load update settings: ${messageOf(cause)}`;
+    state.value = {
+      kind: "load-failed",
+      error: `Couldn't load update settings: ${messageOf(cause)}`,
+    };
   }
 });
 
-async function save(next: UpdateSettings) {
-  saving.value = true;
-  error.value = "";
+async function save(settings: UpdateSettings, next: UpdateSettings) {
+  state.value = { kind: "saving", settings };
   try {
     await bridge.setUpdateSettings(next);
-    settings.value = next;
+    state.value = { kind: "ready", settings: next };
   } catch (cause) {
-    error.value = `Couldn't save update settings: ${messageOf(cause)}`;
-  } finally {
-    saving.value = false;
+    state.value = {
+      kind: "save-failed",
+      settings,
+      error: `Couldn't save update settings: ${messageOf(cause)}`,
+    };
   }
 }
 
-function changeFrequency(event: Event) {
-  if (!settings.value) return;
+function changeFrequency(settings: UpdateSettings, event: Event) {
   const select = event.target as HTMLSelectElement;
   const frequency = select.value as UpdateSettings["frequency"];
-  select.value = settings.value.frequency;
-  void save({ ...settings.value, frequency });
+  select.value = settings.frequency;
+  void save(settings, { ...settings, frequency });
 }
 
-function toggleAutoApply(event: Event) {
-  if (!settings.value) return;
+function toggleAutoApply(settings: UpdateSettings, event: Event) {
   const toggle = event.target as HTMLInputElement;
-  toggle.checked = settings.value.autoApplyUpdates;
-  void save({ ...settings.value, autoApplyUpdates: !toggle.checked });
+  toggle.checked = settings.autoApplyUpdates;
+  void save(settings, { ...settings, autoApplyUpdates: !toggle.checked });
 }
 </script>
 
 <template>
   <section class="settings-panel" aria-labelledby="updates-heading">
     <h2 id="updates-heading">Skill updates</h2>
-    <template v-if="settings">
+    <template v-if="'settings' in state">
       <label class="update-setting">
         Update check frequency
         <select
-          :value="settings.frequency"
-          :disabled="saving"
-          @change="changeFrequency"
+          :value="state.settings.frequency"
+          :disabled="state.kind === 'saving'"
+          @change="changeFrequency(state.settings, $event)"
         >
           <option value="manual">Manual</option>
           <option value="6h">Every 6 hours</option>
@@ -69,10 +74,10 @@ function toggleAutoApply(event: Event) {
             type="checkbox"
             class="target-switch"
             role="switch"
-            :checked="settings.autoApplyUpdates"
-            :disabled="saving"
+            :checked="state.settings.autoApplyUpdates"
+            :disabled="state.kind === 'saving'"
             aria-describedby="auto-apply-help"
-            @change="toggleAutoApply"
+            @change="toggleAutoApply(state.settings, $event)"
           />
         </label>
         <p id="auto-apply-help" class="screen-intro">
@@ -82,6 +87,8 @@ function toggleAutoApply(event: Event) {
         </p>
       </div>
     </template>
-    <p v-if="error" role="alert" class="error-message">{{ error }}</p>
+    <p v-if="'error' in state" role="alert" class="error-message">
+      {{ state.error }}
+    </p>
   </section>
 </template>

@@ -3,6 +3,8 @@ import type { CoreEngine } from "../core/api";
 export type * from "../core/api";
 
 export const scheduledCheckFinished = "loadout:scheduled-check-finished";
+export type ScheduledCheckResult =
+  { kind: "checked" } | { kind: "error"; message: string };
 
 export interface LoadoutOperations extends Omit<
   CoreEngine,
@@ -13,7 +15,9 @@ export interface LoadoutOperations extends Omit<
 }
 
 export interface LoadoutBridge extends LoadoutOperations {
-  onScheduledCheck(listener: (failure?: string) => void): () => void;
+  onScheduledCheck(
+    listener: (result: ScheduledCheckResult) => void
+  ): () => void;
 }
 
 export type LoadoutBridgeResponse<T> =

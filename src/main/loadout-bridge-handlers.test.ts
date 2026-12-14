@@ -5,6 +5,7 @@ import {
   scheduledCheckFinished,
   type LoadoutBridge,
   type LoadoutOperations,
+  type ScheduledCheckResult,
 } from "../shared/loadout-bridge";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 
@@ -13,9 +14,10 @@ type Listener = (
   ...args: unknown[]
 ) => Promise<unknown>;
 
+type CheckListener = (event: unknown, result: ScheduledCheckResult) => void;
 const preload = vi.hoisted(() => ({
   bridge: undefined as LoadoutBridge | undefined,
-  events: new Map<string, (event: unknown, failure?: string) => void>(),
+  events: new Map<string, CheckListener>(),
   invoke: undefined as
     ((channel: string, ...args: unknown[]) => Promise<unknown>) | undefined,
 }));
@@ -27,10 +29,10 @@ vi.mock("electron", () => ({
     },
   },
   ipcRenderer: {
-    on(channel: string, listener: (event: unknown, failure?: string) => void) {
+    on(channel: string, listener: CheckListener) {
       preload.events.set(channel, listener);
     },
-    off(channel: string, listener: (event: unknown, failure?: string) => void) {
+    off(channel: string, listener: CheckListener) {
       if (preload.events.get(channel) === listener)
         preload.events.delete(channel);
     },
@@ -61,10 +63,12 @@ function echoingEngine() {
       ])
     ),
     checkSkillForUpdate: vi.fn<() => Promise<boolean>>(async () => true),
-  } as unknown as LoadoutBridge & { checkSkillForUpdate(): Promise<boolean> };
+  } as unknown as LoadoutOperations & {
+    checkSkillForUpdate(): Promise<boolean>;
+  };
 }
 
-function openWindow(bridge: LoadoutBridge) {
+function openWindow(bridge: LoadoutOperations) {
   const mainFrame = { url: rendererUrl };
   const listeners = new Map<string, Listener>();
   const contents = {
@@ -112,12 +116,16 @@ describe("loadout bridge over IPC", () => {
   });
 
   it("forwards only check feedback and stops when the Library unsubscribes", () => {
-    const feedback = vi.fn<(failure?: string) => void>();
+    const feedback = vi.fn<(result: ScheduledCheckResult) => void>();
     const unsubscribe = rendererBridge().onScheduledCheck(feedback);
-    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, "Offline");
+    const failure = { kind: "error", message: "Offline" } as const;
+    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
     unsubscribe();
-    preload.events.get(scheduledCheckFinished)?.({ sender: "main" });
-    expect(feedback.mock.calls).toEqual([["Offline"]]);
+    preload.events.get(scheduledCheckFinished)?.(
+      { sender: "main" },
+      { kind: "checked" }
+    );
+    expect(feedback.mock.calls).toEqual([[failure]]);
   });
 
   it("never exposes internal check methods to the renderer", () => {

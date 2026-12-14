@@ -28,6 +28,7 @@ import {
 } from "./library/library-manifest-file";
 import { assertNewToLibrary } from "./library/library-status";
 import { createLibraryUpdates } from "./library/skill-updates";
+import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
@@ -334,10 +335,19 @@ export function createCoreEngine({
   const updateSettings = openUpdateSettingsFile(
     join(dataDir, "update-settings.json")
   );
+  const history = openUpdateHistoryFile(join(dataDir, "update-history.json"));
   const libraryUpdates = createLibraryUpdates(
     sourceAdapter,
     libraryManifest,
-    join(dataDir, "update-history.json"),
+    {
+      read: history.read,
+      save(lastCheckedAt, checked) {
+        return runChangesSerially(async () => {
+          if (findDataFolderClash(await loadTargetSnapshot())) return;
+          await history.save(lastCheckedAt, checked);
+        });
+      },
+    },
     updateSettings.getUpdateSettings,
     now
   );
@@ -529,7 +539,8 @@ export function createCoreEngine({
     mode: "manual" | "automatic"
   ) {
     const updates = await libraryUpdates;
-    const downloads = await updates.download(requests);
+    const downloads = await updates.download(requests, mode);
+    if (!downloads.length) return;
     await runChangesSerially(async () => {
       if (
         mode === "automatic" &&
@@ -597,9 +608,10 @@ export function createCoreEngine({
     ...gitHub,
     getUpdateSettings: updateSettings.getUpdateSettings,
     setUpdateSettings(settings) {
-      return runChangesSerially(() =>
-        updateSettings.setUpdateSettings(settings)
-      );
+      return runChangesSerially(async () => {
+        await writableLibrarySnapshot();
+        await updateSettings.setUpdateSettings(settings);
+      });
     },
     listTargets() {
       return runChangesSerially(async () => {

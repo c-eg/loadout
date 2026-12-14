@@ -1,13 +1,82 @@
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { filesIn } from "./testing/folder-files";
+import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { useCoreSandbox } from "./testing/core-sandbox";
-import { pdfToolsFiles } from "./testing/skill-fixtures";
+import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
 const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
+
+it("doesn't write settings or history into a Skills Folder linked to loadout's data folder", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  const engine = sandbox.launchEngine();
+  const folder = sandbox.skillsFolderOf("cursor");
+  await linkFolder(sandbox.dataDir, folder);
+  const before = await filesIn(folder);
+  await engine.checkForUpdatesIfDue();
+  expect(await filesIn(folder)).toEqual(before);
+  const settings = { frequency: "manual", autoApplyUpdates: false } as const;
+  await expect(engine.setUpdateSettings(settings)).rejects.toThrow(
+    /overlaps.*data folder/
+  );
+  expect(await filesIn(folder)).toEqual(before);
+  await removePath(folder);
+  await engine.setUpdateSettings(settings);
+  expect(await sandbox.launchEngine().getUpdateSettings()).toEqual(settings);
+});
+
+it("auto-applies unrelated updates and remembers a renamed Skill's warning across restarts", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  await sandbox.installSkill(
+    "acme/other",
+    {
+      "SKILL.md": skillMarkdown("name: other\ndescription: Original."),
+    },
+    []
+  );
+  sandbox.github.publish("acme/other", {
+    files: {
+      "SKILL.md": skillMarkdown("name: renamed\ndescription: Changed name."),
+    },
+  });
+  const { commitSha } = sandbox.github.publish(repository, { files: revised });
+  const engine = sandbox.launchEngine();
+  await engine.setUpdateSettings({
+    frequency: "daily",
+    autoApplyUpdates: true,
+  });
+  await engine.checkForUpdatesIfDue();
+  expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
+    {
+      name: "other",
+      description: "Original.",
+      update: { kind: "unavailable", reason: expect.stringMatching(/renamed/) },
+    },
+    { name: "pdf-tools", source: { commitSha } },
+  ]);
+});
+
+it("doesn't repeat a failed scheduled request on every focus or timer tick", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 0;
+  let limited = true;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) =>
+    limited
+      ? Promise.resolve(new Response(null, { status: 429 }))
+      : request(url, init);
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/rate limit/);
+  now += 60_000;
+  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  limited = false;
+  sandbox.github.publish(repository, { files: revised });
+  await engine.checkForUpdates();
+  expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
+});
 
 it("honors turning off auto-apply while an update is downloading", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);

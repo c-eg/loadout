@@ -333,6 +333,9 @@ describe("applying updates", () => {
         "unavailable"
       );
       expect(
+        (await sandbox.launchEngine().listLibrarySkills())[0]?.update?.kind
+      ).toBe("unavailable");
+      expect(
         await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
       ).toEqual(pdfToolsFiles);
       expect(

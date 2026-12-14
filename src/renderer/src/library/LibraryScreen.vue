@@ -201,13 +201,17 @@ async function checkForUpdates() {
   }
 }
 
-const unsubscribe = bridge.onScheduledCheck((failure) => {
+const unsubscribe = bridge.onScheduledCheck((result) => {
   if (checking.value) return;
   updateCheck.value = {
     kind: "finished",
-    feedback: failure
-      ? { kind: "error", message: `Automatic update check failed: ${failure}` }
-      : noFeedback,
+    feedback:
+      result.kind === "error"
+        ? {
+            kind: "error",
+            message: `Automatic update check failed: ${result.message}`,
+          }
+        : noFeedback,
   };
 });
 onUnmounted(unsubscribe);
