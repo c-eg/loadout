@@ -8,6 +8,7 @@ import type {
   GitHubAccount,
   InstallSkillRequest,
   LibrarySkill,
+  SkillUpdateRequest,
   Target,
   TargetCopyReference,
   TargetCopyState,
@@ -27,6 +28,7 @@ import {
 } from "./library/library-manifest-file";
 import { assertNewToLibrary } from "./library/library-status";
 import { createLibraryUpdates } from "./library/skill-updates";
+import { openUpdateSettingsFile } from "./library/update-settings";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
@@ -55,6 +57,7 @@ import { checkCopyFolder } from "./targets/target-copies";
 import { findUnmanagedSkills } from "./targets/unmanaged-skills";
 
 export interface CoreEngineOptions {
+  now?: () => number;
   dataDir: string;
   host: HostEnvironment;
   sourceAdapter: SourceAdapter;
@@ -314,6 +317,7 @@ async function choosePlacementMode(
 }
 
 export function createCoreEngine({
+  now = () => Date.now(),
   dataDir,
   host,
   sourceAdapter,
@@ -327,7 +331,16 @@ export function createCoreEngine({
   );
   const libraryFolder = join(dataDir, "library");
   const runChangesSerially = createSerialQueue();
-  const updates = createLibraryUpdates(sourceAdapter, libraryManifest);
+  const updateSettings = openUpdateSettingsFile(
+    join(dataDir, "update-settings.json")
+  );
+  const libraryUpdates = createLibraryUpdates(
+    sourceAdapter,
+    libraryManifest,
+    join(dataDir, "update-history.json"),
+    updateSettings.getUpdateSettings,
+    now
+  );
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
     return builtInTargetPresets.map((preset) => ({
@@ -472,6 +485,7 @@ export function createCoreEngine({
     skills: ManagedSkill[],
     snapshot?: TargetSnapshot
   ): Promise<LibrarySkill[]> {
+    const updates = await libraryUpdates;
     const enabledTargets = await listEnabledTargets(snapshot);
     return Promise.all(
       skills.map((skill) =>
@@ -487,7 +501,11 @@ export function createCoreEngine({
       requireLibrarySkill(skillName),
       listEnabledTargets(),
     ]);
-    return describeLibrarySkill(skill, enabledTargets, updates.summary(skill));
+    return describeLibrarySkill(
+      skill,
+      enabledTargets,
+      (await libraryUpdates).summary(skill)
+    );
   }
 
   async function findUnmanagedSkill({
@@ -506,8 +524,83 @@ export function createCoreEngine({
     return skill;
   }
 
+  async function applyUpdates(
+    requests: SkillUpdateRequest[],
+    mode: "manual" | "automatic"
+  ) {
+    const updates = await libraryUpdates;
+    const downloads = await updates.download(requests);
+    await runChangesSerially(async () => {
+      if (
+        mode === "automatic" &&
+        !(await updateSettings.getUpdateSettings()).autoApplyUpdates
+      )
+        return;
+      const [current, snapshot] = await Promise.all([
+        libraryManifest.read(),
+        writableLibrarySnapshot(),
+      ]);
+      const targets = await listEnabledTargets(snapshot);
+      const copies: PlannedCopy[] = [];
+      const skills: ManagedSkill[] = [];
+      for (const {
+        request,
+        source,
+        files,
+        description,
+        contentHash,
+      } of downloads) {
+        const { skillName } = request;
+        const skill = current.findSkill(skillName);
+        if (!skill)
+          throw new Error(`${skillName} is no longer in the Library.`);
+        updates.requireUpdate(skill, request.commitSha);
+        copies.push({
+          parentFolder: libraryFolder,
+          skillName,
+          files,
+          mode: "restore",
+        });
+        for (const target of targets) {
+          const placement = placementIn(skill, target.id);
+          if (!placement) continue;
+          const copy = await checkPlacedCopy(skill, target);
+          if (mode === "automatic" && copy !== "synced") continue;
+          const decision = request.modifiedCopies?.[target.id];
+          if (copy === "missing" || decision === "skip") continue;
+          if (copy === "modified" && decision !== "overwrite")
+            throw modifiedCopyError(target, skillName, "overwrite");
+          copies.push({
+            parentFolder: target.skillsFolder,
+            skillName,
+            files,
+            mode: updateTargetCopy(
+              skillName,
+              contentHash,
+              copy === "synced" ? placement.contentHash : undefined
+            ),
+          });
+          placement.contentHash = contentHash;
+        }
+        skills.push({ ...skill, source, description, contentHash });
+      }
+      await placeCopies(copies, () => libraryManifest.saveSkills(skills));
+      for (const skill of skills) updates.forget(skill.name);
+    });
+  }
+
+  function autoApply(requests: SkillUpdateRequest[]) {
+    return applyUpdates(requests, "automatic");
+  }
+
   return {
     ...gitHub,
+    getUpdateSettings: updateSettings.getUpdateSettings,
+    setUpdateSettings(settings) {
+      return runChangesSerially(() =>
+        updateSettings.setUpdateSettings(settings)
+      );
+    },
     listTargets() {
       return runChangesSerially(async () => {
         const snapshot = await loadTargetSnapshot();
@@ -635,71 +728,22 @@ export function createCoreEngine({
       return !!(await sourceAdapter.createUpdateCheck()(source));
     },
 
-    checkForUpdates: updates.check,
+    async checkForUpdates() {
+      await (await libraryUpdates).check("manual", autoApply);
+    },
+    async checkForUpdatesIfDue() {
+      return (await libraryUpdates).check("scheduled", autoApply);
+    },
 
     async openSkillChanges(skillName, commitSha) {
-      const { compareUrl } = updates.requireUpdate(
-        await requireLibrarySkill(skillName),
-        commitSha
-      );
+      const skill = await requireLibrarySkill(skillName);
+      (await libraryUpdates).requireUpdate(skill, commitSha);
+      const compareUrl = sourceAdapter.compareUrl?.(skill.source, commitSha);
       if (!compareUrl) throw new Error("This Source has no comparison page.");
       await openExternal(compareUrl);
     },
 
-    async updateSkills(requests) {
-      const downloads = await updates.download(requests);
-      await runChangesSerially(async () => {
-        const [current, snapshot] = await Promise.all([
-          libraryManifest.read(),
-          writableLibrarySnapshot(),
-        ]);
-        const targets = await listEnabledTargets(snapshot);
-        const copies: PlannedCopy[] = [];
-        const skills: ManagedSkill[] = [];
-        for (const {
-          request,
-          source,
-          files,
-          description,
-          contentHash,
-        } of downloads) {
-          const { skillName } = request;
-          const skill = current.findSkill(skillName);
-          if (!skill)
-            throw new Error(`${skillName} is no longer in the Library.`);
-          updates.requireUpdate(skill, request.commitSha);
-          copies.push({
-            parentFolder: libraryFolder,
-            skillName,
-            files,
-            mode: "restore",
-          });
-          for (const target of targets) {
-            const placement = placementIn(skill, target.id);
-            if (!placement) continue;
-            const copy = await checkPlacedCopy(skill, target);
-            const decision = request.modifiedCopies?.[target.id];
-            if (copy === "missing" || decision === "skip") continue;
-            if (copy === "modified" && decision !== "overwrite")
-              throw modifiedCopyError(target, skillName, "overwrite");
-            copies.push({
-              parentFolder: target.skillsFolder,
-              skillName,
-              files,
-              mode: updateTargetCopy(
-                skillName,
-                contentHash,
-                copy === "synced" ? placement.contentHash : undefined
-              ),
-            });
-            placement.contentHash = contentHash;
-          }
-          skills.push({ ...skill, source, description, contentHash });
-        }
-        await placeCopies(copies, () => libraryManifest.saveSkills(skills));
-        for (const skill of skills) updates.forget(skill.name);
-      });
-    },
+    updateSkills: (requests) => applyUpdates(requests, "manual"),
 
     listLibrarySkills() {
       return runChangesSerially(async () => {
@@ -755,7 +799,7 @@ export function createCoreEngine({
             )
         );
         await libraryManifest.removeSkill(skill.name);
-        updates.forget(skill.name);
+        (await libraryUpdates).forget(skill.name);
         await removeSkillFolder(join(libraryFolder, skill.name));
         return {
           keptModifiedCopies: copies

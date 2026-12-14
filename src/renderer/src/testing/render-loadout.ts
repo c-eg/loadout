@@ -6,6 +6,13 @@ import { loadoutBridgeKey } from "../loadout-bridge";
 
 export function renderLoadout(bridge: CoreEngine & Partial<LoadoutBridge>) {
   return render(App, {
-    global: { provide: { [loadoutBridgeKey as symbol]: bridge } },
+    global: {
+      provide: {
+        [loadoutBridgeKey as symbol]: {
+          onScheduledCheck: () => () => {},
+          ...bridge,
+        },
+      },
+    },
   });
 }

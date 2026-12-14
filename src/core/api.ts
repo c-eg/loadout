@@ -85,6 +85,11 @@ export interface ActiveTarget extends TargetReference {
   copy: TargetCopyState | "not-checked";
 }
 
+export interface UpdateSettings {
+  frequency: "manual" | "6h" | "daily";
+  autoApplyUpdates: boolean;
+}
+
 export interface AvailableUpdate {
   kind: "available";
   commitSha: string;
@@ -165,7 +170,10 @@ export interface CoreEngine extends GitHubAccount {
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
   checkSkillForUpdate(skillName: string): Promise<boolean>;
+  getUpdateSettings(): Promise<UpdateSettings>;
+  setUpdateSettings(settings: UpdateSettings): Promise<void>;
   checkForUpdates(): Promise<void>;
+  checkForUpdatesIfDue(): Promise<boolean>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   updateSkills(requests: SkillUpdateRequest[]): Promise<void>;
   listLibrarySkills(): Promise<LibrarySkill[]>;

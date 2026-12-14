@@ -201,6 +201,17 @@ async function checkForUpdates() {
   }
 }
 
+const unsubscribe = bridge.onScheduledCheck((failure) => {
+  if (checking.value) return;
+  updateCheck.value = {
+    kind: "finished",
+    feedback: failure
+      ? { kind: "error", message: `Automatic update check failed: ${failure}` }
+      : noFeedback,
+  };
+});
+onUnmounted(unsubscribe);
+
 // Never interrupt a local change or a confirmation dialog when a check finishes.
 watchEffect(() => {
   const check = updateCheck.value;

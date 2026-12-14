@@ -1,5 +1,11 @@
-import type { LibrarySkill, SkillSource, SkillUpdateRequest } from "../api";
+import type {
+  LibrarySkill,
+  SkillSource,
+  SkillUpdateRequest,
+  UpdateSettings,
+} from "../api";
 import { createSerialQueue } from "../serial-queue";
+import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { downloadSkill } from "../sources/download-skill";
 import {
   SourceUnavailableError,
@@ -17,13 +23,26 @@ interface CheckedRevision {
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
-// Keep check results in this session, bound to the installed revision. Local
-// changes can finish while a check is waiting on the network.
-export function createLibraryUpdates(
+interface CheckHistory {
+  lastCheckedAt: number;
+  revisions: [string, CheckedRevision][];
+}
+
+// Keep the timestamp and its results together so a fresh launch can show
+// pending updates offline. Only the adapter can supply an external URL.
+export async function createLibraryUpdates(
   adapter: SourceAdapter,
-  manifest: LibraryManifestFile
+  manifest: LibraryManifestFile,
+  historyPath: string,
+  getSettings: () => Promise<UpdateSettings>,
+  now: () => number
 ) {
-  const checked = new Map<string, CheckedRevision>();
+  const history = await readJsonFile<CheckHistory | undefined>(
+    historyPath,
+    undefined
+  ).catch(() => undefined);
+  let lastCheckedAt = history?.lastCheckedAt;
+  const checked = new Map(history?.revisions);
   const runChecksSerially = createSerialQueue();
 
   function resultFor({ name, source }: ManagedSkill) {
@@ -54,27 +73,52 @@ export function createLibraryUpdates(
   }
 
   return {
-    check() {
+    check(
+      trigger: "manual" | "scheduled",
+      autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
+    ) {
       return runChecksSerially(async () => {
+        const { frequency, autoApplyUpdates } = await getSettings();
+        if (trigger === "scheduled") {
+          if (frequency === "manual") return false;
+          const interval = (frequency === "6h" ? 6 : 24) * 3_600_000;
+          if (lastCheckedAt !== undefined && now() - lastCheckedAt < interval)
+            return false;
+        }
         const check = adapter.createUpdateCheck();
-        for (const skill of (await manifest.read()).listSkills()) {
+        const skills = (await manifest.read()).listSkills();
+        if (!skills.length) return false;
+        const available: SkillUpdateRequest[] = [];
+        for (const skill of skills) {
           try {
             const result = await check(skill.source);
-            if (result)
+            if (result) {
               checked.set(skill.name, { installed: skill.source, result });
-            else checked.delete(skill.name);
+              available.push({
+                skillName: skill.name,
+                commitSha: result.commitSha,
+              });
+            } else checked.delete(skill.name);
           } catch (error) {
             if (!(error instanceof SourceUnavailableError)) throw error;
             unavailable(skill, error);
           }
         }
+        lastCheckedAt = now();
+        await writeJsonFileAtomically(historyPath, {
+          lastCheckedAt,
+          revisions: [...checked],
+        });
+        if (autoApplyUpdates && available.length) await autoApply(available);
+        return true;
       });
     },
     summary(skill: ManagedSkill): LibrarySkill["update"] {
       const result = resultFor(skill);
       if (result?.kind !== "available") return result;
-      const { treeSha: _treeSha, ...summary } = result;
-      return summary;
+      const { kind, commitSha } = result;
+      const compareUrl = adapter.compareUrl?.(skill.source, commitSha);
+      return { kind, commitSha, compareUrl };
     },
     requireUpdate,
     forget(name: string) {

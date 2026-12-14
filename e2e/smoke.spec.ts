@@ -216,6 +216,50 @@ test("opens the main window and lists Targets detected by the Core Engine over I
   ).toBeVisible();
 });
 
+test("checks on launch and refreshes an open Library after waking and regaining focus", async () => {
+  const repository = "acme/tools";
+  function publish(description: string) {
+    github.publish(repository, {
+      files: {
+        "SKILL.md": skillMarkdown(
+          `name: pdf-tools\ndescription: ${description}`
+        ),
+      },
+    });
+  }
+  publish("Original.");
+  await mkdir(join(homeDir, ".claude"));
+  const first = await launchLoadout();
+  const window = await first.firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkill(window, repository, "pdf-tools");
+  await openSettings(window);
+  await window
+    .getByRole("combobox", { name: "Update check frequency" })
+    .selectOption({ label: "Every 6 hours" });
+  await setSwitch(window, "Auto-apply updates", true);
+  await first.close();
+
+  publish("Updated on launch.");
+  const app = await launchLoadout();
+  const row = libraryRow(await app.firstWindow(), "pdf-tools");
+  await expect(row.getByText("Updated on launch.")).toBeVisible();
+  publish("Updated after sleep.");
+  await app.evaluate(({ powerMonitor }) => {
+    const now = Date.now() + 6 * 3_600_000;
+    Date.now = () => now;
+    powerMonitor.emit("resume");
+  });
+  await expect(row.getByText("Updated after sleep.")).toBeVisible();
+  publish("Updated on focus.");
+  await app.evaluate(({ BrowserWindow }) => {
+    const now = Date.now() + 6 * 3_600_000;
+    Date.now = () => now;
+    BrowserWindow.getAllWindows()[0]!.emit("focus");
+  });
+  await expect(row.getByText("Updated on focus.")).toBeVisible();
+});
+
 test("keeps a Target enabled after the app restarts", async () => {
   await mkdir(join(homeDir, ".claude"));
   const firstRun = await launchLoadout();
