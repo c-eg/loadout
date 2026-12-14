@@ -2,7 +2,7 @@ import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renameWithTransientLockRetry } from "../../../core/storage/atomic-rename";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
@@ -20,6 +20,15 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   await userEvent
     .setup()
     .click(screen.getByRole("button", { name: "Targets" }));
+  // The Targets screen looks for AI tools only after the Library screen's
+  // first look, which can take over a second on a busy CI runner.
+  await vi.waitFor(
+    () =>
+      expect(
+        screen.queryByText("Looking for AI tools on this computer…")
+      ).not.toBeInTheDocument(),
+    { timeout: 3000 }
+  );
   return rendered;
 }
 
