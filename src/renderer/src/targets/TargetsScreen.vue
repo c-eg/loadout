@@ -64,7 +64,7 @@ function askToChoose(choice: PendingChoice) {
   activity.value = { kind: "choosing", choice };
 }
 
-function showTarget(updated: Target) {
+function replaceTarget(updated: Target) {
   targets.value = targets.value.map((existing) =>
     existing.id === updated.id ? updated : existing
   );
@@ -96,7 +96,7 @@ async function runChange(
 function setTargetEnabled(target: Target, enabled: boolean) {
   void runChange(
     async () => {
-      showTarget(await bridge.setTargetEnabled(target.id, enabled));
+      replaceTarget(await bridge.setTargetEnabled(target.id, enabled));
       return noFeedback;
     },
     (message) =>
@@ -112,12 +112,25 @@ function onToggle(target: Target, enabled: boolean) {
   setTargetEnabled(target, enabled);
 }
 
-function describeCleanup({ target, keptModifiedCopies }: TargetCleanup) {
-  const sentences = [
-    target.enabled
-      ? `loadout removed its managed Skills from ${target.name}.`
-      : `loadout disabled ${target.name} and removed its managed Skills.`,
-  ];
+function countManagedSkills(count: number) {
+  return `${count} Managed Skill${count === 1 ? "" : "s"}`;
+}
+
+function describeRemoval({ target, removedSkills }: TargetCleanup) {
+  const removed = countManagedSkills(removedSkills.length);
+  if (target.enabled) {
+    return removedSkills.length > 0
+      ? `loadout removed ${removed} from ${target.name}.`
+      : `loadout didn't remove any Managed Skills from ${target.name}.`;
+  }
+  return removedSkills.length > 0
+    ? `loadout disabled ${target.name} and removed ${removed} from it.`
+    : `loadout disabled ${target.name} without removing any Managed Skills.`;
+}
+
+function describeCleanup(cleanup: TargetCleanup) {
+  const { keptModifiedCopies } = cleanup;
+  const sentences = [describeRemoval(cleanup)];
   if (keptModifiedCopies.length === 1) {
     sentences.push(
       `Its copy of ${keptModifiedCopies[0]} has changes made outside loadout, so loadout left it in place.`
@@ -137,19 +150,14 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         targetId: target.id,
         disableTarget,
       });
-      showTarget(cleanup.target);
+      replaceTarget(cleanup.target);
       return { kind: "cleaned-up", message: describeCleanup(cleanup) };
     },
     (message) =>
       disableTarget
         ? `loadout couldn't disable ${target.name}: ${message}`
-        : `loadout couldn't remove the managed Skills from ${target.name}: ${message}`
+        : `loadout couldn't remove the Managed Skills from ${target.name}: ${message}`
   );
-}
-
-function describeManagedSkills(target: Target) {
-  const count = target.managedSkillCount;
-  return `${count} Managed Skill${count === 1 ? "" : "s"}`;
 }
 </script>
 
@@ -203,9 +211,9 @@ function describeManagedSkills(target: Target) {
     >
       <p>
         {{ pendingChoice.target.name }} holds
-        {{ describeManagedSkills(pendingChoice.target) }} from your Library.
-        Keep its files to leave its Skills Folder exactly as it is. loadout
-        won't touch that folder until you enable
+        {{ countManagedSkills(pendingChoice.target.managedSkillCount) }} from
+        your Library. Keep its files to leave its Skills Folder exactly as it
+        is. loadout won't touch that folder until you enable
         {{ pendingChoice.target.name }} again.
       </p>
       <p>
@@ -222,11 +230,11 @@ function describeManagedSkills(target: Target) {
       @cancel="settle(noFeedback)"
     >
       <p>
-        loadout will delete the copies of its
-        {{ describeManagedSkills(pendingChoice.target) }} in
-        {{ pendingChoice.target.name }} that still match your Library. Unmanaged
-        Skills and copies with changes made outside loadout stay where they are,
-        every Skill stays in your Library, and
+        {{ pendingChoice.target.name }} holds
+        {{ countManagedSkills(pendingChoice.target.managedSkillCount) }} from
+        your Library. loadout will delete the copies that still match your
+        Library. Unmanaged Skills and copies with changes made outside loadout
+        stay where they are, every Skill stays in your Library, and
         {{ pendingChoice.target.name }} stays enabled.
       </p>
     </ConfirmationDialog>

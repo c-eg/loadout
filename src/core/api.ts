@@ -125,6 +125,9 @@ export interface TargetCleanupRequest {
 
 export interface TargetCleanup {
   target: Target;
+  // Names of the Managed Skills no longer placed in the Target, whether their
+  // copies were Synced and deleted or already Missing.
+  removedSkills: string[];
   // Names of the Managed Skills whose Modified copies stayed in the Target.
   keptModifiedCopies: string[];
 }

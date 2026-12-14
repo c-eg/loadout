@@ -58,39 +58,43 @@ export async function setSwitch(
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }
 
+/**
+ * Disabling a Target that holds Managed Skills asks first, so use
+ * `disableTarget` for one.
+ */
+export async function setTargetEnabled(
+  page: Page,
+  targetName: string,
+  enabled: boolean
+): Promise<void> {
+  await openTargets(page);
+  await setSwitch(page, `Enable ${targetName}`, enabled);
+}
+
 const disableChoices = {
   "keep files": "Disable Target (keep files)",
   "clean up": "Disable Target & clean up managed skills",
 };
 
 /**
- * Disabling a Target that holds Managed Skills asks first, and
- * `managedSkills` picks the answer.
+ * Disables an enabled Target that holds Managed Skills, answering the
+ * question that asks what to do with them.
  */
-export async function setTargetEnabled(
+export async function disableTarget(
   page: Page,
   targetName: string,
-  enabled: boolean,
-  managedSkills: keyof typeof disableChoices = "keep files"
+  managedSkills: keyof typeof disableChoices
 ): Promise<void> {
   await openTargets(page);
   const name = `Enable ${targetName}`;
-  const toggle = page.getByRole("switch", { name, exact: true });
-  if ((await toggle.isChecked()) === enabled) return;
-  await toggle.click();
-  const changed = page.getByRole("switch", {
-    name,
-    exact: true,
-    checked: enabled,
-  });
-  const dialog = page.getByRole("alertdialog");
-  await changed.or(dialog).first().waitFor();
-  if (await dialog.isVisible()) {
-    await dialog
-      .getByRole("button", { name: disableChoices[managedSkills] })
-      .click();
-  }
-  await changed.waitFor();
+  await page.getByRole("switch", { name, exact: true, checked: true }).click();
+  await page
+    .getByRole("alertdialog", { name: `Disable ${targetName}?` })
+    .getByRole("button", { name: disableChoices[managedSkills] })
+    .click();
+  await page
+    .getByRole("switch", { name, exact: true, checked: false })
+    .waitFor();
 }
 
 /**

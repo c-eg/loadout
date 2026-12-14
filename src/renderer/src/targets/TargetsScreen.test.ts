@@ -3,20 +3,17 @@ import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
+import { renameWithTransientLockRetry } from "../../../core/storage/atomic-rename";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
   pdfToolsFiles,
-  skillMarkdown,
+  slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
-
-const slidesFiles = {
-  "SKILL.md": skillMarkdown("name: slides\ndescription: Build slide decks."),
-};
 
 async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   const rendered = renderLoadout(bridge);
@@ -224,9 +221,13 @@ describe("Targets screen", () => {
       "claude-code",
     ]);
     await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
-    const edited = await sandbox.seedTargetFolder("claude-code", "slides", {
-      "notes.md": "mine",
-    });
+    const modifiedCopy = await sandbox.seedTargetFolder(
+      "claude-code",
+      "slides",
+      {
+        "notes.md": "mine",
+      }
+    );
     await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
@@ -245,13 +246,13 @@ describe("Targets screen", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "loadout disabled Claude Code and removed its managed Skills. Its copy of slides has changes made outside loadout, so loadout left it in place."
+      "loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside loadout, so loadout left it in place."
     );
     await waitForSwitch("Enable Claude Code", "off");
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
     ).toEqual(["notes", "slides"]);
-    expect(await filesIn(edited)).toEqual({
+    expect(await filesIn(modifiedCopy)).toEqual({
       ...slidesFiles,
       "notes.md": "mine",
     });
@@ -286,7 +287,7 @@ describe("Targets screen", () => {
     ).toBeChecked();
   });
 
-  it("removes all managed skills from an enabled Target after confirming, keeping it enabled and reporting the Modified copies it kept", async () => {
+  it("asks before removing all managed skills from an enabled Target, keeping it enabled and reporting the Modified copies it kept", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -317,7 +318,7 @@ describe("Targets screen", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "loadout removed its managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside loadout, so loadout left them in place."
+      "loadout didn't remove any Managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside loadout, so loadout left them in place."
     );
     expect(
       within(row).getByRole("switch", { name: "Enable Claude Code" })
@@ -331,7 +332,7 @@ describe("Targets screen", () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     const user = userEvent.setup();
-    const { unmount } = await openTargetsScreen();
+    let { unmount } = await openTargetsScreen();
     const cursorRow = await screen.findByRole("listitem", { name: "Cursor" });
     const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
     expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
@@ -347,7 +348,9 @@ describe("Targets screen", () => {
       })
     );
 
-    await screen.findByRole("status");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "loadout removed 1 Managed Skill from Cursor."
+    );
     expect(within(cursorRow).queryByRole("button")).not.toBeInTheDocument();
     unmount();
     await sandbox.installSkill("acme/slides", slidesFiles, [
@@ -355,15 +358,31 @@ describe("Targets screen", () => {
       "cursor",
     ]);
     await sandbox.launchEngine().setTargetEnabled("cursor", false);
-    await openTargetsScreen(
+    ({ unmount } = await openTargetsScreen(
       sandbox.launchEngineWithEnv({
         OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
       })
-    );
+    ));
     for (const name of ["Claude Code", "Cursor"]) {
       const row = await screen.findByRole("listitem", { name });
       expect(within(row).queryByRole("button")).not.toBeInTheDocument();
     }
+    unmount();
+    await sandbox.launchEngine().setTargetEnabled("cursor", true);
+    await renameWithTransientLockRetry(
+      join(sandbox.homeDir, ".cursor"),
+      join(sandbox.homeDir, ".cursor-moved"),
+      { overwrite: "forbid" }
+    );
+    await openTargetsScreen();
+    const others = await screen.findByRole("region", {
+      name: "Other supported AI tools",
+    });
+    expect(
+      within(
+        within(others).getByRole("listitem", { name: "Cursor" })
+      ).queryByRole("button")
+    ).not.toBeInTheDocument();
   });
 
   it("explains why when loadout cannot look for AI tools", async () => {

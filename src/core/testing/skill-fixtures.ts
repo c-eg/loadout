@@ -13,3 +13,7 @@ export const pdfToolsFiles = {
   "SKILL.md": pdfToolsSkill,
   "reference/forms.md": "# Filling in forms",
 };
+
+export const slidesFiles = {
+  "SKILL.md": skillMarkdown("name: slides\ndescription: Build slide decks."),
+};

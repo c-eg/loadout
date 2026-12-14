@@ -670,6 +670,7 @@ export function createCoreEngine({
       return runChangesSerially(async () => {
         const snapshot = await writableLibrarySnapshot();
         const target = await enabledTarget(targetId, snapshot);
+        const removedSkills: string[] = [];
         const keptModifiedCopies: string[] = [];
         for (const skill of snapshot.manifest.listSkills()) {
           if (!isPlacedIn(skill, target.id)) continue;
@@ -682,6 +683,7 @@ export function createCoreEngine({
             await removeSkillFolder(join(target.skillsFolder, skill.name));
           }
           await libraryManifest.removePlacement(skill.name, target.id);
+          removedSkills.push(skill.name);
         }
         // Modified copies keep their placements, so they stay protected if
         // the Target is enabled again.
@@ -694,6 +696,7 @@ export function createCoreEngine({
             settings,
             await libraryManifest.read()
           ),
+          removedSkills,
           keptModifiedCopies,
         };
       });

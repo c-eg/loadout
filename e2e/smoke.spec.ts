@@ -26,6 +26,7 @@ import { skillMarkdown } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import {
   checkForUpdates,
+  disableTarget,
   installSkill,
   libraryRow,
   openLibrary,
@@ -348,7 +349,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
 
-  await setTargetEnabled(secondWindow, "Claude Code", false, "keep files");
+  await disableTarget(secondWindow, "Claude Code", "keep files");
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
   await openLibrary(secondWindow);
   const latest = skillMarkdown(
@@ -500,9 +501,9 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
   await expect(
     window.getByRole("switch", { name: "Enable Claude Code" })
   ).toBeChecked();
-  await setTargetEnabled(window, "Claude Code", false, "clean up");
+  await disableTarget(window, "Claude Code", "clean up");
   await expect(window.getByRole("status")).toHaveText(
-    "loadout disabled Claude Code and removed its managed Skills. Its copy of slides has changes made outside loadout, so loadout left it in place."
+    "loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside loadout, so loadout left it in place."
   );
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);
 
@@ -547,7 +548,7 @@ test("removes all managed skills from an enabled Target on request, keeping it e
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
 
   expect(await removeAllManagedSkills(window, "Claude Code")).toBe(
-    "loadout removed its managed Skills from Claude Code."
+    "loadout removed 1 Managed Skill from Claude Code."
   );
   await expect(
     window.getByRole("switch", { name: "Enable Claude Code" })
