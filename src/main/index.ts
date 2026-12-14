@@ -103,7 +103,10 @@ function createMainWindow(
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
-      ...(headless && { backgroundThrottling: false }),
+      ...(headless && {
+        offscreen: true,
+        backgroundThrottling: false,
+      }),
     },
   });
 
