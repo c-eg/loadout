@@ -833,15 +833,19 @@ export function createCoreEngine({
       return collisions;
     },
 
-    async listUnmanagedSkills() {
-      const [targets, manifest] = await Promise.all([
-        listEnabledTargets(),
-        libraryManifest.read(),
-      ]);
-      const found = await Promise.all(
-        targets.map((target) => findUnmanagedSkills(target, manifest))
-      );
-      return found.flat();
+    listUnmanagedSkills() {
+      // Wait for changes such as a catch-up, so their working folders are
+      // never listed as Unmanaged Skills.
+      return runChangesSerially(async () => {
+        const [targets, manifest] = await Promise.all([
+          listEnabledTargets(),
+          libraryManifest.read(),
+        ]);
+        const found = await Promise.all(
+          targets.map((target) => findUnmanagedSkills(target, manifest))
+        );
+        return found.flat();
+      });
     },
 
     async openUnmanagedSkillFolder(reference) {

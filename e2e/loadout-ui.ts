@@ -5,19 +5,28 @@
 // avoid Playwright Test's `expect`, which needs the test runner.
 import type { Locator, Page } from "@playwright/test";
 
-export async function openLibrary(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Library" }).click();
-  await page.getByRole("heading", { name: "Library", exact: true }).waitFor();
+// Each screen shows its heading at once and its content only after loading, so
+// wait for the loading message to go as well.
+async function openScreen(
+  page: Page,
+  name: string,
+  loadingMessage: string
+): Promise<void> {
+  await page.getByRole("button", { name }).click();
+  await page.getByRole("heading", { name, exact: true }).waitFor();
+  await page.getByText(loadingMessage).waitFor({ state: "hidden" });
 }
 
-export async function openTargets(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Targets" }).click();
-  await page.getByRole("heading", { name: "Targets", exact: true }).waitFor();
+export function openLibrary(page: Page): Promise<void> {
+  return openScreen(page, "Library", "Opening your Library…");
 }
 
-export async function openSettings(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+export function openTargets(page: Page): Promise<void> {
+  return openScreen(page, "Targets", "Looking for AI tools on this computer…");
+}
+
+export function openSettings(page: Page): Promise<void> {
+  return openScreen(page, "Settings", "Checking sign-in…");
 }
 
 /**
@@ -27,7 +36,7 @@ export async function openSettings(page: Page): Promise<void> {
 export function libraryRow(page: Page, skillName: string): Locator {
   return page
     .getByRole("list", { name: "Skills" })
-    .getByRole("listitem", { name: skillName });
+    .getByRole("listitem", { name: skillName, exact: true });
 }
 
 /**

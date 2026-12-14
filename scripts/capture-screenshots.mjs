@@ -33,12 +33,20 @@ const strippedEnvVars = new Set([
   "GEMINI_CLI_HOME",
   "OPENCODE_CONFIG_DIR",
   "XDG_CONFIG_HOME",
+  "LOADOUT_GITHUB_API_URL",
+  "LOADOUT_GITHUB_RAW_URL",
+  "LOADOUT_SCREENSHOT_GITHUB_GATEWAY",
 ]);
 
 const defaultWidth = 960;
 const defaultHeight = 700;
 
 const gitHubAccountStates = ["unavailable", "signed-out", "signed-in"];
+const gitHubAccountFixture = join(
+  repoRoot,
+  "scripts",
+  "github-account-fixture.cjs"
+);
 
 /**
  * Answers the main process's GitHub requests from the shared fake GitHub
@@ -79,50 +87,6 @@ async function startGitHubGateway(github) {
     requests,
     close: () => new Promise((closed) => server.close(closed)),
   };
-}
-
-/**
- * Sends every main-process `fetch` to the gateway and swaps `safeStorage` for a
- * fixture cipher, so sign-in works with no endpoint overrides (which keep the
- * app anonymous, as ADR-0008 requires) while no request leaves this computer
- * and no saved account touches the real keychain. Nothing in the main process
- * fetches until the user acts, so patching after launch is early enough.
- */
-async function routeGitHubThroughGateway(app, gatewayUrl) {
-  await app.evaluate(({ safeStorage }, gateway) => {
-    const send = globalThis.fetch;
-    globalThis.fetch = async (input, init = {}) => {
-      const response = await send(gateway, {
-        method: "POST",
-        redirect: "manual",
-        signal: init.signal,
-        body: JSON.stringify({
-          url: String(input),
-          method: init.method,
-          headers: Object.fromEntries(new Headers(init.headers)),
-          body: init.body == null ? undefined : String(init.body),
-          redirect: init.redirect,
-        }),
-      });
-      const failure = response.headers.get("x-fixture-error");
-      if (failure !== null) throw new Error(decodeURIComponent(failure));
-      return response;
-    };
-    const prefix = "loadout-screenshot-fixture:";
-    const decrypt = (data) => data.toString("utf8").slice(prefix.length);
-    Object.assign(safeStorage, {
-      isEncryptionAvailable: () => true,
-      isAsyncEncryptionAvailable: async () => true,
-      getSelectedStorageBackend: () => "gnome_libsecret",
-      encryptString: (text) => Buffer.from(prefix + text),
-      encryptStringAsync: async (text) => Buffer.from(prefix + text),
-      decryptString: decrypt,
-      decryptStringAsync: async (data) => ({
-        result: decrypt(data),
-        shouldReEncrypt: false,
-      }),
-    });
-  }, gatewayUrl);
 }
 
 function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
@@ -183,8 +147,11 @@ export async function captureScreenshot(page, outputPath, options = {}) {
  * - `"signed-out"`: sign-in is available through a fake GitHub account.
  * - `"signed-in"`: as `"signed-out"`, then signs in as @octocat through
  *   Settings and returns to the Library.
- * With `"signed-out"` or `"signed-in"`, `session.githubRequests` lists every
- * GitHub URL the app requested.
+ * With `"signed-out"` or `"signed-in"`, scripts/github-account-fixture.cjs is
+ * preloaded into the main process, so builds from `withBuiltRef` are covered
+ * too, and `session.githubRequests` lists every GitHub URL the app requested.
+ * `LOADOUT_GITHUB_*` endpoint variables from the environment or `options.env`
+ * are always replaced by the fixture's.
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
@@ -250,14 +217,19 @@ export async function launchCaptureSession(options = {}) {
       homeDir,
       width,
       height,
-      extraEnv: {
-        ...(githubAccount === "unavailable" && {
-          LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
-          LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-        }),
-        ...options.env,
-      },
+      extraEnv: options.env,
     });
+    // Fixture endpoints win over inherited and caller environment variables.
+    delete launchEnv.LOADOUT_GITHUB_API_URL;
+    delete launchEnv.LOADOUT_GITHUB_RAW_URL;
+    delete launchEnv.LOADOUT_SCREENSHOT_GITHUB_GATEWAY;
+    if (githubAccount === "unavailable") {
+      launchEnv.LOADOUT_GITHUB_API_URL = github.apiBaseUrl;
+      launchEnv.LOADOUT_GITHUB_RAW_URL = github.rawBaseUrl;
+    }
+    if (gateway) {
+      launchEnv.LOADOUT_SCREENSHOT_GITHUB_GATEWAY = gateway.url;
+    }
     const expectsVisibleWindow = !isHeadlessLaunch({
       isPackaged: false,
       env: launchEnv,
@@ -267,6 +239,7 @@ export async function launchCaptureSession(options = {}) {
     app = await electron.launch({
       executablePath: options.executablePath,
       args: [
+        ...(gateway ? ["-r", gitHubAccountFixture] : []),
         entry,
         `--user-data-dir=${userDataDir}`,
         "--force-device-scale-factor=1",
@@ -288,8 +261,15 @@ export async function launchCaptureSession(options = {}) {
       });
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
-    if (gateway) {
-      await routeGitHubThroughGateway(app, gateway.url);
+    if (
+      gateway &&
+      !(await app.evaluate(
+        () => globalThis.loadoutScreenshotGitHubFixture === true
+      ))
+    ) {
+      throw new Error(
+        "The GitHub account fixture didn't load, so GitHub requests could leave this computer."
+      );
     }
     if (githubAccount === "signed-in") {
       await signInWithGitHub(page);
@@ -416,8 +396,6 @@ async function runDefaultCaptureCli() {
 
       if (githubAccount) {
         await openSettings(page);
-        await page.getByRole("heading", { name: "GitHub" }).waitFor();
-        await page.getByText("Checking sign-in…").waitFor({ state: "hidden" });
         saved.push(
           await capture(join(targetDir, `settings-${githubAccount}.png`))
         );
