@@ -22,7 +22,10 @@ import {
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
 import { linkFolder, removePath } from "../src/core/testing/folder-files";
-import { skillMarkdown } from "../src/core/testing/skill-fixtures";
+import {
+  pdfToolsFiles,
+  skillMarkdown,
+} from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import {
   checkForUpdates,
@@ -214,6 +217,13 @@ test("opens the main window and lists Targets detected by the Core Engine over I
   await expect(
     detected.getByText(join(homeDir, ".claude", "skills"))
   ).toBeVisible();
+});
+
+test("adds a Skill to the Library when no Targets are enabled", async () => {
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const window = await (await launchLoadout()).firstWindow();
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await expect(row.getByText("Not active in any Target")).toBeVisible();
 });
 
 test("checks on launch and refreshes an open Library after waking and regaining focus", async () => {

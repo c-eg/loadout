@@ -4,6 +4,8 @@ Design judgement calls for this repo (linting and formatting are enforced by too
 
 - **State modeling**: Model async and UI states as discriminated unions so invalid flag combinations are unrepresentable.
 - **Persistence boundaries**: Keep JSON file schemas private inside their storage/file module and expose domain-level read/write helpers to `CoreEngine`.
+- For **persisted preferences**, check how the app recovers from missing files, malformed JSON and invalid values. If a destructive or automatic action requires consent, keep it disabled unless the app can verify the user's opt-in.
+- For **scheduled work**, review failure recovery separately from successful runs. Check when retries become due, what happens when triggers overlap, and which results and timing decisions survive a restart.
 - **Domain identifiers**: Use narrow string unions for closed domain identifier sets (such as built-in Target IDs) in place of raw `string`.
 - **Filesystem mutation ordering**: Keep the Library manifest and Library copy consistent across partial failures: on placement, stage/write copies before updating the manifest and roll back on failure; on removal, remove Target copies and the manifest entry before deleting the Library folder.
 - **Test setup**: Extract a shared sandbox helper as soon as a filesystem or environment fixture repeats across test suites.

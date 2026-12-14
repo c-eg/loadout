@@ -29,7 +29,7 @@ import {
 import { assertNewToLibrary } from "./library/library-status";
 import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
-import { openUpdateSettingsFile } from "./library/update-settings";
+import { openUpdateSettingsFile } from "./library/update-settings-file";
 import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
