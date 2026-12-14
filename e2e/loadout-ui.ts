@@ -1,0 +1,111 @@
+// Interactions with the built app shared by the Electron smoke tests and
+// scripts/capture-screenshots.mjs. Each helper returns only once the change is
+// visible, so callers can read files on disk straight afterwards. Node runs this
+// file directly from the screenshot script, so keep imports type-only and
+// avoid Playwright Test's `expect`, which needs the test runner.
+import type { Locator, Page } from "@playwright/test";
+
+// Each screen shows its heading at once and its content only after loading, so
+// wait for the loading message to go as well.
+async function openScreen(
+  page: Page,
+  name: string,
+  loadingMessage: string
+): Promise<void> {
+  await page.getByRole("button", { name }).click();
+  await page.getByRole("heading", { name, exact: true }).waitFor();
+  await page.getByText(loadingMessage).waitFor({ state: "hidden" });
+}
+
+export function openLibrary(page: Page): Promise<void> {
+  return openScreen(page, "Library", "Opening your Library…");
+}
+
+export function openTargets(page: Page): Promise<void> {
+  return openScreen(page, "Targets", "Looking for AI tools on this computer…");
+}
+
+export function openSettings(page: Page): Promise<void> {
+  return openScreen(page, "Settings", "Checking sign-in…");
+}
+
+/**
+ * Scoped to the Library's Skills list because the Add Skill picker also labels
+ * its choices with Skill names.
+ */
+export function libraryRow(page: Page, skillName: string): Locator {
+  return page
+    .getByRole("list", { name: "Skills" })
+    .getByRole("listitem", { name: skillName, exact: true });
+}
+
+/**
+ * Switches snap back on click and flip only once the change lands, so
+ * the switch reaching `on` marks the change as done.
+ */
+export async function setSwitch(
+  scope: Page | Locator,
+  name: string,
+  on: boolean
+): Promise<void> {
+  const toggle = scope.getByRole("switch", { name, exact: true });
+  if ((await toggle.isChecked()) !== on) {
+    await toggle.click();
+  }
+  await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
+}
+
+export async function setTargetEnabled(
+  page: Page,
+  targetName: string,
+  enabled: boolean
+): Promise<void> {
+  await openTargets(page);
+  await setSwitch(page, `Enable ${targetName}`, enabled);
+}
+
+/**
+ * Installs the only Skill in `repository` into the Targets enabled by default
+ * and returns its Library row once it appears.
+ */
+export async function installSkill(
+  page: Page,
+  repository: string,
+  skillName: string
+): Promise<Locator> {
+  await openLibrary(page);
+  await page.getByRole("button", { name: "Add Skill" }).click();
+  await page
+    .getByRole("textbox", { name: "GitHub repository" })
+    .fill(repository);
+  await page.getByRole("button", { name: "Find Skill" }).click();
+  await page.getByRole("region", { name: skillName }).waitFor();
+  await page.getByRole("button", { name: "Install Skill" }).click();
+  const row = libraryRow(page, skillName);
+  await row.waitFor();
+  return row;
+}
+
+/**
+ * Signs in through Settings and waits for the account to show. The main process
+ * must answer GitHub's device flow, such as with a fake GitHub account.
+ */
+export async function signInWithGitHub(page: Page): Promise<void> {
+  await openSettings(page);
+  await page.getByRole("button", { name: "Sign in with GitHub" }).click();
+  await page
+    .getByRole("status")
+    .filter({ hasText: /^Signed in as @/ })
+    .waitFor();
+}
+
+/**
+ * Checks every Library Skill for updates and waits until the Library has
+ * reloaded with the results.
+ */
+export async function checkForUpdates(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Check for Updates" }).click();
+  await page
+    .getByRole("button", { name: "Check for Updates", disabled: false })
+    .waitFor();
+}

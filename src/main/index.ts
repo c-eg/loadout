@@ -5,6 +5,7 @@ import {
   createCoreEngine,
   createGitHubConnection,
   currentHostEnvironment,
+  gitHubAppClientId,
   gitHubVerificationUrl,
   type CoreEngine,
   type FileManager,
@@ -163,7 +164,7 @@ void app.whenReady().then(() => {
     ...createGitHubConnection({
       ...gitHubEndpointOverrides(),
       signIn: {
-        clientId: "Iv23ctLqQDE9sSBRx8QL",
+        clientId: gitHubAppClientId,
         secretStore: gitHubSecretStore(dataDir),
       },
     }),

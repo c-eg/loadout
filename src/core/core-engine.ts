@@ -83,6 +83,14 @@ interface TargetSnapshot {
   clashes: ReadonlyMap<BuiltInTargetId, TargetPause>;
 }
 
+function findDataFolderClash({
+  clashes,
+}: TargetSnapshot): TargetPause | undefined {
+  return [...clashes.values()].find(
+    (pause) => pause.kind === "data-folder-clash"
+  );
+}
+
 async function targetMarkerExists(path: string): Promise<boolean> {
   try {
     await stat(path);
@@ -351,10 +359,8 @@ export function createCoreEngine({
 
   async function writableLibrarySnapshot() {
     const snapshot = await loadTargetSnapshot();
-    for (const pause of snapshot.clashes.values()) {
-      if (pause.kind === "data-folder-clash")
-        throw new Error(pause.explanation);
-    }
+    const clash = findDataFolderClash(snapshot);
+    if (clash) throw new Error(clash.explanation);
     return snapshot;
   }
 
@@ -378,8 +384,10 @@ export function createCoreEngine({
     skillName,
     targetId,
   }: TargetCopyReference): Promise<{ skill: ManagedSkill; target: Target }> {
+    const snapshot = await loadTargetSnapshot();
+    const target = await enabledTarget(targetId, snapshot);
+    await catchUpTargets(snapshot, [target]);
     const skill = await requireLibrarySkill(skillName);
-    const target = await enabledTarget(targetId, await loadTargetSnapshot());
     return { skill, target };
   }
 
@@ -406,9 +414,13 @@ export function createCoreEngine({
     );
   }
 
-  // A disabled Target keeps its last placement hash. Only a copy that still
-  // matches that placement can safely catch up with the Library on enable.
-  async function refreshOutdatedCopies(target: Target) {
+  // A disabled, paused or undetected Target keeps its last placement hash.
+  // Only a copy that still matches that placement can safely catch up with
+  // the Library once the Target is available again.
+  async function refreshOutdatedCopies(
+    target: Target,
+    unverifiedLibraryCopy: "fail" | "skip"
+  ) {
     const manifest = await libraryManifest.read();
     const copies: PlannedCopy[] = [];
     const refreshed: ManagedSkill[] = [];
@@ -418,6 +430,7 @@ export function createCoreEngine({
       if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
       const files = await readSkillFolder(join(libraryFolder, skill.name));
       if (hashSkillFiles(files) !== skill.contentHash) {
+        if (unverifiedLibraryCopy === "skip") continue;
         throw new Error(
           `The Library copy of ${skill.name} changed outside loadout. Check its files and try again.`
         );
@@ -440,10 +453,26 @@ export function createCoreEngine({
     }
   }
 
+  // Targets also become available again without a choice in loadout, such as
+  // when a clash is resolved or an AI tool comes back, so loadout catches them
+  // up whenever it looks at them. Run inside runChangesSerially. A Skill whose
+  // Library copy can't be verified stays as placed until a later look, and
+  // nothing changes while a Skills Folder overlaps loadout's data folder.
+  async function catchUpTargets(
+    snapshot: TargetSnapshot,
+    targets?: readonly Target[]
+  ) {
+    if (findDataFolderClash(snapshot)) return;
+    for (const target of targets ?? (await listEnabledTargets(snapshot))) {
+      await refreshOutdatedCopies(target, "skip");
+    }
+  }
+
   async function describeLibrarySkills(
-    skills: ManagedSkill[]
+    skills: ManagedSkill[],
+    snapshot?: TargetSnapshot
   ): Promise<LibrarySkill[]> {
-    const enabledTargets = await listEnabledTargets();
+    const enabledTargets = await listEnabledTargets(snapshot);
     return Promise.all(
       skills.map((skill) =>
         describeLibrarySkill(skill, enabledTargets, updates.summary(skill))
@@ -480,7 +509,11 @@ export function createCoreEngine({
   return {
     ...gitHub,
     listTargets() {
-      return describeAllTargets();
+      return runChangesSerially(async () => {
+        const snapshot = await loadTargetSnapshot();
+        await catchUpTargets(snapshot);
+        return describeAllTargets(snapshot);
+      });
     },
 
     setTargetEnabled(targetId, enabled) {
@@ -503,9 +536,14 @@ export function createCoreEngine({
           enabled
         );
         const target = await describeTarget(entry, settings);
-        if (target.enabled && !snapshot.settings.isTargetEnabled(target.id)) {
+        // During a data folder clash, a later look catches the Target up.
+        if (
+          target.enabled &&
+          !snapshot.settings.isTargetEnabled(target.id) &&
+          !findDataFolderClash(snapshot)
+        ) {
           try {
-            await refreshOutdatedCopies(target);
+            await refreshOutdatedCopies(target, "fail");
           } catch (error) {
             await targetSettings.saveEnabledChoice(target.id, false);
             throw error;
@@ -663,9 +701,13 @@ export function createCoreEngine({
       });
     },
 
-    async listLibrarySkills() {
-      const manifest = await libraryManifest.read();
-      return describeLibrarySkills(manifest.listSkills());
+    listLibrarySkills() {
+      return runChangesSerially(async () => {
+        const snapshot = await loadTargetSnapshot();
+        await catchUpTargets(snapshot);
+        const manifest = await libraryManifest.read();
+        return describeLibrarySkills(manifest.listSkills(), snapshot);
+      });
     },
 
     setSkillActiveInTarget(change) {
@@ -723,9 +765,11 @@ export function createCoreEngine({
       });
     },
 
-    async checkTargetCopy(copy) {
-      const { skill, target } = await resolveSkillInTarget(copy);
-      return checkPlacedCopy(skill, target);
+    checkTargetCopy(copy) {
+      return runChangesSerially(async () => {
+        const { skill, target } = await resolveSkillInTarget(copy);
+        return checkPlacedCopy(skill, target);
+      });
     },
 
     restoreTargetCopy(restore) {
@@ -789,15 +833,19 @@ export function createCoreEngine({
       return collisions;
     },
 
-    async listUnmanagedSkills() {
-      const [targets, manifest] = await Promise.all([
-        listEnabledTargets(),
-        libraryManifest.read(),
-      ]);
-      const found = await Promise.all(
-        targets.map((target) => findUnmanagedSkills(target, manifest))
-      );
-      return found.flat();
+    listUnmanagedSkills() {
+      // Wait for changes such as a catch-up, so their working folders are
+      // never listed as Unmanaged Skills.
+      return runChangesSerially(async () => {
+        const [targets, manifest] = await Promise.all([
+          listEnabledTargets(),
+          libraryManifest.read(),
+        ]);
+        const found = await Promise.all(
+          targets.map((target) => findUnmanagedSkills(target, manifest))
+        );
+        return found.flat();
+      });
     },
 
     async openUnmanagedSkillFolder(reference) {

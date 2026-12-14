@@ -1,13 +1,26 @@
 import { execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
+import {
+  openLibrary,
+  openSettings,
+  openTargets,
+  signInWithGitHub,
+} from "../e2e/loadout-ui.ts";
+import { gitHubAppClientId } from "../src/core/sources/github-app.ts";
+import { createFakeGitHubAccount } from "../src/core/testing/fake-github-account.ts";
 import { startFakeGitHub } from "../src/core/testing/fake-github.ts";
 import { isHeadlessLaunch } from "../src/main/headless-mode.ts";
+
+// One-off capture scripts drive the app with the same helpers as the Electron
+// smoke tests.
+export * from "../e2e/loadout-ui.ts";
 
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(import.meta.dirname, "..");
@@ -20,10 +33,61 @@ const strippedEnvVars = new Set([
   "GEMINI_CLI_HOME",
   "OPENCODE_CONFIG_DIR",
   "XDG_CONFIG_HOME",
+  "LOADOUT_GITHUB_API_URL",
+  "LOADOUT_GITHUB_RAW_URL",
+  "LOADOUT_SCREENSHOT_GITHUB_GATEWAY",
 ]);
 
 const defaultWidth = 960;
 const defaultHeight = 700;
+
+const gitHubAccountStates = ["unavailable", "signed-out", "signed-in"];
+const gitHubAccountFixture = join(
+  repoRoot,
+  "scripts",
+  "github-account-fixture.cjs"
+);
+
+/**
+ * Answers the main process's GitHub requests from the shared fake GitHub
+ * account in this process, which serves Sources from `github`, completes
+ * device sign-in as @octocat and rejects every other request. Each request URL
+ * is recorded in `requests`.
+ */
+async function startGitHubGateway(github) {
+  const account = createFakeGitHubAccount(github, gitHubAppClientId);
+  account.device.interval = 1;
+  const requests = [];
+  const server = createServer(async (incoming, outgoing) => {
+    try {
+      const chunks = [];
+      for await (const chunk of incoming) chunks.push(chunk);
+      const { url, ...init } = JSON.parse(Buffer.concat(chunks).toString());
+      requests.push(url);
+      const response = await account.request(url, init);
+      const headers = [...response.headers].filter(
+        ([name]) =>
+          !["content-encoding", "content-length", "transfer-encoding"].includes(
+            name
+          )
+      );
+      const body = Buffer.from(await response.arrayBuffer());
+      outgoing.writeHead(response.status, Object.fromEntries(headers));
+      outgoing.end(body);
+    } catch (error) {
+      outgoing.writeHead(502, {
+        "x-fixture-error": encodeURIComponent(error.message),
+      });
+      outgoing.end();
+    }
+  });
+  await new Promise((listening) => server.listen(0, "127.0.0.1", listening));
+  return {
+    url: `http://127.0.0.1:${server.address().port}/`,
+    requests,
+    close: () => new Promise((closed) => server.close(closed)),
+  };
+}
 
 function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
   const env = {};
@@ -75,12 +139,32 @@ export async function captureScreenshot(page, outputPath, options = {}) {
  * and `executablePath` (from `withBuiltRef`) to launch another build, and
  * `fakeGitHub: true` to point the app at a local fake GitHub exposed as
  * `session.github` for seeding state through the UI.
+ *
+ * `githubAccount` picks a deterministic GitHub account state, backed by the
+ * local fake GitHub, without real accounts or requests leaving this computer:
+ * - `"unavailable"` (the default with `fakeGitHub: true`): endpoint overrides
+ *   keep the development build anonymous, so sign-in isn't configured.
+ * - `"signed-out"`: sign-in is available through a fake GitHub account.
+ * - `"signed-in"`: as `"signed-out"`, then signs in as @octocat through
+ *   Settings and returns to the Library.
+ * With `"signed-out"` or `"signed-in"`, scripts/github-account-fixture.cjs is
+ * preloaded into the main process, so builds from `withBuiltRef` are covered
+ * too, and `session.githubRequests` lists every GitHub URL the app requested.
+ * `LOADOUT_GITHUB_*` endpoint variables from the environment or `options.env`
+ * are always replaced by the fixture's.
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
   if (!existsSync(entry)) {
     throw new Error(
       `Built app entry not found at ${entry}. Run "pnpm build" before capturing screenshots.`
+    );
+  }
+  const githubAccount =
+    options.githubAccount ?? (options.fakeGitHub ? "unavailable" : undefined);
+  if (githubAccount && !gitHubAccountStates.includes(githubAccount)) {
+    throw new Error(
+      `Unknown githubAccount "${githubAccount}". Use one of: ${gitHubAccountStates.join(", ")}.`
     );
   }
 
@@ -96,6 +180,7 @@ export async function launchCaptureSession(options = {}) {
 
   let app;
   let github;
+  let gateway;
   let closed = false;
 
   const close = async () => {
@@ -106,6 +191,7 @@ export async function launchCaptureSession(options = {}) {
     try {
       await app?.close();
     } finally {
+      await gateway?.close();
       await github?.close();
       await rm(sandboxDir, {
         recursive: true,
@@ -117,8 +203,11 @@ export async function launchCaptureSession(options = {}) {
   };
 
   try {
-    if (options.fakeGitHub) {
+    if (githubAccount) {
       github = await startFakeGitHub();
+    }
+    if (githubAccount === "signed-out" || githubAccount === "signed-in") {
+      gateway = await startGitHubGateway(github);
     }
     if (options.setupSandbox) {
       await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });
@@ -128,14 +217,19 @@ export async function launchCaptureSession(options = {}) {
       homeDir,
       width,
       height,
-      extraEnv: {
-        ...(github && {
-          LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
-          LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-        }),
-        ...options.env,
-      },
+      extraEnv: options.env,
     });
+    // Fixture endpoints win over inherited and caller environment variables.
+    delete launchEnv.LOADOUT_GITHUB_API_URL;
+    delete launchEnv.LOADOUT_GITHUB_RAW_URL;
+    delete launchEnv.LOADOUT_SCREENSHOT_GITHUB_GATEWAY;
+    if (githubAccount === "unavailable") {
+      launchEnv.LOADOUT_GITHUB_API_URL = github.apiBaseUrl;
+      launchEnv.LOADOUT_GITHUB_RAW_URL = github.rawBaseUrl;
+    }
+    if (gateway) {
+      launchEnv.LOADOUT_SCREENSHOT_GITHUB_GATEWAY = gateway.url;
+    }
     const expectsVisibleWindow = !isHeadlessLaunch({
       isPackaged: false,
       env: launchEnv,
@@ -145,6 +239,7 @@ export async function launchCaptureSession(options = {}) {
     app = await electron.launch({
       executablePath: options.executablePath,
       args: [
+        ...(gateway ? ["-r", gitHubAccountFixture] : []),
         entry,
         `--user-data-dir=${userDataDir}`,
         "--force-device-scale-factor=1",
@@ -166,6 +261,20 @@ export async function launchCaptureSession(options = {}) {
       });
     }
     await page.emulateMedia({ reducedMotion: "reduce" });
+    if (
+      gateway &&
+      !(await app.evaluate(
+        () => globalThis.loadoutScreenshotGitHubFixture === true
+      ))
+    ) {
+      throw new Error(
+        "The GitHub account fixture didn't load, so GitHub requests could leave this computer."
+      );
+    }
+    if (githubAccount === "signed-in") {
+      await signInWithGitHub(page);
+      await openLibrary(page);
+    }
 
     return {
       app,
@@ -174,6 +283,7 @@ export async function launchCaptureSession(options = {}) {
       homeDir,
       userDataDir,
       github,
+      githubRequests: gateway?.requests,
       capture: (outputPath, screenshotOptions) =>
         captureScreenshot(page, outputPath, screenshotOptions),
       close,
@@ -237,11 +347,15 @@ function parseCliArgs(argv) {
     outDir: undefined,
     width: defaultWidth,
     height: defaultHeight,
+    githubAccount: undefined,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = argv[index + 1];
-    if (arg === "--out" && next) {
+    if (arg === "--github-account" && next) {
+      parsed.githubAccount = next;
+      index += 1;
+    } else if (arg === "--out" && next) {
       parsed.outDir = resolve(next);
       index += 1;
     } else if (arg === "--width" && next) {
@@ -256,7 +370,9 @@ function parseCliArgs(argv) {
 }
 
 async function runDefaultCaptureCli() {
-  const { outDir, width, height } = parseCliArgs(process.argv.slice(2));
+  const { outDir, width, height, githubAccount } = parseCliArgs(
+    process.argv.slice(2)
+  );
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
 
@@ -264,6 +380,7 @@ async function runDefaultCaptureCli() {
     {
       width,
       height,
+      githubAccount,
       async setupSandbox({ homeDir }) {
         await mkdir(join(homeDir, ".claude"), { recursive: true });
       },
@@ -272,15 +389,18 @@ async function runDefaultCaptureCli() {
       await page
         .getByRole("heading", { name: "Library", exact: true })
         .waitFor();
-      const libraryPath = await capture(join(targetDir, "library.png"));
+      const saved = [await capture(join(targetDir, "library.png"))];
 
-      await page.getByRole("button", { name: "Targets" }).click();
-      await page
-        .getByRole("heading", { name: "Targets", exact: true })
-        .waitFor();
-      const targetsPath = await capture(join(targetDir, "targets.png"));
+      await openTargets(page);
+      saved.push(await capture(join(targetDir, "targets.png")));
 
-      return [libraryPath, targetsPath];
+      if (githubAccount) {
+        await openSettings(page);
+        saved.push(
+          await capture(join(targetDir, `settings-${githubAccount}.png`))
+        );
+      }
+      return saved;
     }
   );
 
