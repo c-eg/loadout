@@ -8,7 +8,7 @@
 
 ## Handoff
 
-- **Before handing off Electron or OS-specific changes** (`src/main/`, `src/preload/`, `e2e/`, or platform-dependent code): open a draft PR so CI verifies the macOS and Linux builds and E2E tests.
+- **CI is currently Windows-only** while the repository is private (`ubuntu-latest` and `macos-latest` runners are temporarily disabled to save Actions minutes and runner wait time; see `docs/agents/build-and-ci.md`). Once the repo is public and those runners are re-enabled, restore the rule to open a draft PR before handing off Electron or OS-specific changes (`src/main/`, `src/preload/`, `e2e/`, or platform-dependent code) for macOS and Linux verification.
 
 ## Agent skills
 
