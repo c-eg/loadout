@@ -1,4 +1,4 @@
-import { lstat, mkdir, readdir, writeFile } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CoreEngine } from "./api";
@@ -175,10 +175,13 @@ describe("removing all Managed Skills from a Target", () => {
     ]);
     const copy = sandbox.skillFolderIn("claude-code", "pdf-tools");
     await removePath(copy);
-    const personal = join(sandbox.rootDir, "personal");
-    await mkdir(personal);
-    await writeFile(join(personal, "SKILL.md"), pdfToolsFiles["SKILL.md"]);
-    await writeFile(join(personal, "mine.md"), "mine");
+    // The linked files match the Library, so only the link itself can mark
+    // this copy as Modified.
+    const personal = await sandbox.seedTargetFolder(
+      "cursor",
+      "personal",
+      pdfToolsFiles
+    );
     await linkFolder(personal, copy);
 
     const cleanup = await sandbox
@@ -187,10 +190,7 @@ describe("removing all Managed Skills from a Target", () => {
 
     expect(cleanup.keptModifiedCopies).toEqual(["pdf-tools"]);
     expect((await lstat(copy)).isSymbolicLink()).toBe(true);
-    expect(await filesIn(personal)).toEqual({
-      "SKILL.md": pdfToolsFiles["SKILL.md"],
-      "mine.md": "mine",
-    });
+    expect(await filesIn(personal)).toEqual(pdfToolsFiles);
   });
 
   it.each(Object.entries(unavailableClaudeCode))(
@@ -325,11 +325,7 @@ describe("disabling a Target and keeping its files", () => {
     } as const;
     const notes = { targetId: "claude-code", name: "notes" } as const;
     const refusal = "Claude Code isn't enabled";
-    sandbox.github.publish("acme/charts", {
-      files: {
-        "SKILL.md": skillMarkdown("name: charts\ndescription: Draw charts."),
-      },
-    });
+    sandbox.github.publish("acme/charts", { files: chartsFiles });
     const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
       files: {
         ...pdfToolsFiles,

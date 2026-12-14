@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef } from "vue";
+import { computed, onMounted, shallowRef } from "vue";
 import type { Target, TargetCleanup } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
@@ -20,60 +20,92 @@ type Activity =
   | { kind: "working" }
   | { kind: "choosing"; choice: PendingChoice };
 
+type TargetsScreenState =
+  | { view: "loading" }
+  | { view: "loaded"; targets: Target[]; activity: Activity }
+  | { view: "failed"; message: string };
+
 const bridge = useLoadoutBridge();
-const targets = ref<Target[]>([]);
-const loadState = ref<"loading" | "loaded" | "failed">("loading");
+const state = shallowRef<TargetsScreenState>({ view: "loading" });
 const noFeedback: Feedback = { kind: "none" };
-const activity = shallowRef<Activity>({ kind: "idle", feedback: noFeedback });
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
 const shownFeedback = computed(() =>
-  activity.value.kind === "idle" ? activity.value.feedback : noFeedback
+  state.value.view === "loaded" && state.value.activity.kind === "idle"
+    ? state.value.activity.feedback
+    : noFeedback
 );
-const working = computed(() => activity.value.kind === "working");
+const errorMessage = computed(() => {
+  if (state.value.view === "failed") return state.value.message;
+  return shownFeedback.value.kind === "error"
+    ? shownFeedback.value.message
+    : "";
+});
+const working = computed(
+  () => state.value.view === "loaded" && state.value.activity.kind === "working"
+);
 const pendingChoice = computed(() =>
-  activity.value.kind === "choosing" ? activity.value.choice : undefined
+  state.value.view === "loaded" && state.value.activity.kind === "choosing"
+    ? state.value.activity.choice
+    : undefined
 );
 
+const shownTargets = computed(() =>
+  state.value.view === "loaded" ? state.value.targets : []
+);
 const detectedTargets = computed(() =>
-  targets.value.filter((target) => target.detected)
+  shownTargets.value.filter((target) => target.detected)
 );
 const otherTargets = computed(() =>
-  targets.value.filter((target) => !target.detected)
+  shownTargets.value.filter((target) => !target.detected)
 );
 
 onMounted(async () => {
   try {
-    targets.value = await bridge.listTargets();
-    loadState.value = "loaded";
+    state.value = {
+      view: "loaded",
+      targets: await bridge.listTargets(),
+      activity: { kind: "idle", feedback: noFeedback },
+    };
   } catch (error) {
-    loadState.value = "failed";
-    settle({
-      kind: "error",
+    state.value = {
+      view: "failed",
       message: `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`,
-    });
+    };
   }
 });
 
+function setActivity(activity: Activity) {
+  if (state.value.view !== "loaded") return;
+  state.value = { ...state.value, activity };
+}
+
 function settle(feedback: Feedback) {
-  activity.value = { kind: "idle", feedback };
+  setActivity({ kind: "idle", feedback });
 }
 
 function askToChoose(choice: PendingChoice) {
-  if (activity.value.kind !== "idle") return;
-  activity.value = { kind: "choosing", choice };
+  if (pendingChoice.value || working.value) return;
+  setActivity({ kind: "choosing", choice });
+}
+
+function showTargets(targets: Target[]) {
+  if (state.value.view !== "loaded") return;
+  state.value = { ...state.value, targets };
 }
 
 function replaceTarget(updated: Target) {
-  targets.value = targets.value.map((existing) =>
-    existing.id === updated.id ? updated : existing
+  showTargets(
+    shownTargets.value.map((existing) =>
+      existing.id === updated.id ? updated : existing
+    )
   );
 }
 
 // A failed change may have done part of its work, so show what is on disk now.
 async function reloadTargets() {
   try {
-    targets.value = await bridge.listTargets();
+    showTargets(await bridge.listTargets());
   } catch {
     // Keep showing the last list alongside the failure.
   }
@@ -83,8 +115,8 @@ async function runChange(
   change: () => Promise<Feedback>,
   describeFailure: (message: string) => string
 ) {
-  if (activity.value.kind === "working") return;
-  activity.value = { kind: "working" };
+  if (state.value.view !== "loaded" || working.value) return;
+  setActivity({ kind: "working" });
   try {
     settle(await change());
   } catch (error) {
@@ -170,8 +202,8 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         loadout.
       </p>
     </header>
-    <p v-if="shownFeedback.kind === 'error'" role="alert" class="error-message">
-      {{ shownFeedback.message }}
+    <p v-if="errorMessage" role="alert" class="error-message">
+      {{ errorMessage }}
     </p>
     <p
       v-else-if="shownFeedback.kind === 'cleaned-up'"
@@ -180,8 +212,10 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     >
       {{ shownFeedback.message }}
     </p>
-    <p v-if="loadState === 'loading'">Looking for AI tools on this computer…</p>
-    <template v-else-if="loadState === 'loaded'">
+    <p v-if="state.view === 'loading'">
+      Looking for AI tools on this computer…
+    </p>
+    <template v-else-if="state.view === 'loaded'">
       <TargetGroup
         title="Detected on this computer"
         :targets="detectedTargets"
