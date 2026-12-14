@@ -29,11 +29,13 @@ import {
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import {
   checkForUpdates,
+  disableTarget,
   installSkill,
   libraryRow,
   openLibrary,
   openSettings,
   openTargets,
+  removeAllManagedSkills,
   setSwitch,
   setTargetEnabled,
 } from "./loadout-ui";
@@ -357,7 +359,8 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
 
-  await setTargetEnabled(secondWindow, "Claude Code", false);
+  await disableTarget(secondWindow, "Claude Code", "keep files");
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
   await openLibrary(secondWindow);
   const latest = skillMarkdown(
     "name: pdf-tools\ndescription: New PDF instructions."
@@ -475,4 +478,94 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
     .click();
   await expect(row).toHaveCount(0);
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
+});
+
+test("cleans up unmodified managed copies when disabling a Target, then leaves its Skills Folder alone while it is disabled", async () => {
+  const skillsFolder = join(homeDir, ".claude", "skills");
+  await mkdir(join(skillsFolder, "notes"), { recursive: true });
+  await writeFile(join(skillsFolder, "notes", "SKILL.md"), "my notes Skill");
+  await mkdir(join(homeDir, ".cursor"));
+  for (const name of ["pdf-tools", "slides"]) {
+    github.publish(`acme/${name}`, {
+      files: {
+        "SKILL.md": skillMarkdown(`name: ${name}\ndescription: The ${name}.`),
+      },
+    });
+  }
+  const window = await (await launchLoadout()).firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  await setTargetEnabled(window, "Cursor", true);
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  const slides = await installSkill(window, "acme/slides", "slides");
+  await writeFile(join(skillsFolder, "slides", "notes.md"), "mine");
+
+  await openTargets(window);
+  await window.getByRole("switch", { name: "Enable Claude Code" }).click();
+  const dialog = window.getByRole("alertdialog", {
+    name: "Disable Claude Code?",
+  });
+  await expect(
+    dialog.getByRole("button", { name: "Disable Target (keep files)" })
+  ).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    window.getByRole("switch", { name: "Enable Claude Code" })
+  ).toBeChecked();
+  await disableTarget(window, "Claude Code", "clean up");
+  await expect(window.getByRole("status")).toHaveText(
+    "loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside loadout, so loadout left it in place."
+  );
+  expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);
+
+  const before = await readFile(
+    join(skillsFolder, "slides", "SKILL.md"),
+    "utf8"
+  );
+  github.publish("acme/slides", {
+    files: {
+      "SKILL.md": skillMarkdown("name: slides\ndescription: New slides."),
+    },
+  });
+  await openLibrary(window);
+  await checkForUpdates(window);
+  await slides.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(slides.getByText("New slides.")).toBeVisible();
+  await expect(slides.getByRole("switch", { name: "Claude Code" })).toHaveCount(
+    0
+  );
+  await expect(
+    window.getByRole("region", { name: "Unmanaged Skills" })
+  ).toHaveCount(0);
+  expect(await readFile(join(skillsFolder, "slides", "SKILL.md"), "utf8")).toBe(
+    before
+  );
+  expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);
+});
+
+test("removes all managed skills from an enabled Target on request, keeping it enabled", async () => {
+  const skillsFolder = join(homeDir, ".claude", "skills");
+  await mkdir(join(skillsFolder, "notes"), { recursive: true });
+  await writeFile(join(skillsFolder, "notes", "SKILL.md"), "my notes Skill");
+  github.publish("acme/pdf-tools", {
+    files: {
+      "SKILL.md": skillMarkdown(
+        "name: pdf-tools\ndescription: Fill in and merge PDF forms."
+      ),
+    },
+  });
+  const window = await (await launchLoadout()).firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+
+  expect(await removeAllManagedSkills(window, "Claude Code")).toBe(
+    "loadout removed 1 Managed Skill from Claude Code."
+  );
+  await expect(
+    window.getByRole("switch", { name: "Enable Claude Code" })
+  ).toBeChecked();
+  expect(await readdir(skillsFolder)).toEqual(["notes"]);
+  await openLibrary(window);
+  await expect(
+    row.getByRole("switch", { name: "Claude Code" })
+  ).not.toBeChecked();
 });

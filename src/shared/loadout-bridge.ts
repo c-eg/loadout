@@ -33,6 +33,7 @@ export const loadoutBridgeChannels = {
   openGitHubVerification: "loadout:github-open-verification",
   listTargets: "loadout:list-targets",
   setTargetEnabled: "loadout:set-target-enabled",
+  removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",
   previewSource: "loadout:preview-source",
   installSkills: "loadout:install-skills",
   getUpdateSettings: "loadout:get-update-settings",

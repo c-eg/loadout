@@ -7,10 +7,12 @@ defineProps<{
   targets: Target[];
   variant: "detected" | "undetected";
   emptyMessage?: string;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
   toggle: [target: Target, enabled: boolean];
+  removeManagedSkills: [target: Target];
 }>();
 
 function onSwitchChange(target: Target, event: Event) {
@@ -50,15 +52,26 @@ const headingId = useId();
         <span v-else-if="variant === 'undetected'" class="target-undetected">
           Not detected
         </span>
-        <input
-          v-else
-          class="target-switch"
-          type="checkbox"
-          role="switch"
-          :checked="target.enabled"
-          :aria-label="`Enable ${target.name}`"
-          @change="onSwitchChange(target, $event)"
-        />
+        <div v-else class="target-actions">
+          <button
+            v-if="target.enabled && target.managedSkillCount > 0"
+            type="button"
+            class="secondary-button"
+            :disabled="busy"
+            @click="emit('removeManagedSkills', target)"
+          >
+            Remove all managed skills
+          </button>
+          <input
+            class="target-switch"
+            type="checkbox"
+            role="switch"
+            :checked="target.enabled"
+            :disabled="busy"
+            :aria-label="`Enable ${target.name}`"
+            @change="onSwitchChange(target, $event)"
+          />
+        </div>
       </li>
     </ul>
   </section>

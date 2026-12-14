@@ -23,6 +23,7 @@ import {
   isPlacedIn,
   openLibraryManifestFile,
   placementIn,
+  type LibraryManifest,
   type ManagedSkill,
   type SkillPlacement,
 } from "./library/library-manifest-file";
@@ -84,6 +85,7 @@ interface PlannedCopy {
 interface TargetSnapshot {
   resolvedTargets: ResolvedBuiltInTarget[];
   settings: TargetSettings;
+  manifest: LibraryManifest;
   clashes: ReadonlyMap<BuiltInTargetId, TargetPause>;
 }
 
@@ -247,6 +249,7 @@ async function describeLibrarySkill(
 async function describeTarget(
   { preset, paths }: ResolvedBuiltInTarget,
   settings: TargetSettings,
+  manifest: LibraryManifest,
   pause?: TargetPause
 ): Promise<Target> {
   const { skillsFolder, detectionPaths } = paths;
@@ -256,6 +259,9 @@ async function describeTarget(
     name: preset.name,
     skillsFolder,
     detected,
+    managedSkillCount: manifest
+      .listSkills()
+      .filter((skill) => isPlacedIn(skill, preset.id)).length,
     ...(preset.sharedSkillsNote
       ? { sharedSkillsNote: preset.sharedSkillsNote }
       : {}),
@@ -277,6 +283,7 @@ async function enabledTarget(
   const target = await describeTarget(
     entry,
     snapshot.settings,
+    snapshot.manifest,
     snapshot.clashes.get(entry.preset.id)
   );
   if (target.pause) {
@@ -361,21 +368,22 @@ export function createCoreEngine({
 
   async function loadTargetSnapshot(): Promise<TargetSnapshot> {
     const resolvedTargets = resolveBuiltInTargets();
-    const [settings, clashes] = await Promise.all([
+    const [settings, manifest, clashes] = await Promise.all([
       targetSettings.read(),
+      libraryManifest.read(),
       detectSkillsFolderClashes(resolvedTargets, host, dataDir),
     ]);
-    return { resolvedTargets, settings, clashes };
+    return { resolvedTargets, settings, manifest, clashes };
   }
 
   async function describeAllTargets(
     snapshot?: TargetSnapshot
   ): Promise<Target[]> {
-    const { resolvedTargets, settings, clashes } =
+    const { resolvedTargets, settings, manifest, clashes } =
       snapshot ?? (await loadTargetSnapshot());
     return Promise.all(
       resolvedTargets.map((entry) =>
-        describeTarget(entry, settings, clashes.get(entry.preset.id))
+        describeTarget(entry, settings, manifest, clashes.get(entry.preset.id))
       )
     );
   }
@@ -640,7 +648,7 @@ export function createCoreEngine({
           entry.preset.id,
           enabled
         );
-        const target = await describeTarget(entry, settings);
+        const target = await describeTarget(entry, settings, snapshot.manifest);
         // During a data folder clash, a later look catches the Target up.
         if (
           target.enabled &&
@@ -655,6 +663,42 @@ export function createCoreEngine({
           }
         }
         return target;
+      });
+    },
+
+    removeManagedSkillsFromTarget({ targetId, disableTarget = false }) {
+      return runChangesSerially(async () => {
+        const snapshot = await writableLibrarySnapshot();
+        const target = await enabledTarget(targetId, snapshot);
+        const removedSkills: string[] = [];
+        const keptModifiedCopies: string[] = [];
+        for (const skill of snapshot.manifest.listSkills()) {
+          if (!isPlacedIn(skill, target.id)) continue;
+          const copy = await checkPlacedCopy(skill, target);
+          if (copy === "modified") {
+            keptModifiedCopies.push(skill.name);
+            continue;
+          }
+          if (copy === "synced") {
+            await removeSkillFolder(join(target.skillsFolder, skill.name));
+          }
+          await libraryManifest.removePlacement(skill.name, target.id);
+          removedSkills.push(skill.name);
+        }
+        // Modified copies keep their placements, so they stay protected if
+        // the Target is enabled again.
+        const settings = disableTarget
+          ? await targetSettings.saveEnabledChoice(target.id, false)
+          : snapshot.settings;
+        return {
+          target: await describeTarget(
+            resolveTargetById(snapshot.resolvedTargets, target.id),
+            settings,
+            await libraryManifest.read()
+          ),
+          removedSkills,
+          keptModifiedCopies,
+        };
       });
     },
 

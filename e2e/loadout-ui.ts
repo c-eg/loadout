@@ -12,7 +12,10 @@ async function openScreen(
   name: string,
   loadingMessage: string
 ): Promise<void> {
-  await page.getByRole("button", { name }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("button", { name })
+    .click();
   await page.getByRole("heading", { name, exact: true }).waitFor();
   await page.getByText(loadingMessage).waitFor({ state: "hidden" });
 }
@@ -55,6 +58,10 @@ export async function setSwitch(
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }
 
+/**
+ * Disabling a Target that holds Managed Skills asks first, so use
+ * `disableTarget` for one.
+ */
 export async function setTargetEnabled(
   page: Page,
   targetName: string,
@@ -62,6 +69,52 @@ export async function setTargetEnabled(
 ): Promise<void> {
   await openTargets(page);
   await setSwitch(page, `Enable ${targetName}`, enabled);
+}
+
+const disableChoices = {
+  "keep files": "Disable Target (keep files)",
+  "clean up": "Disable Target & clean up managed skills",
+};
+
+/**
+ * Disables an enabled Target that holds Managed Skills, answering the
+ * question that asks what to do with them.
+ */
+export async function disableTarget(
+  page: Page,
+  targetName: string,
+  managedSkills: keyof typeof disableChoices
+): Promise<void> {
+  await openTargets(page);
+  const name = `Enable ${targetName}`;
+  await page.getByRole("switch", { name, exact: true, checked: true }).click();
+  await page
+    .getByRole("alertdialog", { name: `Disable ${targetName}?` })
+    .getByRole("button", { name: disableChoices[managedSkills] })
+    .click();
+  await page
+    .getByRole("switch", { name, exact: true, checked: false })
+    .waitFor();
+}
+
+/**
+ * Removes the Managed Skills from an enabled Target and returns the report
+ * once it shows.
+ */
+export async function removeAllManagedSkills(
+  page: Page,
+  targetName: string
+): Promise<string> {
+  await openTargets(page);
+  const name = "Remove all managed skills";
+  await page
+    .getByRole("listitem", { name: targetName, exact: true })
+    .getByRole("button", { name })
+    .click();
+  await page.getByRole("alertdialog").getByRole("button", { name }).click();
+  const report = page.getByRole("status");
+  await report.waitFor();
+  return (await report.textContent()) ?? "";
 }
 
 /**

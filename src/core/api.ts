@@ -23,6 +23,9 @@ export interface TargetPause {
 interface TargetDetails extends TargetReference {
   skillsFolder: string;
   detected: boolean;
+  // Managed Skills loadout records as placed in this Target, whatever their
+  // copies look like now.
+  managedSkillCount: number;
   sharedSkillsNote?: string;
 }
 
@@ -114,6 +117,21 @@ export interface LibraryRemoval {
   keptModifiedCopies: TargetReference[];
 }
 
+export interface TargetCleanupRequest {
+  targetId: BuiltInTargetId;
+  // Disables the Target once its Synced copies are gone.
+  disableTarget?: boolean;
+}
+
+export interface TargetCleanup {
+  target: Target;
+  // Names of the Managed Skills no longer placed in the Target, whether their
+  // copies were Synced and deleted or already Missing.
+  removedSkills: string[];
+  // Names of the Managed Skills whose Modified copies stayed in the Target.
+  keptModifiedCopies: string[];
+}
+
 export interface UnmanagedCollision {
   skillName: string;
   target: TargetReference;
@@ -167,6 +185,9 @@ export interface GitHubAccount {
 export interface CoreEngine extends GitHubAccount {
   listTargets(): Promise<Target[]>;
   setTargetEnabled(targetId: string, enabled: boolean): Promise<Target>;
+  removeManagedSkillsFromTarget(
+    request: TargetCleanupRequest
+  ): Promise<TargetCleanup>;
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
   checkSkillForUpdate(skillName: string): Promise<boolean>;
