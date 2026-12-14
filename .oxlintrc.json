@@ -6,7 +6,18 @@
     "suspicious": "error"
   },
   "rules": {
-    "import/no-unassigned-import": "off"
+    "import/no-unassigned-import": "off",
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "regex": "(^\\.|/storage)/json-file(\\.[jt]s)?$",
+            "message": "Keep JSON access in src/core/library/*-file.ts or src/core/targets/*-file.ts. Use the domain helper here."
+          }
+        ]
+      }
+    ]
   },
   "ignorePatterns": [
     "out/**",
@@ -17,6 +28,50 @@
   "overrides": [
     {
       "files": ["src/core/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "electron",
+                "message": "ADR-0001: src/core must remain decoupled from Electron."
+              },
+              {
+                "name": "vue",
+                "message": "ADR-0001: src/core must remain decoupled from Vue."
+              },
+              {
+                "name": "node:fs/promises",
+                "importNames": ["rename", "rm"],
+                "message": "Use renameWithTransientLockRetry or removeWithTransientLockRetry from src/core/storage/ so Windows transient file locks are retried."
+              },
+              {
+                "name": "node:fs",
+                "importNames": ["rename", "rm", "renameSync", "rmSync"],
+                "message": "Use renameWithTransientLockRetry or removeWithTransientLockRetry from src/core/storage/ so Windows transient file locks are retried."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["electron/*", "vue/*"],
+                "message": "ADR-0001: src/core must remain decoupled from Electron and Vue."
+              },
+              {
+                "regex": "(^\\.|/storage)/json-file(\\.[jt]s)?$",
+                "message": "Keep JSON access in src/core/library/*-file.ts or src/core/targets/*-file.ts. Use the domain helper here."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "src/core/library/*-file.ts",
+        "src/core/targets/*-file.ts",
+        "src/core/storage/json-file.test.ts"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -74,6 +129,10 @@
               {
                 "group": ["electron/*", "vue/*"],
                 "message": "ADR-0001: src/core must remain decoupled from Electron and Vue."
+              },
+              {
+                "regex": "(^\\.|/storage)/json-file(\\.[jt]s)?$",
+                "message": "Keep JSON access in src/core/library/*-file.ts or src/core/targets/*-file.ts. Use the domain helper here."
               }
             ]
           }
@@ -101,6 +160,12 @@
                 "name": "node:fs",
                 "importNames": ["rename", "rm", "renameSync", "rmSync"],
                 "message": "Use renameWithTransientLockRetry or removeWithTransientLockRetry from src/core/storage/ so Windows transient file locks are retried."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "(^\\.|/storage)/json-file(\\.[jt]s)?$",
+                "message": "Keep JSON access in src/core/library/*-file.ts or src/core/targets/*-file.ts. Use the domain helper here."
               }
             ]
           }

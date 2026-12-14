@@ -1,11 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, powerMonitor, shell } from "electron";
-import { messageOf } from "../shared/error-message";
-import {
-  scheduledCheckFinished,
-  type ScheduledCheckResult,
-} from "../shared/loadout-bridge";
+import { app, BrowserWindow, clipboard, shell } from "electron";
 import {
   createCoreEngine,
   createGitHubConnection,
@@ -18,6 +13,7 @@ import {
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+import { registerWindowUpdateChecks } from "./window-update-checks";
 
 const osFileManager: FileManager = {
   async openFolder(folder) {
@@ -147,24 +143,8 @@ function createMainWindow(
     },
   });
 
-  async function checkIfDue() {
-    let result: ScheduledCheckResult;
-    try {
-      if (!(await engine.checkForUpdatesIfDue())) return;
-      result = { kind: "checked" };
-    } catch (error) {
-      result = { kind: "error", message: messageOf(error) };
-    }
-    if (!contents.isDestroyed()) contents.send(scheduledCheckFinished, result);
-  }
-
-  contents.once("did-finish-load", checkIfDue);
-  window.on("focus", checkIfDue);
-  powerMonitor.on("resume", checkIfDue);
-  const timer = setInterval(checkIfDue, 60_000);
+  registerWindowUpdateChecks(window, engine);
   window.once("closed", () => {
-    clearInterval(timer);
-    powerMonitor.off("resume", checkIfDue);
     void engine.cancelGitHubSignIn();
   });
   void window.loadURL(rendererUrl);

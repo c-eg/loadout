@@ -118,8 +118,8 @@ export async function removeAllManagedSkills(
 }
 
 /**
- * Installs the only Skill in `repository` into the Targets enabled by default
- * and returns its Library row once it appears.
+ * Adds the only Skill in `repository` to the Library and any enabled Targets.
+ * Returns its Library row once it appears.
  */
 export async function installSkill(
   page: Page,
@@ -133,7 +133,9 @@ export async function installSkill(
     .fill(repository);
   await page.getByRole("button", { name: "Find Skill" }).click();
   await page.getByRole("region", { name: skillName }).waitFor();
-  await page.getByRole("button", { name: "Install Skill" }).click();
+  await page
+    .getByRole("button", { name: /^(Install Skill|Add to Library)$/ })
+    .click();
   const row = libraryRow(page, skillName);
   await row.waitFor();
   return row;
