@@ -83,6 +83,14 @@ interface TargetSnapshot {
   clashes: ReadonlyMap<BuiltInTargetId, TargetPause>;
 }
 
+function findDataFolderClash({
+  clashes,
+}: TargetSnapshot): TargetPause | undefined {
+  return [...clashes.values()].find(
+    (pause) => pause.kind === "data-folder-clash"
+  );
+}
+
 async function targetMarkerExists(path: string): Promise<boolean> {
   try {
     await stat(path);
@@ -351,10 +359,8 @@ export function createCoreEngine({
 
   async function writableLibrarySnapshot() {
     const snapshot = await loadTargetSnapshot();
-    for (const pause of snapshot.clashes.values()) {
-      if (pause.kind === "data-folder-clash")
-        throw new Error(pause.explanation);
-    }
+    const clash = findDataFolderClash(snapshot);
+    if (clash) throw new Error(clash.explanation);
     return snapshot;
   }
 
@@ -378,8 +384,9 @@ export function createCoreEngine({
     skillName,
     targetId,
   }: TargetCopyReference): Promise<{ skill: ManagedSkill; target: Target }> {
-    const target = await enabledTarget(targetId, await loadTargetSnapshot());
-    await catchUpTargets([target]);
+    const snapshot = await loadTargetSnapshot();
+    const target = await enabledTarget(targetId, snapshot);
+    await catchUpTargets(snapshot, [target]);
     const skill = await requireLibrarySkill(skillName);
     return { skill, target };
   }
@@ -448,15 +455,16 @@ export function createCoreEngine({
 
   // Targets also become available again without a choice in loadout, such as
   // when a clash is resolved or an AI tool comes back, so loadout catches them
-  // up whenever it looks at them. Run inside runChangesSerially. A copy that
-  // can't be refreshed now stays as placed, and the next look tries again.
-  async function catchUpTargets(targets: readonly Target[]) {
-    for (const target of targets) {
-      try {
-        await refreshOutdatedCopies(target, "skip");
-      } catch {
-        // placeCopies rolled back, so the Library stays usable meanwhile.
-      }
+  // up whenever it looks at them. Run inside runChangesSerially. A Skill whose
+  // Library copy can't be verified stays as placed until a later look, and
+  // nothing changes while a Skills Folder overlaps loadout's data folder.
+  async function catchUpTargets(
+    snapshot: TargetSnapshot,
+    targets?: readonly Target[]
+  ) {
+    if (findDataFolderClash(snapshot)) return;
+    for (const target of targets ?? (await listEnabledTargets(snapshot))) {
+      await refreshOutdatedCopies(target, "skip");
     }
   }
 
@@ -503,7 +511,7 @@ export function createCoreEngine({
     listTargets() {
       return runChangesSerially(async () => {
         const snapshot = await loadTargetSnapshot();
-        await catchUpTargets(await listEnabledTargets(snapshot));
+        await catchUpTargets(snapshot);
         return describeAllTargets(snapshot);
       });
     },
@@ -528,7 +536,12 @@ export function createCoreEngine({
           enabled
         );
         const target = await describeTarget(entry, settings);
-        if (target.enabled && !snapshot.settings.isTargetEnabled(target.id)) {
+        // During a data folder clash, a later look catches the Target up.
+        if (
+          target.enabled &&
+          !snapshot.settings.isTargetEnabled(target.id) &&
+          !findDataFolderClash(snapshot)
+        ) {
           try {
             await refreshOutdatedCopies(target, "fail");
           } catch (error) {
@@ -691,7 +704,7 @@ export function createCoreEngine({
     listLibrarySkills() {
       return runChangesSerially(async () => {
         const snapshot = await loadTargetSnapshot();
-        await catchUpTargets(await listEnabledTargets(snapshot));
+        await catchUpTargets(snapshot);
         const manifest = await libraryManifest.read();
         return describeLibrarySkills(manifest.listSkills(), snapshot);
       });

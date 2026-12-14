@@ -14,6 +14,7 @@ import {
   test,
   type ElectronApplication,
 } from "@playwright/test";
+import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../src/core/storage/remove-with-retry";
 import {
@@ -130,11 +131,11 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
   );
   const env = signInEnvironment();
   const app = await launchLoadout(env);
-  await app.evaluate(() => {
+  await app.evaluate((_electron, clientId) => {
     globalThis.fetch = async (url, init) => {
       if (
         url === "https://github.com/login/device/code" &&
-        init?.body === "client_id=Iv23ctLqQDE9sSBRx8QL"
+        init?.body === `client_id=${clientId}`
       ) {
         return Response.json({
           device_code: "a".repeat(40),
@@ -156,7 +157,7 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
         return Response.json({ login: "octocat" });
       throw new Error("Unexpected request");
     };
-  });
+  }, gitHubAppClientId);
   const window = await app.firstWindow();
   await openSettings(window);
   await window.getByRole("button", { name: "Sign in with GitHub" }).click();
@@ -319,7 +320,7 @@ const opencodeSkillsFolder = () =>
 
 // Each way Claude Code becomes unavailable while its saved enabled choice stays
 // on, and where its copy of pdf-tools sits in the meantime.
-const claudeCodeInterruptions = {
+const claudeCodeLifecycles = {
   "its config folder comes back": {
     interrupt: () =>
       renameWithTransientLockRetry(claudeFolder(), movedClaudeFolder(), {
@@ -342,7 +343,7 @@ const claudeCodeInterruptions = {
   },
 };
 
-for (const [recovery, lifecycle] of Object.entries(claudeCodeInterruptions)) {
+for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
   test(`brings Claude Code's unmodified copy up to date from the Library once ${recovery}`, async () => {
     await mkdir(claudeFolder());
     const original = skillMarkdown(

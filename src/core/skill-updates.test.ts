@@ -1,4 +1,4 @@
-import { lstat, mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CoreEngine } from "./api";
@@ -24,7 +24,7 @@ const files = {
   "other/SKILL.md": skillMarkdown("name: other\ndescription: Another Skill."),
 };
 
-interface Interruption {
+interface TargetLifecycle {
   // Makes Cursor unavailable while keeping its saved enabled choice where the
   // lifecycle allows it.
   interrupt(engine: CoreEngine): Promise<void>;
@@ -85,13 +85,13 @@ const lifecycles = {
     copyWhileUnavailable: () =>
       join(movedCursorFolder(), "skills", "pdf-tools"),
   },
-} satisfies Record<string, Interruption>;
+} satisfies Record<string, TargetLifecycle>;
 
-async function updateWhileCursorIsUnavailable(interruption: Interruption) {
+async function updateWhileCursorIsUnavailable(lifecycle: TargetLifecycle) {
   await sandbox.enableTargets("cursor");
   await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
   const engine = sandbox.launchEngine();
-  await interruption.interrupt(engine);
+  await lifecycle.interrupt(engine);
   const { commitSha } = sandbox.github.publish(repository, {
     files: revised,
   });
@@ -99,7 +99,7 @@ async function updateWhileCursorIsUnavailable(interruption: Interruption) {
   await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
   await engine.listTargets();
   await engine.listLibrarySkills();
-  const copy = interruption.copyWhileUnavailable();
+  const copy = lifecycle.copyWhileUnavailable();
   expect(await filesIn(copy)).toEqual(pdfToolsFiles);
   // Nothing recreates the folder of an AI tool that went away.
   const cursorDetected = await lstat(cursorConfigFolder()).then(
@@ -116,7 +116,7 @@ function checkCursorCopy(engine: CoreEngine) {
 
 describe.each(Object.entries(lifecycles))(
   "catching up a Target once it is %s",
-  (_, lifecycle: Interruption) => {
+  (_, lifecycle: TargetLifecycle) => {
     it("updates an unmodified copy from the Library in the same session and keeps Unmanaged Skills", async () => {
       await sandbox.installAiTool("cursor");
       const notes = await sandbox.seedTargetFolder("cursor", "notes", {
@@ -204,6 +204,26 @@ describe("applying updates", () => {
       await lifecycle.recover(engine);
       expect(await engine.listLibrarySkills()).toHaveLength(1);
       expect(await filesIn(cursorCopy())).toEqual(pdfToolsFiles);
+    }
+  );
+
+  it.each(Object.entries(lifecycles))(
+    "waits to catch up a Target %s while another Skills Folder overlaps loadout's data folder",
+    async (_, lifecycle: TargetLifecycle) => {
+      const { engine } = await updateWhileCursorIsUnavailable(lifecycle);
+      const claudeSkills = sandbox.skillsFolderOf("claude-code");
+      await mkdir(join(sandbox.homeDir, ".claude"));
+      await linkFolder(join(sandbox.dataDir, "library"), claudeSkills);
+      const manifest = await readFile(join(sandbox.dataDir, "library.json"));
+      await lifecycle.recover(engine);
+      await engine.listTargets();
+      expect(await filesIn(cursorCopy())).toEqual(pdfToolsFiles);
+      expect(await readFile(join(sandbox.dataDir, "library.json"))).toEqual(
+        manifest
+      );
+      await removePath(claudeSkills);
+      await engine.listLibrarySkills();
+      expect(await filesIn(cursorCopy())).toEqual(revised);
     }
   );
 

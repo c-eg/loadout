@@ -31,7 +31,7 @@ export function libraryRow(page: Page, skillName: string): Locator {
 }
 
 /**
- * Target switches snap back on click and flip only once the change lands, so
+ * Switches snap back on click and flip only once the change lands, so
  * the switch reaching `on` marks the change as done.
  */
 export async function setSwitch(
@@ -39,9 +39,9 @@ export async function setSwitch(
   name: string,
   on: boolean
 ): Promise<void> {
-  const target = scope.getByRole("switch", { name, exact: true });
-  if ((await target.isChecked()) !== on) {
-    await target.click();
+  const toggle = scope.getByRole("switch", { name, exact: true });
+  if ((await toggle.isChecked()) !== on) {
+    await toggle.click();
   }
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }

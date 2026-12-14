@@ -13,6 +13,7 @@ import {
   openTargets,
   signInWithGitHub,
 } from "../e2e/loadout-ui.ts";
+import { gitHubAppClientId } from "../src/core/sources/github-app.ts";
 import { createFakeGitHubAccount } from "../src/core/testing/fake-github-account.ts";
 import { startFakeGitHub } from "../src/core/testing/fake-github.ts";
 import { isHeadlessLaunch } from "../src/main/headless-mode.ts";
@@ -37,9 +38,6 @@ const strippedEnvVars = new Set([
 const defaultWidth = 960;
 const defaultHeight = 700;
 
-// The client ID built into the main process. The fake account only completes
-// sign-in for the app that asks for it.
-const gitHubClientId = "Iv23ctLqQDE9sSBRx8QL";
 const gitHubAccountStates = ["unavailable", "signed-out", "signed-in"];
 
 /**
@@ -49,7 +47,7 @@ const gitHubAccountStates = ["unavailable", "signed-out", "signed-in"];
  * is recorded in `requests`.
  */
 async function startGitHubGateway(github) {
-  const account = createFakeGitHubAccount(github, gitHubClientId);
+  const account = createFakeGitHubAccount(github, gitHubAppClientId);
   account.device.interval = 1;
   const requests = [];
   const server = createServer(async (incoming, outgoing) => {
