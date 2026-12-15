@@ -23,7 +23,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       HUSKY: "0"
-      npm_config_store_dir: ${{ runner.temp }}/pnpm-store
       npm_config_manage_package_manager_versions: "false"
     steps:
       - uses: actions/checkout@v7
@@ -47,6 +46,7 @@ jobs:
       - name: Install dependencies
         env:
           PNPM_DIR: ${{ runner.temp }}/pnpm
+          npm_config_store_dir: ${{ runner.temp }}/pnpm-store
         run: node scripts/ci-install.mjs
       - name: Lint, format, typecheck, and unit tests
         if: matrix.suite == 'check'
