@@ -3,7 +3,6 @@ import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
-import { renameWithTransientLockRetry } from "../../../core/storage/atomic-rename";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
@@ -368,9 +367,7 @@ describe("Targets screen", () => {
     ]);
     await sandbox.launchEngine().setTargetEnabled("cursor", false);
     ({ unmount } = await openTargetsScreen(
-      sandbox.launchEngineWithEnv({
-        OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
-      })
+      sandbox.launchEngineWithOpenCodeClash("claude-code")
     ));
     for (const name of ["Claude Code", "Cursor"]) {
       const row = await screen.findByRole("listitem", { name });
@@ -378,11 +375,7 @@ describe("Targets screen", () => {
     }
     unmount();
     await sandbox.launchEngine().setTargetEnabled("cursor", true);
-    await renameWithTransientLockRetry(
-      join(sandbox.homeDir, ".cursor"),
-      join(sandbox.homeDir, ".cursor-moved"),
-      { overwrite: "forbid" }
-    );
+    await sandbox.hideAiTool("cursor");
     await openTargetsScreen();
     const others = await screen.findByRole("region", {
       name: "Other supported AI tools",
@@ -392,6 +385,81 @@ describe("Targets screen", () => {
         within(others).getByRole("listitem", { name: "Cursor" })
       ).queryByRole("button")
     ).not.toBeInTheDocument();
+  });
+
+  it("opens the disable confirmation modal instead of silently disabling when a Skill was installed after Targets opened", async () => {
+    await sandbox.enableTargets("claude-code");
+    const user = userEvent.setup();
+    await openTargetsScreen();
+
+    // Simulate an in-flight install finishing after Targets mounted with 0 skills.
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    expect(dialog).toHaveTextContent("Claude Code holds 1 Managed Skill");
+    expect(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+  });
+
+  it("refuses cleanup and reloads the updated count when Managed Skills changed while the dialog was open", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    expect(dialog).toHaveTextContent("Claude Code holds 1 Managed Skill");
+
+    await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: "Disable Target & clean up managed skills",
+      })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Claude Code's Managed Skills changed while this dialog was open."
+    );
+    expect(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeChecked();
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["pdf-tools", "slides"]);
+
+    // Retrying now sees the refreshed count of 2 and succeeds.
+    await user.click(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    );
+    const retryDialog = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    expect(retryDialog).toHaveTextContent("Claude Code holds 2 Managed Skills");
+    await user.click(
+      within(retryDialog).getByRole("button", {
+        name: "Disable Target & clean up managed skills",
+      })
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "loadout disabled Claude Code and removed 2 Managed Skills from it."
+    );
   });
 
   it("explains why when loadout cannot look for AI tools", async () => {

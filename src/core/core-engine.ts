@@ -55,7 +55,10 @@ import {
   openTargetSettingsFile,
   type TargetSettings,
 } from "./targets/target-settings-file";
-import { checkCopyFolder } from "./targets/target-copies";
+import {
+  checkCopyFolder,
+  removeSyncedSkillFolder,
+} from "./targets/target-copies";
 import { findUnmanagedSkills } from "./targets/unmanaged-skills";
 
 export interface CoreEngineOptions {
@@ -555,10 +558,8 @@ export function createCoreEngine({
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
         return;
-      const [current, snapshot] = await Promise.all([
-        libraryManifest.read(),
-        writableLibrarySnapshot(),
-      ]);
+      const snapshot = await writableLibrarySnapshot();
+      const current = snapshot.manifest;
       const targets = await listEnabledTargets(snapshot);
       const copies: PlannedCopy[] = [];
       const skills: ManagedSkill[] = [];
@@ -629,7 +630,7 @@ export function createCoreEngine({
       });
     },
 
-    setTargetEnabled(targetId, enabled) {
+    setTargetEnabled(targetId, enabled, options) {
       return runChangesSerially(async () => {
         const snapshot = await loadTargetSnapshot();
         const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
@@ -642,6 +643,15 @@ export function createCoreEngine({
             throw new Error(
               `Cannot enable undetected Target: ${entry.preset.name}`
             );
+          }
+        } else if (options?.onlyIfEmpty) {
+          const current = await describeTarget(
+            entry,
+            snapshot.settings,
+            snapshot.manifest
+          );
+          if (current.managedSkillCount > 0) {
+            return current;
           }
         }
         const settings = await targetSettings.saveEnabledChoice(
@@ -666,21 +676,35 @@ export function createCoreEngine({
       });
     },
 
-    removeManagedSkillsFromTarget({ targetId, disableTarget = false }) {
+    removeManagedSkillsFromTarget({
+      targetId,
+      disableTarget = false,
+      expectedManagedSkillCount,
+    }) {
       return runChangesSerially(async () => {
         const snapshot = await writableLibrarySnapshot();
         const target = await enabledTarget(targetId, snapshot);
+        if (
+          expectedManagedSkillCount !== undefined &&
+          target.managedSkillCount !== expectedManagedSkillCount
+        ) {
+          throw new Error(
+            `${target.name}'s Managed Skills changed while this dialog was open. Review the updated list and try again.`
+          );
+        }
         const removedSkills: string[] = [];
         const keptModifiedCopies: string[] = [];
         for (const skill of snapshot.manifest.listSkills()) {
-          if (!isPlacedIn(skill, target.id)) continue;
-          const copy = await checkPlacedCopy(skill, target);
-          if (copy === "modified") {
+          const placement = placementIn(skill, target.id);
+          if (!placement) continue;
+          const outcome = await removeSyncedSkillFolder(
+            target.skillsFolder,
+            skill.name,
+            placement.contentHash
+          );
+          if (outcome === "modified") {
             keptModifiedCopies.push(skill.name);
             continue;
-          }
-          if (copy === "synced") {
-            await removeSkillFolder(join(target.skillsFolder, skill.name));
           }
           await libraryManifest.removePlacement(skill.name, target.id);
           removedSkills.push(skill.name);
@@ -718,10 +742,8 @@ export function createCoreEngine({
         });
       }
       return runChangesSerially(async () => {
-        const [snapshot, manifest] = await Promise.all([
-          writableLibrarySnapshot(),
-          libraryManifest.read(),
-        ]);
+        const snapshot = await writableLibrarySnapshot();
+        const { manifest } = snapshot;
         const skills: ManagedSkill[] = [];
         const plannedCopies: PlannedCopy[] = [];
         for (const {
@@ -817,11 +839,19 @@ export function createCoreEngine({
           return describeLibrarySkillNamed(skill.name);
         }
         if (!change.active) {
-          const copy = await checkPlacedCopy(skill, target);
-          if (copy === "modified" && !change.deleteModifiedCopy) {
-            throw modifiedCopyError(target, skill.name, "delete");
+          const placement = requirePlacement(skill, target);
+          if (change.deleteModifiedCopy) {
+            await removeSkillFolder(join(target.skillsFolder, skill.name));
+          } else {
+            const outcome = await removeSyncedSkillFolder(
+              target.skillsFolder,
+              skill.name,
+              placement.contentHash
+            );
+            if (outcome === "modified") {
+              throw modifiedCopyError(target, skill.name, "delete");
+            }
           }
-          await removeSkillFolder(join(target.skillsFolder, skill.name));
           await libraryManifest.removePlacement(skill.name, target.id);
           return describeLibrarySkillNamed(skill.name);
         }
@@ -837,29 +867,32 @@ export function createCoreEngine({
 
     removeSkillFromLibrary(skillName) {
       return runChangesSerially(async () => {
-        const skill = await requireLibrarySkill(skillName);
-        const placedTargets = (
-          await listEnabledTargets(await writableLibrarySnapshot())
-        ).filter((target) => isPlacedIn(skill, target.id));
-        const copies = await Promise.all(
+        const snapshot = await writableLibrarySnapshot();
+        const skill = snapshot.manifest.findSkill(skillName);
+        if (!skill) {
+          throw new Error(
+            `There's no Skill named ${skillName} in your Library.`
+          );
+        }
+        const placedTargets = (await listEnabledTargets(snapshot)).filter(
+          (target) => isPlacedIn(skill, target.id)
+        );
+        const outcomes = await Promise.all(
           placedTargets.map(async (target) => ({
             target,
-            modified: (await checkPlacedCopy(skill, target)) === "modified",
+            outcome: await removeSyncedSkillFolder(
+              target.skillsFolder,
+              skill.name,
+              requirePlacement(skill, target).contentHash
+            ),
           }))
-        );
-        await Promise.all(
-          copies
-            .filter(({ modified }) => !modified)
-            .map(({ target }) =>
-              removeSkillFolder(join(target.skillsFolder, skill.name))
-            )
         );
         await libraryManifest.removeSkill(skill.name);
         (await libraryUpdates).forget(skill.name);
         await removeSkillFolder(join(libraryFolder, skill.name));
         return {
-          keptModifiedCopies: copies
-            .filter(({ modified }) => modified)
+          keptModifiedCopies: outcomes
+            .filter(({ outcome }) => outcome === "modified")
             .map(({ target: { id, name } }) => ({ id, name })),
         };
       });

@@ -2,9 +2,8 @@ import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { CoreEngine } from "./api";
-import { renameWithTransientLockRetry } from "./storage/atomic-rename";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import { useCoreSandbox, type HiddenAiTool } from "./testing/core-sandbox";
 import {
   pdfToolsFiles,
   pdfToolsSkill,
@@ -35,10 +34,10 @@ interface TargetLifecycle {
 }
 
 const cursorConfigFolder = () => join(sandbox.homeDir, ".cursor");
-const movedCursorFolder = () => join(sandbox.homeDir, ".cursor-moved");
 const opencodeSkillsFolder = () =>
   join(sandbox.homeDir, ".config", "opencode", "skills");
 const cursorCopy = () => sandbox.skillFolderIn("cursor", "pdf-tools");
+let hiddenCursor: HiddenAiTool | undefined;
 
 const lifecycles = {
   "explicitly re-enabled": {
@@ -68,22 +67,15 @@ const lifecycles = {
   },
   "detected again": {
     async interrupt() {
-      await renameWithTransientLockRetry(
-        cursorConfigFolder(),
-        movedCursorFolder(),
-        { overwrite: "forbid" }
-      );
+      hiddenCursor = await sandbox.hideAiTool("cursor");
     },
     async recover(engine) {
-      await renameWithTransientLockRetry(
-        movedCursorFolder(),
-        cursorConfigFolder(),
-        { overwrite: "forbid" }
-      );
+      await hiddenCursor?.restore();
+      hiddenCursor = undefined;
       await engine.listLibrarySkills();
     },
     copyWhileUnavailable: () =>
-      join(movedCursorFolder(), "skills", "pdf-tools"),
+      join(hiddenCursor!.movedFolder, "skills", "pdf-tools"),
   },
 } satisfies Record<string, TargetLifecycle>;
 
