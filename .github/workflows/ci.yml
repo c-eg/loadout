@@ -22,7 +22,7 @@ jobs:
         # Temporarily Windows-only while the repo is private (minutes cost & runner wait times).
         # Re-enable ubuntu-latest and macos-latest once the repo is public.
         os: [windows-latest]
-        suite: [unit, e2e]
+        suite: [unit-core, unit-renderer, e2e-1, e2e-2]
         include:
           - os: ubuntu-latest
             suite: static
@@ -59,20 +59,20 @@ jobs:
         run: node scripts/run-checks.mjs static
       # Run core/main single-worker on Windows to avoid NTFS contention across temp sandboxes.
       - name: Core and main unit tests
-        if: matrix.suite == 'unit'
+        if: matrix.suite == 'unit-core'
         run: node node_modules/vitest/vitest.mjs run --project core --project main ${{ runner.os == 'Windows' && '--maxWorkers=1' || '' }}
       - name: Renderer unit tests
-        if: matrix.suite == 'unit'
+        if: matrix.suite == 'unit-renderer'
         run: node node_modules/vitest/vitest.mjs run --project renderer
       - name: Download Electron binary and build
-        if: matrix.suite == 'e2e'
+        if: startsWith(matrix.suite, 'e2e-')
         run: node scripts/run-checks.mjs prepare-e2e
       - name: Allow Electron's sandbox on Ubuntu
-        if: matrix.suite == 'e2e' && runner.os == 'Linux'
+        if: startsWith(matrix.suite, 'e2e-') && runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Electron smoke test
-        if: matrix.suite == 'e2e' && runner.os == 'Linux'
-        run: xvfb-run --auto-servernum node node_modules/@playwright/test/cli.js test
+        if: startsWith(matrix.suite, 'e2e-') && runner.os == 'Linux'
+        run: xvfb-run --auto-servernum node node_modules/@playwright/test/cli.js test --shard=${{ matrix.suite == 'e2e-1' && '1/2' || '2/2' }}
       - name: Electron smoke test
-        if: matrix.suite == 'e2e' && runner.os != 'Linux'
-        run: node node_modules/@playwright/test/cli.js test
+        if: startsWith(matrix.suite, 'e2e-') && runner.os != 'Linux'
+        run: node node_modules/@playwright/test/cli.js test --shard=${{ matrix.suite == 'e2e-1' && '1/2' || '2/2' }}
