@@ -4,12 +4,10 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
-    // Vitest defaults to `cpus - 1`, which serializes the entire suite on 2-vCPU
-    // CI runners even though tests spend most of their time waiting on disk and
-    // local HTTP I/O.
-    maxWorkers: process.env.CI
-      ? Math.max(4, availableParallelism())
-      : undefined,
+    // Vitest defaults to `cpus - 1`, which serializes the entire suite to 1
+    // worker on 2-vCPU CI runners; match `availableParallelism()` without
+    // oversubscribing the runner (which increases Windows NTFS contention).
+    maxWorkers: process.env.CI ? availableParallelism() : undefined,
     projects: [
       {
         test: {

@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 
@@ -38,36 +39,41 @@ function typecheckTask(name, tsconfig) {
 }
 
 function getTasks(mode) {
+  // Longest tasks first so bounded concurrency doesn't leave a slow tail.
   const typecheckTasks = [
+    typecheckTask("typecheck:web-test", "tsconfig.web.test.json"),
     typecheckTask("typecheck:node", "tsconfig.node.json"),
     typecheckTask("typecheck:web", "tsconfig.web.json"),
-    typecheckTask("typecheck:web-test", "tsconfig.web.test.json"),
+  ];
+  const staticTasks = [
+    ...typecheckTasks,
+    {
+      name: "format",
+      args: [
+        bin("prettier"),
+        "--ignore-unknown",
+        "--cache",
+        "--cache-strategy",
+        "content",
+        "--cache-location",
+        prettierCachePath,
+        "--check",
+        ".",
+      ],
+    },
+    { name: "lint", args: [bin("oxlint"), "--deny-warnings"] },
   ];
   if (mode === "typecheck") {
     mkdirSync(tscCacheDir, { recursive: true });
     return typecheckTasks;
   }
+  if (mode === "static") {
+    mkdirSync(tscCacheDir, { recursive: true });
+    return staticTasks;
+  }
   if (mode === "check") {
     mkdirSync(tscCacheDir, { recursive: true });
-    return [
-      { name: "lint", args: [bin("oxlint"), "--deny-warnings"] },
-      {
-        name: "format",
-        args: [
-          bin("prettier"),
-          "--ignore-unknown",
-          "--cache",
-          "--cache-strategy",
-          "content",
-          "--cache-location",
-          prettierCachePath,
-          "--check",
-          ".",
-        ],
-      },
-      ...typecheckTasks,
-      { name: "test", args: [bin("vitest"), "run"] },
-    ];
+    return [{ name: "test", args: [bin("vitest"), "run"] }, ...staticTasks];
   }
   if (mode === "prepare-e2e") {
     const env = { ...process.env };
@@ -82,7 +88,7 @@ function getTasks(mode) {
     ];
   }
   throw new Error(
-    `Unknown mode "${mode}". Expected "check", "typecheck", or "prepare-e2e".`
+    `Unknown mode "${mode}". Expected "check", "static", "typecheck", or "prepare-e2e".`
   );
 }
 
@@ -126,9 +132,27 @@ function runTask(task) {
   });
 }
 
+async function runWithConcurrency(tasks, limit) {
+  const results = Array.from({ length: tasks.length }, () => false);
+  let nextIndex = 0;
+  async function worker() {
+    while (nextIndex < tasks.length) {
+      const index = nextIndex;
+      nextIndex += 1;
+      results[index] = await runTask(tasks[index]);
+    }
+  }
+  const workerCount = Math.min(Math.max(1, limit), tasks.length);
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  return results;
+}
+
 const mode = process.argv[2] ?? "check";
 const startedAt = performance.now();
-const results = await Promise.all(getTasks(mode).map(runTask));
+const results = await runWithConcurrency(
+  getTasks(mode),
+  availableParallelism()
+);
 const totalSeconds = ((performance.now() - startedAt) / 1000).toFixed(2);
 const failed = results.filter((ok) => !ok).length;
 
