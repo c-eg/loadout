@@ -1,9 +1,5 @@
-import type { Appearance } from "../api";
+import { isAppearance, type Appearance } from "../api";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
-
-function isAppearance(value: unknown): value is Appearance {
-  return value === "system" || value === "light" || value === "dark";
-}
 
 export function openAppearanceFile(path: string) {
   return {

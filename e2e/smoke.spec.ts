@@ -258,6 +258,7 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
   for (const source of [systemDark ? "dark" : "light", override] as const) {
     await window.getByRole("radio", { name: source }).check();
     await expectTheme(app, source);
+    await expect(window.getByRole("radio", { name: "System" })).toBeEnabled();
   }
   await app.close();
 
