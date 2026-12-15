@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -29,14 +32,32 @@ jobs:
       npm_config_manage_package_manager_versions: "false"
     steps:
       - uses: actions/checkout@v7
+        if: runner.os != 'Windows'
         with:
           persist-credentials: false
-      # Avoid cold-starting the runner's default Node 22 just to find Node 24 on Windows.
-      - name: Resolve Node and package manager
+      # On Windows, actions/checkout spends ~10-12s (including post-job cleanup)
+      # running git/MSYS2 submodule-foreach calls for a ~620 KB repo, and
+      # running the runner's default Node 22 adds a ~2.5s cold start. Fetch the
+      # exact commit tarball directly and locate cached Node 24 in one pwsh step.
+      - name: Fetch source and resolve Node 24
         id: pm-win
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ErrorActionPreference = "Stop"
+          Get-ChildItem -Force | Remove-Item -Recurse -Force
+          $tar = Join-Path $env:RUNNER_TEMP "repo.tar.gz"
+          & C:\Windows\System32\curl.exe -fsSL --retry 3 --retry-delay 1 `
+            -H "Authorization: Bearer $env:GH_TOKEN" `
+            -H "Accept: application/vnd.github+json" `
+            "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/tarball/$env:GITHUB_SHA" `
+            -o $tar
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & C:\Windows\System32\tar.exe -xzf $tar --strip-components=1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item $tar
           $spec = ((Get-Content package.json -Raw | ConvertFrom-Json).packageManager -split '\+')[0]
           Add-Content $env:GITHUB_OUTPUT "spec=$spec"
           $arch = $env:RUNNER_ARCH.ToLowerInvariant()
