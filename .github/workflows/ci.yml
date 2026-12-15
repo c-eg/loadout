@@ -19,7 +19,7 @@ jobs:
         # Temporarily Windows-only while the repo is private (minutes cost & runner wait times).
         # Re-enable ubuntu-latest and macos-latest once the repo is public.
         os: [windows-latest]
-        suite: [unit, e2e-1, e2e-2]
+        suite: [unit-core, unit-renderer, e2e-1, e2e-2]
         include:
           - os: ubuntu-latest
             suite: static
@@ -31,11 +31,40 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      # Avoid cold-starting the runner's default Node 22 just to find Node 24 on Windows.
       - name: Resolve Node and package manager
-        id: pm
+        id: pm-win
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $spec = ((Get-Content package.json -Raw | ConvertFrom-Json).packageManager -split '\+')[0]
+          Add-Content $env:GITHUB_OUTPUT "spec=$spec"
+          $arch = $env:RUNNER_ARCH.ToLowerInvariant()
+          $nodeRoot = Join-Path $env:RUNNER_TOOL_CACHE "node"
+          $dir = if (Test-Path $nodeRoot) {
+            Get-ChildItem $nodeRoot -Directory |
+              Where-Object {
+                $_.Name -match '^24\.\d+\.\d+$' -and
+                (Test-Path (Join-Path $_.FullName "$arch.complete")) -and
+                (Test-Path (Join-Path $_.FullName "$arch\node.exe"))
+              } |
+              Sort-Object { [version]$_.Name } -Descending |
+              Select-Object -First 1 -ExpandProperty FullName
+          }
+          if ($dir) {
+            $bin = Join-Path $dir $arch
+            Add-Content $env:GITHUB_PATH $bin
+            Add-Content $env:GITHUB_OUTPUT "node_found=true"
+            Write-Output "Using cached Node at $bin"
+          } else {
+            Add-Content $env:GITHUB_OUTPUT "node_found=false"
+          }
+      - name: Resolve Node and package manager
+        id: pm-posix
+        if: runner.os != 'Windows'
         run: node scripts/ci-install.mjs spec 24
       - uses: actions/setup-node@v7
-        if: steps.pm.outputs.node_found != 'true'
+        if: steps.pm-win.outputs.node_found != 'true' && steps.pm-posix.outputs.node_found != 'true'
         with:
           node-version: 24
       - name: Cache pnpm and store
@@ -44,9 +73,9 @@ jobs:
           path: |
             ${{ runner.temp }}/pnpm
             ${{ runner.temp }}/pnpm-store
-          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm.outputs.spec }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm-win.outputs.spec || steps.pm-posix.outputs.spec }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
-            pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm.outputs.spec }}-
+            pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm-win.outputs.spec || steps.pm-posix.outputs.spec }}-
       - name: Install dependencies
         env:
           PNPM_DIR: ${{ runner.temp }}/pnpm
@@ -55,12 +84,18 @@ jobs:
       - name: Lint, format, and typecheck
         if: matrix.suite == 'static'
         run: node scripts/run-checks.mjs static
-      - name: Unit tests
-        if: matrix.suite == 'unit'
+      - name: Core and main unit tests
+        if: matrix.suite == 'unit-core'
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: node node_modules/vitest/vitest.mjs run
+        run: node node_modules/vitest/vitest.mjs run --project core --project main ${{ runner.os == 'Windows' && '--maxWorkers=1' || '' }}
+      - name: Renderer unit tests
+        if: matrix.suite == 'unit-renderer'
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: node node_modules/vitest/vitest.mjs run --project renderer
       - name: Download Electron binary and build
         if: startsWith(matrix.suite, 'e2e-')
         run: node scripts/run-checks.mjs prepare-e2e
