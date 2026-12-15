@@ -117,12 +117,12 @@ async function loadLibrary(feedback = noFeedback) {
   } catch (error) {
     state.value = {
       view: "failed",
-      message: `loadout couldn't open your Library: ${messageOf(error)}`,
+      message: `Loadout couldn't open your Library: ${messageOf(error)}`,
     };
   }
 }
 
-// Target copies can change in other apps while loadout is open.
+// Target copies can change in other apps while Loadout is open.
 async function refreshOverview() {
   const shown = state.value;
   if (shown.view !== "loaded" || shown.activity.kind !== "idle") {
@@ -195,7 +195,7 @@ async function checkForUpdates() {
       kind: "finished",
       feedback: {
         kind: "error",
-        message: `loadout couldn't check for updates: ${messageOf(error)}`,
+        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
       },
     };
   }
@@ -246,7 +246,7 @@ async function viewChanges(skill: LibrarySkill) {
     if (state.value !== shown) return;
     settle({
       kind: "error",
-      message: `loadout couldn't open the comparison: ${messageOf(error)}`,
+      message: `Loadout couldn't open the comparison: ${messageOf(error)}`,
     });
   }
 }
@@ -287,7 +287,7 @@ function continueUpdate(requests: SkillUpdateRequest[]) {
       await bridge.updateSkills(requests);
       return idle;
     },
-    (message) => `loadout couldn't apply the update: ${message}`,
+    (message) => `Loadout couldn't apply the update: ${message}`,
     "Updating Skills…"
   );
 }
@@ -319,7 +319,7 @@ async function applySkillTargetChange(
 
 function describeChangeFailure(skill: LibrarySkill, target: Target) {
   return (message: string) =>
-    `loadout couldn't change ${skill.name} in ${target.name}: ${message}`;
+    `Loadout couldn't change ${skill.name} in ${target.name}: ${message}`;
 }
 
 function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
@@ -392,7 +392,7 @@ function restoreCopy(
       return idle;
     },
     (message) =>
-      `loadout couldn't restore ${skill.name} in ${target.name}: ${message}`
+      `Loadout couldn't restore ${skill.name} in ${target.name}: ${message}`
   );
 }
 
@@ -424,8 +424,8 @@ function describeModifiedCopiesLeftOnDisk(targetNames: string[]): string[] {
   }
   return [
     targetNames.length === 1
-      ? `Its copy in ${targetNames[0]} has changes made outside loadout, so loadout will leave it on disk.`
-      : `Its copies in ${conjunction.format(targetNames)} have changes made outside loadout, so loadout will leave them on disk.`,
+      ? `Its copy in ${targetNames[0]} has changes made outside Loadout, so Loadout will leave it on disk.`
+      : `Its copies in ${conjunction.format(targetNames)} have changes made outside Loadout, so Loadout will leave them on disk.`,
   ];
 }
 
@@ -434,8 +434,8 @@ function explainRemovalFromLibrary(skill: LibrarySkill): string {
   const keptIn = namesWithCopy(skill, "not-checked");
   const sentences = [
     removedFrom.length > 0
-      ? `loadout will delete ${skill.name} from your Library and remove its ${removedFrom.length === 1 ? "copy" : "copies"} from ${conjunction.format(removedFrom)}.`
-      : `loadout will delete ${skill.name} from your Library.`,
+      ? `Loadout will delete ${skill.name} from your Library and remove its ${removedFrom.length === 1 ? "copy" : "copies"} from ${conjunction.format(removedFrom)}.`
+      : `Loadout will delete ${skill.name} from your Library.`,
   ];
   if (skill.activeTargets.length === 0) {
     sentences.push("It isn't active in any Target.");
@@ -470,7 +470,7 @@ function removeFromLibrary(skill: LibrarySkill) {
       return idle;
     },
     (message) =>
-      `loadout couldn't remove ${skill.name} from your Library: ${message}`
+      `Loadout couldn't remove ${skill.name} from your Library: ${message}`
   );
 }
 
@@ -484,7 +484,7 @@ async function openUnmanagedSkillFolder(skill: UnmanagedSkill) {
   } catch (error) {
     settle({
       kind: "error",
-      message: `loadout couldn't open the ${skill.name} folder: ${messageOf(error)}`,
+      message: `Loadout couldn't open the ${skill.name} folder: ${messageOf(error)}`,
     });
   }
 }
@@ -496,7 +496,7 @@ function removeUnmanagedSkill(skill: UnmanagedSkill) {
       return idle;
     },
     (message) =>
-      `loadout couldn't remove ${skill.name} from ${skill.target.name}: ${message}`
+      `Loadout couldn't remove ${skill.name} from ${skill.target.name}: ${message}`
   );
 }
 
@@ -541,7 +541,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
         <div>
           <h1>Library</h1>
           <p class="screen-intro">
-            Skills loadout manages for you, and the Targets each one is active
+            Skills Loadout manages for you, and the Targets each one is active
             in.
           </p>
         </div>
@@ -660,7 +660,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
     </ConfirmationDialog>
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'turn-off-modified-copy'"
-      :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside loadout`"
+      :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside Loadout`"
       alternative-label="Keep local copy (stop managing)"
       confirm-label="Delete and turn off"
       @confirm="deleteModifiedCopy(pendingChoice.skill, pendingChoice.target)"
@@ -682,8 +682,8 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
       @cancel="settle(noFeedback)"
     >
       <p>
-        loadout will replace it with the copy in your Library. This permanently
-        deletes the changes made to it outside loadout.
+        Loadout will replace it with the copy in your Library. This permanently
+        deletes the changes made to it outside Loadout.
       </p>
     </ConfirmationDialog>
     <ConfirmationDialog
@@ -703,8 +703,9 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
       @cancel="settle(noFeedback)"
     >
       <p>
-        This permanently deletes {{ pendingChoice.skill.folder }} from your
-        computer. loadout didn't install this Skill, so it can't put it back.
+        This permanently deletes
+        <code>{{ pendingChoice.skill.folder }}</code> from your computer.
+        Loadout didn't install this Skill, so it can't put it back.
       </p>
     </ConfirmationDialog>
   </div>

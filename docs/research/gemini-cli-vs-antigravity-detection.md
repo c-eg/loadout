@@ -127,15 +127,15 @@ Antigravity documents `~/.gemini/` as the parent directory for both shared perso
 
 ## 4. Detection Recommendation for Loadout's Built-In Target Presets
 
-In loadout's current target preset design ([`built-in-target-presets.ts`](../../src/core/targets/built-in-target-presets.ts), [`core-engine.ts`](../../src/core/core-engine.ts)), each preset returns `skillsDir` plus detection paths checked via `stat`. Currently, `gemini-cli` checks `toolConfigDirs: [<baseDir>]` (`~/.gemini`), which false-positives on Antigravity-only machines, while `antigravity` omits `~/.gemini/antigravity-ide` and `~/.gemini/bin`.
+In Loadout's current target preset design ([`built-in-target-presets.ts`](../../src/core/targets/built-in-target-presets.ts), [`core-engine.ts`](../../src/core/core-engine.ts)), each preset returns `skillsDir` plus detection paths checked via `stat`. Currently, `gemini-cli` checks `toolConfigDirs: [<baseDir>]` (`~/.gemini`), which false-positives on Antigravity-only machines, while `antigravity` omits `~/.gemini/antigravity-ide` and `~/.gemini/bin`.
 
 ### 4.1 Recommended `gemini-cli` Preset Detection
 
 Let `baseDir = env.GEMINI_CLI_HOME ? join(env.GEMINI_CLI_HOME, '.gemini') : home('.gemini')`.
 
-- **Keep `skillsDir`:** `join(baseDir, 'skills')` (or `~/.agents/skills` if loadout ever shifts to the shared convention; note Gemini CLI reads both with `~/.agents/skills` taking precedence).
+- **Keep `skillsDir`:** `join(baseDir, 'skills')` (or `~/.agents/skills` if Loadout ever shifts to the shared convention; note Gemini CLI reads both with `~/.agents/skills` taking precedence).
 - **Replace `toolConfigDirs: [baseDir]` with Gemini CLI-exclusive markers inside `baseDir`:**
-  - **Recommended (if loadout supports checking both files and directories — e.g., `anyPathExists` via `stat`):**
+  - **Recommended (if Loadout supports checking both files and directories — e.g., `anyPathExists` via `stat`):**
     1. **Guaranteed first-run markers (modern + legacy):**
        - `<baseDir>/projects.json` _(file)_
        - `<baseDir>/tmp` _(dir)_
@@ -152,7 +152,7 @@ Let `baseDir = env.GEMINI_CLI_HOME ? join(env.GEMINI_CLI_HOME, '.gemini') : home
     3. **Optional OS-level fallback markers:**
        - macOS Seatbelt sandbox cache: `home('.cache', '.gemini')` (on `darwin` only)
        - Enterprise system config dir: `/Library/Application Support/GeminiCli` (`darwin`), `C:\ProgramData\gemini-cli` (`win32`), `/etc/gemini-cli` (`linux`)
-  - **Minimal directory-only option (if loadout strictly preserves `anyDirectoryExists` without file checks):**
+  - **Minimal directory-only option (if Loadout strictly preserves `anyDirectoryExists` without file checks):**
     - `[join(baseDir, 'tmp'), join(baseDir, 'history'), join(baseDir, 'extensions')]` (plus `home('.cache', '.gemini')` on `darwin`).
     - Because `Storage.initialize()` unconditionally creates both `tmp/` and `history/` on every first substantive run across both modern and legacy Gemini CLI versions, this directory-only list already achieves **zero false positives** on Antigravity-only machines while catching virtually all real Gemini CLI users. Supporting file markers (`projects.json`, `settings.json`, `installation_id`, `state.json`, `google_accounts.json`, `trustedFolders.json`) is still strictly better for users who manually clear `tmp/`/`history/` or pre-configure `settings.json`.
 - **Do NOT include** `<baseDir>` itself, `<baseDir>/skills`, or `<baseDir>/GEMINI.md` in the detection list.
@@ -166,14 +166,14 @@ Let `baseDir = env.GEMINI_CLI_HOME ? join(env.GEMINI_CLI_HOME, '.gemini') : home
   - `home('.gemini', 'antigravity-cli')`
   - `home('.gemini', 'antigravity-ide')` _(currently missing — required for standalone Antigravity IDE users)_
   - `home('.gemini', 'bin')` _(currently missing — catches VS Code / IDE-extension-only users before they create `~/.gemini/config`)_
-- **Optional pre-first-run OS signals (if loadout adds binary/app detection):**
+- **Optional pre-first-run OS signals (if Loadout adds binary/app detection):**
   - macOS: `/Applications/Antigravity.app`, `home('.local', 'bin', 'agy')`
   - Linux: `home('.local', 'bin', 'agy')`
   - Windows: `join(env.LOCALAPPDATA ?? home('AppData', 'Local'), 'agy', 'bin', 'agy.exe')`
 
 ### 4.3 Unavoidable Edge Cases & Trade-Offs
 
-1. **Fresh Gemini CLI install before first run:** Because `npm install -g @google/gemini-cli`, `brew install gemini-cli`, and `port install gemini-cli` write nothing to `~/.gemini/`, filesystem-only detection under `~/.gemini/` cannot detect Gemini CLI until the user runs `gemini` once (beyond `--version`/`--help`). If detecting never-run installs is desired, loadout would need an optional `$PATH` lookup for the `gemini` executable (noting that `npx @google/gemini-cli` has no global binary and `$PATH` lookups do not distinguish between active installs and stale shims).
+1. **Fresh Gemini CLI install before first run:** Because `npm install -g @google/gemini-cli`, `brew install gemini-cli`, and `port install gemini-cli` write nothing to `~/.gemini/`, filesystem-only detection under `~/.gemini/` cannot detect Gemini CLI until the user runs `gemini` once (beyond `--version`/`--help`). If detecting never-run installs is desired, Loadout would need an optional `$PATH` lookup for the `gemini` executable (noting that `npx @google/gemini-cli` has no global binary and `$PATH` lookups do not distinguish between active installs and stale shims).
 2. **Fresh Antigravity App / IDE install before first launch:** Downloading and installing the desktop App or standalone IDE creates nothing under `~/.gemini/` until first launch (on macOS `/Applications/Antigravity.app` can be checked, whereas Linux `.tar.gz` and Windows `.exe` install paths are not fixed/verified in official docs).
 3. **Co-installed or migrated users:** Users who previously ran Gemini CLI and later migrated to Antigravity CLI (`agy plugin import gemini` or first-launch onboarding) retain Gemini CLI's `~/.gemini/settings.json`, `projects.json`, `tmp/`, `history/`, and `extensions/`. Both presets will detect as present — which is accurate on disk, since Antigravity migration copies/converts rather than deleting Gemini CLI state.
 4. **Uninstalled tools with leftover dotfiles:** Neither Gemini CLI (`npm uninstall -g @google/gemini-cli`) nor Antigravity removes `~/.gemini/...` upon uninstall, so config-marker detection reflects "installed or previously run" unless cross-checked against executables.

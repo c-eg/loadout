@@ -169,7 +169,7 @@ describe("when a change can't be made", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't change pdf-tools in Cursor: the disk is full"
+      "Loadout couldn't change pdf-tools in Cursor: the disk is full"
     );
     expect(
       within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
@@ -195,7 +195,7 @@ describe("when a change can't be made", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't open the notes folder: no file manager is available"
+      "Loadout couldn't open the notes folder: no file manager is available"
     );
   });
 });
@@ -218,7 +218,7 @@ describe("removing a Skill from the Library", () => {
       name: "Remove pdf-tools from your Library?",
     });
     expect(confirmation).toHaveAccessibleDescription(
-      "loadout will delete pdf-tools from your Library and remove its copy from Claude Code."
+      "Loadout will delete pdf-tools from your Library and remove its copy from Claude Code."
     );
     await user.click(
       within(confirmation).getByRole("button", { name: "Cancel" })
@@ -251,7 +251,7 @@ describe("removing a Skill from the Library", () => {
       name: "Remove pdf-tools from your Library?",
     });
     expect(confirmation).toHaveAccessibleDescription(
-      "loadout will delete pdf-tools from your Library and remove its copies from Claude Code and Cursor."
+      "Loadout will delete pdf-tools from your Library and remove its copies from Claude Code and Cursor."
     );
     await user.click(
       within(confirmation).getByRole("button", { name: "Remove from Library" })
@@ -290,7 +290,7 @@ describe("removing a Skill from the Library", () => {
         name: "Remove pdf-tools from your Library?",
       })
     ).toHaveAccessibleDescription(
-      "loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Its copy in Cursor stays on disk because Cursor isn't enabled."
+      "Loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Its copy in Cursor stays on disk because Cursor isn't enabled."
     );
   });
 
@@ -310,13 +310,13 @@ describe("removing a Skill from the Library", () => {
         name: "Remove pdf-tools from your Library?",
       })
     ).toHaveAccessibleDescription(
-      "loadout will delete pdf-tools from your Library. It isn't active in any Target."
+      "Loadout will delete pdf-tools from your Library. It isn't active in any Target."
     );
   });
 });
 
 describe("Unmanaged Skills", () => {
-  it("shows Skills in enabled Targets that loadout didn't install, badged as Unmanaged, and leaves out folders that aren't Skills", async () => {
+  it("shows Skills in enabled Targets that Loadout didn't install, badged as Unmanaged, and leaves out folders that aren't Skills", async () => {
     await sandbox.enableTargets("claude-code");
     const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
@@ -372,7 +372,7 @@ describe("Unmanaged Skills", () => {
       name: "Remove notes from Claude Code?",
     });
     expect(firstConfirmation).toHaveAccessibleDescription(
-      `This permanently deletes ${notes} from your computer. loadout didn't install this Skill, so it can't put it back.`
+      `This permanently deletes ${notes} from your computer. Loadout didn't install this Skill, so it can't put it back.`
     );
     await user.click(
       within(firstConfirmation).getByRole("button", { name: "Cancel" })

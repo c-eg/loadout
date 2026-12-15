@@ -200,7 +200,7 @@ describe("applying updates", () => {
   );
 
   it.each(Object.entries(lifecycles))(
-    "waits to catch up a Target %s while another Skills Folder overlaps loadout's data folder",
+    "waits to catch up a Target %s while another Skills Folder overlaps Loadout's data folder",
     async (_, lifecycle: TargetLifecycle) => {
       const { engine } = await updateWhileCursorIsUnavailable(lifecycle);
       const claudeSkills = sandbox.skillsFolderOf("claude-code");

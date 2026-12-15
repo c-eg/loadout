@@ -21,8 +21,8 @@ function isMissingPathError(error: unknown): boolean {
   );
 }
 
-// loadout only ever places real files and folders, so anything else (such as a
-// folder link) means the copy was changed outside loadout.
+// Loadout only ever places real files and folders, so anything else (such as a
+// folder link) means the copy was changed outside Loadout.
 async function holdsOnlyFilesAndFolders(folder: string): Promise<boolean> {
   const entries = await readdir(folder, {
     recursive: true,
@@ -35,7 +35,7 @@ export async function checkCopyFolder(
   folder: string,
   placedContentHash: string
 ): Promise<TargetCopyState> {
-  // A copy loadout can't read, or one replaced by a file or link, can't be shown
+  // A copy Loadout can't read, or one replaced by a file or link, can't be shown
   // to match the Library, so it counts as modified and is never deleted unasked.
   try {
     if (!(await lstat(folder)).isDirectory()) {

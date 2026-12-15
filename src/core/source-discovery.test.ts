@@ -212,7 +212,7 @@ describe("discovering every Skill in a multi-skill Source", () => {
       {
         path: "skills/linked",
         problem:
-          "This Skill contains a symbolic link (shared.md), which loadout doesn't support.",
+          "This Skill contains a symbolic link (shared.md), which Loadout doesn't support.",
       },
     ]);
   });
@@ -621,7 +621,7 @@ describe("default-branch-only links", () => {
       });
 
       await expect(sandbox.launchEngine().previewSource(link)).rejects.toThrow(
-        "loadout only installs Skills from acme/skills's default branch (main). Paste a link to the repository or a folder on main instead."
+        "Loadout only installs Skills from acme/skills's default branch (main). Paste a link to the repository or a folder on main instead."
       );
     }
   );
@@ -650,7 +650,7 @@ describe("default-branch-only links", () => {
       );
       sandbox.github.simulateRateLimit();
       await expect(sandbox.launchEngine().previewSource(link)).rejects.toThrow(
-        `loadout only installs Skills from a repository's default branch, not from a specific ${refKind}. Paste a link to the repository or a folder on its default branch instead.`
+        `Loadout only installs Skills from a repository's default branch, not from a specific ${refKind}. Paste a link to the repository or a folder on its default branch instead.`
       );
     }
   );

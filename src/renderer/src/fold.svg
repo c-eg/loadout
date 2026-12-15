@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      .fold-stem { fill: #f4f6fb }
+      .fold-foot { fill: #60a5fa }
+    }
+  </style>
+  <mask id="loadout-fold-cut">
+    <rect x="-4" y="-4" width="32" height="32" fill="#fff" />
+    <path d="M4.2 21.8L10.4 15.6" stroke="#000" stroke-width="1.25" />
+  </mask>
+  <g transform="translate(-0.5 0)" mask="url(#loadout-fold-cut)">
+    <path class="fold-stem" fill="#17171b" d="M5 6.6L10 3.1V16L5 21Z" />
+    <path class="fold-foot" fill="#2563eb" d="M5 21L10 16H20.2L16.6 21Z" />
+  </g>
+</svg>

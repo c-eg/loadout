@@ -157,7 +157,7 @@ describe("Add Skill", () => {
     await findSkill(user, "acme/notes");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't fetch that Skill: SKILL.md frontmatter needs a description."
+      "Loadout couldn't fetch that Skill: SKILL.md frontmatter needs a description."
     );
     expect(
       screen.getByRole("textbox", { name: "GitHub repository" })
@@ -180,7 +180,7 @@ describe("Add Skill", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't install pdf-tools: Cursor already has a folder named pdf-tools"
+      "Loadout couldn't install pdf-tools: Cursor already has a folder named pdf-tools"
     );
     const targetChoice = screen.getByRole("group", { name: "Install into" });
     await user.click(
@@ -273,7 +273,7 @@ describe("Library", () => {
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't open your Library: permission denied"
+      "Loadout couldn't open your Library: permission denied"
     );
   });
 
@@ -298,7 +298,7 @@ describe("Library", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't open your Library: disk read failed"
+      "Loadout couldn't open your Library: disk read failed"
     );
   });
   it("shows that the Library is empty on first launch", async () => {
@@ -311,7 +311,7 @@ describe("Library", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists Managed Skills with their Source and active Targets after loadout restarts", async () => {
+  it("lists Managed Skills with their Source and active Targets after Loadout restarts", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "cursor",
@@ -579,7 +579,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await findSkill(user, "acme/skills");
 
     const rejected = await screen.findByRole("region", {
-      name: "Folders loadout can't install",
+      name: "Folders Loadout can't install",
     });
     expect(listedTexts(within(rejected).getByRole("list"))).toEqual([
       "skills/broken: SKILL.md frontmatter needs a description.",
@@ -753,7 +753,7 @@ describe("Add Skill from a folder link on the default branch", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout only installs Skills from acme/skills's default branch (main)."
+      "Loadout only installs Skills from acme/skills's default branch (main)."
     );
   });
 });

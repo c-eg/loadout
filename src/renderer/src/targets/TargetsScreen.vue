@@ -74,7 +74,7 @@ onMounted(async () => {
   } catch (error) {
     state.value = {
       view: "failed",
-      message: `loadout couldn't look for AI tools on this computer: ${messageOf(error)}`,
+      message: `Loadout couldn't look for AI tools on this computer: ${messageOf(error)}`,
     };
   }
 });
@@ -151,7 +151,7 @@ function setTargetEnabled(
       return { kind: "idle", feedback: noFeedback };
     },
     (message) =>
-      `loadout couldn't save your choice for ${target.name}: ${message}`
+      `Loadout couldn't save your choice for ${target.name}: ${message}`
   );
 }
 
@@ -176,19 +176,19 @@ function describeHeldSkills(target: Target) {
 }
 
 function describeCleanupScope(lead: string, tail = "") {
-  return `${lead} the copies that still match what loadout placed there. Unmanaged Skills and copies with changes made outside loadout stay where they are, ${tail ? `every Skill stays in your Library, and ${tail}` : "and every Skill stays in your Library."}`;
+  return `${lead} the copies that still match what Loadout placed there. Unmanaged Skills and copies with changes made outside Loadout stay where they are, ${tail ? `every Skill stays in your Library, and ${tail}` : "and every Skill stays in your Library."}`;
 }
 
 function describeRemoval({ target, removedSkills }: TargetCleanup) {
   const removed = countManagedSkills(removedSkills.length);
   if (target.enabled) {
     return removedSkills.length > 0
-      ? `loadout removed ${removed} from ${target.name}.`
-      : `loadout didn't remove any Managed Skills from ${target.name}.`;
+      ? `Loadout removed ${removed} from ${target.name}.`
+      : `Loadout didn't remove any Managed Skills from ${target.name}.`;
   }
   return removedSkills.length > 0
-    ? `loadout disabled ${target.name} and removed ${removed} from it.`
-    : `loadout disabled ${target.name} without removing any Managed Skills.`;
+    ? `Loadout disabled ${target.name} and removed ${removed} from it.`
+    : `Loadout disabled ${target.name} without removing any Managed Skills.`;
 }
 
 function describeCleanup(cleanup: TargetCleanup) {
@@ -196,11 +196,11 @@ function describeCleanup(cleanup: TargetCleanup) {
   const sentences = [describeRemoval(cleanup)];
   if (keptModifiedCopies.length === 1) {
     sentences.push(
-      `Its copy of ${keptModifiedCopies[0]} has changes made outside loadout, so loadout left it in place.`
+      `Its copy of ${keptModifiedCopies[0]} has changes made outside Loadout, so Loadout left it in place.`
     );
   } else if (keptModifiedCopies.length > 1) {
     sentences.push(
-      `Its copies of ${conjunction.format(keptModifiedCopies)} have changes made outside loadout, so loadout left them in place.`
+      `Its copies of ${conjunction.format(keptModifiedCopies)} have changes made outside Loadout, so Loadout left them in place.`
     );
   }
   return sentences.join(" ");
@@ -222,8 +222,8 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     },
     (message) =>
       disableTarget
-        ? `loadout couldn't disable ${target.name}: ${message}`
-        : `loadout couldn't remove the Managed Skills from ${target.name}: ${message}`
+        ? `Loadout couldn't disable ${target.name}: ${message}`
+        : `Loadout couldn't remove the Managed Skills from ${target.name}: ${message}`
   );
 }
 </script>
@@ -234,7 +234,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
       <h1>Targets</h1>
       <p class="targets-intro">
         Choose which detected AI tools are enabled to receive Skills from
-        loadout.
+        Loadout.
       </p>
     </header>
     <p v-if="errorMessage" role="alert" class="error-message">
@@ -280,7 +280,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     >
       <p>
         {{ describeHeldSkills(pendingChoice.target) }} Keep its files to leave
-        its Skills Folder exactly as it is. loadout won't touch that folder
+        its Skills Folder exactly as it is. Loadout won't touch that folder
         until you enable {{ pendingChoice.target.name }} again.
       </p>
       <p>
@@ -298,7 +298,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         {{ describeHeldSkills(pendingChoice.target) }}
         {{
           describeCleanupScope(
-            "loadout will delete",
+            "Loadout will delete",
             `${pendingChoice.target.name} stays enabled.`
           )
         }}

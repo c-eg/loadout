@@ -16,7 +16,7 @@ const claudeCode = { id: "claude-code", name: "Claude Code" };
 const cursor = { id: "cursor", name: "Cursor" };
 
 describe("finding Unmanaged Skills", () => {
-  it("lists every subfolder with a SKILL.md in an enabled Target that loadout didn't install", async () => {
+  it("lists every subfolder with a SKILL.md in an enabled Target that Loadout didn't install", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -229,7 +229,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
     await expect(
       engine.installSkills([{ source, targetIds: ["claude-code", "cursor"] }])
     ).rejects.toThrow(
-      "Cursor already has an Unmanaged Skill named pdf-tools, and loadout won't overwrite it unless you choose to."
+      "Cursor already has an Unmanaged Skill named pdf-tools, and Loadout won't overwrite it unless you choose to."
     );
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
     expect(await engine.listLibrarySkills()).toEqual([]);
@@ -255,7 +255,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
         },
       ])
     ).rejects.toThrow(
-      "Cursor already has a folder named pdf-tools that isn't a Skill, and loadout won't overwrite it. Move or rename that folder, then try again."
+      "Cursor already has a folder named pdf-tools that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again."
     );
     expect(await filesIn(folder)).toEqual({ "notes.md": "my notes" });
     expect(await engine.listLibrarySkills()).toEqual([]);
@@ -336,7 +336,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
         active: true,
       })
     ).rejects.toThrow(
-      "Cursor already has an Unmanaged Skill named pdf-tools, and loadout won't overwrite it unless you choose to."
+      "Cursor already has an Unmanaged Skill named pdf-tools, and Loadout won't overwrite it unless you choose to."
     );
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
 
@@ -370,7 +370,7 @@ describe("protecting folders an AI Tool owns", () => {
     await expect(
       engine.installSkills([{ source, targetIds: ["claude-code"] }])
     ).rejects.toThrow(
-      "Claude Code keeps its own synced folder in its Skills Folder, so loadout can't place a Skill named synced there."
+      "Claude Code keeps its own synced folder in its Skills Folder, so Loadout can't place a Skill named synced there."
     );
     expect(await engine.listLibrarySkills()).toEqual([]);
     await expect(

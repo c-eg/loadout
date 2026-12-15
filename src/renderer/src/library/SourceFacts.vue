@@ -12,7 +12,9 @@ defineProps<{
     <dd>{{ source.repository }}</dd>
     <template v-if="source.path !== ''">
       <dt>Folder</dt>
-      <dd>{{ source.path }}</dd>
+      <dd>
+        <code>{{ source.path }}</code>
+      </dd>
     </template>
     <dt>Branch</dt>
     <dd>{{ source.branch }}</dd>

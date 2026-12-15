@@ -65,9 +65,9 @@ function formatRecoveryGuidance(
 
   let action: string;
   if (envVars.length > 0 && viaLink) {
-    action = `Change or unset ${disjunction.format(envVars)} and restart loadout, or remove or repoint the folder link`;
+    action = `Change or unset ${disjunction.format(envVars)} and restart Loadout, or remove or repoint the folder link`;
   } else if (envVars.length > 0) {
-    action = `Change or unset ${disjunction.format(envVars)}, then restart loadout`;
+    action = `Change or unset ${disjunction.format(envVars)}, then restart Loadout`;
   } else if (viaLink) {
     action = "Remove or repoint the folder link";
   } else {
@@ -121,7 +121,7 @@ function formatOverlapExplanation(
   }
 
   const recovery = formatRecoveryGuidance(target.activeEnvVar, overlaps);
-  return `${clauses.join("; ")}, so loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`;
+  return `${clauses.join("; ")}, so Loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`;
 }
 
 function classifyOverlap(
@@ -199,7 +199,7 @@ export async function detectSkillsFolderClashes(
         kind: "data-folder-clash",
         otherTargets: [],
         sharedFolder: dataFolder.displayPath,
-        explanation: `${target.name}'s Skills Folder overlaps loadout's data folder (${dataFolder.displayPath}). Point the Skills Folder elsewhere before changing the Library.`,
+        explanation: `${target.name}'s Skills Folder overlaps Loadout's data folder (${dataFolder.displayPath}). Point the Skills Folder elsewhere before changing the Library.`,
       });
       continue;
     }

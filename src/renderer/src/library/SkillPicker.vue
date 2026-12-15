@@ -149,7 +149,7 @@ function toggleSkill(skill: SkillPreview) {
     :aria-labelledby="rejectedHeadingId"
   >
     <h3 :id="rejectedHeadingId" class="file-list-title">
-      Folders loadout can't install
+      Folders Loadout can't install
     </h3>
     <ul class="file-list">
       <li v-for="folder in preview.rejectedFolders" :key="folder.path">

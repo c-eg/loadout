@@ -18,7 +18,10 @@ const currentScreen = ref<ScreenId>("library");
 <template>
   <div class="app-shell">
     <header class="app-header">
-      <span class="app-name">loadout</span>
+      <span class="app-name">
+        <img src="./fold.svg" alt="" width="24" height="24" />
+        Loadout
+      </span>
       <nav class="app-nav" aria-label="Main">
         <button
           v-for="screen in screens"

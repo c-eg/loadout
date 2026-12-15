@@ -83,7 +83,7 @@ function joinPath(...parts: string[]): string {
 }
 
 function symlinkMessage(path: string): string {
-  return `This Skill contains a symbolic link (${path}), which loadout doesn't support.`;
+  return `This Skill contains a symbolic link (${path}), which Loadout doesn't support.`;
 }
 
 async function send(
@@ -253,7 +253,7 @@ function scopedFolderOnDefaultBranch(
     branchSegments.every((segment, index) => decoded[index] === segment);
   if (!matchesDefaultBranch) {
     throw new Error(
-      `loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}). Paste a link to the repository or a folder on ${repository.default_branch} instead.`
+      `Loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}). Paste a link to the repository or a folder on ${repository.default_branch} instead.`
     );
   }
   return decoded.slice(branchSegments.length).join("/");
@@ -451,7 +451,7 @@ function createGitHubSourceAdapter(
     );
     if (truncated) {
       throw new Error(
-        `There are too many files in ${describeSourceLocation(source)} for loadout to fetch as a single Skill.`
+        `There are too many files in ${describeSourceLocation(source)} for Loadout to fetch as a single Skill.`
       );
     }
     const blobs = tree.filter((entry) => entry.type === "blob");
@@ -487,7 +487,7 @@ function createGitHubSourceAdapter(
         if (error instanceof GitHubAuthorizationError) throw error;
         if (link.target?.kind === "unsupported-ref") {
           throw new Error(
-            `loadout only installs Skills from a repository's default branch, not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on its default branch instead.`,
+            `Loadout only installs Skills from a repository's default branch, not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on its default branch instead.`,
             { cause: error }
           );
         }
@@ -495,7 +495,7 @@ function createGitHubSourceAdapter(
       }
       if (link.target?.kind === "unsupported-ref") {
         throw new Error(
-          `loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}), not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on ${repository.default_branch} instead.`
+          `Loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}), not from a specific ${link.target.refKind}. Paste a link to the repository or a folder on ${repository.default_branch} instead.`
         );
       }
       const path = scopedFolderOnDefaultBranch(
@@ -524,7 +524,7 @@ function createGitHubSourceAdapter(
       );
       if (truncated) {
         throw new Error(
-          `There are too many files in ${describeSourceLocation(linked)} for loadout to search for Skills. Link to the folder of the Skill you want instead.`
+          `There are too many files in ${describeSourceLocation(linked)} for Loadout to search for Skills. Link to the folder of the Skill you want instead.`
         );
       }
       const folderTreeShas = new Map([

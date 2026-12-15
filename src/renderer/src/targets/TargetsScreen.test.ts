@@ -61,7 +61,7 @@ describe("Targets screen", () => {
     expect(within(others).queryByText("Claude Code")).not.toBeInTheDocument();
   });
 
-  it("enables a detected Target and keeps it enabled after loadout restarts", async () => {
+  it("enables a detected Target and keeps it enabled after Loadout restarts", async () => {
     await sandbox.installAiTool("claude-code");
     const user = userEvent.setup();
     const { unmount } = await openTargetsScreen();
@@ -94,7 +94,7 @@ describe("Targets screen", () => {
     await user.click(claudeCodeSwitch);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't save your choice for Claude Code: the disk is full"
+      "Loadout couldn't save your choice for Claude Code: the disk is full"
     );
     expect(claudeCodeSwitch).not.toBeChecked();
   });
@@ -254,7 +254,7 @@ describe("Targets screen", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside loadout, so loadout left it in place."
+      "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
     );
     await waitForSwitch("Enable Claude Code", "off");
     expect(
@@ -288,7 +288,7 @@ describe("Targets screen", () => {
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't disable Claude Code: the folder is locked"
+      "Loadout couldn't disable Claude Code: the folder is locked"
     );
     expect(
       screen.getByRole("switch", { name: "Enable Claude Code" })
@@ -326,7 +326,7 @@ describe("Targets screen", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "loadout didn't remove any Managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside loadout, so loadout left them in place."
+      "Loadout didn't remove any Managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside Loadout, so Loadout left them in place."
     );
     expect(
       within(row).getByRole("switch", { name: "Enable Claude Code" })
@@ -357,7 +357,7 @@ describe("Targets screen", () => {
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "loadout removed 1 Managed Skill from Cursor."
+      "Loadout removed 1 Managed Skill from Cursor."
     );
     expect(within(cursorRow).queryByRole("button")).not.toBeInTheDocument();
     unmount();
@@ -458,18 +458,18 @@ describe("Targets screen", () => {
       })
     );
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "loadout disabled Claude Code and removed 2 Managed Skills from it."
+      "Loadout disabled Claude Code and removed 2 Managed Skills from it."
     );
   });
 
-  it("explains why when loadout cannot look for AI tools", async () => {
+  it("explains why when Loadout cannot look for AI tools", async () => {
     await openTargetsScreen({
       ...sandbox.launchEngine(),
       listTargets: () => Promise.reject(new Error("permission denied")),
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "loadout couldn't look for AI tools on this computer: permission denied"
+      "Loadout couldn't look for AI tools on this computer: permission denied"
     );
     expect(
       screen.queryByText("Looking for AI tools on this computer…")
@@ -497,7 +497,7 @@ describe("Targets screen", () => {
     expect(within(claudeRow).getByText("Paused")).toBeInTheDocument();
     expect(
       within(claudeRow).getByText(
-        `Claude Code and OpenCode both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
+        `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
       )
     ).toBeInTheDocument();
     expect(within(claudeRow).queryByRole("switch")).not.toBeInTheDocument();
@@ -506,7 +506,7 @@ describe("Targets screen", () => {
     expect(within(opencodeRow).getByText("Paused")).toBeInTheDocument();
     expect(
       within(opencodeRow).getByText(
-        `OpenCode and Claude Code both use ${sharedFolder}, so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
+        `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
       )
     ).toBeInTheDocument();
     expect(within(opencodeRow).queryByRole("switch")).not.toBeInTheDocument();
@@ -533,7 +533,7 @@ describe("Targets screen", () => {
       expect(within(row).getByText("Paused")).toBeInTheDocument();
       expect(
         within(row).getByText(
-          `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart loadout - both Targets will resume automatically with your saved choices.`
+          `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
         )
       ).toBeInTheDocument();
       expect(within(row).queryByRole("switch")).not.toBeInTheDocument();

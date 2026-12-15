@@ -117,12 +117,13 @@ function onSwitchChange(target: Target, event: Event) {
       :key="target.id"
       role="group"
       class="copy-notice"
+      :data-copy="copy"
       :aria-label="`${skill.name} in ${target.name}`"
     >
       <template v-if="copy === 'modified'">
         <p class="copy-notice-message">
           <span class="copy-badge">Modified</span>
-          {{ target.name }}'s copy has changes made outside loadout.
+          {{ target.name }}'s copy has changes made outside Loadout.
         </p>
         <div class="copy-notice-actions">
           <button
@@ -146,7 +147,7 @@ function onSwitchChange(target: Target, event: Event) {
       <template v-else>
         <p class="copy-notice-message">
           <span class="copy-badge">Missing</span>
-          {{ target.name }}'s copy was deleted outside loadout.
+          {{ target.name }}'s copy was deleted outside Loadout.
         </p>
         <div class="copy-notice-actions">
           <button

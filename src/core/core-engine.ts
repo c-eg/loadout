@@ -219,7 +219,7 @@ function modifiedCopyError(
   change: "overwrite" | "delete"
 ): Error {
   return new Error(
-    `${target.name}'s copy of ${skillName} has changes made outside loadout, and loadout won't ${change} them unless you choose to.`
+    `${target.name}'s copy of ${skillName} has changes made outside Loadout, and Loadout won't ${change} them unless you choose to.`
   );
 }
 
@@ -307,7 +307,7 @@ async function choosePlacementMode(
 ): Promise<SkillFolderPlacementMode> {
   if (isToolOwnedFolder(target.id, skillName)) {
     throw new Error(
-      `${target.name} keeps its own ${skillName} folder in its Skills Folder, so loadout can't place a Skill named ${skillName} there.`
+      `${target.name} keeps its own ${skillName} folder in its Skills Folder, so Loadout can't place a Skill named ${skillName} there.`
     );
   }
   const folder = join(target.skillsFolder, skillName);
@@ -316,12 +316,12 @@ async function choosePlacementMode(
   }
   if (!(await isSkillFolder(folder))) {
     throw new Error(
-      `${target.name} already has a folder named ${skillName} that isn't a Skill, and loadout won't overwrite it. Move or rename that folder, then try again.`
+      `${target.name} already has a folder named ${skillName} that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.`
     );
   }
   if (!overwriteUnmanagedSkill) {
     throw new Error(
-      `${target.name} already has an Unmanaged Skill named ${skillName}, and loadout won't overwrite it unless you choose to.`
+      `${target.name} already has an Unmanaged Skill named ${skillName}, and Loadout won't overwrite it unless you choose to.`
     );
   }
   return "replace";
@@ -466,7 +466,7 @@ export function createCoreEngine({
       if (hashSkillFiles(files) !== skill.contentHash) {
         if (unverifiedLibraryCopy === "skip") continue;
         throw new Error(
-          `The Library copy of ${skill.name} changed outside loadout. Check its files and try again.`
+          `The Library copy of ${skill.name} changed outside Loadout. Check its files and try again.`
         );
       }
       copies.push({
@@ -487,11 +487,11 @@ export function createCoreEngine({
     }
   }
 
-  // Targets also become available again without a choice in loadout, such as
-  // when a clash is resolved or an AI tool comes back, so loadout catches them
+  // Targets also become available again without a choice in Loadout, such as
+  // when a clash is resolved or an AI tool comes back, so Loadout catches them
   // up whenever it looks at them. Run inside runChangesSerially. A Skill whose
   // Library copy can't be verified stays as placed until a later look, and
-  // nothing changes while a Skills Folder overlaps loadout's data folder.
+  // nothing changes while a Skills Folder overlaps Loadout's data folder.
   async function catchUpTargets(
     snapshot: TargetSnapshot,
     targets?: readonly Target[]

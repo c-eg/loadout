@@ -137,7 +137,7 @@ describe("previewing a Skill from a GitHub Source", () => {
     await expect(
       sandbox.launchEngine().previewSource("acme/huge-repo")
     ).rejects.toThrow(
-      "There are too many files in acme/huge-repo for loadout to search for Skills. Link to the folder of the Skill you want instead."
+      "There are too many files in acme/huge-repo for Loadout to search for Skills. Link to the folder of the Skill you want instead."
     );
   });
 });
@@ -344,7 +344,7 @@ describe("installing a Skill", () => {
     }
   });
 
-  it("lists Managed Skills in the Library after loadout restarts", async () => {
+  it("lists Managed Skills in the Library after Loadout restarts", async () => {
     const { commitSha, treeSha } = sandbox.github.publish("acme/pdf-tools", {
       files: pdfToolsFiles,
     });
@@ -476,7 +476,7 @@ describe("installing a Skill", () => {
     );
   });
 
-  it("refuses to place a Skill into a Target loadout does not know about", async () => {
+  it("refuses to place a Skill into a Target Loadout does not know about", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
     const preview = await previewOnlySkill(engine, "acme/pdf-tools");
@@ -573,7 +573,7 @@ describe("installing a Skill", () => {
     await expect(
       sandbox.launchEngine().previewSource("acme/pdf-tools")
     ).rejects.toThrow(
-      "This Skill contains a symbolic link (reference/link.md), which loadout doesn't support."
+      "This Skill contains a symbolic link (reference/link.md), which Loadout doesn't support."
     );
   });
 
