@@ -1,6 +1,6 @@
 # Fetch Skills from GitHub Over HTTPS Without Requiring Git
 
-In v1, **loadout** only supports GitHub **Sources** and fetches repository metadata and skill archives directly over HTTPS (GitHub REST API and archive downloads) rather than shelling out to a local `git` binary. This lets non-technical users install and update skills out of the box on Windows, macOS, and Linux without installing Git or configuring SSH keys.
+In v1, **Loadout** only supports GitHub **Sources** and fetches repository metadata and skill archives directly over HTTPS (GitHub REST API and archive downloads) rather than shelling out to a local `git` binary. This lets non-technical users install and update skills out of the box on Windows, macOS, and Linux without installing Git or configuring SSH keys.
 
 ## Considered Options
 

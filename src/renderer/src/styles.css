@@ -2,18 +2,32 @@
   color-scheme: light dark;
   --surface: #f7f7f8;
   --surface-raised: #ffffff;
+  --surface-hover: #f0f1f5;
   --border: #e2e2e6;
   --text: #1c1c21;
   --text-muted: #61616b;
-  --accent: #3b5bdb;
+  --accent: #2563eb;
+  --accent-soft: rgb(from var(--accent) r g b / 10%);
+  --accent-hover: #1d4ed8;
   --accent-contrast: #ffffff;
   --switch-off: #c4c4cc;
   --danger-surface: #fdecec;
+  --danger-hover: #fbdcdc;
   --danger-text: #a61b1b;
   --warning-surface: #fff8e6;
   --warning-border: #f0c36d;
   --warning-text: #6e4600;
+  --modified-surface: #fff7e0;
+  --modified-border: #f5cb78;
+  --modified-text: #864900;
+  --missing-surface: #fff1f4;
+  --missing-border: #f9b9c8;
+  --missing-text: #a32148;
   --badge-surface: #efeff3;
+  --font-mono:
+    ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Consolas,
+    "Liberation Mono", "DejaVu Sans Mono", monospace;
+  accent-color: var(--accent);
   font-family:
     system-ui,
     -apple-system,
@@ -31,17 +45,27 @@
   :root {
     --surface: #17171b;
     --surface-raised: #212127;
+    --surface-hover: #303039;
     --border: #33333b;
     --text: #ececf1;
     --text-muted: #a0a0ab;
-    --accent: #748ffc;
-    --accent-contrast: #101014;
+    --accent: #60a5fa;
+    --accent-soft: rgb(from var(--accent) r g b / 15%);
+    --accent-hover: #7db7ff;
+    --accent-contrast: #0c1222;
     --switch-off: #4a4a54;
     --danger-surface: #3b1d1d;
+    --danger-hover: #502727;
     --danger-text: #ffb3b3;
     --warning-surface: #332812;
     --warning-border: #6e521b;
     --warning-text: #ffd88a;
+    --modified-surface: #392a13;
+    --modified-border: #81591c;
+    --modified-text: #ffcf7b;
+    --missing-surface: #3b202b;
+    --missing-border: #80384e;
+    --missing-text: #ffb4c6;
     --badge-surface: #2d2d36;
   }
 }
@@ -54,6 +78,11 @@
 
 body {
   margin: 0;
+}
+
+code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
 }
 
 h1,
@@ -90,6 +119,9 @@ h2 {
 }
 
 .app-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -114,12 +146,12 @@ h2 {
 
 .app-nav-link:hover {
   color: var(--text);
-  background: var(--surface);
+  background: var(--surface-hover);
 }
 
 .app-nav-link[aria-current="page"] {
-  color: var(--text);
-  background: var(--badge-surface);
+  color: var(--accent);
+  background: var(--accent-soft);
   font-weight: 600;
 }
 
@@ -415,7 +447,7 @@ h2 {
 .update-badge {
   padding: 2px 8px;
   border-radius: 999px;
-  background: var(--badge-surface);
+  background: var(--accent-soft);
   font-size: 0.8rem;
   font-weight: 600;
 }
@@ -450,10 +482,17 @@ h2 {
   color: var(--danger-text);
 }
 
-.primary-button:hover:not(:disabled),
-.secondary-button:hover:not(:disabled),
+.primary-button:hover:not(:disabled) {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
 .danger-button:hover:not(:disabled) {
-  filter: brightness(0.95);
+  background: var(--danger-hover);
 }
 
 .primary-button:disabled,
@@ -513,16 +552,29 @@ h2 {
 }
 
 .copy-notice {
+  --notice-border: var(--warning-border);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
   padding: 10px 12px;
-  border: 1px solid var(--warning-border);
+  border: 1px solid var(--notice-border);
   border-radius: 8px;
   background: var(--warning-surface);
   color: var(--warning-text);
+}
+
+.copy-notice[data-copy="modified"] {
+  --notice-border: var(--modified-border);
+  background: var(--modified-surface);
+  color: var(--modified-text);
+}
+
+.copy-notice[data-copy="missing"] {
+  --notice-border: var(--missing-border);
+  background: var(--missing-surface);
+  color: var(--missing-text);
 }
 
 .copy-notice-message {
@@ -533,7 +585,7 @@ h2 {
 .copy-badge {
   margin-right: 6px;
   padding: 1px 8px;
-  border: 1px solid var(--warning-border);
+  border: 1px solid var(--notice-border);
   border-radius: 999px;
   background: var(--surface-raised);
   font-size: 0.75rem;
@@ -755,12 +807,6 @@ h2 {
   margin: 0;
   padding-left: 18px;
   font-size: 0.85rem;
-}
-
-.file-list code {
-  font-family:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    monospace;
 }
 
 .in-library-note {

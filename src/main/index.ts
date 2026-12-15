@@ -13,6 +13,7 @@ import {
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+import { windowIconFileName } from "./window-icon";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
 const osFileManager: FileManager = {
@@ -38,6 +39,7 @@ const defaultWindowWidth = 960;
 const defaultWindowHeight = 700;
 const minWindowWidth = 640;
 const minWindowHeight = 480;
+const windowIcon = join(import.meta.dirname, windowIconFileName);
 
 function parseWindowDimension(
   value: string | undefined,
@@ -78,7 +80,7 @@ function rendererLocation() {
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
     )
       return url.href;
-    throw new Error("The loadout development server must run locally.");
+    throw new Error("The Loadout development server must run locally.");
   }
   return pathToFileURL(join(import.meta.dirname, "../renderer/index.html"))
     .href;
@@ -90,7 +92,8 @@ function createMainWindow(
 ): BrowserWindow {
   const { width, height } = initialWindowSize();
   const window = new BrowserWindow({
-    title: "loadout",
+    title: "Loadout",
+    icon: windowIcon,
     width,
     height,
     minWidth: minWindowWidth,
@@ -159,6 +162,8 @@ void app.whenReady().then(() => {
   });
   if (headless) {
     app.dock?.hide();
+  } else {
+    app.dock?.setIcon(windowIcon);
   }
   const dataDir = app.getPath("userData");
   const engine = createCoreEngine({

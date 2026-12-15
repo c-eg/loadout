@@ -18,12 +18,13 @@ export interface TargetPause {
   otherTargets: TargetReference[];
   sharedFolder: string;
   explanation: string;
+  explanationParts: Array<string | { path: string }>;
 }
 
 interface TargetDetails extends TargetReference {
   skillsFolder: string;
   detected: boolean;
-  // Managed Skills loadout records as placed in this Target, whatever their
+  // Managed Skills Loadout records as placed in this Target, whatever their
   // copies look like now.
   managedSkillCount: number;
   sharedSkillsNote?: string;
@@ -84,7 +85,7 @@ export interface InstallSkillRequest {
 export type TargetCopyState = "synced" | "modified" | "missing";
 
 export interface ActiveTarget extends TargetReference {
-  // loadout only looks inside enabled Targets.
+  // Loadout only looks inside enabled Targets.
   copy: TargetCopyState | "not-checked";
 }
 

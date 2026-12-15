@@ -98,7 +98,7 @@ function rendererBridge(): LoadoutBridge {
   return preload.bridge;
 }
 
-describe("loadout bridge over IPC", () => {
+describe("Loadout bridge over IPC", () => {
   it("answers every renderer bridge method with the main-process method of the same name", async () => {
     openWindow(echoingEngine());
     const renderer = rendererBridge();
@@ -160,7 +160,7 @@ describe("loadout bridge over IPC", () => {
       send(loadoutBridgeChannels.listTargets, frame(mainFrame))
     ).resolves.toEqual({
       ok: false,
-      message: "This page cannot access loadout.",
+      message: "This page cannot access Loadout.",
     });
     expect(engine.listTargets).not.toHaveBeenCalled();
   });

@@ -1,6 +1,6 @@
 # Electron + Vue 3 Desktop App for v1
 
-**loadout** targets both technical and non-technical users across Windows, macOS, and Linux, so v1 is an installable desktop GUI application built with Electron, Vue 3, and TypeScript—explicitly deferring a CLI. Core skill-management logic will be kept decoupled from the Electron/Vue UI layer in framework-agnostic TypeScript so a CLI can be added later as a thin wrapper if needed.
+**Loadout** targets both technical and non-technical users across Windows, macOS, and Linux, so v1 is an installable desktop GUI application built with Electron, Vue 3, and TypeScript—explicitly deferring a CLI. Core skill-management logic will be kept decoupled from the Electron/Vue UI layer in framework-agnostic TypeScript so a CLI can be added later as a thin wrapper if needed.
 
 ## Considered Options
 

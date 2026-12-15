@@ -81,7 +81,7 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
           />
         </label>
         <p id="auto-apply-help" class="screen-intro">
-          When a check finds updates, loadout automatically updates your Library
+          When a check finds updates, Loadout automatically updates your Library
           and managed Skill copies in enabled Targets. It skips Modified copies
           so you can review your local changes.
         </p>

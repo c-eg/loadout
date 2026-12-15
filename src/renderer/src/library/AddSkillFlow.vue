@@ -115,7 +115,7 @@ async function findSkill() {
   } catch (error) {
     state.value = {
       step: "entering-source",
-      problem: `loadout couldn't fetch that Skill: ${messageOf(error)}`,
+      problem: `Loadout couldn't fetch that Skill: ${messageOf(error)}`,
     };
   }
 }
@@ -131,7 +131,7 @@ function showInstallProblem(
     step: "previewing",
     preview,
     enabledTargets,
-    problem: `loadout couldn't install ${names}: ${messageOf(error)}`,
+    problem: `Loadout couldn't install ${names}: ${messageOf(error)}`,
   };
 }
 

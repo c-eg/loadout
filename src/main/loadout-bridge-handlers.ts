@@ -24,7 +24,7 @@ export function registerLoadoutBridgeHandlers(
           frame !== contents.mainFrame ||
           frame.url !== rendererUrl
         ) {
-          return { ok: false, message: "This page cannot access loadout." };
+          return { ok: false, message: "This page cannot access Loadout." };
         }
         try {
           return { ok: true, value: await operation.apply(bridge, args) };

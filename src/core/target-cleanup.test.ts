@@ -100,7 +100,7 @@ const unavailableClaudeCode = {
     copyWhileUnavailable: claudeCopy,
     refusal: "Claude Code and OpenCode both use",
   },
-  "enabled while another Skills Folder overlaps loadout's data folder": {
+  "enabled while another Skills Folder overlaps Loadout's data folder": {
     async interrupt() {
       await sandbox.installAiTool("cursor");
       await linkFolder(sandbox.dataDir, sandbox.skillsFolderOf("cursor"));

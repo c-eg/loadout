@@ -7,7 +7,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   _electron as electron,
   expect,
@@ -27,6 +27,7 @@ import {
   skillMarkdown,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
+import { windowIconFileName } from "../src/main/window-icon";
 import {
   checkForUpdates,
   disableTarget,
@@ -187,6 +188,62 @@ test("keeps development endpoint overrides anonymous", async () => {
   await expect(window.getByRole("alert")).toContainText("isn't configured");
 });
 
+test("shows the Loadout brand and adapts the primary action to the system theme", async () => {
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
+  const nativeWindow = await app.browserWindow(window);
+  await expect(window).toHaveTitle("Loadout");
+  expect(await nativeWindow.evaluate((win) => win.getTitle())).toBe("Loadout");
+  const iconSize = await app.evaluate(
+    ({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(),
+    join(dirname(mainEntry), windowIconFileName)
+  );
+  expect(iconSize).toEqual({ width: 512, height: 512 });
+  const banner = window.getByRole("banner");
+  await expect(banner.getByText("Loadout", { exact: true })).toBeVisible();
+  const mark = banner.locator("img");
+  await expect(mark).toHaveJSProperty("naturalWidth", 24);
+  const favicon = window.locator('link[rel="icon"]');
+  const markUrl = new URL((await mark.getAttribute("src"))!, window.url());
+  await expect(favicon).toHaveJSProperty("href", markUrl.href);
+
+  const add = window.getByRole("button", { name: "Add Skill" });
+  await window.emulateMedia({ colorScheme: "light" });
+  await expect(add).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(add).toHaveCSS("color", "rgb(255, 255, 255)");
+  await window.emulateMedia({ colorScheme: "dark" });
+  await expect(add).toHaveCSS("background-color", "rgb(96, 165, 250)");
+  await expect(add).toHaveCSS("color", "rgb(12, 18, 34)");
+  await add.hover();
+  await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
+});
+
+test("distinguishes Modified and Missing copies in both themes", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  await mkdir(join(homeDir, ".cursor"));
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const window = await (await launchLoadout()).firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  await setTargetEnabled(window, "Cursor", true);
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await openTargets(window);
+  await writeFile(
+    join(homeDir, ".claude", "skills", "pdf-tools", "notes.md"),
+    "mine"
+  );
+  await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
+  await openLibrary(window);
+
+  const modified = row.getByText("Modified", { exact: true });
+  const missing = row.getByText("Missing", { exact: true });
+  await window.emulateMedia({ colorScheme: "light" });
+  await expect(modified).toHaveCSS("color", "rgb(134, 73, 0)");
+  await expect(missing).toHaveCSS("color", "rgb(163, 33, 72)");
+  await window.emulateMedia({ colorScheme: "dark" });
+  await expect(modified).toHaveCSS("color", "rgb(255, 207, 123)");
+  await expect(missing).toHaveCSS("color", "rgb(255, 180, 198)");
+});
+
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await mkdir(join(homeDir, ".claude"));
 
@@ -318,7 +375,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   await repoInput.fill("acme/missing");
   await firstWindow.getByRole("button", { name: "Find Skill" }).click();
   await expect(firstWindow.getByRole("alert")).toHaveText(
-    "loadout couldn't fetch that Skill: There's no public GitHub repository at acme/missing."
+    "Loadout couldn't fetch that Skill: There's no public GitHub repository at acme/missing."
   );
 
   await repoInput.fill("acme/pdf-tools");
@@ -513,7 +570,7 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
   ).toBeChecked();
   await disableTarget(window, "Claude Code", "clean up");
   await expect(window.getByRole("status")).toHaveText(
-    "loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside loadout, so loadout left it in place."
+    "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
   );
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);
 
@@ -558,7 +615,7 @@ test("removes all managed skills from an enabled Target on request, keeping it e
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
 
   expect(await removeAllManagedSkills(window, "Claude Code")).toBe(
-    "loadout removed 1 Managed Skill from Claude Code."
+    "Loadout removed 1 Managed Skill from Claude Code."
   );
   await expect(
     window.getByRole("switch", { name: "Enable Claude Code" })

@@ -57,7 +57,7 @@ it("retries a failed check after 15 minutes and resumes Daily after success", as
   expect(await engine.checkForUpdatesIfDue()).toBe(false);
 });
 
-it("doesn't write settings or history into a Skills Folder linked to loadout's data folder", async () => {
+it("doesn't write settings or history into a Skills Folder linked to Loadout's data folder", async () => {
   await sandbox.enableTargets("cursor");
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   const engine = sandbox.launchEngine();

@@ -38,7 +38,7 @@ async function turnOffInCursor(user: ReturnType<typeof userEvent.setup>) {
     })
   );
   return screen.findByRole("alertdialog", {
-    name: "Cursor's copy of pdf-tools has changes made outside loadout",
+    name: "Cursor's copy of pdf-tools has changes made outside Loadout",
   });
 }
 
@@ -56,7 +56,7 @@ async function installInClaudeCodeAndCursor() {
 }
 
 describe("showing Target copies that drifted from the Library", () => {
-  it("badges a copy edited outside loadout as Modified, but not one where Finder or Explorer only added metadata files", async () => {
+  it("badges a copy edited outside Loadout as Modified, but not one where Finder or Explorer only added metadata files", async () => {
     await installInClaudeCodeAndCursor();
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
       ".DS_Store": "Finder view settings",
@@ -73,7 +73,7 @@ describe("showing Target copies that drifted from the Library", () => {
     });
     expect(within(cursorCopy).getByText("Modified")).toBeInTheDocument();
     expect(cursorCopy).toHaveTextContent(
-      "Cursor's copy has changes made outside loadout."
+      "Cursor's copy has changes made outside Loadout."
     );
     expect(
       within(row).queryByRole("group", { name: "pdf-tools in Claude Code" })
@@ -81,7 +81,7 @@ describe("showing Target copies that drifted from the Library", () => {
     expect(within(row).getByRole("switch", { name: "Cursor" })).toBeChecked();
   });
 
-  it("checks the copies again when the loadout window regains focus", async () => {
+  it("checks the copies again when the Loadout window regains focus", async () => {
     await installInClaudeCodeAndCursor();
     renderLoadout(sandbox.launchEngine());
     await findManagedSkillRow("pdf-tools");
@@ -109,7 +109,7 @@ describe("resolving a Modified copy", () => {
       name: "Discard the changes to Cursor's copy of pdf-tools?",
     });
     expect(confirmation).toHaveAccessibleDescription(
-      "loadout will replace it with the copy in your Library. This permanently deletes the changes made to it outside loadout."
+      "Loadout will replace it with the copy in your Library. This permanently deletes the changes made to it outside Loadout."
     );
     await user.click(
       within(confirmation).getByRole("button", { name: "Discard changes" })
@@ -174,7 +174,7 @@ describe("resolving a Modified copy", () => {
 });
 
 describe("resolving a Missing copy", () => {
-  it("badges a copy deleted outside loadout as Missing and re-copies it from the Library on Restore", async () => {
+  it("badges a copy deleted outside Loadout as Missing and re-copies it from the Library on Restore", async () => {
     await installInClaudeCodeAndCursor();
     await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
     const user = userEvent.setup();
@@ -183,7 +183,7 @@ describe("resolving a Missing copy", () => {
     const notice = await findCopyNotice("Cursor");
     expect(within(notice).getByText("Missing")).toBeInTheDocument();
     expect(notice).toHaveTextContent(
-      "Cursor's copy was deleted outside loadout."
+      "Cursor's copy was deleted outside Loadout."
     );
     await user.click(within(notice).getByRole("button", { name: "Restore" }));
 
@@ -303,7 +303,7 @@ describe("removing a Skill from the Library while a copy has local changes", () 
       name: "Remove pdf-tools from your Library?",
     });
     expect(confirmation).toHaveAccessibleDescription(
-      "loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Its copy in Cursor has changes made outside loadout, so loadout will leave it on disk."
+      "Loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Its copy in Cursor has changes made outside Loadout, so Loadout will leave it on disk."
     );
     await user.click(
       within(confirmation).getByRole("button", { name: "Remove from Library" })

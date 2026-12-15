@@ -132,7 +132,7 @@ export function inspectSkill(
     );
   }
   // Remote subfolder names are intentionally not required to match SKILL.md's
-  // name; loadout places every Skill under <name>/ locally (see ADR-0007).
+  // name; Loadout places every Skill under <name>/ locally (see ADR-0007).
   if (windowsReservedNamePattern.test(name)) {
     return invalid(
       `The Skill name ${JSON.stringify(name)} in SKILL.md is reserved by Windows and can't be used as a folder name.`

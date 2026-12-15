@@ -5,7 +5,6 @@ import type {
   SourcePreview,
 } from "../../../shared/loadout-bridge";
 import SkillChoiceDetails from "./SkillChoiceDetails.vue";
-import { describeSourceLocation } from "../../../shared/source-location";
 import { isNewToLibrary } from "./skill-source";
 import SourceFacts from "./SourceFacts.vue";
 
@@ -87,7 +86,11 @@ function toggleSkill(skill: SkillPreview) {
     class="skill-checklist"
     :disabled="disabled"
   >
-    <legend>Skills in {{ describeSourceLocation(preview) }}</legend>
+    <legend v-if="preview.path">
+      Skills in the <code>{{ preview.path }}</code> folder of
+      {{ preview.repository }}
+    </legend>
+    <legend v-else>Skills in {{ preview.repository }}</legend>
     <ul class="skill-choices">
       <template
         v-for="entry in entries"
@@ -149,7 +152,7 @@ function toggleSkill(skill: SkillPreview) {
     :aria-labelledby="rejectedHeadingId"
   >
     <h3 :id="rejectedHeadingId" class="file-list-title">
-      Folders loadout can't install
+      Folders Loadout can't install
     </h3>
     <ul class="file-list">
       <li v-for="folder in preview.rejectedFolders" :key="folder.path">

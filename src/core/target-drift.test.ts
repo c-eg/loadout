@@ -100,7 +100,7 @@ describe("checking Target copies against the Library", () => {
     ]);
   });
 
-  it("shows a copy deleted outside loadout as Missing", async () => {
+  it("shows a copy deleted outside Loadout as Missing", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -186,7 +186,7 @@ describe("restoring a Target copy from the Library", () => {
         targetId: "claude-code",
       })
     ).rejects.toThrow(
-      "Claude Code's copy of pdf-tools has changes made outside loadout, and loadout won't overwrite them unless you choose to."
+      "Claude Code's copy of pdf-tools has changes made outside Loadout, and Loadout won't overwrite them unless you choose to."
     );
     expect(await filesIn(edited)).toEqual({
       ...pdfToolsFiles,
@@ -338,7 +338,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
         active: false,
       })
     ).rejects.toThrow(
-      "Claude Code's copy of pdf-tools has changes made outside loadout, and loadout won't delete them unless you choose to."
+      "Claude Code's copy of pdf-tools has changes made outside Loadout, and Loadout won't delete them unless you choose to."
     );
     expect(await filesIn(edited)).toEqual({
       ...pdfToolsFiles,

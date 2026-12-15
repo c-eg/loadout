@@ -20,7 +20,7 @@ const headingId = useId();
     <div>
       <h2 :id="headingId">Unmanaged Skills</h2>
       <p class="unmanaged-intro">
-        Skills already in your Targets that loadout didn't install. loadout
+        Skills already in your Targets that Loadout didn't install. Loadout
         leaves them alone unless you remove them.
       </p>
     </div>

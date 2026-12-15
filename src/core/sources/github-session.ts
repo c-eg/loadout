@@ -58,7 +58,7 @@ export function createGitHubSession(
       stored = {
         kind: "storage-error",
         message:
-          "Couldn't read your saved GitHub sign-in. Unlock your system keychain and restart loadout, or sign out to clear it.",
+          "Couldn't read your saved GitHub sign-in. Unlock your system keychain and restart Loadout, or sign out to clear it.",
       };
     }
   })();
@@ -70,7 +70,7 @@ export function createGitHubSession(
       stored = {
         kind: "storage-error",
         message:
-          "Couldn't remove your saved GitHub sign-in. Try signing out again before closing loadout.",
+          "Couldn't remove your saved GitHub sign-in. Try signing out again before closing Loadout.",
       };
     }
   }
