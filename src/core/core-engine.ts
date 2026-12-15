@@ -19,6 +19,7 @@ import type {
 } from "./api";
 import type { FileManager } from "./file-manager";
 import type { HostEnvironment } from "./host-environment";
+import { openAppearanceFile } from "./library/appearance-file";
 import {
   isPlacedIn,
   openLibraryManifestFile,
@@ -342,6 +343,7 @@ export function createCoreEngine({
   );
   const libraryFolder = join(dataDir, "library");
   const runChangesSerially = createSerialQueue();
+  const appearance = openAppearanceFile(join(dataDir, "appearance.json"));
   const updateSettings = openUpdateSettingsFile(
     join(dataDir, "update-settings.json")
   );
@@ -615,6 +617,15 @@ export function createCoreEngine({
 
   return {
     ...gitHub,
+    getAppearance() {
+      return runChangesSerially(appearance.read);
+    },
+    setAppearance(choice) {
+      return runChangesSerially(async () => {
+        await writableLibrarySnapshot();
+        await appearance.save(choice);
+      });
+    },
     getUpdateSettings: updateSettings.getUpdateSettings,
     setUpdateSettings(settings) {
       return runChangesSerially(async () => {

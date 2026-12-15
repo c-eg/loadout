@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
+import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
 const bridge = useLoadoutBridge();
@@ -118,6 +119,7 @@ function openGitHub() {
 <template>
   <div class="settings-screen">
     <h1>Settings</h1>
+    <AppearancePanel />
     <UpdateSettingsPanel />
     <section class="settings-panel" aria-labelledby="github-heading">
       <h2 id="github-heading">GitHub</h2>

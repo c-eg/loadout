@@ -13,6 +13,7 @@ import {
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+import { createThemedWindow, withWindowAppearance } from "./window-appearance";
 import { windowIconFileName } from "./window-icon";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
@@ -91,7 +92,7 @@ function createMainWindow(
   headless: boolean
 ): BrowserWindow {
   const { width, height } = initialWindowSize();
-  const window = new BrowserWindow({
+  const window = createThemedWindow({
     title: "Loadout",
     icon: windowIcon,
     width,
@@ -154,7 +155,7 @@ function createMainWindow(
   return window;
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   const headless = isHeadlessLaunch({
     isPackaged: app.isPackaged,
     env: process.env,
@@ -166,7 +167,7 @@ void app.whenReady().then(() => {
     app.dock?.setIcon(windowIcon);
   }
   const dataDir = app.getPath("userData");
-  const engine = createCoreEngine({
+  const core = createCoreEngine({
     dataDir,
     host: currentHostEnvironment(),
     ...createGitHubConnection({
@@ -179,6 +180,7 @@ void app.whenReady().then(() => {
     fileManager: osFileManager,
     openExternal: (url) => shell.openExternal(url),
   });
+  const engine = await withWindowAppearance(core);
   createMainWindow(engine, headless);
 
   app.on("activate", () => {

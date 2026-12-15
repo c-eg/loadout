@@ -1,4 +1,5 @@
 export type * from "./api";
+export { isAppearance } from "./api";
 export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
 export type { FileManager } from "./file-manager";
 export { gitHubAppClientId } from "./sources/github-app";

@@ -1,5 +1,6 @@
-import type { WebContents } from "electron";
+import { nativeTheme, type WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
+import { useCoreSandbox } from "../core/testing/core-sandbox";
 import {
   loadoutBridgeChannels,
   scheduledCheckFinished,
@@ -8,6 +9,7 @@ import {
   type ScheduledCheckResult,
 } from "../shared/loadout-bridge";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+import { withWindowAppearance } from "./window-appearance";
 
 type Listener = (
   event: { senderFrame: unknown },
@@ -23,6 +25,7 @@ const preload = vi.hoisted(() => ({
 }));
 
 vi.mock("electron", () => ({
+  nativeTheme: { themeSource: "system" },
   contextBridge: {
     exposeInMainWorld(_key: string, api: LoadoutBridge) {
       preload.bridge = api;
@@ -99,6 +102,49 @@ function rendererBridge(): LoadoutBridge {
 }
 
 describe("Loadout bridge over IPC", () => {
+  const sandbox = useCoreSandbox();
+
+  it("reads and saves Appearance through the preload bridge", async () => {
+    const engine = await withWindowAppearance(sandbox.launchEngine());
+    openWindow({ ...echoingEngine(), ...engine });
+    const renderer = rendererBridge();
+    expect(await renderer.getAppearance()).toBe("system");
+    // @ts-expect-error IPC input is not constrained by TypeScript.
+    const invalid = renderer.setAppearance("auto");
+    expect(nativeTheme.themeSource).toBe("system");
+    await expect(invalid).rejects.toThrow("Invalid appearance.");
+    await renderer.setAppearance("dark");
+    expect(await renderer.getAppearance()).toBe("dark");
+    expect(nativeTheme.themeSource).toBe("dark");
+  });
+
+  it("applies a valid Appearance before the save finishes and rolls back on failure", async () => {
+    const engine = sandbox.launchEngine();
+    await engine.setAppearance("light");
+    let failSave!: (error: Error) => void;
+    const pending = new Promise<void>((_resolve, reject) => {
+      failSave = reject;
+    });
+    openWindow({
+      ...echoingEngine(),
+      ...(await withWindowAppearance({
+        ...engine,
+        setAppearance: () => pending,
+      })),
+    });
+    const renderer = rendererBridge();
+    expect(nativeTheme.themeSource).toBe("light");
+    const change = renderer.setAppearance("dark");
+    expect(nativeTheme.themeSource).toBe("dark");
+    await expect(renderer.setAppearance("system")).rejects.toThrow(
+      /in progress/
+    );
+    expect(nativeTheme.themeSource).toBe("dark");
+    failSave(new Error("Disk full."));
+    await expect(change).rejects.toThrow("Disk full.");
+    expect(nativeTheme.themeSource).toBe("light");
+  });
+
   it("answers every renderer bridge method with the main-process method of the same name", async () => {
     openWindow(echoingEngine());
     const renderer = rendererBridge();
@@ -156,13 +202,16 @@ describe("Loadout bridge over IPC", () => {
     const engine = echoingEngine();
     const { mainFrame, send } = openWindow(engine);
 
-    await expect(
-      send(loadoutBridgeChannels.listTargets, frame(mainFrame))
-    ).resolves.toEqual({
-      ok: false,
-      message: "This page cannot access Loadout.",
-    });
-    expect(engine.listTargets).not.toHaveBeenCalled();
+    const senderFrame = frame(mainFrame);
+    for (const method of bridgeMethods) {
+      await expect(
+        send(loadoutBridgeChannels[method], senderFrame)
+      ).resolves.toEqual({
+        ok: false,
+        message: "This page cannot access Loadout.",
+      });
+      expect(engine[method]).not.toHaveBeenCalled();
+    }
   });
 
   it("rejects in the renderer with the message of an error thrown in the main process", async () => {

@@ -89,6 +89,12 @@ export interface ActiveTarget extends TargetReference {
   copy: TargetCopyState | "not-checked";
 }
 
+export type Appearance = "system" | "light" | "dark";
+
+export function isAppearance(value: unknown): value is Appearance {
+  return value === "system" || value === "light" || value === "dark";
+}
+
 export interface UpdateSettings {
   frequency: "manual" | "6h" | "daily";
   autoApplyUpdates: boolean;
@@ -205,6 +211,8 @@ export interface CoreEngine extends GitHubAccount {
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
   checkSkillForUpdate(skillName: string): Promise<boolean>;
+  getAppearance(): Promise<Appearance>;
+  setAppearance(appearance: Appearance): Promise<void>;
   getUpdateSettings(): Promise<UpdateSettings>;
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
   checkForUpdates(): Promise<void>;
