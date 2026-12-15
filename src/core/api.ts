@@ -117,10 +117,19 @@ export interface LibraryRemoval {
   keptModifiedCopies: TargetReference[];
 }
 
+export interface SetTargetEnabledOptions {
+  // Refuses to disable without modifying saved choices if Managed Skills are
+  // currently placed in the Target, returning its up-to-date state instead.
+  onlyIfEmpty?: boolean;
+}
+
 export interface TargetCleanupRequest {
   targetId: BuiltInTargetId;
   // Disables the Target once its Synced copies are gone.
   disableTarget?: boolean;
+  // When set, refuses to run unless the Target still holds this many Managed
+  // Skills, so a stale confirmation dialog never cleans up unexpected copies.
+  expectedManagedSkillCount?: number;
 }
 
 export interface TargetCleanup {
@@ -184,7 +193,11 @@ export interface GitHubAccount {
 
 export interface CoreEngine extends GitHubAccount {
   listTargets(): Promise<Target[]>;
-  setTargetEnabled(targetId: string, enabled: boolean): Promise<Target>;
+  setTargetEnabled(
+    targetId: string,
+    enabled: boolean,
+    options?: SetTargetEnabledOptions
+  ): Promise<Target>;
   removeManagedSkillsFromTarget(
     request: TargetCleanupRequest
   ): Promise<TargetCleanup>;

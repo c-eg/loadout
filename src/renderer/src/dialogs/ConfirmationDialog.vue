@@ -1,17 +1,29 @@
 <script setup lang="ts">
 import { onMounted, useId, useTemplateRef } from "vue";
 
-const props = withDefaults(
-  defineProps<{
-    title: string;
-    confirmLabel: string;
-    cancelLabel?: string;
-    alternativeLabel?: string;
-    // The button focused when the dialog opens, so Enter chooses it.
-    defaultChoice?: "cancel" | "alternative";
-  }>(),
-  { cancelLabel: "Cancel", defaultChoice: "cancel" }
+type ConfirmationDialogProps = {
+  title: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+} & (
+  | {
+      alternativeLabel?: undefined;
+      // The button focused when the dialog opens, so Enter chooses it.
+      defaultChoice?: "cancel";
+    }
+  | {
+      alternativeLabel: string;
+      defaultChoice?: "cancel" | "alternative";
+    }
 );
+
+const {
+  title,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  alternativeLabel,
+  defaultChoice = "cancel",
+} = defineProps<ConfirmationDialogProps>();
 
 const emit = defineEmits<{
   confirm: [];
@@ -26,7 +38,7 @@ const alternativeButton =
   useTemplateRef<HTMLButtonElement>("alternativeButton");
 
 onMounted(() =>
-  (props.defaultChoice === "alternative" && alternativeButton.value
+  (defaultChoice === "alternative" && alternativeButton.value
     ? alternativeButton.value
     : cancelButton.value
   )?.focus()

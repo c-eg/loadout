@@ -115,7 +115,7 @@ export async function removeSkillFolder(folder: string): Promise<void> {
   await removeWithTransientLockRetry(folder, { recursive: true, force: true });
 }
 
-function workingFolderFor(
+export function workingFolderFor(
   parentFolder: string,
   skillName: string,
   purpose: "staging" | "displaced"
@@ -123,7 +123,7 @@ function workingFolderFor(
   return join(parentFolder, `.${skillName}.${randomUUID()}.loadout-${purpose}`);
 }
 
-function moveFolder(from: string, to: string): Promise<void> {
+export function moveFolder(from: string, to: string): Promise<void> {
   return renameWithTransientLockRetry(from, to, { overwrite: "forbid" });
 }
 

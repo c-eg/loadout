@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from "vue";
-import type { Target, TargetCleanup } from "../../../shared/loadout-bridge";
+import type {
+  SetTargetEnabledOptions,
+  Target,
+  TargetCleanup,
+} from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -112,24 +116,39 @@ async function reloadTargets() {
 }
 
 async function runChange(
-  change: () => Promise<Feedback>,
+  change: () => Promise<Activity>,
   describeFailure: (message: string) => string
 ) {
   if (state.value.view !== "loaded" || working.value) return;
   setActivity({ kind: "working" });
   try {
-    settle(await change());
+    setActivity(await change());
   } catch (error) {
     await reloadTargets();
     settle({ kind: "error", message: describeFailure(messageOf(error)) });
   }
 }
 
-function setTargetEnabled(target: Target, enabled: boolean) {
+function setTargetEnabled(
+  target: Target,
+  enabled: boolean,
+  options?: SetTargetEnabledOptions
+) {
   void runChange(
     async () => {
-      replaceTarget(await bridge.setTargetEnabled(target.id, enabled));
-      return noFeedback;
+      const updated = await bridge.setTargetEnabled(
+        target.id,
+        enabled,
+        options
+      );
+      replaceTarget(updated);
+      if (!enabled && options?.onlyIfEmpty && updated.enabled) {
+        return {
+          kind: "choosing",
+          choice: { kind: "disable", target: updated },
+        };
+      }
+      return { kind: "idle", feedback: noFeedback };
     },
     (message) =>
       `loadout couldn't save your choice for ${target.name}: ${message}`
@@ -141,11 +160,23 @@ function onToggle(target: Target, enabled: boolean) {
     askToChoose({ kind: "disable", target });
     return;
   }
-  setTargetEnabled(target, enabled);
+  setTargetEnabled(
+    target,
+    enabled,
+    enabled ? undefined : { onlyIfEmpty: true }
+  );
 }
 
 function countManagedSkills(count: number) {
   return `${count} Managed Skill${count === 1 ? "" : "s"}`;
+}
+
+function describeHeldSkills(target: Target) {
+  return `${target.name} holds ${countManagedSkills(target.managedSkillCount)} from your Library.`;
+}
+
+function describeCleanupScope(lead: string, tail = "") {
+  return `${lead} the copies that still match what loadout placed there. Unmanaged Skills and copies with changes made outside loadout stay where they are, ${tail ? `every Skill stays in your Library, and ${tail}` : "and every Skill stays in your Library."}`;
 }
 
 function describeRemoval({ target, removedSkills }: TargetCleanup) {
@@ -181,9 +212,13 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
       const cleanup = await bridge.removeManagedSkillsFromTarget({
         targetId: target.id,
         disableTarget,
+        expectedManagedSkillCount: target.managedSkillCount,
       });
       replaceTarget(cleanup.target);
-      return { kind: "cleaned-up", message: describeCleanup(cleanup) };
+      return {
+        kind: "idle",
+        feedback: { kind: "cleaned-up", message: describeCleanup(cleanup) },
+      };
     },
     (message) =>
       disableTarget
@@ -244,16 +279,12 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
       @cancel="settle(noFeedback)"
     >
       <p>
-        {{ pendingChoice.target.name }} holds
-        {{ countManagedSkills(pendingChoice.target.managedSkillCount) }} from
-        your Library. Keep its files to leave its Skills Folder exactly as it
-        is. loadout won't touch that folder until you enable
-        {{ pendingChoice.target.name }} again.
+        {{ describeHeldSkills(pendingChoice.target) }} Keep its files to leave
+        its Skills Folder exactly as it is. loadout won't touch that folder
+        until you enable {{ pendingChoice.target.name }} again.
       </p>
       <p>
-        Clean up to also delete the copies that still match your Library.
-        Unmanaged Skills and copies with changes made outside loadout stay where
-        they are, and every Skill stays in your Library.
+        {{ describeCleanupScope("Clean up to also delete") }}
       </p>
     </ConfirmationDialog>
     <ConfirmationDialog
@@ -264,12 +295,13 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
       @cancel="settle(noFeedback)"
     >
       <p>
-        {{ pendingChoice.target.name }} holds
-        {{ countManagedSkills(pendingChoice.target.managedSkillCount) }} from
-        your Library. loadout will delete the copies that still match your
-        Library. Unmanaged Skills and copies with changes made outside loadout
-        stay where they are, every Skill stays in your Library, and
-        {{ pendingChoice.target.name }} stays enabled.
+        {{ describeHeldSkills(pendingChoice.target) }}
+        {{
+          describeCleanupScope(
+            "loadout will delete",
+            `${pendingChoice.target.name} stays enabled.`
+          )
+        }}
       </p>
     </ConfirmationDialog>
   </div>

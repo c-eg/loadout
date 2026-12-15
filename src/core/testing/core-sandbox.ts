@@ -12,6 +12,7 @@ import { createCoreEngine } from "../core-engine";
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
 import { createGitHubConnection } from "../sources/github-source-adapter";
+import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import { createFakeGitHubAccount } from "./fake-github-account";
 import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
@@ -22,6 +23,11 @@ const aiToolConfigFolders = {
 } as const satisfies Partial<Record<BuiltInTargetId, string>>;
 
 export type SandboxTargetId = keyof typeof aiToolConfigFolders;
+
+export interface HiddenAiTool {
+  readonly movedFolder: string;
+  restore(): Promise<void>;
+}
 
 export interface CoreSandbox {
   readonly rootDir: string;
@@ -34,7 +40,9 @@ export interface CoreSandbox {
   localHost(): HostEnvironment;
   launchEngine(host?: HostEnvironment, now?: () => number): CoreEngine;
   launchEngineWithEnv(env: HostEnvironment["env"]): CoreEngine;
+  launchEngineWithOpenCodeClash(targetId: SandboxTargetId): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
+  hideAiTool(targetId: SandboxTargetId): Promise<HiddenAiTool>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
   modifyBothCopies(
     skillName: string
@@ -155,8 +163,28 @@ export function useCoreSandbox(): CoreSandbox {
     launchEngineWithEnv(env) {
       return sandbox.launchEngine({ ...localHost(), env });
     },
+    launchEngineWithOpenCodeClash(targetId) {
+      return sandbox.launchEngineWithEnv({
+        OPENCODE_CONFIG_DIR: aiToolConfigFolder(targetId),
+      });
+    },
     async installAiTool(targetId) {
       await mkdir(aiToolConfigFolder(targetId), { recursive: true });
+    },
+    async hideAiTool(targetId) {
+      const configFolder = aiToolConfigFolder(targetId);
+      const movedFolder = `${configFolder}-moved`;
+      await renameWithTransientLockRetry(configFolder, movedFolder, {
+        overwrite: "forbid",
+      });
+      return {
+        movedFolder,
+        async restore() {
+          await renameWithTransientLockRetry(movedFolder, configFolder, {
+            overwrite: "forbid",
+          });
+        },
+      };
     },
     async enableTargets(...targetIds) {
       const engine = sandbox.launchEngine();

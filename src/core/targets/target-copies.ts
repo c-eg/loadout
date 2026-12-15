@@ -1,7 +1,14 @@
 import { lstat, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { messageOf } from "../../shared/error-message";
 import type { TargetCopyState } from "../api";
 import { hashSkillFiles } from "../skills/skill-content-hash";
-import { readSkillFolder } from "../skills/skill-folder";
+import {
+  moveFolder,
+  readSkillFolder,
+  removeSkillFolder,
+  workingFolderFor,
+} from "../skills/skill-folder";
 
 const missingPathCodes = new Set(["ENOENT", "ENOTDIR"]);
 
@@ -46,4 +53,50 @@ export async function checkCopyFolder(
   } catch {
     return "modified";
   }
+}
+
+export type SyncedCopyRemovalOutcome = "removed" | "modified" | "missing";
+
+export async function removeSyncedSkillFolder(
+  parentFolder: string,
+  skillName: string,
+  placedContentHash: string
+): Promise<SyncedCopyRemovalOutcome> {
+  const liveFolder = join(parentFolder, skillName);
+  const initial = await checkCopyFolder(liveFolder, placedContentHash);
+  if (initial !== "synced") {
+    return initial;
+  }
+  const displacedFolder = workingFolderFor(
+    parentFolder,
+    skillName,
+    "displaced"
+  );
+  try {
+    await moveFolder(liveFolder, displacedFolder);
+  } catch (error) {
+    if (isMissingPathError(error)) {
+      return "missing";
+    }
+    throw error;
+  }
+  // Verify the folder we actually moved, including any edits saved during
+  // Windows lock retries before the rename completed.
+  const verified = await checkCopyFolder(displacedFolder, placedContentHash);
+  if (verified === "synced") {
+    await removeSkillFolder(displacedFolder);
+    return "removed";
+  }
+  if (verified === "missing") {
+    return "missing";
+  }
+  try {
+    await moveFolder(displacedFolder, liveFolder);
+  } catch (recoveryError) {
+    throw new Error(
+      `Could not restore modified copy at ${liveFolder} (${messageOf(recoveryError)}). Original preserved at ${displacedFolder}.`,
+      { cause: recoveryError }
+    );
+  }
+  return "modified";
 }

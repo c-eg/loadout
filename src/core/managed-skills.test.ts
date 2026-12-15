@@ -142,9 +142,7 @@ describe("turning a managed Skill on or off per Target", () => {
   it("refuses to turn a Skill on in a Target paused by a Skills Folder clash", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-    const clashingEngine = sandbox.launchEngineWithEnv({
-      OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
-    });
+    const clashingEngine = sandbox.launchEngineWithOpenCodeClash("claude-code");
 
     await expect(
       clashingEngine.setSkillActiveInTarget({
