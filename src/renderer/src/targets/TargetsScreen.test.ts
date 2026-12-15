@@ -538,6 +538,28 @@ describe("Targets screen", () => {
     }
   });
 
+  it("formats every complete path when a paused Target both contains and sits inside another Skills Folder", async () => {
+    const outer = join(sandbox.homeDir, ".claude", "skills");
+    const middle = join(outer, ".gemini", "skills");
+    await openTargetsScreen(
+      sandbox.launchEngineWithEnv({
+        GEMINI_CLI_HOME: outer,
+        OPENCODE_CONFIG_DIR: middle,
+      })
+    );
+
+    const row = await screen.findByRole("listitem", { name: "Gemini CLI" });
+    expect(row).toHaveTextContent(
+      `OpenCode's Skills Folder is inside Gemini CLI's (${middle}); Gemini CLI's Skills Folder is inside Claude Code's (${outer})`
+    );
+    expect(within(row).getAllByText(middle, { selector: "code" })).toHaveLength(
+      2
+    );
+    expect(
+      within(row).getByText(outer, { selector: "code" })
+    ).toBeInTheDocument();
+  });
+
   it("returns paused Targets to their saved enabled state once the clashing override is removed", async () => {
     const claudeDir = join(sandbox.homeDir, ".claude");
     await sandbox.enableTargets("claude-code");

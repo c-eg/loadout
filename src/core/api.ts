@@ -18,6 +18,7 @@ export interface TargetPause {
   otherTargets: TargetReference[];
   sharedFolder: string;
   explanation: string;
+  explanationParts: Array<string | { path: string }>;
 }
 
 interface TargetDetails extends TargetReference {

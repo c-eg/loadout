@@ -77,10 +77,22 @@ function formatRecoveryGuidance(
   return `${action} - ${subject} will resume automatically with your saved choices.`;
 }
 
+// Keep the error text and the path boundaries shown in the UI in sync.
+function pauseExplanation(
+  ...explanationParts: TargetPause["explanationParts"]
+) {
+  return {
+    explanationParts,
+    explanation: explanationParts
+      .map((part) => (typeof part === "string" ? part : part.path))
+      .join(""),
+  };
+}
+
 function formatOverlapExplanation(
   target: ResolvedTargetFolder,
   overlaps: readonly Overlap[]
-): string {
+) {
   const same = overlaps.filter((overlap) => overlap.relation === "same");
   const contains = overlaps.filter(
     (overlap) => overlap.relation === "contains"
@@ -88,7 +100,12 @@ function formatOverlapExplanation(
   const inside = overlaps.filter((overlap) => overlap.relation === "inside");
   const pronoun = overlaps.length === 1 ? "either" : "any of them";
 
-  const clauses: string[] = [];
+  const clauses: TargetPause["explanationParts"] = [];
+  function addClause(text: string, path: string, suffix = "") {
+    if (clauses.length) clauses.push("; ");
+    clauses.push(text, { path });
+    if (suffix) clauses.push(suffix);
+  }
 
   if (same.length > 0) {
     const firstSame = same[0]!;
@@ -97,31 +114,40 @@ function formatOverlapExplanation(
       ...same.map((overlap) => overlap.other.name),
     ]);
     const verb = same.length === 1 ? "both use" : "all use";
-    clauses.push(`${names} ${verb} ${firstSame.sharedFolder}`);
+    addClause(`${names} ${verb} `, firstSame.sharedFolder);
   }
 
   if (contains.length === 1) {
     const inner = contains[0]!;
-    clauses.push(
-      `${inner.other.name}'s Skills Folder is inside ${target.name}'s (${inner.sharedFolder})`
+    addClause(
+      `${inner.other.name}'s Skills Folder is inside ${target.name}'s (`,
+      inner.sharedFolder,
+      ")"
     );
   } else if (contains.length > 1) {
     const names = conjunction.format(
       contains.map((overlap) => overlap.other.name)
     );
-    clauses.push(
-      `${names} have Skills Folders inside ${target.name}'s (${contains[0]!.sharedFolder})`
+    addClause(
+      `${names} have Skills Folders inside ${target.name}'s (`,
+      contains[0]!.sharedFolder,
+      ")"
     );
   }
 
   for (const outer of inside) {
-    clauses.push(
-      `${target.name}'s Skills Folder is inside ${outer.other.name}'s (${outer.sharedFolder})`
+    addClause(
+      `${target.name}'s Skills Folder is inside ${outer.other.name}'s (`,
+      outer.sharedFolder,
+      ")"
     );
   }
 
   const recovery = formatRecoveryGuidance(target.activeEnvVar, overlaps);
-  return `${clauses.join("; ")}, so Loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`;
+  return pauseExplanation(
+    ...clauses,
+    `, so Loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`
+  );
 }
 
 function classifyOverlap(
@@ -199,7 +225,11 @@ export async function detectSkillsFolderClashes(
         kind: "data-folder-clash",
         otherTargets: [],
         sharedFolder: dataFolder.displayPath,
-        explanation: `${target.name}'s Skills Folder overlaps Loadout's data folder (${dataFolder.displayPath}). Point the Skills Folder elsewhere before changing the Library.`,
+        ...pauseExplanation(
+          `${target.name}'s Skills Folder overlaps Loadout's data folder (`,
+          { path: dataFolder.displayPath },
+          "). Point the Skills Folder elsewhere before changing the Library."
+        ),
       });
       continue;
     }
@@ -239,7 +269,7 @@ export async function detectSkillsFolderClashes(
       kind: "skills-folder-clash",
       otherTargets: overlaps.map((overlap) => overlap.other),
       sharedFolder: overlaps[0]!.sharedFolder,
-      explanation: formatOverlapExplanation(target, overlaps),
+      ...formatOverlapExplanation(target, overlaps),
     });
   }
 

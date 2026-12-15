@@ -702,6 +702,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         { id: "opencode", name: "OpenCode" },
       ],
       sharedFolder,
+      explanationParts: expect.arrayContaining([{ path: sharedFolder }]),
       explanation: `Claude Code, Cursor, and OpenCode all use ${sharedFolder}, so Loadout won't add Skills to any of them until they point at different folders. Change or unset CLAUDE_CONFIG_DIR or OPENCODE_CONFIG_DIR, then restart Loadout - these Targets will resume automatically with your saved choices.`,
     });
   });

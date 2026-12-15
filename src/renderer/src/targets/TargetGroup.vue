@@ -46,13 +46,12 @@ const headingId = useId();
           </p>
           <p v-if="target.pause" class="target-pause-note">
             <template
-              v-for="(part, index) in target.pause.explanation.split(
-                target.pause.sharedFolder
-              )"
+              v-for="(part, index) in target.pause.explanationParts"
               :key="index"
-              ><code v-if="index">{{ target.pause.sharedFolder }}</code
-              >{{ part }}</template
             >
+              <template v-if="typeof part === 'string'">{{ part }}</template>
+              <code v-else>{{ part.path }}</code>
+            </template>
           </p>
         </div>
         <span v-if="target.pause" class="target-paused">Paused</span>
