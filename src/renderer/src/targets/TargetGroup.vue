@@ -45,7 +45,14 @@ const headingId = useId();
             {{ target.sharedSkillsNote }}
           </p>
           <p v-if="target.pause" class="target-pause-note">
-            {{ target.pause.explanation }}
+            <template
+              v-for="(part, index) in target.pause.explanation.split(
+                target.pause.sharedFolder
+              )"
+              :key="index"
+              ><code v-if="index">{{ target.pause.sharedFolder }}</code
+              >{{ part }}</template
+            >
           </p>
         </div>
         <span v-if="target.pause" class="target-paused">Paused</span>

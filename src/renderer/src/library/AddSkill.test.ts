@@ -701,6 +701,20 @@ describe("Add Skill from a multi-skill Source", () => {
 });
 
 describe("Add Skill from a folder link on the default branch", () => {
+  it("marks the linked folder as code in both the Source facts and the checklist", async () => {
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(
+      userEvent.setup(),
+      "https://github.com/acme/skills/tree/main/skills"
+    );
+
+    await screen.findByRole("group", {
+      name: "Skills in the skills folder of acme/skills",
+    });
+    expect(screen.getAllByText("skills", { selector: "code" })).toHaveLength(2);
+  });
+
   it("previews only the Skill in a linked folder, with the repository's default branch", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
     const user = userEvent.setup();

@@ -13,6 +13,7 @@ import {
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+import { windowIconFileName } from "./window-icon";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
 const osFileManager: FileManager = {
@@ -38,7 +39,7 @@ const defaultWindowWidth = 960;
 const defaultWindowHeight = 700;
 const minWindowWidth = 640;
 const minWindowHeight = 480;
-const windowIcon = join(import.meta.dirname, "loadout.png");
+const windowIcon = join(import.meta.dirname, windowIconFileName);
 
 function parseWindowDimension(
   value: string | undefined,

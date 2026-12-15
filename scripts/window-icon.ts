@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { Resvg } from "@resvg/resvg-js";
 import type { Plugin } from "vite";
+import { windowIconFileName } from "../src/main/window-icon";
 
 // Electron needs a raster image. Put the renderer's Fold on the Midnight Blue
 // tile at build time so the window and Dock never depend on the system theme.
@@ -35,7 +36,7 @@ export const windowIcon: Plugin = {
     const image = new Resvg(tile, { font: { loadSystemFonts: false } });
     this.emitFile({
       type: "asset",
-      fileName: "loadout.png",
+      fileName: windowIconFileName,
       source: image.render().asPng(),
     });
   },

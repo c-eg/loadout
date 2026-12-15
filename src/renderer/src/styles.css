@@ -7,7 +7,7 @@
   --text: #1c1c21;
   --text-muted: #61616b;
   --accent: #2563eb;
-  --accent-soft: rgb(37 99 235 / 10%);
+  --accent-soft: rgb(from var(--accent) r g b / 10%);
   --accent-hover: #1d4ed8;
   --accent-contrast: #ffffff;
   --switch-off: #c4c4cc;
@@ -50,7 +50,7 @@
     --text: #ececf1;
     --text-muted: #a0a0ab;
     --accent: #60a5fa;
-    --accent-soft: rgb(96 165 250 / 15%);
+    --accent-soft: rgb(from var(--accent) r g b / 15%);
     --accent-hover: #7db7ff;
     --accent-contrast: #0c1222;
     --switch-off: #4a4a54;

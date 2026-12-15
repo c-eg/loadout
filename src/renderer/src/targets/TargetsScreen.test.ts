@@ -496,19 +496,18 @@ describe("Targets screen", () => {
 
     expect(within(claudeRow).getByText("Paused")).toBeInTheDocument();
     expect(
-      within(claudeRow).getByText(
-        `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
-      )
-    ).toBeInTheDocument();
+      within(claudeRow).getAllByText(sharedFolder, { selector: "code" })
+    ).toHaveLength(2);
+    expect(claudeRow).toHaveTextContent(
+      `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
+    );
     expect(within(claudeRow).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
 
     expect(within(opencodeRow).getByText("Paused")).toBeInTheDocument();
-    expect(
-      within(opencodeRow).getByText(
-        `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
-      )
-    ).toBeInTheDocument();
+    expect(opencodeRow).toHaveTextContent(
+      `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
+    );
     expect(within(opencodeRow).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(opencodeRow).queryByRole("button")).not.toBeInTheDocument();
   });
@@ -531,11 +530,9 @@ describe("Targets screen", () => {
 
     for (const row of [claudeRow, opencodeRow]) {
       expect(within(row).getByText("Paused")).toBeInTheDocument();
-      expect(
-        within(row).getByText(
-          `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
-        )
-      ).toBeInTheDocument();
+      expect(row).toHaveTextContent(
+        `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
+      );
       expect(within(row).queryByRole("switch")).not.toBeInTheDocument();
       expect(within(row).queryByRole("button")).not.toBeInTheDocument();
     }
