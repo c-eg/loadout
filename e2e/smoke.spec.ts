@@ -182,40 +182,91 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
   await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
+// Placed in the first half (ahead of the shorter smoke checks) so Playwright's
+// two `--shard` CI runs start both long multi-launch tests early and finish together.
+test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  const skillContent = skillMarkdown(
+    "name: pdf-tools\ndescription: Fill in and merge PDF forms."
+  );
+  github.publish("acme/pdf-tools", {
+    files: {
+      "SKILL.md": skillContent,
+      "scripts/fill_form.py": "print('filling')",
+    },
+  });
+  const firstRun = await launchLoadout();
+  const firstWindow = await firstRun.firstWindow();
+
+  await setTargetEnabled(firstWindow, "Claude Code", true);
+  await openLibrary(firstWindow);
+  await firstWindow.getByRole("button", { name: "Add Skill" }).click();
+  const repoInput = firstWindow.getByRole("textbox", {
+    name: "GitHub repository",
+  });
+  await repoInput.fill("acme/missing");
+  await firstWindow.getByRole("button", { name: "Find Skill" }).click();
+  await expect(firstWindow.getByRole("alert")).toHaveText(
+    "Loadout couldn't fetch that Skill: There's no public GitHub repository at acme/missing."
+  );
+
+  await repoInput.fill("acme/pdf-tools");
+  await firstWindow.getByRole("button", { name: "Find Skill" }).click();
+  await expect(
+    firstWindow.getByRole("region", { name: "pdf-tools" })
+  ).toBeVisible();
+  await expect(firstWindow.getByRole("note")).toContainText(
+    "This Skill includes scripts"
+  );
+
+  await firstWindow.getByRole("button", { name: "Install Skill" }).click();
+  await expect(
+    libraryRow(firstWindow, "pdf-tools").getByRole("switch", {
+      name: "Claude Code",
+    })
+  ).toBeChecked();
+
+  const placedSkill = join(homeDir, ".claude", "skills", "pdf-tools");
+  expect((await lstat(placedSkill)).isDirectory()).toBe(true);
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(
+    skillContent
+  );
+
+  await firstRun.close();
+  const secondWindow = await (await launchLoadout()).firstWindow();
+  const installed = libraryRow(secondWindow, "pdf-tools");
+  await expect(installed).toBeVisible();
+  await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
+  await expect(installed.getByText("Claude Code")).toBeVisible();
+  const updated = skillMarkdown(
+    "name: pdf-tools\ndescription: Updated PDF instructions."
+  );
+  github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
+  await checkForUpdates(secondWindow);
+  await expect(installed.getByText("Update available")).toBeVisible();
+  await installed.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
+
+  await disableTarget(secondWindow, "Claude Code", "keep files");
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
+  await openLibrary(secondWindow);
+  const latest = skillMarkdown(
+    "name: pdf-tools\ndescription: New PDF instructions."
+  );
+  github.publish("acme/pdf-tools", { files: { "SKILL.md": latest } });
+  await checkForUpdates(secondWindow);
+  await secondWindow.getByRole("button", { name: "Update All" }).click();
+  await expect(installed.getByText("New PDF instructions.")).toBeVisible();
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
+  await setTargetEnabled(secondWindow, "Claude Code", true);
+  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(latest);
+});
+
 test("keeps development endpoint overrides anonymous", async () => {
   const window = await (await launchLoadout()).firstWindow();
   await openSettings(window);
   await expect(window.getByRole("alert")).toContainText("isn't configured");
-});
-
-test("shows the Loadout brand and adapts the primary action to the system theme", async () => {
-  const app = await launchLoadout();
-  const window = await app.firstWindow();
-  const nativeWindow = await app.browserWindow(window);
-  await expect(window).toHaveTitle("Loadout");
-  expect(await nativeWindow.evaluate((win) => win.getTitle())).toBe("Loadout");
-  const iconSize = await app.evaluate(
-    ({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(),
-    join(dirname(mainEntry), windowIconFileName)
-  );
-  expect(iconSize).toEqual({ width: 512, height: 512 });
-  const banner = window.getByRole("banner");
-  await expect(banner.getByText("Loadout", { exact: true })).toBeVisible();
-  const mark = banner.locator("img");
-  await expect(mark).toHaveJSProperty("naturalWidth", 24);
-  const favicon = window.locator('link[rel="icon"]');
-  const markUrl = new URL((await mark.getAttribute("src"))!, window.url());
-  await expect(favicon).toHaveJSProperty("href", markUrl.href);
-
-  const add = window.getByRole("button", { name: "Add Skill" });
-  await window.emulateMedia({ colorScheme: "light" });
-  await expect(add).toHaveCSS("background-color", "rgb(37, 99, 235)");
-  await expect(add).toHaveCSS("color", "rgb(255, 255, 255)");
-  await window.emulateMedia({ colorScheme: "dark" });
-  await expect(add).toHaveCSS("background-color", "rgb(96, 165, 250)");
-  await expect(add).toHaveCSS("color", "rgb(12, 18, 34)");
-  await add.hover();
-  await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
 });
 
 test("distinguishes Modified and Missing copies in both themes", async () => {
@@ -352,83 +403,34 @@ test("keeps a Target enabled after the app restarts", async () => {
   ).toBeChecked();
 });
 
-test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
-  await mkdir(join(homeDir, ".claude"));
-  const skillContent = skillMarkdown(
-    "name: pdf-tools\ndescription: Fill in and merge PDF forms."
+test("shows the Loadout brand and adapts the primary action to the system theme", async () => {
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
+  const nativeWindow = await app.browserWindow(window);
+  await expect(window).toHaveTitle("Loadout");
+  expect(await nativeWindow.evaluate((win) => win.getTitle())).toBe("Loadout");
+  const iconSize = await app.evaluate(
+    ({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(),
+    join(dirname(mainEntry), windowIconFileName)
   );
-  github.publish("acme/pdf-tools", {
-    files: {
-      "SKILL.md": skillContent,
-      "scripts/fill_form.py": "print('filling')",
-    },
-  });
-  const firstRun = await launchLoadout();
-  const firstWindow = await firstRun.firstWindow();
+  expect(iconSize).toEqual({ width: 512, height: 512 });
+  const banner = window.getByRole("banner");
+  await expect(banner.getByText("Loadout", { exact: true })).toBeVisible();
+  const mark = banner.locator("img");
+  await expect(mark).toHaveJSProperty("naturalWidth", 24);
+  const favicon = window.locator('link[rel="icon"]');
+  const markUrl = new URL((await mark.getAttribute("src"))!, window.url());
+  await expect(favicon).toHaveJSProperty("href", markUrl.href);
 
-  await setTargetEnabled(firstWindow, "Claude Code", true);
-  await openLibrary(firstWindow);
-  await firstWindow.getByRole("button", { name: "Add Skill" }).click();
-  const repoInput = firstWindow.getByRole("textbox", {
-    name: "GitHub repository",
-  });
-  await repoInput.fill("acme/missing");
-  await firstWindow.getByRole("button", { name: "Find Skill" }).click();
-  await expect(firstWindow.getByRole("alert")).toHaveText(
-    "Loadout couldn't fetch that Skill: There's no public GitHub repository at acme/missing."
-  );
-
-  await repoInput.fill("acme/pdf-tools");
-  await firstWindow.getByRole("button", { name: "Find Skill" }).click();
-  await expect(
-    firstWindow.getByRole("region", { name: "pdf-tools" })
-  ).toBeVisible();
-  await expect(firstWindow.getByRole("note")).toContainText(
-    "This Skill includes scripts"
-  );
-
-  await firstWindow.getByRole("button", { name: "Install Skill" }).click();
-  await expect(
-    libraryRow(firstWindow, "pdf-tools").getByRole("switch", {
-      name: "Claude Code",
-    })
-  ).toBeChecked();
-
-  const placedSkill = join(homeDir, ".claude", "skills", "pdf-tools");
-  expect((await lstat(placedSkill)).isDirectory()).toBe(true);
-  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(
-    skillContent
-  );
-
-  await firstRun.close();
-  const secondWindow = await (await launchLoadout()).firstWindow();
-  const installed = libraryRow(secondWindow, "pdf-tools");
-  await expect(installed).toBeVisible();
-  await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
-  await expect(installed.getByText("Claude Code")).toBeVisible();
-  const updated = skillMarkdown(
-    "name: pdf-tools\ndescription: Updated PDF instructions."
-  );
-  github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
-  await checkForUpdates(secondWindow);
-  await expect(installed.getByText("Update available")).toBeVisible();
-  await installed.getByRole("button", { name: "Update", exact: true }).click();
-  await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
-  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
-
-  await disableTarget(secondWindow, "Claude Code", "keep files");
-  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
-  await openLibrary(secondWindow);
-  const latest = skillMarkdown(
-    "name: pdf-tools\ndescription: New PDF instructions."
-  );
-  github.publish("acme/pdf-tools", { files: { "SKILL.md": latest } });
-  await checkForUpdates(secondWindow);
-  await secondWindow.getByRole("button", { name: "Update All" }).click();
-  await expect(installed.getByText("New PDF instructions.")).toBeVisible();
-  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
-  await setTargetEnabled(secondWindow, "Claude Code", true);
-  expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(latest);
+  const add = window.getByRole("button", { name: "Add Skill" });
+  await window.emulateMedia({ colorScheme: "light" });
+  await expect(add).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(add).toHaveCSS("color", "rgb(255, 255, 255)");
+  await window.emulateMedia({ colorScheme: "dark" });
+  await expect(add).toHaveCSS("background-color", "rgb(96, 165, 250)");
+  await expect(add).toHaveCSS("color", "rgb(12, 18, 34)");
+  await add.hover();
+  await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
 });
 
 const claudeFolder = () => join(homeDir, ".claude");
