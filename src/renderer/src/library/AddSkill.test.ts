@@ -1,6 +1,5 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
@@ -10,7 +9,11 @@ import {
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
 import { findManagedSkillRow } from "../testing/loadout-queries";
-import { renderLoadout } from "../testing/render-loadout";
+import {
+  renderLoadout,
+  setupUser,
+  type UserEvent,
+} from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
 
@@ -40,7 +43,7 @@ async function findActiveTargets(skillName: string): Promise<string[]> {
 describe("Add Skill", () => {
   it("previews the Skill's name, description, Source and files before anything is installed", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "https://github.com/acme/pdf-tools");
@@ -62,7 +65,7 @@ describe("Add Skill", () => {
     sandbox.github.publish("acme/pdf-tools", {
       files: { ...pdfToolsFiles, "scripts/fill_form.py": "print('filling')" },
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/pdf-tools");
@@ -78,7 +81,7 @@ describe("Add Skill", () => {
   it("installs into the Targets the user keeps selected and shows the Skill in the Library", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
 
@@ -108,7 +111,7 @@ describe("Add Skill", () => {
 
   it("adds the Skill to the Library only when no Target is enabled yet", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
 
@@ -127,7 +130,7 @@ describe("Add Skill", () => {
   it("does not offer a previously enabled Target while it is paused by a Skills Folder clash", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(
       sandbox.launchEngineWithEnv({
         OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude"),
@@ -151,7 +154,7 @@ describe("Add Skill", () => {
     sandbox.github.publish("acme/notes", {
       files: { "SKILL.md": skillMarkdown("name: notes") },
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/notes");
@@ -171,7 +174,7 @@ describe("Add Skill", () => {
       "notes.md": "my notes, not a Skill",
     });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
 
@@ -197,7 +200,7 @@ describe("Add Skill", () => {
       "SKILL.md": "my own version",
     });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
 
@@ -226,7 +229,7 @@ describe("Add Skill", () => {
       "SKILL.md": "my own version",
     });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
 
@@ -250,7 +253,7 @@ describe("Add Skill", () => {
   });
 
   it("lets the user cancel out of Add Skill back to the Library", async () => {
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(await screen.findByRole("button", { name: "Add Skill" }));
@@ -281,7 +284,7 @@ describe("Library", () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
     let listCalls = 0;
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout({
       ...engine,
       listLibrarySkills: () => {
@@ -354,7 +357,7 @@ function skillChoice(name: string): HTMLElement {
 describe("Add Skill from a multi-skill Source", () => {
   it("offers a checklist of every Skill in the Source, with previews and script notices", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "https://github.com/acme/skills");
@@ -392,7 +395,7 @@ describe("Add Skill from a multi-skill Source", () => {
   it("installs only the Skills the user picks", async () => {
     await sandbox.enableTargets("claude-code");
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/skills");
 
@@ -419,7 +422,7 @@ describe("Add Skill from a multi-skill Source", () => {
   it("installs several picked Skills together", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/skills");
     const checklist = await screen.findByRole("group", {
@@ -447,7 +450,7 @@ describe("Add Skill from a multi-skill Source", () => {
       { "SKILL.md": "my own version" }
     );
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/skills");
     const checklist = await screen.findByRole("group", {
@@ -489,7 +492,7 @@ describe("Add Skill from a multi-skill Source", () => {
       "notes.md": "not a Skill",
     });
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/skills");
     const checklist = await screen.findByRole("group", { name: /^Skills in / });
@@ -540,7 +543,7 @@ describe("Add Skill from a multi-skill Source", () => {
       () => false
     );
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
     await user.click(
@@ -573,7 +576,7 @@ describe("Add Skill from a multi-skill Source", () => {
         "skills/broken/SKILL.md": skillMarkdown("name: broken"),
       },
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/skills");
@@ -600,7 +603,7 @@ describe("Add Skill from a multi-skill Source", () => {
         "skills/release-notes/SKILL.md": releaseNotesSkill,
       },
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/skills");
@@ -671,7 +674,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await engine.installSkills(
       skills.map(({ source }) => ({ source, targetIds: [] }))
     );
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/skills");
@@ -705,7 +708,7 @@ describe("Add Skill from a folder link on the default branch", () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
     renderLoadout(sandbox.launchEngine());
     await findSkill(
-      userEvent.setup(),
+      setupUser(),
       "https://github.com/acme/skills/tree/main/skills"
     );
 
@@ -717,7 +720,7 @@ describe("Add Skill from a folder link on the default branch", () => {
 
   it("previews only the Skill in a linked folder, with the repository's default branch", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(
@@ -738,7 +741,7 @@ describe("Add Skill from a folder link on the default branch", () => {
 
   it("shows repository and folder separately in the Library after installing a folder Skill", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(
@@ -758,7 +761,7 @@ describe("Add Skill from a folder link on the default branch", () => {
 
   it("explains that only the default branch is supported when given a tag or non-default branch link", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(
@@ -775,7 +778,7 @@ describe("Add Skill from a folder link on the default branch", () => {
 describe("Add Skill when the Library already has a Skill with that name", () => {
   it("says a Skill from the same Source is already in the Library instead of offering to install it again", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/pdf-tools");
@@ -798,7 +801,7 @@ describe("Add Skill when the Library already has a Skill with that name", () => 
         ),
       },
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "someone-else/pdf-tools");
@@ -829,7 +832,7 @@ describe("Add Skill when the Library already has a Skill with that name", () => 
         skills.map(({ source }) => ({ source, targetIds: [] }))
       );
     }
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await findSkill(user, "acme/skills");

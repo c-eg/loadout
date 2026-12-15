@@ -1,4 +1,3 @@
-import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within, waitFor } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
@@ -7,7 +6,11 @@ import {
   pdfToolsFiles,
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
-import { renderLoadout } from "../testing/render-loadout";
+import {
+  renderLoadout,
+  setupUser,
+  type UserEvent,
+} from "../testing/render-loadout";
 import { findManagedSkillRow } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
@@ -27,7 +30,7 @@ async function check(user: UserEvent) {
 describe("Library updates", () => {
   it("keeps confirmation open and shows only the latest scheduled result after cancellation", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
-    const user = userEvent.setup();
+    const user = setupUser();
     const engine = sandbox.launchEngine();
     const { finishScheduledCheck } = renderLoadout(engine);
     const row = await findManagedSkillRow("pdf-tools");
@@ -73,7 +76,7 @@ describe("Library updates", () => {
     const checking = new Promise<void>((resolve) => {
       finish = resolve;
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout({ ...engine, checkForUpdates: () => checking });
     await check(user);
     expect(screen.getByRole("status")).toHaveTextContent(
@@ -94,7 +97,7 @@ describe("Library updates", () => {
       []
     );
     sandbox.github.publish(repository, { files: pdfToolsFiles });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await check(user);
     expect(await screen.findByText("Source unavailable")).toBeVisible();
@@ -115,7 +118,7 @@ describe("Library updates", () => {
       await sandbox.installSkill(repository, pdfToolsFiles, []);
       if (problem === "offline") await sandbox.github.close();
       else sandbox.github.simulateRateLimit();
-      const user = userEvent.setup();
+      const user = setupUser();
       renderLoadout(sandbox.launchEngine());
       await check(user);
       const reason =
@@ -154,7 +157,7 @@ describe("Library updates", () => {
         "SKILL.md": skillMarkdown("name: other\ndescription: Also updated."),
       },
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await check(user);
     const updateAll = await screen.findByRole("button", { name: "Update All" });
@@ -187,7 +190,7 @@ describe("Library updates", () => {
     const { commitSha } = sandbox.github.publish(repository, {
       files: revised,
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await check(user);
     const row = within(

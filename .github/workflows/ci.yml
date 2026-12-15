@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   test:
-    name: Test (${{ matrix.os }})
+    name: Test (${{ matrix.os }}, ${{ matrix.suite }})
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -19,24 +19,47 @@ jobs:
         # Temporarily Windows-only while the repo is private (minutes cost & runner wait times).
         # Re-enable ubuntu-latest and macos-latest once the repo is public.
         os: [windows-latest]
+        suite: [check, e2e]
     runs-on: ${{ matrix.os }}
+    env:
+      HUSKY: "0"
+      npm_config_store_dir: ${{ runner.temp }}/pnpm-store
+      npm_config_manage_package_manager_versions: "false"
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - name: Download Electron binary
-        run: node --eval "require('electron')"
+      - name: Resolve package manager
+        id: pm
+        run: node scripts/ci-install.mjs spec
+      - name: Cache pnpm and store
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/pnpm
+            ${{ runner.temp }}/pnpm-store
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm.outputs.spec }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: |
+            pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm.outputs.spec }}-
+      - name: Install dependencies
+        env:
+          PNPM_DIR: ${{ runner.temp }}/pnpm
+        run: node scripts/ci-install.mjs
+      - name: Lint, format, typecheck, and unit tests
+        if: matrix.suite == 'check'
+        run: node scripts/run-checks.mjs check
+      - name: Download Electron binary and build
+        if: matrix.suite == 'e2e'
+        run: node scripts/run-checks.mjs prepare-e2e
       - name: Allow Electron's sandbox on Ubuntu
-        if: runner.os == 'Linux'
+        if: matrix.suite == 'e2e' && runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Electron smoke test
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm test:e2e
+        if: matrix.suite == 'e2e' && runner.os == 'Linux'
+        run: xvfb-run --auto-servernum node node_modules/@playwright/test/cli.js test
       - name: Electron smoke test
-        if: runner.os != 'Linux'
-        run: pnpm test:e2e
+        if: matrix.suite == 'e2e' && runner.os != 'Linux'
+        run: node node_modules/@playwright/test/cli.js test

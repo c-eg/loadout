@@ -1,15 +1,14 @@
-import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
-import { renderLoadout } from "../testing/render-loadout";
+import { renderLoadout, setupUser } from "../testing/render-loadout";
 import { waitForSwitch } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 
 async function openSettings() {
-  const user = userEvent.setup();
+  const user = setupUser();
   const copyGitHubCode = vi
     .fn<() => Promise<void>>()
     .mockResolvedValue(undefined);
@@ -55,7 +54,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
 });
 
 it("keeps auto-apply off if the setting can't be saved", async () => {
-  const user = userEvent.setup();
+  const user = setupUser();
   renderLoadout({
     ...sandbox.launchEngine(),
     async setUpdateSettings() {
@@ -90,10 +89,16 @@ describe("GitHub in Settings", () => {
     expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
   });
   it("prompts for a new sign-in after GitHub revokes access", async () => {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+    });
     sandbox.account.device.interval = 1;
     const { click, user } = await openSettings();
     await click("Sign in with GitHub");
-    await screen.findByText(/Signed in as @octocat/, {}, { timeout: 3000 });
+    await screen.findByText("WDJB-MJHT");
+    await vi.advanceTimersByTimeAsync(1000);
+    await screen.findByText(/Signed in as @octocat/);
     sandbox.github.revokeAccess();
     await click("Library");
     await click("Add Skill");
@@ -127,19 +132,26 @@ describe("GitHub in Settings", () => {
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
   });
   it("clears an expired code and offers a new sign-in", async () => {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+    });
     sandbox.account.device.expires_in = 1;
     const { click } = await openSettings();
     await click("Sign in with GitHub");
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
-    expect(
-      await screen.findByRole("alert", {}, { timeout: 3000 })
-    ).toHaveTextContent(/code expired/i);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/code expired/i);
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Sign in with GitHub" })
     ).toBeEnabled();
   });
   it("shows and copies the code, opens GitHub, installs a private Skill and signs out", async () => {
+    vi.useFakeTimers({
+      shouldAdvanceTime: true,
+      toFake: ["Date", "setTimeout", "clearTimeout"],
+    });
     sandbox.github.publish("acme/private", {
       private: true,
       files: pdfToolsFiles,
@@ -153,9 +165,8 @@ describe("GitHub in Settings", () => {
     expect(copyGitHubCode).toHaveBeenCalledWith();
     await click("Open GitHub in browser");
     expect(openGitHubVerification).toHaveBeenCalledWith();
-    expect(
-      await screen.findByText(/Signed in as @octocat/, {}, { timeout: 3000 })
-    ).toBeVisible();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await screen.findByText(/Signed in as @octocat/)).toBeVisible();
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
     await click("Library");
     await click("Add Skill");

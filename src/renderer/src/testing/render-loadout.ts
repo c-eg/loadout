@@ -1,3 +1,4 @@
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { render } from "@testing-library/vue";
 import type { CoreEngine } from "../../../core/api";
 import type {
@@ -6,6 +7,16 @@ import type {
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
 import { loadoutBridgeKey } from "../loadout-bridge";
+
+export type { UserEvent };
+
+/**
+ * Disables user-event's default `delay: 0` (`setTimeout(..., 0)` per keystroke),
+ * which Windows rounds up to its ~15.6ms timer tick and stalls typing tests.
+ */
+export function setupUser(): UserEvent {
+  return userEvent.setup({ delay: null });
+}
 
 export function renderLoadout(
   bridge: CoreEngine & Partial<LoadoutBridge>

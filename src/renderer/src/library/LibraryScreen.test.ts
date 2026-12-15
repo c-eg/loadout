@@ -1,12 +1,11 @@
 import { readdir } from "node:fs/promises";
-import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
-import { renderLoadout } from "../testing/render-loadout";
+import { renderLoadout, setupUser } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
 
@@ -21,7 +20,7 @@ describe("turning a Skill on or off per Target", () => {
       "claude-code",
       "cursor",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     const row = await findManagedSkillRow("pdf-tools");
@@ -43,7 +42,7 @@ describe("turning a Skill on or off per Target", () => {
   it("keeps a parked Skill in the Library and turns it on in a Target from its row", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     const row = await findManagedSkillRow("pdf-tools");
@@ -67,7 +66,7 @@ describe("turning a Skill on or off per Target", () => {
     const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "my own version",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -104,7 +103,7 @@ describe("turning a Skill on or off per Target", () => {
     const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "my own version",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -130,7 +129,7 @@ describe("turning a Skill on or off per Target", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     const row = await findManagedSkillRow("pdf-tools");
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {
@@ -155,7 +154,7 @@ describe("when a change can't be made", () => {
       "claude-code",
       "cursor",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout({
       ...sandbox.launchEngine(),
       setSkillActiveInTarget: () =>
@@ -183,7 +182,7 @@ describe("when a change can't be made", () => {
     await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout({
       ...sandbox.launchEngine(),
       openUnmanagedSkillFolder: () =>
@@ -206,7 +205,7 @@ describe("removing a Skill from the Library", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -239,7 +238,7 @@ describe("removing a Skill from the Library", () => {
       "claude-code",
       "cursor",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -276,7 +275,7 @@ describe("removing a Skill from the Library", () => {
       "cursor",
     ]);
     await sandbox.launchEngine().setTargetEnabled("cursor", false);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -296,7 +295,7 @@ describe("removing a Skill from the Library", () => {
 
   it("explains that a parked Skill has no copies to remove", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -343,7 +342,7 @@ describe("Unmanaged Skills", () => {
     const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     const row = within(await findUnmanagedSkills()).getByRole("listitem", {
@@ -359,7 +358,7 @@ describe("Unmanaged Skills", () => {
     const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     const removeButton = within(
       within(await findUnmanagedSkills()).getByRole("listitem", {

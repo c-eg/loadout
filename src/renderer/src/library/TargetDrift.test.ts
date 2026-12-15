@@ -1,12 +1,15 @@
 import { readdir, rm } from "node:fs/promises";
-import userEvent from "@testing-library/user-event";
-import { screen, within } from "@testing-library/vue";
-import { describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/vue";
+import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
-import { renderLoadout } from "../testing/render-loadout";
+import {
+  renderLoadout,
+  setupUser,
+  type UserEvent,
+} from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
 
@@ -24,14 +27,16 @@ async function editCursorCopy() {
 
 async function expectCopyNoticeCleared(targetName: string) {
   const row = await findManagedSkillRow("pdf-tools");
-  await vi.waitFor(() =>
-    expect(
-      within(row).queryByRole("group", { name: `pdf-tools in ${targetName}` })
-    ).not.toBeInTheDocument()
+  await waitFor(
+    () =>
+      expect(
+        within(row).queryByRole("group", { name: `pdf-tools in ${targetName}` })
+      ).not.toBeInTheDocument(),
+    { container: row }
   );
 }
 
-async function turnOffInCursor(user: ReturnType<typeof userEvent.setup>) {
+async function turnOffInCursor(user: UserEvent) {
   await user.click(
     within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
       name: "Cursor",
@@ -97,7 +102,7 @@ describe("resolving a Modified copy", () => {
   it("discards its changes by replacing it with the Library copy once the user confirms", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -124,7 +129,7 @@ describe("resolving a Modified copy", () => {
   it("stops managing it and lists it as an Unmanaged Skill when the user keeps the local copy", async () => {
     await installInClaudeCodeAndCursor();
     const edited = await editCursorCopy();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -151,7 +156,7 @@ describe("resolving a Modified copy", () => {
   it("leaves it as it is when the user cancels Discard changes", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -177,7 +182,7 @@ describe("resolving a Missing copy", () => {
   it("badges a copy deleted outside Loadout as Missing and re-copies it from the Library on Restore", async () => {
     await installInClaudeCodeAndCursor();
     await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     const notice = await findCopyNotice("Cursor");
@@ -196,7 +201,7 @@ describe("resolving a Missing copy", () => {
   it("turns the Skill off in that Target on Turn off for this Target", async () => {
     await installInClaudeCodeAndCursor();
     await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
@@ -217,7 +222,7 @@ describe("resolving a Missing copy", () => {
 describe("turning a Skill off where its copy has local changes", () => {
   it("warns even when the copy changed after the Library was opened, and keeps it when the user cancels", async () => {
     await installInClaudeCodeAndCursor();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
     await findManagedSkillRow("pdf-tools");
     const edited = await editCursorCopy();
@@ -241,7 +246,7 @@ describe("turning a Skill off where its copy has local changes", () => {
   it("deletes the copy and its changes only when the user confirms", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     const warning = await turnOffInCursor(user);
@@ -263,7 +268,7 @@ describe("turning a Skill off where its copy has local changes", () => {
   it("keeps the local copy as an Unmanaged Skill when the user chooses to", async () => {
     await installInClaudeCodeAndCursor();
     const edited = await editCursorCopy();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     const warning = await turnOffInCursor(user);
@@ -291,7 +296,7 @@ describe("removing a Skill from the Library while a copy has local changes", () 
   it("warns that the Modified copy stays on disk, and leaves it there as an Unmanaged Skill", async () => {
     await installInClaudeCodeAndCursor();
     const edited = await editCursorCopy();
-    const user = userEvent.setup();
+    const user = setupUser();
     renderLoadout(sandbox.launchEngine());
 
     await user.click(

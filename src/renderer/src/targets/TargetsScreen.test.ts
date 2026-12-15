@@ -1,8 +1,7 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import userEvent from "@testing-library/user-event";
-import { screen, within } from "@testing-library/vue";
-import { describe, expect, it, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/vue";
+import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
@@ -10,18 +9,16 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { waitForSwitch } from "../testing/loadout-queries";
-import { renderLoadout } from "../testing/render-loadout";
+import { renderLoadout, setupUser } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
 
 async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   const rendered = renderLoadout(bridge);
-  await userEvent
-    .setup()
-    .click(screen.getByRole("button", { name: "Targets" }));
+  await setupUser().click(screen.getByRole("button", { name: "Targets" }));
   // The Targets screen looks for AI tools only after the Library screen's
   // first look, which can take over a second on a busy CI runner.
-  await vi.waitFor(
+  await waitFor(
     () =>
       expect(
         screen.queryByText("Looking for AI tools on this computer…")
@@ -63,7 +60,7 @@ describe("Targets screen", () => {
 
   it("enables a detected Target and keeps it enabled after Loadout restarts", async () => {
     await sandbox.installAiTool("claude-code");
-    const user = userEvent.setup();
+    const user = setupUser();
     const { unmount } = await openTargetsScreen();
 
     const claudeCodeSwitch = await screen.findByRole("switch", {
@@ -82,7 +79,7 @@ describe("Targets screen", () => {
 
   it("leaves the switch as it was and explains why when a choice cannot be saved", async () => {
     await sandbox.installAiTool("claude-code");
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen({
       ...sandbox.launchEngine(),
       setTargetEnabled: () => Promise.reject(new Error("the disk is full")),
@@ -103,7 +100,7 @@ describe("Targets screen", () => {
     await sandbox.installAiTool("claude-code");
     const engine = sandbox.launchEngine();
     let attempts = 0;
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen({
       ...engine,
       setTargetEnabled: (targetId, enabled) => {
@@ -129,7 +126,7 @@ describe("Targets screen", () => {
 
   it("disables a Target holding no Managed Skills without asking", async () => {
     await sandbox.enableTargets("claude-code");
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen();
 
     await user.click(
@@ -145,7 +142,7 @@ describe("Targets screen", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     const { unmount } = await openTargetsScreen();
 
     await user.click(
@@ -192,7 +189,7 @@ describe("Targets screen", () => {
     });
     const skillsFolder = sandbox.skillsFolderOf("claude-code");
     const before = await filesIn(skillsFolder);
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen();
 
     await user.click(
@@ -239,7 +236,7 @@ describe("Targets screen", () => {
     await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen();
 
     await user.click(
@@ -271,7 +268,7 @@ describe("Targets screen", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen({
       ...sandbox.launchEngine(),
       removeManagedSkillsFromTarget: () =>
@@ -310,7 +307,7 @@ describe("Targets screen", () => {
     await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen();
     const row = await screen.findByRole("listitem", { name: "Claude Code" });
 
@@ -339,7 +336,7 @@ describe("Targets screen", () => {
   it("offers Remove all managed skills only on enabled Targets holding Managed Skills", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-    const user = userEvent.setup();
+    const user = setupUser();
     let { unmount } = await openTargetsScreen();
     const cursorRow = await screen.findByRole("listitem", { name: "Cursor" });
     const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
@@ -389,7 +386,7 @@ describe("Targets screen", () => {
 
   it("opens the disable confirmation modal instead of silently disabling when a Skill was installed after Targets opened", async () => {
     await sandbox.enableTargets("claude-code");
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen();
 
     // Simulate an in-flight install finishing after Targets mounted with 0 skills.
@@ -415,7 +412,7 @@ describe("Targets screen", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const user = userEvent.setup();
+    const user = setupUser();
     await openTargetsScreen();
 
     await user.click(

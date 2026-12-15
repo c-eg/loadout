@@ -1,5 +1,5 @@
-import { screen, within } from "@testing-library/vue";
-import { expect, vi } from "vitest";
+import { screen, waitFor, within } from "@testing-library/vue";
+import { expect } from "vitest";
 
 /**
  * Scoped to the Library's Skills list because the Add Skill picker also
@@ -21,12 +21,15 @@ export async function waitForSwitch(
   state: "on" | "off",
   container: HTMLElement = document.body
 ) {
-  await vi.waitFor(() => {
-    const targetSwitch = within(container).getByRole("switch", { name });
-    if (state === "on") {
-      expect(targetSwitch).toBeChecked();
-    } else {
-      expect(targetSwitch).not.toBeChecked();
-    }
-  });
+  await waitFor(
+    () => {
+      const targetSwitch = within(container).getByRole("switch", { name });
+      if (state === "on") {
+        expect(targetSwitch).toBeChecked();
+      } else {
+        expect(targetSwitch).not.toBeChecked();
+      }
+    },
+    { container }
+  );
 }
