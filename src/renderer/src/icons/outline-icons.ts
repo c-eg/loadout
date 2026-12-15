@@ -37,7 +37,6 @@ export const outlineIcons = {
     "M10 11v6",
     "M14 11v6",
   ],
-  more: [circle(5, 12, 1), circle(12, 12, 1), circle(19, 12, 1)],
   "chevron-right": ["m9 6 6 6-6 6"],
   modified: ["M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16Z", "m13.5 6.5 4 4"],
   missing: [circle(12, 12, 9), "m5.6 5.6 12.8 12.8"],

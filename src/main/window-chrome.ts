@@ -15,21 +15,24 @@ const themes = {
 };
 // Fully transparent overlays fall back to an opaque one on some Linux desktops.
 const transparentOverlay = "#01000000";
-const trafficLightHeight = 16;
-const trafficLightInset = 16;
+// macOS fixes the traffic lights' size, whatever the page's zoom.
+const trafficLights = { x: 16, width: 54, height: 16 };
+
+// Each Loadout window's way of fitting its native chrome to the page again.
+const refits = new WeakMap<BaseWindow, () => void>();
 
 function currentTheme() {
   return nativeTheme.shouldUseDarkColors ? themes.dark : themes.light;
 }
 
 // The top bar is sized in CSS pixels, so it grows and shrinks with page zoom.
-function windowControls(platform: DesktopPlatform, zoomFactor: number) {
+function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
   const barHeight = topBarHeight * zoomFactor;
   if (platform === "darwin") {
     return {
       trafficLightPosition: {
-        x: trafficLightInset,
-        y: Math.round((barHeight - trafficLightHeight) / 2),
+        x: trafficLights.x,
+        y: Math.round((barHeight - trafficLights.height) / 2),
       },
     };
   }
@@ -42,81 +45,88 @@ function windowControls(platform: DesktopPlatform, zoomFactor: number) {
   };
 }
 
-function fitWindowChrome(window: BrowserWindow, platform: DesktopPlatform) {
-  window.setBackgroundColor(currentTheme().background);
-  const controls = windowControls(platform, window.webContents.getZoomFactor());
-  if (controls.trafficLightPosition) {
-    window.setWindowButtonPosition(controls.trafficLightPosition);
-  } else {
-    window.setTitleBarOverlay(controls.titleBarOverlay);
-  }
-}
-
 export function createLoadoutWindow(
   options: BrowserWindowConstructorOptions,
   platform: DesktopPlatform
 ): BrowserWindow {
   const window = new BrowserWindow({
     ...options,
-    ...windowControls(platform, 1),
+    ...windowControlOptions(platform, 1),
     titleBarStyle: platform === "darwin" ? "hiddenInset" : "hidden",
     backgroundColor: currentTheme().background,
   });
   // The top bar replaces the menu bar. Its shortcuts still work while hidden.
   if (platform !== "darwin") window.setMenuBarVisibility(false);
-  const fit = () => fitWindowChrome(window, platform);
+  const contents = window.webContents;
+
+  // Tells the top bar where the traffic lights end in its zoomed pixels, as
+  // env(titlebar-area-x) does for the overlay on Windows and Linux.
+  let trafficLightsEnd: Promise<string | undefined> | undefined;
+  function showTrafficLightsEnd(zoomFactor: number) {
+    const end = Math.round(
+      (trafficLights.x + trafficLights.width) / zoomFactor
+    );
+    const previous = trafficLightsEnd;
+    trafficLightsEnd = contents
+      .insertCSS(`:root { --traffic-lights-end: ${end}px; }`)
+      .catch(() => undefined);
+    void previous?.then((key) =>
+      key ? contents.removeInsertedCSS(key).catch(() => {}) : undefined
+    );
+  }
+
+  function refit() {
+    window.setBackgroundColor(currentTheme().background);
+    const zoomFactor = contents.getZoomFactor();
+    const controls = windowControlOptions(platform, zoomFactor);
+    if (controls.titleBarOverlay) {
+      window.setTitleBarOverlay(controls.titleBarOverlay);
+      return;
+    }
+    window.setWindowButtonPosition(controls.trafficLightPosition);
+    showTrafficLightsEnd(zoomFactor);
+  }
+
+  refits.set(window, refit);
   // Chromium can restore an earlier zoom level for the page.
-  window.webContents.on("did-finish-load", fit);
-  nativeTheme.on("updated", fit);
-  window.once("closed", () => nativeTheme.off("updated", fit));
+  contents.on("did-finish-load", refit);
+  nativeTheme.on("updated", refit);
+  window.once("closed", () => nativeTheme.off("updated", refit));
   return window;
 }
 
-function zoomItems(platform: DesktopPlatform): MenuItemConstructorOptions[] {
-  // Same steps and shortcuts as Electron's zoom roles, which can't tell
-  // Loadout to move the window controls.
-  function zoom(change: (level: number) => number) {
-    return (_item: unknown, window: BaseWindow | undefined) => {
-      if (!(window instanceof BrowserWindow)) return;
-      window.webContents.zoomLevel = change(window.webContents.zoomLevel);
-      fitWindowChrome(window, platform);
-    };
-  }
-  return [
-    {
-      label: "Actual Size",
-      accelerator: "CommandOrControl+0",
-      click: zoom(() => 0),
-    },
-    {
-      label: "Zoom In",
-      accelerator: "CommandOrControl+Plus",
-      click: zoom((level) => level + 0.5),
-    },
-    {
-      label: "Zoom Out",
-      accelerator: "CommandOrControl+-",
-      click: zoom((level) => level - 0.5),
-    },
-  ];
+function zoom(change: (level: number) => number) {
+  return (_item: unknown, window: BaseWindow | undefined) => {
+    if (!(window instanceof BrowserWindow)) return;
+    window.webContents.zoomLevel = change(window.webContents.zoomLevel);
+    refits.get(window)?.();
+  };
 }
+
+// Same steps and shortcuts as Electron's zoom roles, which can't tell Loadout
+// to fit the window controls to the zoomed top bar.
+const zoomItems: MenuItemConstructorOptions[] = [
+  {
+    label: "Actual Size",
+    accelerator: "CommandOrControl+0",
+    click: zoom(() => 0),
+  },
+  {
+    label: "Zoom In",
+    accelerator: "CommandOrControl+Plus",
+    click: zoom((level) => level + 0.5),
+  },
+  {
+    label: "Zoom Out",
+    accelerator: "CommandOrControl+-",
+    click: zoom((level) => level - 0.5),
+  },
+];
 
 export function applicationMenuTemplate(
   platform: DesktopPlatform,
   { developerTools = false } = {}
 ): MenuItemConstructorOptions[] {
-  const edit: MenuItemConstructorOptions = {
-    label: "Edit",
-    submenu: [
-      { role: "undo" },
-      { role: "redo" },
-      { type: "separator" },
-      { role: "cut" },
-      { role: "copy" },
-      { role: "paste" },
-      { role: "selectAll" },
-    ],
-  };
   const view: MenuItemConstructorOptions = {
     label: "View",
     submenu: [
@@ -128,13 +138,13 @@ export function applicationMenuTemplate(
             { type: "separator" },
           ] as const)
         : []),
-      ...zoomItems(platform),
+      ...zoomItems,
       ...(platform === "darwin"
         ? ([{ type: "separator" }, { role: "togglefullscreen" }] as const)
         : []),
     ],
   };
   return platform === "darwin"
-    ? [{ role: "appMenu" }, edit, view, { role: "windowMenu" }]
-    : [edit, view];
+    ? [{ role: "appMenu" }, { role: "editMenu" }, view, { role: "windowMenu" }]
+    : [{ role: "editMenu" }, view];
 }

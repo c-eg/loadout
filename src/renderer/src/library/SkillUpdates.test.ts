@@ -5,6 +5,7 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
   pdfToolsFiles,
+  revisedPdfToolsFiles,
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
@@ -12,11 +13,7 @@ import { findManagedSkillRow } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
-const revised = {
-  "SKILL.md": skillMarkdown(
-    "name: pdf-tools\ndescription: Updated instructions."
-  ),
-};
+const revised = revisedPdfToolsFiles;
 
 async function check(user: UserEvent) {
   await user.click(

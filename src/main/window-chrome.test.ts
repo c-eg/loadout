@@ -10,6 +10,7 @@ import {
   type TitleBarOverlay,
 } from "electron";
 import { describe, expect, it, vi } from "vitest";
+import type { DesktopPlatform } from "../shared/window-chrome";
 import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
 
 vi.mock("electron", () => ({
@@ -26,8 +27,17 @@ vi.mock("electron", () => ({
     private menuBarVisible = true;
     readonly webContents = Object.assign(new EventEmitter(), {
       zoomLevel: 0,
+      insertedCss: new Map<string, string>(),
       getZoomFactor() {
         return 1.2 ** this.zoomLevel;
+      },
+      async insertCSS(css: string) {
+        const key = `css-${this.insertedCss.size}-${Math.random()}`;
+        this.insertedCss.set(key, css);
+        return key;
+      },
+      async removeInsertedCSS(key: string) {
+        this.insertedCss.delete(key);
       },
     });
     constructor(options: BrowserWindowConstructorOptions) {
@@ -67,9 +77,10 @@ vi.mock("electron", () => ({
 type RecordingWindow = BrowserWindow & {
   options: BrowserWindowConstructorOptions;
   titleBarOverlay(): TitleBarOverlay | undefined;
+  webContents: { insertedCss: Map<string, string> };
 };
 
-function openWindow(platform: "darwin" | "win32" | "linux") {
+function openWindow(platform: DesktopPlatform) {
   return createLoadoutWindow({}, platform) as RecordingWindow;
 }
 
@@ -175,6 +186,21 @@ describe("Loadout window chrome", () => {
     }
   );
 
+  it("keeps the top bar's content clear of the macOS traffic lights as the page zooms", async () => {
+    const window = openWindow("darwin");
+    const insertedCss = () => [...window.webContents.insertedCss.values()];
+    window.webContents.emit("did-finish-load");
+    await vi.waitFor(() =>
+      expect(insertedCss()).toEqual([":root { --traffic-lights-end: 70px; }"])
+    );
+    const menu = applicationMenuTemplate("darwin");
+    chooseMenuItem(menu, "Zoom Out", window);
+    chooseMenuItem(menu, "Zoom Out", window);
+    await vi.waitFor(() =>
+      expect(insertedCss()).toEqual([":root { --traffic-lights-end: 84px; }"])
+    );
+  });
+
   it("realigns the window controls with a zoom level the page keeps after loading", () => {
     const window = openWindow("linux");
     window.webContents.zoomLevel = 1;
@@ -184,14 +210,14 @@ describe("Loadout window chrome", () => {
 });
 
 describe("application menu", () => {
-  const editRoles = ["undo", "redo", "cut", "copy", "paste", "selectAll"];
-
   it.each(["win32", "linux"] as const)(
     "keeps edit and zoom shortcuts on %s without a visible File, Window or Help menu",
     (platform) => {
       const template = applicationMenuTemplate(platform);
-      expect(template.map((menu) => menu.label)).toEqual(["Edit", "View"]);
-      expect(roles(template)).toEqual(expect.arrayContaining(editRoles));
+      expect(template.map((menu) => menu.role ?? menu.label)).toEqual([
+        "editMenu",
+        "View",
+      ]);
       expect(
         menuItems(template).flatMap((item) => item.accelerator ?? [])
       ).toEqual(
@@ -206,11 +232,13 @@ describe("application menu", () => {
 
   it("keeps the standard macOS application, Edit, View and Window menus", () => {
     const template = applicationMenuTemplate("darwin");
-    expect(template[0]?.role).toBe("appMenu");
-    expect(template.at(-1)?.role).toBe("windowMenu");
-    expect(roles(template)).toEqual(
-      expect.arrayContaining([...editRoles, "togglefullscreen"])
-    );
+    expect(template.map((menu) => menu.role ?? menu.label)).toEqual([
+      "appMenu",
+      "editMenu",
+      "View",
+      "windowMenu",
+    ]);
+    expect(roles(template)).toContain("togglefullscreen");
   });
 
   it("offers reload and developer tools only to unpackaged builds", () => {

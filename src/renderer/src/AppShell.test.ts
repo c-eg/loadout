@@ -5,22 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import {
   pdfToolsFiles,
-  skillMarkdown,
+  pdfToolsLocalChange,
+  revisedPdfToolsFiles,
 } from "../../core/testing/skill-fixtures";
 import { findManagedSkillRow, waitForSwitch } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
 
 const sandbox = useCoreSandbox();
-
-function publishPdfToolsUpdate() {
-  sandbox.github.publish("acme/pdf-tools", {
-    files: {
-      "SKILL.md": skillMarkdown(
-        "name: pdf-tools\ndescription: Updated instructions."
-      ),
-    },
-  });
-}
 
 function tab(name: string) {
   return within(screen.getByRole("navigation", { name: "Main" })).getByRole(
@@ -29,12 +20,14 @@ function tab(name: string) {
   );
 }
 
-async function installWithEditedCursorCopy() {
+function publishPdfToolsUpdate() {
+  sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+}
+
+async function installWithModifiedCursorCopy() {
   await sandbox.enableTargets("cursor");
   await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-  await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-    "reference/forms.md": "# My own form notes",
-  });
+  await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
 }
 
 const crispOutline = {
@@ -101,11 +94,32 @@ describe("switching screens", () => {
       )
     ).not.toBeChecked();
   });
+
+  it("shows a Target enabled while Add Skill was open once the user cancels it", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const { user, show, click } = openLoadout();
+    await findManagedSkillRow("pdf-tools");
+    await click("Add Skill");
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await waitForSwitch("Enable Claude Code", "on");
+    await show("Library");
+    await click("Cancel");
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Claude Code" }
+      )
+    ).not.toBeChecked();
+  });
 });
 
 describe("tab attention dots", () => {
-  it("marks the Library tab while a copy changed outside Loadout or a Skill has an update", async () => {
-    await installWithEditedCursorCopy();
+  it("marks the Library tab while a Skill has Drift or an update", async () => {
+    await installWithModifiedCursorCopy();
     const { user } = openLoadout();
     const row = await findManagedSkillRow("pdf-tools");
     expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
@@ -125,8 +139,8 @@ describe("tab attention dots", () => {
     );
   });
 
-  it("clears the Library tab's dot when a change on the Targets screen resolves it", async () => {
-    await installWithEditedCursorCopy();
+  it("clears the Library tab's dot when a change on the Targets screen resolves the Drift", async () => {
+    await installWithModifiedCursorCopy();
     const { user, show } = openLoadout();
     await findManagedSkillRow("pdf-tools");
     expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
@@ -161,9 +175,7 @@ describe("icons", () => {
       "claude-code",
       "cursor",
     ]);
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      "reference/forms.md": "# My own form notes",
-    });
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     await rm(sandbox.skillFolderIn("claude-code", "pdf-tools"), {
       recursive: true,
     });

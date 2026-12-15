@@ -123,9 +123,10 @@ h2 {
   overflow: hidden;
 }
 
-/* Inset traffic lights sit at the left end of the top bar. */
+/* Inset traffic lights sit at the left end of the top bar. The main process
+   reports where they end, since page zoom doesn't resize them. */
 .app-shell[data-platform="darwin"] {
-  --top-bar-start: 84px;
+  --top-bar-start: calc(var(--traffic-lights-end, 70px) + 14px);
   --top-bar-end: 16px;
 }
 
@@ -150,7 +151,6 @@ h2 {
   letter-spacing: 0.02em;
 }
 
-.app-name,
 .app-nav-link {
   -webkit-app-region: no-drag;
 }

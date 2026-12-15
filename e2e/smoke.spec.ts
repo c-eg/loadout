@@ -39,6 +39,7 @@ import {
   removeAllManagedSkills,
   setSwitch,
   setTargetEnabled,
+  showScreen,
   withFullHeightPage,
 } from "./loadout-ui";
 
@@ -276,9 +277,9 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   expect(await topBar.boundingBox()).toMatchObject({ y: 0, height: 44 });
   expect(await content.boundingBox()).toMatchObject({ y: 44, height: 436 });
   // The unfinished Add Skill flow is still open in the Library.
-  await tabs.getByRole("button", { name: "Library" }).click();
+  await showScreen(window, "Library");
   await expect(source).toHaveValue("acme/pdf-tools");
-  await tabs.getByRole("button", { name: "Targets" }).click();
+  await showScreen(window, "Targets");
   expect(await content.evaluate((region) => region.scrollTop)).toBe(scrolled);
 
   const fullHeight = await content.evaluate(

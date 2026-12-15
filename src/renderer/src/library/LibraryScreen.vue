@@ -543,6 +543,8 @@ function cancelAdding() {
     overview: state.value.overview,
     activity: idle,
   };
+  // Other screens may have changed the Library while Add Skill was open.
+  void refreshOverview();
 }
 
 async function onSkillsAdded() {

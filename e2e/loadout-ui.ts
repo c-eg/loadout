@@ -5,6 +5,17 @@
 // avoid Playwright Test's `expect`, which needs the test runner.
 import type { Locator, Page } from "@playwright/test";
 
+/**
+ * Switches to a screen from the top bar. Screens keep what the user left open,
+ * such as an unfinished Add Skill flow, so this waits for nothing on them.
+ */
+export function showScreen(page: Page, name: string): Promise<void> {
+  return page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("button", { name })
+    .click();
+}
+
 // Each screen shows its heading at once and its content only after loading, so
 // wait for the loading message to go as well.
 async function openScreen(
@@ -12,10 +23,7 @@ async function openScreen(
   name: string,
   loadingMessage: string
 ): Promise<void> {
-  await page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name })
-    .click();
+  await showScreen(page, name);
   await page.getByRole("heading", { name, exact: true }).waitFor();
   await page.getByText(loadingMessage).waitFor({ state: "hidden" });
 }
@@ -41,13 +49,13 @@ export async function withFullHeightPage<T>(
   page: Page,
   capture: () => Promise<T>
 ): Promise<T> {
-  const unpin = await page.addStyleTag({
+  const fullHeightStyle = await page.addStyleTag({
     content: ".app-shell, .app-content { height: auto; overflow: visible; }",
   });
   try {
     return await capture();
   } finally {
-    await unpin.evaluate((style) => style.remove());
+    await fullHeightStyle.evaluate((style) => style.remove());
   }
 }
 
