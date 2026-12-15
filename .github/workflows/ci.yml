@@ -22,7 +22,7 @@ jobs:
         # Temporarily Windows-only while the repo is private (minutes cost & runner wait times).
         # Re-enable ubuntu-latest and macos-latest once the repo is public.
         os: [windows-latest]
-        suite: [unit-core, unit-renderer, e2e-1, e2e-2]
+        suite: [unit, e2e]
         include:
           - os: ubuntu-latest
             suite: static
@@ -32,71 +32,23 @@ jobs:
       npm_config_manage_package_manager_versions: "false"
     steps:
       - uses: actions/checkout@v7
-        if: runner.os != 'Windows'
         with:
           persist-credentials: false
-      # On Windows, actions/checkout spends ~10-12s (including post-job cleanup)
-      # running git/MSYS2 submodule-foreach calls for a ~620 KB repo, and
-      # running the runner's default Node 22 adds a ~2.5s cold start. Fetch the
-      # exact commit tarball directly and locate cached Node 24 in one pwsh step.
-      - name: Fetch source and resolve Node 24
-        id: pm-win
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $ErrorActionPreference = "Stop"
-          Get-ChildItem -Force | Remove-Item -Recurse -Force
-          $tar = Join-Path $env:RUNNER_TEMP "repo.tar.gz"
-          & C:\Windows\System32\curl.exe -fsSL --retry 3 --retry-delay 1 `
-            -H "Authorization: Bearer $env:GH_TOKEN" `
-            -H "Accept: application/vnd.github+json" `
-            "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/tarball/$env:GITHUB_SHA" `
-            -o $tar
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & C:\Windows\System32\tar.exe -xzf $tar --strip-components=1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item $tar
-          $spec = ((Get-Content package.json -Raw | ConvertFrom-Json).packageManager -split '\+')[0]
-          Add-Content $env:GITHUB_OUTPUT "spec=$spec"
-          $arch = $env:RUNNER_ARCH.ToLowerInvariant()
-          $nodeRoot = Join-Path $env:RUNNER_TOOL_CACHE "node"
-          $dir = if (Test-Path $nodeRoot) {
-            Get-ChildItem $nodeRoot -Directory |
-              Where-Object {
-                $_.Name -match '^24\.\d+\.\d+$' -and
-                (Test-Path (Join-Path $_.FullName "$arch.complete")) -and
-                (Test-Path (Join-Path $_.FullName "$arch\node.exe"))
-              } |
-              Sort-Object { [version]$_.Name } -Descending |
-              Select-Object -First 1 -ExpandProperty FullName
-          }
-          if ($dir) {
-            $bin = Join-Path $dir $arch
-            Add-Content $env:GITHUB_PATH $bin
-            Add-Content $env:GITHUB_OUTPUT "node_found=true"
-            Write-Output "Using cached Node at $bin"
-          } else {
-            Add-Content $env:GITHUB_OUTPUT "node_found=false"
-          }
-      - name: Resolve Node and package manager
-        id: pm-posix
-        if: runner.os != 'Windows'
-        run: node scripts/ci-install.mjs spec 24
       - uses: actions/setup-node@v7
-        if: steps.pm-win.outputs.node_found != 'true' && steps.pm-posix.outputs.node_found != 'true'
         with:
           node-version: 24
+      - name: Resolve package manager
+        id: pm
+        run: node scripts/ci-install.mjs spec
       - name: Cache pnpm and store
         uses: actions/cache@v6
         with:
           path: |
             ${{ runner.temp }}/pnpm
             ${{ runner.temp }}/pnpm-store
-          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm-win.outputs.spec || steps.pm-posix.outputs.spec }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm.outputs.spec }}-${{ hashFiles('pnpm-lock.yaml') }}
           restore-keys: |
-            pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm-win.outputs.spec || steps.pm-posix.outputs.spec }}-
+            pnpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.pm.outputs.spec }}-
       - name: Install dependencies
         env:
           PNPM_DIR: ${{ runner.temp }}/pnpm
@@ -105,30 +57,22 @@ jobs:
       - name: Lint, format, and typecheck
         if: matrix.suite == 'static'
         run: node scripts/run-checks.mjs static
+      # Run core/main single-worker on Windows to avoid NTFS contention across temp sandboxes.
       - name: Core and main unit tests
-        if: matrix.suite == 'unit-core'
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
+        if: matrix.suite == 'unit'
         run: node node_modules/vitest/vitest.mjs run --project core --project main ${{ runner.os == 'Windows' && '--maxWorkers=1' || '' }}
       - name: Renderer unit tests
-        if: matrix.suite == 'unit-renderer'
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
+        if: matrix.suite == 'unit'
         run: node node_modules/vitest/vitest.mjs run --project renderer
       - name: Download Electron binary and build
-        if: startsWith(matrix.suite, 'e2e-')
+        if: matrix.suite == 'e2e'
         run: node scripts/run-checks.mjs prepare-e2e
       - name: Allow Electron's sandbox on Ubuntu
-        if: startsWith(matrix.suite, 'e2e-') && runner.os == 'Linux'
+        if: matrix.suite == 'e2e' && runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Electron smoke test
-        if: startsWith(matrix.suite, 'e2e-') && runner.os == 'Linux'
-        run: xvfb-run --auto-servernum node node_modules/@playwright/test/cli.js test --shard=${{ matrix.suite == 'e2e-1' && '1/2' || '2/2' }}
+        if: matrix.suite == 'e2e' && runner.os == 'Linux'
+        run: xvfb-run --auto-servernum node node_modules/@playwright/test/cli.js test
       - name: Electron smoke test
-        if: startsWith(matrix.suite, 'e2e-') && runner.os != 'Linux'
-        env:
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
-        run: node node_modules/@playwright/test/cli.js test --shard=${{ matrix.suite == 'e2e-1' && '1/2' || '2/2' }}
+        if: matrix.suite == 'e2e' && runner.os != 'Linux'
+        run: node node_modules/@playwright/test/cli.js test
