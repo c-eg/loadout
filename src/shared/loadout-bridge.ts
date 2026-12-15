@@ -36,6 +36,8 @@ export const loadoutBridgeChannels = {
   removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",
   previewSource: "loadout:preview-source",
   installSkills: "loadout:install-skills",
+  getAppearance: "loadout:get-appearance",
+  setAppearance: "loadout:set-appearance",
   getUpdateSettings: "loadout:get-update-settings",
   setUpdateSettings: "loadout:set-update-settings",
   checkForUpdates: "loadout:check-for-updates",

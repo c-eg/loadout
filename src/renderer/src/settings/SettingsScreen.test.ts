@@ -27,6 +27,44 @@ async function openSettings() {
   return { user, click, copyGitHubCode, openGitHubVerification };
 }
 
+it("offers System, Light and Dark in Settings and restores the last selection", async () => {
+  const { user, click } = await openSettings();
+  const select = async (name: string) => {
+    const option = await screen.findByRole("radio", { name });
+    await waitFor(() => expect(option).toBeEnabled());
+    await user.click(option);
+    expect(option).toBeChecked();
+  };
+  expect(await screen.findByRole("radio", { name: "System" })).toBeChecked();
+  await select("Light");
+  await click("Library");
+  expect(
+    screen.queryByRole("radio", { name: "Light" })
+  ).not.toBeInTheDocument();
+  await click("Settings");
+  expect(await screen.findByRole("radio", { name: "Light" })).toBeChecked();
+  await select("Dark");
+  await select("System");
+  await waitFor(() =>
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled()
+  );
+});
+
+it("restores the saved Appearance and explains a failed change", async () => {
+  const user = userEvent.setup();
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    async setAppearance() {
+      throw new Error("Disk full.");
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await user.click(await screen.findByRole("radio", { name: "Dark" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
+  expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
+  expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled();
+});
+
 it("explains automatic updates and saves the frequency and opt-in in Settings", async () => {
   const { user, click } = await openSettings();
   const frequency = await screen.findByRole("combobox", {

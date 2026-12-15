@@ -1,0 +1,75 @@
+<script setup lang="ts">
+import { onMounted, shallowRef } from "vue";
+import { messageOf } from "../../../shared/error-message";
+import type { Appearance } from "../../../shared/loadout-bridge";
+import { useLoadoutBridge } from "../loadout-bridge";
+
+const bridge = useLoadoutBridge();
+const labels = {
+  system: "System",
+  light: "Light",
+  dark: "Dark",
+} satisfies Record<Appearance, string>;
+type State =
+  | { kind: "loading" }
+  | { kind: "load-failed"; error: string }
+  | { kind: "ready" | "saving"; selected: Appearance }
+  | { kind: "save-failed"; selected: Appearance; error: string };
+const state = shallowRef<State>({ kind: "loading" });
+
+onMounted(async () => {
+  try {
+    state.value = { kind: "ready", selected: await bridge.getAppearance() };
+  } catch (cause) {
+    state.value = {
+      kind: "load-failed",
+      error: `Couldn't load appearance: ${messageOf(cause)}`,
+    };
+  }
+});
+
+async function select(choice: Appearance) {
+  if (!("selected" in state.value) || state.value.kind === "saving") return;
+  const previous = state.value.selected;
+  state.value = { kind: "saving", selected: choice };
+  try {
+    await bridge.setAppearance(choice);
+    state.value = { kind: "ready", selected: choice };
+  } catch (cause) {
+    state.value = {
+      kind: "save-failed",
+      selected: previous,
+      error: `Couldn't save appearance: ${messageOf(cause)}`,
+    };
+  }
+}
+</script>
+
+<template>
+  <section class="settings-panel" aria-labelledby="appearance-heading">
+    <div class="appearance-setting">
+      <h2 id="appearance-heading">Appearance</h2>
+      <div
+        v-if="'selected' in state"
+        class="appearance-options"
+        role="radiogroup"
+        aria-labelledby="appearance-heading"
+      >
+        <label v-for="(label, choice) in labels" :key="choice">
+          <input
+            type="radio"
+            name="appearance"
+            :value="choice"
+            :checked="state.selected === choice"
+            :disabled="state.kind === 'saving' && state.selected !== choice"
+            @change="select(choice)"
+          />
+          <span>{{ label }}</span>
+        </label>
+      </div>
+    </div>
+    <p v-if="'error' in state" role="alert" class="error-message">
+      {{ state.error }}
+    </p>
+  </section>
+</template>
