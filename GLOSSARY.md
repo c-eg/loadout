@@ -11,7 +11,7 @@ A self-contained, reusable directory of instructions and optional supporting fil
 _Avoid_: Prompt, rule, plugin, extension
 
 **Source**:
-A remote repository—or a folder within it—from which loadout discovers and installs one or more **Skills**. Each **Managed Skill** records the exact repository and folder it came from as its **Source**.
+A remote repository—or a folder within it—from which Loadout discovers and installs one or more **Skills**. Each **Managed Skill** records the exact repository and folder it came from as its **Source**.
 _Avoid_: Registry, remote, upstream
 
 **Library**:
@@ -19,11 +19,11 @@ Loadout's central local collection of **Managed Skills** and their **Source** me
 _Avoid_: Store, cache, vault
 
 **Managed Skill**:
-A **Skill** installed in the **Library** and tracked by loadout, whether active in one or more **Targets** or kept only in the **Library**.
+A **Skill** installed in the **Library** and tracked by Loadout, whether active in one or more **Targets** or kept only in the **Library**.
 _Avoid_: Installed skill, tracked skill, library skill
 
 **Unmanaged Skill**:
-A **Skill** found in a **Target**'s **Skills Folder** that loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.
+A **Skill** found in a **Target**'s **Skills Folder** that Loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 
 ### Targets
@@ -37,7 +37,7 @@ A uniquely named place that can be enabled or disabled to receive **Skills** fro
 _Avoid_: Provider, destination
 
 **Built-in Target**:
-A **Target** loadout provides for one **AI Tool**, available only when that **AI Tool** is detected on this computer.
+A **Target** Loadout provides for one **AI Tool**, available only when that **AI Tool** is detected on this computer.
 _Avoid_: Tool target, default target
 
 **Custom Target**:
@@ -49,21 +49,21 @@ A local folder that holds **Skills**, one per subfolder. No two **Targets** may 
 _Avoid_: Skills directory, skills dir, path
 
 **Synced**:
-A **Managed Skill**'s copy in an enabled **Target** whose files still match what loadout placed there. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
+A **Managed Skill**'s copy in an enabled **Target** whose files still match what Loadout placed there. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
 _Avoid_: Clean, up to date
 
 **Modified**:
-A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside loadout. loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to.
+A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to.
 _Avoid_: Dirty, edited, changed
 
 **Missing**:
-A **Managed Skill**'s copy in an enabled **Target** that was deleted outside loadout while loadout still records the **Skill** as active there.
+A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there.
 _Avoid_: Deleted, removed
 
 **Drift**:
-A **Managed Skill**'s copy in an enabled **Target** becoming **Modified** or **Missing** because of changes made outside loadout. Each copy's state is still **Modified** or **Missing**.
+A **Managed Skill**'s copy in an enabled **Target** becoming **Modified** or **Missing** because of changes made outside Loadout. Each copy's state is still **Modified** or **Missing**.
 _Avoid_: Desync, out of sync, diverged
 
 **Paused Target**:
-A **Target** loadout temporarily stops writing to because an outside change broke a rule (such as an environment variable or folder link making two **Targets** share or overlap **Skills Folders**). A **Paused Target** cannot be enabled, keeps its saved enabled choice, and resumes automatically once the outside cause is gone.
+A **Target** Loadout temporarily stops writing to because an outside change broke a rule (such as an environment variable or folder link making two **Targets** share or overlap **Skills Folders**). A **Paused Target** cannot be enabled, keeps its saved enabled choice, and resumes automatically once the outside cause is gone.
 _Avoid_: Blocked target, errored target, disabled target
