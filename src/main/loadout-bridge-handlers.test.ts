@@ -1,5 +1,6 @@
 import type { WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
+import { useCoreSandbox } from "../core/testing/core-sandbox";
 import {
   loadoutBridgeChannels,
   scheduledCheckFinished,
@@ -99,6 +100,16 @@ function rendererBridge(): LoadoutBridge {
 }
 
 describe("Loadout bridge over IPC", () => {
+  const sandbox = useCoreSandbox();
+
+  it("reads and saves Appearance through the preload bridge", async () => {
+    openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
+    const renderer = rendererBridge();
+    expect(await renderer.getAppearance()).toBe("system");
+    await renderer.setAppearance("dark");
+    expect(await renderer.getAppearance()).toBe("dark");
+  });
+
   it("answers every renderer bridge method with the main-process method of the same name", async () => {
     openWindow(echoingEngine());
     const renderer = rendererBridge();
@@ -156,13 +167,16 @@ describe("Loadout bridge over IPC", () => {
     const engine = echoingEngine();
     const { mainFrame, send } = openWindow(engine);
 
-    await expect(
-      send(loadoutBridgeChannels.listTargets, frame(mainFrame))
-    ).resolves.toEqual({
-      ok: false,
-      message: "This page cannot access Loadout.",
-    });
-    expect(engine.listTargets).not.toHaveBeenCalled();
+    const senderFrame = frame(mainFrame);
+    for (const method of bridgeMethods) {
+      await expect(
+        send(loadoutBridgeChannels[method], senderFrame)
+      ).resolves.toEqual({
+        ok: false,
+        message: "This page cannot access Loadout.",
+      });
+      expect(engine[method]).not.toHaveBeenCalled();
+    }
   });
 
   it("rejects in the renderer with the message of an error thrown in the main process", async () => {

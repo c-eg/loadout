@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, shell } from "electron";
+import { app, BrowserWindow, clipboard, nativeTheme, shell } from "electron";
 import {
   createCoreEngine,
   createGitHubConnection,
@@ -13,6 +13,7 @@ import {
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
+import { createThemedWindow } from "./window-appearance";
 import { windowIconFileName } from "./window-icon";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
@@ -91,7 +92,7 @@ function createMainWindow(
   headless: boolean
 ): BrowserWindow {
   const { width, height } = initialWindowSize();
-  const window = new BrowserWindow({
+  const window = createThemedWindow({
     title: "Loadout",
     icon: windowIcon,
     width,
@@ -137,6 +138,10 @@ function createMainWindow(
 
   registerLoadoutBridgeHandlers(contents, rendererUrl, {
     ...engine,
+    async setAppearance(choice) {
+      await engine.setAppearance(choice);
+      nativeTheme.themeSource = choice;
+    },
     async copyGitHubCode() {
       clipboard.writeText(await pendingCode());
     },
@@ -154,7 +159,7 @@ function createMainWindow(
   return window;
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   const headless = isHeadlessLaunch({
     isPackaged: app.isPackaged,
     env: process.env,
@@ -179,6 +184,11 @@ void app.whenReady().then(() => {
     fileManager: osFileManager,
     openExternal: (url) => shell.openExternal(url),
   });
+  // Chromium also applies this to prefers-color-scheme in the renderer.
+  // A read error must not prevent startup. Settings reports it on open.
+  nativeTheme.themeSource = await engine
+    .getAppearance()
+    .catch(() => "system" as const);
   createMainWindow(engine, headless);
 
   app.on("activate", () => {

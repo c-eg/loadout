@@ -238,6 +238,7 @@ export async function launchCaptureSession(options = {}) {
 
     app = await electron.launch({
       executablePath: options.executablePath,
+      colorScheme: null,
       args: [
         ...(gateway ? ["-r", gitHubAccountFixture] : []),
         entry,

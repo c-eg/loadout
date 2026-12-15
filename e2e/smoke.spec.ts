@@ -96,6 +96,8 @@ async function launchLoadout(
 ): Promise<ElectronApplication> {
   const app = await electron.launch({
     args: [mainEntry, `--user-data-dir=${userDataDir}`, ...switches],
+    // Let Electron drive prefers-color-scheme instead of emulating light.
+    colorScheme: null,
     env,
   });
   launchedApps.push(app);
@@ -216,6 +218,56 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   await expect(add).toHaveCSS("color", "rgb(12, 18, 34)");
   await add.hover();
   await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
+});
+
+test("keeps native and rendered backgrounds in sync across Appearance changes and relaunch", async () => {
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
+  const systemDark = await app.evaluate(
+    ({ nativeTheme }) => nativeTheme.shouldUseDarkColors
+  );
+
+  async function expectTheme(
+    instance: ElectronApplication,
+    source: "system" | "light" | "dark"
+  ) {
+    const dark = source === "system" ? systemDark : source === "dark";
+    const page = await instance.firstWindow();
+    const native = await instance.browserWindow(page);
+    await expect
+      .poll(() =>
+        instance.evaluate(({ nativeTheme }) => nativeTheme.themeSource)
+      )
+      .toBe(source);
+    await expect
+      .poll(() =>
+        native.evaluate((win) => win.getBackgroundColor().toLowerCase())
+      )
+      .toBe(dark ? "#17171b" : "#f7f7f8");
+    await expect(page.locator("html")).toHaveCSS(
+      "background-color",
+      dark ? "rgb(23, 23, 27)" : "rgb(247, 247, 248)"
+    );
+  }
+
+  await expectTheme(app, "system");
+  await openSettings(window);
+  await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
+  // Restart with the opposite preference so falling back to the OS is visible.
+  const override = systemDark ? "light" : "dark";
+  for (const source of [systemDark ? "dark" : "light", override] as const) {
+    await window.getByRole("radio", { name: source }).check();
+    await expectTheme(app, source);
+  }
+  await app.close();
+
+  const restarted = await launchLoadout();
+  await expectTheme(restarted, override);
+  const reopened = await restarted.firstWindow();
+  await openSettings(reopened);
+  await expect(reopened.getByRole("radio", { name: override })).toBeChecked();
+  await reopened.getByRole("radio", { name: "System" }).check();
+  await expectTheme(restarted, "system");
 });
 
 test("distinguishes Modified and Missing copies in both themes", async () => {
