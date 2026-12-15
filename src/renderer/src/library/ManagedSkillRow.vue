@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 
 const props = defineProps<{
   skill: LibrarySkill;
@@ -53,19 +54,25 @@ function onSwitchChange(target: Target, event: Event) {
           {{ skill.source.path }}
         </code>
         <div v-if="skill.update?.kind === 'available'" class="update-actions">
-          <span class="update-badge">Update available</span>
+          <span class="update-badge">
+            <OutlineIcon name="update" />
+            Update available
+          </span>
           <a
             v-if="skill.update.compareUrl"
             :href="skill.update.compareUrl"
             @click.prevent="emit('viewChanges')"
-            >View changes</a
           >
+            View changes
+            <OutlineIcon name="external-link" />
+          </a>
           <button
             type="button"
             class="secondary-button"
             :disabled="busy || checking"
             @click="emit('update')"
           >
+            <OutlineIcon name="update" />
             Update
           </button>
         </div>
@@ -101,6 +108,7 @@ function onSwitchChange(target: Target, event: Event) {
           :disabled="busy"
           @click="emit('remove')"
         >
+          <OutlineIcon name="trash" />
           Remove from Library
         </button>
       </div>
@@ -109,7 +117,10 @@ function onSwitchChange(target: Target, event: Event) {
       v-if="skill.update?.kind === 'unavailable'"
       class="copy-notice copy-notice-message"
     >
-      <span class="copy-badge">Source unavailable</span>
+      <span class="copy-badge">
+        <OutlineIcon name="warning" />
+        Source unavailable
+      </span>
       {{ skill.update.reason }}
     </p>
     <div
@@ -122,7 +133,10 @@ function onSwitchChange(target: Target, event: Event) {
     >
       <template v-if="copy === 'modified'">
         <p class="copy-notice-message">
-          <span class="copy-badge">Modified</span>
+          <span class="copy-badge">
+            <OutlineIcon name="modified" />
+            Modified
+          </span>
           {{ target.name }}'s copy has changes made outside Loadout.
         </p>
         <div class="copy-notice-actions">
@@ -146,7 +160,10 @@ function onSwitchChange(target: Target, event: Event) {
       </template>
       <template v-else>
         <p class="copy-notice-message">
-          <span class="copy-badge">Missing</span>
+          <span class="copy-badge">
+            <OutlineIcon name="missing" />
+            Missing
+          </span>
           {{ target.name }}'s copy was deleted outside Loadout.
         </p>
         <div class="copy-notice-actions">

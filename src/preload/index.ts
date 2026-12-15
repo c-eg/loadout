@@ -7,6 +7,7 @@ import {
   type ScheduledCheckResult,
   type LoadoutBridgeResponse,
 } from "../shared/loadout-bridge";
+import { desktopPlatform } from "../shared/window-chrome";
 
 async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   const response = (await ipcRenderer.invoke(
@@ -28,6 +29,7 @@ const operations = Object.fromEntries(
 
 const loadoutBridge: LoadoutBridge = {
   ...operations,
+  platform: desktopPlatform(process.platform),
   onScheduledCheck(listener) {
     const notify = (_event: unknown, result: ScheduledCheckResult) =>
       listener(result);

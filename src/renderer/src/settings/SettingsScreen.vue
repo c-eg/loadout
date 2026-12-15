@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
@@ -48,6 +49,8 @@ async function update(operation: () => Promise<State>) {
 function refreshAccount() {
   if (state.value.kind === "signed-in") void update(bridge.getGitHubStatus);
 }
+// Another screen may have found that GitHub revoked access.
+defineExpose({ refresh: refreshAccount });
 
 onMounted(() => {
   window.addEventListener("focus", refreshAccount);
@@ -165,6 +168,7 @@ function openGitHub() {
         <div class="github-actions">
           <button type="button" class="primary-button" @click="openGitHub">
             Open GitHub in browser
+            <OutlineIcon name="external-link" />
           </button>
           <button type="button" class="secondary-button" @click="cancel">
             Cancel

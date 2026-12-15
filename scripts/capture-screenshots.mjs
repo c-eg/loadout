@@ -12,6 +12,7 @@ import {
   openSettings,
   openTargets,
   signInWithGitHub,
+  withFullHeightPage,
 } from "../e2e/loadout-ui.ts";
 import { gitHubAppClientId } from "../src/core/sources/github-app.ts";
 import { createFakeGitHubAccount } from "../src/core/testing/fake-github-account.ts";
@@ -124,12 +125,16 @@ export async function captureScreenshot(page, outputPath, options = {}) {
         )
     )
   );
-  await page.screenshot({
+  const screenshotOptions = {
     path: outputPath,
     animations: "disabled",
     fullPage: true,
     ...options,
-  });
+  };
+  const capture = () => page.screenshot(screenshotOptions);
+  await (screenshotOptions.fullPage
+    ? withFullHeightPage(page, capture)
+    : capture());
   return outputPath;
 }
 

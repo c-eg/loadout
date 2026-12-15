@@ -85,6 +85,12 @@ code {
   overflow-wrap: anywhere;
 }
 
+.icon {
+  flex-shrink: 0;
+  width: 1.15em;
+  height: 1.15em;
+}
+
 h1,
 h2 {
   margin: 0;
@@ -103,19 +109,37 @@ h2 {
   color: var(--text-muted);
 }
 
+/* The top bar stays put while the content region below it scrolls, so the
+   scrollbar never runs under the top bar or the native window controls. */
 .app-shell {
-  min-height: 100vh;
+  /* Windows and Linux report where their window controls leave room. */
+  --top-bar-start: calc(env(titlebar-area-x, 0px) + 16px);
+  --top-bar-end: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 16px
+  );
+  height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+/* Inset traffic lights sit at the left end of the top bar. */
+.app-shell[data-platform="darwin"] {
+  --top-bar-start: 84px;
+  --top-bar-end: 16px;
 }
 
 .app-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 12px 24px;
+  gap: 20px;
+  height: var(--top-bar-height);
+  padding: 0 var(--top-bar-end) 0 var(--top-bar-start);
   border-bottom: 1px solid var(--border);
   background: var(--surface-raised);
+  user-select: none;
+  -webkit-app-region: drag;
 }
 
 .app-name {
@@ -126,6 +150,11 @@ h2 {
   letter-spacing: 0.02em;
 }
 
+.app-name,
+.app-nav-link {
+  -webkit-app-region: no-drag;
+}
+
 .app-nav {
   display: flex;
   align-items: center;
@@ -133,6 +162,10 @@ h2 {
 }
 
 .app-nav-link {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 6px 12px;
   border: none;
   border-radius: 6px;
@@ -160,8 +193,24 @@ h2 {
   outline-offset: 2px;
 }
 
-.app-main {
+.nav-attention-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--surface-raised);
+}
+
+.app-content {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.app-main {
   width: 100%;
   max-width: 820px;
   margin: 0 auto;
@@ -278,7 +327,7 @@ h2 {
 }
 
 @media (max-height: 520px) {
-  .app-main:has(.settings-screen) {
+  .app-content[data-screen="settings"] .app-main {
     padding-block: 14px;
   }
 
@@ -366,6 +415,9 @@ h2 {
 
 .target-paused {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 2px 10px;
   border: 1px solid var(--warning-border);
   border-radius: 999px;
@@ -489,6 +541,9 @@ h2 {
 
 .update-actions a,
 .update-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--accent);
 }
 
@@ -504,6 +559,10 @@ h2 {
 .secondary-button,
 .danger-button {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 8px 14px;
   border-radius: 8px;
   font: inherit;
@@ -631,6 +690,9 @@ h2 {
 }
 
 .copy-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-right: 6px;
   padding: 1px 8px;
   border: 1px solid var(--notice-border);
@@ -958,9 +1020,25 @@ h2 {
 }
 
 .skill-files summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 0.85rem;
   color: var(--text-muted);
   cursor: pointer;
+  list-style: none;
+}
+
+.skill-files summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure-icon {
+  transition: transform 120ms ease;
+}
+
+.skill-files[open] .disclosure-icon {
+  transform: rotate(90deg);
 }
 
 .skill-files .file-list {
@@ -1017,6 +1095,8 @@ h2 {
   position: fixed;
   inset: 0;
   z-index: 10;
+  /* Covers the top bar too, so it can't drag the window behind the dialog. */
+  -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -10,6 +10,7 @@ import type {
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -56,6 +57,11 @@ type LibraryScreenState =
   | { view: "adding"; overview: LibraryOverview }
   | { view: "failed"; message: string };
 
+const emit = defineEmits<{
+  // Another screen may show what this change touched.
+  changed: [];
+}>();
+
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
@@ -70,6 +76,19 @@ const availableUpdates = computed(() =>
         (skill) => skill.update?.kind === "available"
       )
     : []
+);
+
+// Drift only shows up in enabled Targets, where Loadout checks copies.
+const needsAttention = computed(
+  () =>
+    "overview" in state.value &&
+    state.value.overview.skills.some(
+      (skill) =>
+        skill.update?.kind === "available" ||
+        skill.activeTargets.some(
+          (target) => target.copy === "modified" || target.copy === "missing"
+        )
+    )
 );
 
 const shownFeedback = computed(() =>
@@ -139,6 +158,13 @@ async function refreshOverview() {
   }
 }
 
+// Shown again, or another screen changed what the Library shows.
+function refresh() {
+  if (state.value.view === "failed") void loadLibrary();
+  else void refreshOverview();
+}
+defineExpose({ needsAttention, refresh });
+
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
     return;
@@ -181,6 +207,7 @@ async function runChange(
     return;
   }
   await loadLibrary(outcome.feedback);
+  emit("changed");
 }
 
 async function checkForUpdates() {
@@ -520,6 +547,7 @@ function cancelAdding() {
 
 async function onSkillsAdded() {
   await loadLibrary();
+  emit("changed");
 }
 
 onMounted(() => {
@@ -553,6 +581,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :disabled="working || checking"
             @click="checkForUpdates"
           >
+            <OutlineIcon name="refresh" />
             Check for Updates
           </button>
           <button
@@ -562,6 +591,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :disabled="working || checking"
             @click="updateSkills(availableUpdates)"
           >
+            <OutlineIcon name="update" />
             Update All
           </button>
           <button
@@ -570,6 +600,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :disabled="working"
             @click="startAdding"
           >
+            <OutlineIcon name="add" />
             Add Skill
           </button>
         </div>

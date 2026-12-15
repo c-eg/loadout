@@ -39,6 +39,7 @@ import {
   removeAllManagedSkills,
   setSwitch,
   setTargetEnabled,
+  withFullHeightPage,
 } from "./loadout-ui";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
@@ -218,6 +219,76 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   await expect(add).toHaveCSS("color", "rgb(12, 18, 34)");
   await add.hover();
   await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
+});
+
+test("pins Loadout's own top bar above scrolling content in place of the system title bar and menu bar", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  const app = await launchLoadout(
+    { ...isolatedEnvironment(), LOADOUT_WINDOW_HEIGHT: "480" },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
+  const nativeWindow = await app.browserWindow(window);
+  const topBar = window.getByRole("banner");
+  const tabs = window.getByRole("navigation", { name: "Main" });
+  const content = window.getByRole("main");
+  await expect(topBar).toHaveCSS("height", "44px");
+  if (process.platform === "darwin") {
+    expect(
+      await nativeWindow.evaluate((win) => win.getWindowButtonPosition())
+    ).toEqual({ x: 16, y: 14 });
+  } else {
+    expect(await nativeWindow.evaluate((win) => win.isMenuBarVisible())).toBe(
+      false
+    );
+    const controls = await window.evaluate(() => {
+      // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
+      const { windowControlsOverlay: overlay } = navigator as Navigator & {
+        windowControlsOverlay: {
+          visible: boolean;
+          getTitlebarAreaRect(): { height: number; right: number };
+        };
+      };
+      const area = overlay.getTitlebarAreaRect();
+      return { visible: overlay.visible, height: area.height, end: area.right };
+    });
+    expect(controls).toMatchObject({ visible: true, height: 44 });
+    const tabBox = await tabs.getByRole("button").last().boundingBox();
+    expect(tabBox!.x + tabBox!.width).toBeLessThan(controls.end);
+  }
+
+  await openLibrary(window);
+  const source = window.getByRole("textbox", { name: "GitHub repository" });
+  await window.getByRole("button", { name: "Add Skill" }).click();
+  await source.fill("acme/pdf-tools");
+  await source.press("ControlOrMeta+A");
+  await source.pressSequentially("x");
+  await expect(source).toHaveValue("x");
+  await source.press("ControlOrMeta+Z");
+  await expect(source).toHaveValue("acme/pdf-tools");
+
+  await openTargets(window);
+  const scrolled = await content.evaluate((region) => {
+    region.scrollTo(0, region.scrollHeight);
+    return region.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  expect(await topBar.boundingBox()).toMatchObject({ y: 0, height: 44 });
+  expect(await content.boundingBox()).toMatchObject({ y: 44, height: 436 });
+  // The unfinished Add Skill flow is still open in the Library.
+  await tabs.getByRole("button", { name: "Library" }).click();
+  await expect(source).toHaveValue("acme/pdf-tools");
+  await tabs.getByRole("button", { name: "Targets" }).click();
+  expect(await content.evaluate((region) => region.scrollTop)).toBe(scrolled);
+
+  const fullHeight = await content.evaluate(
+    (region) => 44 + region.scrollHeight
+  );
+  const screenshot = await withFullHeightPage(window, () =>
+    window.screenshot({ fullPage: true })
+  );
+  // A PNG's height is the big-endian integer at byte 20 of its header.
+  expect(screenshot.readUInt32BE(20)).toBe(fullHeight);
 });
 
 test("keeps native and rendered backgrounds in sync across Appearance changes and relaunch", async () => {

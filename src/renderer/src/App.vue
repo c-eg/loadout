@@ -1,22 +1,61 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
+import { topBarHeight } from "../../shared/window-chrome";
+import OutlineIcon from "./icons/OutlineIcon.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
+import { useLoadoutBridge } from "./loadout-bridge";
 import SettingsScreen from "./settings/SettingsScreen.vue";
 import TargetsScreen from "./targets/TargetsScreen.vue";
 
 const screens = [
-  { id: "library", label: "Library" },
-  { id: "targets", label: "Targets" },
-  { id: "settings", label: "Settings" },
+  { id: "library", label: "Library", icon: "library" },
+  { id: "targets", label: "Targets", icon: "targets" },
+  { id: "settings", label: "Settings", icon: "settings" },
 ] as const;
 
 type ScreenId = (typeof screens)[number]["id"];
 
+const { platform } = useLoadoutBridge();
 const currentScreen = ref<ScreenId>("library");
+const content = useTemplateRef("content");
+const views = {
+  library: useTemplateRef("library"),
+  targets: useTemplateRef("targets"),
+  settings: useTemplateRef("settings"),
+};
+const scrollPositions: Partial<Record<ScreenId, number>> = {};
+const attention = computed<Record<ScreenId, boolean>>(() => ({
+  library: views.library.value?.needsAttention ?? false,
+  targets: views.targets.value?.needsAttention ?? false,
+  settings: false,
+}));
+const attentionNoteId = useId();
+
+// Screens stay mounted so switching keeps what the user was doing, and look
+// again quietly in case another screen changed what they show.
+async function show(id: ScreenId) {
+  const shown = currentScreen.value;
+  if (id === shown) return;
+  scrollPositions[shown] = content.value?.scrollTop ?? 0;
+  currentScreen.value = id;
+  views[id].value?.refresh();
+  await nextTick();
+  if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
+}
+
+function refreshOthers(source: ScreenId) {
+  for (const { id } of screens) {
+    if (id !== source) views[id].value?.refresh();
+  }
+}
 </script>
 
 <template>
-  <div class="app-shell">
+  <div
+    class="app-shell"
+    :data-platform="platform"
+    :style="{ '--top-bar-height': `${topBarHeight}px` }"
+  >
     <header class="app-header">
       <span class="app-name">
         <img src="./fold.svg" alt="" width="24" height="24" />
@@ -29,16 +68,30 @@ const currentScreen = ref<ScreenId>("library");
           type="button"
           class="app-nav-link"
           :aria-current="currentScreen === screen.id ? 'page' : undefined"
-          @click="currentScreen = screen.id"
+          :aria-describedby="attention[screen.id] ? attentionNoteId : undefined"
+          @click="show(screen.id)"
         >
+          <OutlineIcon :name="screen.icon" />
           {{ screen.label }}
+          <span v-if="attention[screen.id]" class="nav-attention-dot" />
         </button>
+        <span :id="attentionNoteId" hidden>Needs attention</span>
       </nav>
     </header>
-    <main class="app-main">
-      <LibraryScreen v-if="currentScreen === 'library'" />
-      <TargetsScreen v-else-if="currentScreen === 'targets'" />
-      <SettingsScreen v-else />
+    <main ref="content" class="app-content" :data-screen="currentScreen">
+      <div class="app-main">
+        <LibraryScreen
+          v-show="currentScreen === 'library'"
+          ref="library"
+          @changed="refreshOthers('library')"
+        />
+        <TargetsScreen
+          v-show="currentScreen === 'targets'"
+          ref="targets"
+          @changed="refreshOthers('targets')"
+        />
+        <SettingsScreen v-show="currentScreen === 'settings'" ref="settings" />
+      </div>
     </main>
   </div>
 </template>

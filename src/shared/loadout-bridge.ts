@@ -1,4 +1,5 @@
 import type { CoreEngine } from "../core/api";
+import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
 
@@ -15,6 +16,7 @@ export interface LoadoutOperations extends Omit<
 }
 
 export interface LoadoutBridge extends LoadoutOperations {
+  readonly platform: DesktopPlatform;
   onScheduledCheck(
     listener: (result: ScheduledCheckResult) => void
   ): () => void;

@@ -33,6 +33,25 @@ export function openSettings(page: Page): Promise<void> {
 }
 
 /**
+ * Loadout scrolls inside the content region below its pinned top bar, so a
+ * full-page screenshot would stop at the window's height. Lets the page grow to
+ * its full height while `capture` runs.
+ */
+export async function withFullHeightPage<T>(
+  page: Page,
+  capture: () => Promise<T>
+): Promise<T> {
+  const unpin = await page.addStyleTag({
+    content: ".app-shell, .app-content { height: auto; overflow: visible; }",
+  });
+  try {
+    return await capture();
+  } finally {
+    await unpin.evaluate((style) => style.remove());
+  }
+}
+
+/**
  * Scoped to the Library's Skills list because the Add Skill picker also labels
  * its choices with Skill names.
  */

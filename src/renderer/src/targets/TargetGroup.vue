@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 
 defineProps<{
   title: string;
@@ -54,7 +55,10 @@ const headingId = useId();
             </template>
           </p>
         </div>
-        <span v-if="target.pause" class="target-paused">Paused</span>
+        <span v-if="target.pause" class="target-paused">
+          <OutlineIcon name="paused" />
+          Paused
+        </span>
         <span v-else-if="variant === 'undetected'" class="target-undetected">
           Not detected
         </span>
@@ -66,6 +70,7 @@ const headingId = useId();
             :disabled="busy"
             @click="emit('removeManagedSkills', target)"
           >
+            <OutlineIcon name="trash" />
             Remove all managed skills
           </button>
           <input

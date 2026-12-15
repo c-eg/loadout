@@ -9,6 +9,7 @@ import type {
   UnmanagedCollision,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
@@ -265,6 +266,7 @@ async function resolveCollision(overwrite: boolean) {
           class="secondary-button"
           :disabled="busy || sourceInput.trim() === ''"
         >
+          <OutlineIcon name="search" />
           Find Skill
         </button>
       </div>

@@ -1,0 +1,198 @@
+import { rm } from "node:fs/promises";
+import userEvent from "@testing-library/user-event";
+import { screen, within } from "@testing-library/vue";
+import { describe, expect, it, vi } from "vitest";
+import { useCoreSandbox } from "../../core/testing/core-sandbox";
+import {
+  pdfToolsFiles,
+  skillMarkdown,
+} from "../../core/testing/skill-fixtures";
+import { findManagedSkillRow, waitForSwitch } from "./testing/loadout-queries";
+import { renderLoadout } from "./testing/render-loadout";
+
+const sandbox = useCoreSandbox();
+
+function publishPdfToolsUpdate() {
+  sandbox.github.publish("acme/pdf-tools", {
+    files: {
+      "SKILL.md": skillMarkdown(
+        "name: pdf-tools\ndescription: Updated instructions."
+      ),
+    },
+  });
+}
+
+function tab(name: string) {
+  return within(screen.getByRole("navigation", { name: "Main" })).getByRole(
+    "button",
+    { name }
+  );
+}
+
+async function installWithEditedCursorCopy() {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+  await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    "reference/forms.md": "# My own form notes",
+  });
+}
+
+const crispOutline = {
+  "aria-hidden": "true",
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "1.75",
+};
+
+function iconStyle(element: Element) {
+  const icon = element.querySelector("svg");
+  return Object.fromEntries(
+    Object.keys(crispOutline).map((name) => [name, icon?.getAttribute(name)])
+  );
+}
+
+function openLoadout(engine = sandbox.launchEngine()) {
+  const user = userEvent.setup();
+  renderLoadout(engine);
+  return {
+    user,
+    show: (name: string) => user.click(tab(name)),
+    click: async (name: string) =>
+      user.click(await screen.findByRole("button", { name })),
+  };
+}
+
+describe("switching screens", () => {
+  it("keeps each screen as the user left it", async () => {
+    sandbox.account.device.interval = 60;
+    const { user, show, click } = openLoadout();
+    await click("Add Skill");
+    const source = screen.getByRole("textbox", { name: "GitHub repository" });
+    await user.type(source, "acme/pdf-tools");
+    await show("Settings");
+    await click("Sign in with GitHub");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    await show("Targets");
+    await show("Library");
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toHaveValue("acme/pdf-tools");
+    await show("Settings");
+    expect(screen.getByText("WDJB-MJHT")).toBeVisible();
+  });
+
+  it("shows changes made on another screen when the user comes back", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const { user, show } = openLoadout();
+    const row = await findManagedSkillRow("pdf-tools");
+    expect(within(row).queryByRole("switch")).not.toBeInTheDocument();
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await waitForSwitch("Enable Claude Code", "on");
+    await show("Library");
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Claude Code" }
+      )
+    ).not.toBeChecked();
+  });
+});
+
+describe("tab attention dots", () => {
+  it("marks the Library tab while a copy changed outside Loadout or a Skill has an update", async () => {
+    await installWithEditedCursorCopy();
+    const { user } = openLoadout();
+    const row = await findManagedSkillRow("pdf-tools");
+    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    expect(tab("Targets")).not.toHaveAccessibleDescription();
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Keep local copy (stop managing)",
+      })
+    );
+    await vi.waitFor(() =>
+      expect(tab("Library")).not.toHaveAccessibleDescription()
+    );
+    publishPdfToolsUpdate();
+    await user.click(screen.getByRole("button", { name: "Check for Updates" }));
+    await vi.waitFor(() =>
+      expect(tab("Library")).toHaveAccessibleDescription("Needs attention")
+    );
+  });
+
+  it("clears the Library tab's dot when a change on the Targets screen resolves it", async () => {
+    await installWithEditedCursorCopy();
+    const { user, show } = openLoadout();
+    await findManagedSkillRow("pdf-tools");
+    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Cursor" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("alertdialog", { name: "Disable Cursor?" })
+      ).getByRole("button", { name: "Disable Target (keep files)" })
+    );
+    await vi.waitFor(() =>
+      expect(tab("Library")).not.toHaveAccessibleDescription()
+    );
+  });
+
+  it("marks the Targets tab while a Target is paused, before the user opens it", async () => {
+    await sandbox.installAiTool("claude-code");
+    openLoadout(sandbox.launchEngineWithOpenCodeClash("claude-code"));
+    await vi.waitFor(() =>
+      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+    );
+    expect(tab("Library")).not.toHaveAccessibleDescription();
+  });
+});
+
+describe("icons", () => {
+  it("marks tabs, actions and status badges with Crisp Outline icons", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "reference/forms.md": "# My own form notes",
+    });
+    await rm(sandbox.skillFolderIn("claude-code", "pdf-tools"), {
+      recursive: true,
+    });
+    publishPdfToolsUpdate();
+    const { user } = openLoadout();
+    await user.click(
+      await screen.findByRole("button", { name: "Check for Updates" })
+    );
+    const row = await findManagedSkillRow("pdf-tools");
+    await within(row).findByText("Update available");
+
+    const marked = [
+      ...["Library", "Targets", "Settings"].map(tab),
+      ...["Add Skill", "Check for Updates", "Update All"].map((name) =>
+        screen.getByRole("button", { name })
+      ),
+      ...["Update", "Remove from Library"].map((name) =>
+        within(row).getByRole("button", { name })
+      ),
+      ...["Update available", "Modified", "Missing"].map((badge) =>
+        within(row).getByText(badge)
+      ),
+      within(row).getByRole("link", { name: "View changes" }),
+    ];
+    for (const element of marked) {
+      expect(iconStyle(element)).toEqual(crispOutline);
+    }
+    for (const icon of document.querySelectorAll("svg")) {
+      expect(iconStyle(icon.parentElement!)).toEqual(crispOutline);
+    }
+  });
+});

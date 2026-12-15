@@ -23,6 +23,7 @@ export function renderLoadout(
     global: {
       provide: {
         [loadoutBridgeKey as symbol]: {
+          platform: "linux",
           onScheduledCheck,
           ...bridge,
         },

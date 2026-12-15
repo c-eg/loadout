@@ -29,6 +29,11 @@ type TargetsScreenState =
   | { view: "loaded"; targets: Target[]; activity: Activity }
   | { view: "failed"; message: string };
 
+const emit = defineEmits<{
+  // The Library may show what this change touched.
+  changed: [];
+}>();
+
 const bridge = useLoadoutBridge();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
 const noFeedback: Feedback = { kind: "none" };
@@ -63,21 +68,46 @@ const detectedTargets = computed(() =>
 const otherTargets = computed(() =>
   shownTargets.value.filter((target) => !target.detected)
 );
+const needsAttention = computed(() =>
+  shownTargets.value.some((target) => target.pause)
+);
 
-onMounted(async () => {
+async function readTargets(): Promise<TargetsScreenState> {
   try {
-    state.value = {
+    return {
       view: "loaded",
       targets: await bridge.listTargets(),
       activity: { kind: "idle", feedback: noFeedback },
     };
   } catch (error) {
-    state.value = {
+    return {
       view: "failed",
       message: `Loadout couldn't look for AI tools on this computer: ${messageOf(error)}`,
     };
   }
+}
+
+onMounted(async () => {
+  state.value = await readTargets();
 });
+
+// Shown again, or the Library changed which Managed Skills Targets hold.
+async function refresh() {
+  const shown = state.value;
+  if (shown.view === "failed") {
+    const next = await readTargets();
+    if (state.value === shown) state.value = next;
+    return;
+  }
+  if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
+  try {
+    const targets = await bridge.listTargets();
+    if (state.value === shown) state.value = { ...shown, targets };
+  } catch {
+    // Keep showing the last list. Looking again later may work.
+  }
+}
+defineExpose({ needsAttention, refresh });
 
 function setActivity(activity: Activity) {
   if (state.value.view !== "loaded") return;
@@ -121,12 +151,18 @@ async function runChange(
 ) {
   if (state.value.view !== "loaded" || working.value) return;
   setActivity({ kind: "working" });
+  let outcome: Activity;
   try {
-    setActivity(await change());
+    outcome = await change();
   } catch (error) {
     await reloadTargets();
-    settle({ kind: "error", message: describeFailure(messageOf(error)) });
+    outcome = {
+      kind: "idle",
+      feedback: { kind: "error", message: describeFailure(messageOf(error)) },
+    };
   }
+  setActivity(outcome);
+  if (outcome.kind !== "choosing") emit("changed");
 }
 
 function setTargetEnabled(
