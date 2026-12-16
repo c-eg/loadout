@@ -161,18 +161,23 @@ export async function captureNativeWindow(app, page, outputPath) {
   const handle = await window.evaluate((win) =>
     win.getNativeWindowHandle().readBigUInt64LE().toString()
   );
-  await promisify(execFile)("powershell.exe", [
-    "-NoProfile",
-    "-NonInteractive",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-File",
-    printWindowScript,
-    "-Handle",
-    handle,
-    "-Path",
-    resolve(outputPath),
-  ]);
+  await promisify(execFile)(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      printWindowScript,
+      "-Handle",
+      handle,
+      "-Path",
+      resolve(outputPath),
+    ],
+    // PrintWindow waits on the window, so a hung app mustn't stall teardown.
+    { windowsHide: true, timeout: 30_000 }
+  );
   return outputPath;
 }
 
@@ -211,6 +216,12 @@ export async function launchCaptureSession(options = {}) {
   }
   if (options.nativeWindow && process.platform !== "win32") {
     throw new Error("Native window capture is only available on Windows.");
+  }
+  const scaleFactor = options.scaleFactor ?? 1;
+  if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
+    throw new Error(
+      `Invalid scaleFactor "${options.scaleFactor}". Use a positive number, such as 1.5 for 150%.`
+    );
   }
   const githubAccount =
     options.githubAccount ?? (options.fakeGitHub ? "unavailable" : undefined);
@@ -301,7 +312,7 @@ export async function launchCaptureSession(options = {}) {
         ...(options.nativeWindow ? ["-r", nativeWindowFixture] : []),
         entry,
         `--user-data-dir=${userDataDir}`,
-        `--force-device-scale-factor=${options.scaleFactor ?? 1}`,
+        `--force-device-scale-factor=${scaleFactor}`,
       ],
       env: launchEnv,
     });
@@ -417,8 +428,9 @@ function parseCliArgs(argv) {
     const next = argv[index + 1];
     if (arg === "--native-window") {
       parsed.nativeWindow = true;
-    } else if (arg === "--scale-factor" && next) {
-      parsed.scaleFactor = Number.parseFloat(next);
+    } else if (arg === "--scale-factor") {
+      // Number() rejects "150%" and "1,5", which parseFloat would misread.
+      parsed.scaleFactor = Number(next ?? Number.NaN);
       index += 1;
     } else if (arg === "--github-account" && next) {
       parsed.githubAccount = next;
