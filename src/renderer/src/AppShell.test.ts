@@ -278,7 +278,7 @@ describe("Add Skill while Targets change", () => {
     ).not.toBeChecked();
   });
 
-  it("offers a Target enabled while the Skill was still being found", async () => {
+  it("offers a Target enabled while the Skill was still being found, unticked", async () => {
     await sandbox.installAiTool("claude-code");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
@@ -300,11 +300,88 @@ describe("Add Skill while Targets change", () => {
     await show("Library");
     expect(
       await screen.findByRole("checkbox", { name: "Claude Code" })
+    ).not.toBeChecked();
+  });
+
+  it("drops a Target disabled between two overlapping refreshes", async () => {
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    let holding = false;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { user } = openLoadout({
+      ...engine,
+      // Each read sees the Targets as they were when it was asked for.
+      listTargets: () => {
+        const read = engine.listTargets();
+        if (!holding) return read;
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => read);
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    await previewPdfTools(user);
+    expect(
+      await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();
+    holding = true;
+    await fireEvent.focus(window);
+    await engine.setTargetEnabled("cursor", false);
+    await fireEvent.focus(window);
+    holding = false;
+    // The older read lands first, as it would when it started first.
+    for (const { answer, answered } of held.splice(0)) {
+      answer();
+      await answered;
+    }
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("checkbox", { name: "Cursor" })
+      ).not.toBeInTheDocument()
+    );
   });
 });
 
 describe("refreshing in the background", () => {
+  it("retries a Library that couldn't open once, keeping Add Skill opened afterwards", async () => {
+    const engine = sandbox.launchEngine();
+    let reads = 0;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { show, click } = openLoadout({
+      ...engine,
+      listLibrarySkills: () => {
+        reads += 1;
+        if (reads === 1) return Promise.reject(new Error("Disk busy."));
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => engine.listLibrarySkills());
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Disk busy/);
+    await fireEvent.focus(window);
+    await show("Targets");
+    await show("Library");
+    await vi.waitFor(() => expect(held).not.toHaveLength(0));
+    const [firstRetry, ...laterRetries] = held.splice(0);
+    firstRetry!.answer();
+    await click("Add Skill");
+    for (const { answer, answered } of laterRetries) {
+      answer();
+      await answered;
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+
   it("keeps the newest Targets when two refreshes overlap", async () => {
     await sandbox.installAiTool("claude-code");
     const engine = sandbox.launchEngine();

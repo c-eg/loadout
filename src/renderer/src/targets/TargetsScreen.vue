@@ -127,10 +127,11 @@ watch(
   }
 );
 
+// Loading again at once, so another request can't start a second retry that
+// lands after the user has moved on.
 async function retryLoading() {
-  const shown = state.value;
-  const next = await readTargets();
-  if (state.value === shown) state.value = next;
+  state.value = { view: "loading" };
+  state.value = await readTargets();
 }
 
 // The window regained focus, or the Library changed what Targets hold.

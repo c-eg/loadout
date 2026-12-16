@@ -322,12 +322,12 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
         zoomInItem!.click(undefined, mainWindow, mainWindow.webContents);
       }
     }, times);
-  // Each click zooms half a level: 120%, 158%, 249%, then the 500% limit.
+  // Each click zooms half a level: 158%, which is narrow enough even beside
+  // macOS's traffic lights, then 249%, then the 500% limit.
   for (const [times, screenName] of [
-    [2, "Settings"],
-    [3, "Targets"],
     [5, "Settings"],
-    [8, "Targets"],
+    [5, "Targets"],
+    [8, "Settings"],
   ] as const) {
     await zoomIn(times);
     await expect(menuButton).toBeVisible();

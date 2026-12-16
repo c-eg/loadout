@@ -160,6 +160,15 @@ h2 {
   -webkit-app-region: no-drag;
 }
 
+.app-nav {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  margin-left: 20px;
+}
+
+/* After the rules they override. */
 @container top-bar (width < 180px) {
   .app-wordmark {
     display: none;
@@ -174,14 +183,6 @@ h2 {
   .app-nav {
     margin-left: 0;
   }
-}
-
-.app-nav {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  margin-left: 20px;
 }
 
 /* The tabs give way to a menu once the room left beside the brand is too
@@ -269,10 +270,11 @@ h2 {
   outline-offset: -2px;
 }
 
+/* In line after the label, so it can't cover it in a narrow menu. */
 .app-menu-item .nav-attention-dot {
-  top: 50%;
-  right: 10px;
-  transform: translateY(-50%);
+  position: static;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .app-nav-link {

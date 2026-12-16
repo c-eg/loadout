@@ -102,11 +102,14 @@ async function findSkill() {
     return;
   }
   state.value = { step: "fetching" };
+  // These Targets start ticked. Any changed while the Skill is being found
+  // are caught up with once the preview shows.
+  targetsChanged = false;
   try {
-    const preview = await bridge.previewSource(sourceInput.value);
-    // Read after the slower preview, so Targets changed meanwhile show up.
-    targetsChanged = false;
-    const targets = await bridge.listTargets();
+    const [preview, targets] = await Promise.all([
+      bridge.previewSource(sourceInput.value),
+      bridge.listTargets(),
+    ]);
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets.map((target) => target.id);
@@ -122,36 +125,51 @@ async function findSkill() {
 }
 
 // Another screen enabled or disabled Targets while this flow is open. Keep the
-// user's choices: drop disabled Targets, and offer new ones unticked. Catch up
-// once back on the preview if the change came mid-way through installing.
+// user's choices: drop disabled Targets, and offer new ones unticked. A change
+// that comes while the Skill is being found or installed is caught up with
+// once the preview shows again, and looks never overlap, so an older read
+// can't replace a newer one.
 let targetsChanged = false;
+let lookingAtTargets = false;
 
-async function refreshTargets() {
+function refreshTargets() {
   targetsChanged = true;
-  const shown = state.value;
-  if (shown.step !== "previewing") return;
-  targetsChanged = false;
-  let targets: Target[];
+  void catchUpWithTargets();
+}
+
+async function catchUpWithTargets() {
+  if (lookingAtTargets) return;
+  lookingAtTargets = true;
   try {
-    targets = await bridge.listTargets();
-  } catch {
-    return;
+    while (targetsChanged) {
+      const shown = state.value;
+      if (shown.step !== "previewing") return;
+      targetsChanged = false;
+      let targets: Target[];
+      try {
+        targets = await bridge.listTargets();
+      } catch {
+        continue;
+      }
+      if (state.value !== shown) {
+        targetsChanged = true;
+        continue;
+      }
+      const enabledTargets = targets.filter((target) => target.enabled);
+      selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
+        enabledTargets.some((target) => target.id === id)
+      );
+      state.value = { ...shown, enabledTargets };
+    }
+  } finally {
+    lookingAtTargets = false;
   }
-  if (state.value !== shown) {
-    targetsChanged = true;
-    return;
-  }
-  const enabledTargets = targets.filter((target) => target.enabled);
-  selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
-    enabledTargets.some((target) => target.id === id)
-  );
-  state.value = { ...shown, enabledTargets };
 }
 
 watch(
   () => state.value.step === "previewing",
   (previewing) => {
-    if (previewing && targetsChanged) void refreshTargets();
+    if (previewing) void catchUpWithTargets();
   }
 );
 defineExpose({ refreshTargets });

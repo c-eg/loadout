@@ -193,9 +193,16 @@ watch(
 );
 
 // The window regained focus, or another screen changed what the Library shows.
+// Loading again at once, so another request can't start a second retry that
+// lands after the user has moved on.
+function retryLoading() {
+  state.value = { view: "loading" };
+  void loadLibrary();
+}
+
 function refresh() {
   if (state.value.view === "failed") {
-    void loadLibrary();
+    retryLoading();
     return;
   }
   if (state.value.view === "adding") addSkillFlow.value?.refreshTargets();
@@ -205,7 +212,7 @@ function refresh() {
 
 // Shown again. Only a Library that couldn't open needs another read.
 function revisit() {
-  if (state.value.view === "failed") void loadLibrary();
+  if (state.value.view === "failed") retryLoading();
 }
 defineExpose({ needsAttention, refresh, revisit });
 
