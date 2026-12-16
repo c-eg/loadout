@@ -1,4 +1,4 @@
-import { execFileSync, execSync } from "node:child_process";
+import { execFile, execFileSync, execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import { _electron as electron } from "@playwright/test";
 import {
   openLibrary,
@@ -48,6 +49,12 @@ const gitHubAccountFixture = join(
   "scripts",
   "github-account-fixture.cjs"
 );
+const nativeWindowFixture = join(
+  repoRoot,
+  "scripts",
+  "native-window-fixture.cjs"
+);
+const printWindowScript = join(repoRoot, "scripts", "print-window.ps1");
 
 /**
  * Answers the main process's GitHub requests from the shared fake GitHub
@@ -109,6 +116,17 @@ function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
   };
 }
 
+function waitForFontsAndFrame(page) {
+  return page.evaluate(() =>
+    document.fonts.ready.then(
+      () =>
+        new Promise((resolveFrame) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolveFrame))
+        )
+    )
+  );
+}
+
 /**
  * Captures a full-page PNG with animations disabled and webfonts settled, so
  * content below the window's fold (such as a long Targets list) is included.
@@ -117,14 +135,7 @@ function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
  */
 export async function captureScreenshot(page, outputPath, options = {}) {
   await mkdir(dirname(outputPath), { recursive: true });
-  await page.evaluate(() =>
-    document.fonts.ready.then(
-      () =>
-        new Promise((resolveFrame) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolveFrame))
-        )
-    )
-  );
+  await waitForFontsAndFrame(page);
   const screenshotOptions = {
     path: outputPath,
     animations: "disabled",
@@ -135,6 +146,33 @@ export async function captureScreenshot(page, outputPath, options = {}) {
   await (screenshotOptions.fullPage
     ? withFullHeightPage(page, capture)
     : capture());
+  return outputPath;
+}
+
+/**
+ * Captures the window's visible area as Windows draws it, including the
+ * minimize, maximize and close buttons that `page.screenshot` leaves out, in
+ * their idle state. Needs a session launched with `nativeWindow: true`.
+ */
+export async function captureNativeWindow(app, page, outputPath) {
+  await mkdir(dirname(outputPath), { recursive: true });
+  await waitForFontsAndFrame(page);
+  const window = await app.browserWindow(page);
+  const handle = await window.evaluate((win) =>
+    win.getNativeWindowHandle().readBigUInt64LE().toString()
+  );
+  await promisify(execFile)("powershell.exe", [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    printWindowScript,
+    "-Handle",
+    handle,
+    "-Path",
+    resolve(outputPath),
+  ]);
   return outputPath;
 }
 
@@ -157,6 +195,12 @@ export async function captureScreenshot(page, outputPath, options = {}) {
  * too, and `session.githubRequests` lists every GitHub URL the app requested.
  * `LOADOUT_GITHUB_*` endpoint variables from the environment or `options.env`
  * are always replaced by the fixture's.
+ *
+ * `nativeWindow: true` (Windows only) shows a real window instead of rendering
+ * offscreen, for `session.captureNativeWindow`. It preloads
+ * scripts/native-window-fixture.cjs, which shows the window without activating
+ * it, off every display and off the taskbar. `scaleFactor` (default 1) forces
+ * the display scale, such as 1.5 for 150%.
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
@@ -164,6 +208,9 @@ export async function launchCaptureSession(options = {}) {
     throw new Error(
       `Built app entry not found at ${entry}. Run "pnpm build" before capturing screenshots.`
     );
+  }
+  if (options.nativeWindow && process.platform !== "win32") {
+    throw new Error("Native window capture is only available on Windows.");
   }
   const githubAccount =
     options.githubAccount ?? (options.fakeGitHub ? "unavailable" : undefined);
@@ -235,6 +282,11 @@ export async function launchCaptureSession(options = {}) {
     if (gateway) {
       launchEnv.LOADOUT_SCREENSHOT_GITHUB_GATEWAY = gateway.url;
     }
+    // Offscreen rendering never reaches the native window, so show a real one
+    // that the fixture keeps out of the user's way.
+    if (options.nativeWindow) {
+      launchEnv.LOADOUT_HEADLESS = "0";
+    }
     const expectsVisibleWindow = !isHeadlessLaunch({
       isPackaged: false,
       env: launchEnv,
@@ -246,9 +298,10 @@ export async function launchCaptureSession(options = {}) {
       colorScheme: null,
       args: [
         ...(gateway ? ["-r", gitHubAccountFixture] : []),
+        ...(options.nativeWindow ? ["-r", nativeWindowFixture] : []),
         entry,
         `--user-data-dir=${userDataDir}`,
-        "--force-device-scale-factor=1",
+        `--force-device-scale-factor=${options.scaleFactor ?? 1}`,
       ],
       env: launchEnv,
     });
@@ -292,6 +345,8 @@ export async function launchCaptureSession(options = {}) {
       githubRequests: gateway?.requests,
       capture: (outputPath, screenshotOptions) =>
         captureScreenshot(page, outputPath, screenshotOptions),
+      captureNativeWindow: (outputPath) =>
+        captureNativeWindow(app, page, outputPath),
       close,
     };
   } catch (error) {
@@ -354,11 +409,18 @@ function parseCliArgs(argv) {
     width: defaultWidth,
     height: defaultHeight,
     githubAccount: undefined,
+    nativeWindow: false,
+    scaleFactor: 1,
   };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const next = argv[index + 1];
-    if (arg === "--github-account" && next) {
+    if (arg === "--native-window") {
+      parsed.nativeWindow = true;
+    } else if (arg === "--scale-factor" && next) {
+      parsed.scaleFactor = Number.parseFloat(next);
+      index += 1;
+    } else if (arg === "--github-account" && next) {
       parsed.githubAccount = next;
       index += 1;
     } else if (arg === "--out" && next) {
@@ -376,9 +438,8 @@ function parseCliArgs(argv) {
 }
 
 async function runDefaultCaptureCli() {
-  const { outDir, width, height, githubAccount } = parseCliArgs(
-    process.argv.slice(2)
-  );
+  const { outDir, width, height, githubAccount, nativeWindow, scaleFactor } =
+    parseCliArgs(process.argv.slice(2));
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
 
@@ -387,11 +448,17 @@ async function runDefaultCaptureCli() {
       width,
       height,
       githubAccount,
+      nativeWindow,
+      scaleFactor,
       async setupSandbox({ homeDir }) {
         await mkdir(join(homeDir, ".claude"), { recursive: true });
       },
     },
-    async ({ page, capture }) => {
+    async (session) => {
+      const { page } = session;
+      const capture = nativeWindow
+        ? session.captureNativeWindow
+        : session.capture;
       await page
         .getByRole("heading", { name: "Library", exact: true })
         .waitFor();
