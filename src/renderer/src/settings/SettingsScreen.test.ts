@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { fireEvent, screen, waitFor } from "@testing-library/vue";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
@@ -16,15 +16,12 @@ async function openSettings() {
   const openGitHubVerification = vi
     .fn<() => Promise<void>>()
     .mockResolvedValue(undefined);
-  renderLoadout({
-    ...sandbox.launchEngine(),
-    copyGitHubCode,
-    openGitHubVerification,
-  });
+  const engine = sandbox.launchEngine();
+  renderLoadout({ ...engine, copyGitHubCode, openGitHubVerification });
   const click = async (name: string) =>
     user.click(await screen.findByRole("button", { name }));
   await click("Settings");
-  return { user, click, copyGitHubCode, openGitHubVerification };
+  return { user, click, engine, copyGitHubCode, openGitHubVerification };
 }
 
 it("offers System, Light and Dark in Settings and restores the last selection", async () => {
@@ -63,6 +60,33 @@ it("restores the saved Appearance and explains a failed change", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
   expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
   expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled();
+});
+
+it("loads Appearance and update settings again when Settings is shown after a failed read", async () => {
+  const user = userEvent.setup();
+  const engine = sandbox.launchEngine();
+  let reachable = false;
+  const unlessReachable =
+    <T>(read: () => Promise<T>) =>
+    async () => {
+      if (!reachable) throw new Error("Disk busy.");
+      return read();
+    };
+  renderLoadout({
+    ...engine,
+    getAppearance: unlessReachable(engine.getAppearance),
+    getUpdateSettings: unlessReachable(engine.getUpdateSettings),
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+  reachable = true;
+  await user.click(screen.getByRole("button", { name: "Library" }));
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  expect(await screen.findByRole("radio", { name: "System" })).toBeChecked();
+  expect(
+    await screen.findByRole("combobox", { name: "Update check frequency" })
+  ).toHaveDisplayValue("Daily");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("explains automatic updates and saves the frequency and opt-in in Settings", async () => {
@@ -149,7 +173,7 @@ describe("GitHub in Settings", () => {
       screen.getByRole("button", { name: "Sign in with GitHub" })
     ).toBeEnabled();
   });
-  it("stops waiting and clears the code on cancel or when leaving Settings", async () => {
+  it("stops waiting and clears the code on cancel", async () => {
     const { click } = await openSettings();
     await click("Sign in with GitHub");
     await click("Cancel");
@@ -157,12 +181,17 @@ describe("GitHub in Settings", () => {
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
     await click("Sign in with GitHub");
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
-    await click("Targets");
-    await click("Settings");
-    expect(
-      await screen.findByRole("button", { name: "Sign in with GitHub" })
-    ).toBeEnabled();
-    expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
+  });
+
+  it("cancels a pending sign-in when Loadout closes", async () => {
+    const { click, engine } = await openSettings();
+    await click("Sign in with GitHub");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    expect(await engine.getGitHubStatus()).toMatchObject({ kind: "pending" });
+    cleanup();
+    await vi.waitFor(async () =>
+      expect(await engine.getGitHubStatus()).toEqual({ kind: "signed-out" })
+    );
   });
   it("clears an expired code and offers a new sign-in", async () => {
     sandbox.account.device.expires_in = 1;

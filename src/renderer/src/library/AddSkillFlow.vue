@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId } from "vue";
+import { computed, ref, shallowRef, useId, watch } from "vue";
 import type {
   BuiltInTargetId,
   InstallSkillRequest,
@@ -9,6 +9,7 @@ import type {
   UnmanagedCollision,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
@@ -101,6 +102,9 @@ async function findSkill() {
     return;
   }
   state.value = { step: "fetching" };
+  // These Targets start ticked. Any changed while the Skill is being found
+  // are caught up with once the preview shows.
+  targetsChanged = false;
   try {
     const [preview, targets] = await Promise.all([
       bridge.previewSource(sourceInput.value),
@@ -119,6 +123,56 @@ async function findSkill() {
     };
   }
 }
+
+// Another screen enabled or disabled Targets while this flow is open. Keep the
+// user's choices: drop disabled Targets, and offer new ones unticked. A change
+// that comes while the Skill is being found or installed is caught up with
+// once the preview shows again, and looks never overlap, so an older read
+// can't replace a newer one.
+let targetsChanged = false;
+let lookingAtTargets = false;
+
+function refreshTargets() {
+  targetsChanged = true;
+  void catchUpWithTargets();
+}
+
+async function catchUpWithTargets() {
+  if (lookingAtTargets) return;
+  lookingAtTargets = true;
+  try {
+    while (targetsChanged) {
+      const shown = state.value;
+      if (shown.step !== "previewing") return;
+      targetsChanged = false;
+      let targets: Target[];
+      try {
+        targets = await bridge.listTargets();
+      } catch {
+        continue;
+      }
+      if (state.value !== shown) {
+        targetsChanged = true;
+        continue;
+      }
+      const enabledTargets = targets.filter((target) => target.enabled);
+      selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
+        enabledTargets.some((target) => target.id === id)
+      );
+      state.value = { ...shown, enabledTargets };
+    }
+  } finally {
+    lookingAtTargets = false;
+  }
+}
+
+watch(
+  () => state.value.step === "previewing",
+  (previewing) => {
+    if (previewing) void catchUpWithTargets();
+  }
+);
+defineExpose({ refreshTargets });
 
 function showInstallProblem(
   preview: SourcePreview,
@@ -265,6 +319,7 @@ async function resolveCollision(overwrite: boolean) {
           class="secondary-button"
           :disabled="busy || sourceInput.trim() === ''"
         >
+          <OutlineIcon name="search" />
           Find Skill
         </button>
       </div>

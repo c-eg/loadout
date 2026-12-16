@@ -36,9 +36,12 @@ import {
   openLibrary,
   openSettings,
   openTargets,
+  regainFocus,
   removeAllManagedSkills,
   setSwitch,
   setTargetEnabled,
+  showScreen,
+  withFullHeightPage,
 } from "./loadout-ui";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
@@ -220,6 +223,180 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
 });
 
+test("pins Loadout's own top bar above scrolling content in place of the system title bar and menu bar", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  const app = await launchLoadout(
+    { ...isolatedEnvironment(), LOADOUT_WINDOW_HEIGHT: "480" },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
+  const nativeWindow = await app.browserWindow(window);
+  const topBar = window.getByRole("banner");
+  const tabs = window.getByRole("navigation", { name: "Main" });
+  const content = window.getByRole("main");
+  await expect(topBar).toHaveCSS("height", "44px");
+  // The empty bar drags the window; the brand and tabs stay clickable.
+  await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
+  for (const control of [
+    topBar.getByRole("button", { name: "Loadout" }),
+    tabs.getByRole("button", { name: "Library" }),
+  ]) {
+    await expect(control).toHaveCSS("-webkit-app-region", "no-drag");
+  }
+  if (process.platform === "darwin") {
+    expect(
+      await nativeWindow.evaluate((win) => win.getWindowButtonPosition())
+    ).toEqual({ x: 16, y: 14 });
+  } else {
+    expect(await nativeWindow.evaluate((win) => win.isMenuBarVisible())).toBe(
+      false
+    );
+    const controls = await window.evaluate(() => {
+      // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
+      const { windowControlsOverlay: overlay } = navigator as Navigator & {
+        windowControlsOverlay: {
+          visible: boolean;
+          getTitlebarAreaRect(): { height: number; right: number };
+        };
+      };
+      const area = overlay.getTitlebarAreaRect();
+      return { visible: overlay.visible, height: area.height, end: area.right };
+    });
+    expect(controls).toMatchObject({ visible: true, height: 32 });
+    const tabBox = await tabs.getByRole("button").last().boundingBox();
+    expect(tabBox!.x + tabBox!.width).toBeLessThan(controls.end);
+  }
+
+  await openLibrary(window);
+  const source = window.getByRole("textbox", { name: "GitHub repository" });
+  await window.getByRole("button", { name: "Add Skill" }).click();
+  await source.fill("acme/pdf-tools");
+  await source.press("ControlOrMeta+A");
+  await source.pressSequentially("x");
+  await expect(source).toHaveValue("x");
+  await source.press("ControlOrMeta+Z");
+  await expect(source).toHaveValue("acme/pdf-tools");
+
+  await openTargets(window);
+  const scrolled = await content.evaluate((region) => {
+    region.scrollTo(0, region.scrollHeight);
+    return region.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  expect(await topBar.boundingBox()).toMatchObject({ y: 0, height: 44 });
+  expect(await content.boundingBox()).toMatchObject({ y: 44, height: 436 });
+  // The unfinished Add Skill flow is still open in the Library.
+  await showScreen(window, "Library");
+  await expect(source).toHaveValue("acme/pdf-tools");
+  await showScreen(window, "Targets");
+  expect(await content.evaluate((region) => region.scrollTop)).toBe(scrolled);
+
+  const fullHeight = await content.evaluate(
+    (region) => 44 + region.scrollHeight
+  );
+  const screenshot = await withFullHeightPage(window, () =>
+    window.screenshot({ fullPage: true })
+  );
+  // A PNG's height is the big-endian integer at byte 20 of its header.
+  expect(screenshot.readUInt32BE(20)).toBe(fullHeight);
+});
+
+test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const app = await launchLoadout(
+    {
+      ...isolatedEnvironment(),
+      LOADOUT_WINDOW_WIDTH: "640",
+      LOADOUT_WINDOW_HEIGHT: "480",
+    },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
+  const nav = window.getByRole("navigation", { name: "Main" });
+  const settingsTab = nav.getByRole("button", { name: "Settings" });
+  const menuButton = nav.getByRole("button", { name: "Menu" });
+  const menu = nav.getByRole("list", { name: "Screens" });
+  // A Modified copy gives the Library an attention dot in the menu too.
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await writeFile(
+    join(homeDir, ".claude", "skills", "pdf-tools", "notes.md"),
+    "mine"
+  );
+  await regainFocus(window);
+  await openLibrary(window);
+  await expect(
+    nav.getByRole("button", { name: "Library", exact: true })
+  ).toHaveAccessibleDescription("Needs attention");
+  await expect(settingsTab).toBeVisible();
+  await expect(menuButton).toBeHidden();
+
+  // Zoom In from the View menu, as its shortcut would, up to Chromium's 500%.
+  const zoomIn = (times: number) =>
+    app.evaluate(({ BrowserWindow, Menu }, clicks) => {
+      const zoomInItem = Menu.getApplicationMenu()
+        ?.items.flatMap((item) => item.submenu?.items ?? [])
+        .find((item) => item.label === "Zoom In");
+      const mainWindow = BrowserWindow.getAllWindows()[0]!;
+      for (let click = 0; click < clicks; click++) {
+        zoomInItem!.click(undefined, mainWindow, mainWindow.webContents);
+      }
+    }, times);
+  // Each click zooms half a level: 158%, which is narrow enough even beside
+  // macOS's traffic lights, then 249%, then the 500% limit.
+  for (const [times, screenName] of [
+    [5, "Settings"],
+    [5, "Targets"],
+    [8, "Settings"],
+  ] as const) {
+    await zoomIn(times);
+    await expect(menuButton).toBeVisible();
+    await expect(settingsTab).toBeHidden();
+    const room = await nav.evaluate((element) => {
+      const view = element.ownerDocument.defaultView!;
+      // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
+      const { windowControlsOverlay: overlay } = view.navigator as Navigator & {
+        windowControlsOverlay?: {
+          visible: boolean;
+          getTitlebarAreaRect(): { right: number };
+        };
+      };
+      return {
+        controlsStart: overlay?.visible
+          ? overlay.getTitlebarAreaRect().right
+          : view.innerWidth,
+        width: view.innerWidth,
+        height: view.innerHeight,
+      };
+    });
+    const button = (await menuButton.boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(room.controlsStart);
+    await menuButton.click();
+    const list = (await menu.boundingBox())!;
+    // Every choice, attention dot included, fits inside its own row.
+    expect(
+      await menu.evaluate((screens) =>
+        Math.max(
+          screens.scrollWidth - screens.clientWidth,
+          ...[...screens.querySelectorAll("button")].map(
+            (choice) => choice.scrollWidth - choice.clientWidth
+          )
+        )
+      )
+    ).toBe(0);
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(room.width);
+    expect(list.y + list.height).toBeLessThanOrEqual(room.height);
+    // At the highest zoom the menu scrolls to fit below the top bar.
+    await menu.getByRole("button", { name: screenName }).click();
+    await expect(
+      window.getByRole("heading", { name: screenName, exact: true })
+    ).toBeVisible();
+    await expect(menu).toBeHidden();
+  }
+});
+
 test("keeps native and rendered backgrounds in sync across Appearance changes and relaunch", async () => {
   const app = await launchLoadout();
   const window = await app.firstWindow();
@@ -285,6 +462,7 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
     "mine"
   );
   await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
+  await regainFocus(window);
   await openLibrary(window);
 
   const modified = row.getByText("Modified", { exact: true });
@@ -537,6 +715,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     expect(await readFile(unavailableCopy, "utf8")).toBe(original);
 
     await lifecycle.recover();
+    await regainFocus(window);
     await openTargets(window);
     await expect(
       window.getByRole("switch", { name: "Enable Claude Code" })

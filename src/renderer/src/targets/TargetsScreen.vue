@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type {
   SetTargetEnabledOptions,
   Target,
@@ -28,6 +28,11 @@ type TargetsScreenState =
   | { view: "loading" }
   | { view: "loaded"; targets: Target[]; activity: Activity }
   | { view: "failed"; message: string };
+
+const emit = defineEmits<{
+  // The Library may show what this change touched.
+  changed: [];
+}>();
 
 const bridge = useLoadoutBridge();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
@@ -63,21 +68,93 @@ const detectedTargets = computed(() =>
 const otherTargets = computed(() =>
   shownTargets.value.filter((target) => !target.detected)
 );
+const needsAttention = computed(() =>
+  shownTargets.value.some((target) => target.pause)
+);
 
-onMounted(async () => {
+async function readTargets(): Promise<TargetsScreenState> {
   try {
-    state.value = {
+    return {
       view: "loaded",
       targets: await bridge.listTargets(),
       activity: { kind: "idle", feedback: noFeedback },
     };
   } catch (error) {
-    state.value = {
+    return {
       view: "failed",
       message: `Loadout couldn't look for AI tools on this computer: ${messageOf(error)}`,
     };
   }
+}
+
+// Skills Folders can start or stop clashing while Loadout is open, and the
+// Library can change which Managed Skills Targets hold. A look asked for while
+// the user is busy waits until Targets is idle, and looks never overlap, so an
+// older read can't replace a newer one.
+let lookAgain = false;
+let looking = false;
+
+async function lookAgainWhenIdle() {
+  if (looking) return;
+  looking = true;
+  try {
+    while (lookAgain) {
+      const shown = state.value;
+      if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
+      lookAgain = false;
+      let targets: Target[];
+      try {
+        targets = await bridge.listTargets();
+      } catch {
+        continue;
+      }
+      const current = state.value;
+      if (current.view === "loaded" && current.activity === shown.activity) {
+        state.value = { ...current, targets };
+      } else {
+        lookAgain = true;
+      }
+    }
+  } finally {
+    looking = false;
+  }
+}
+
+watch(
+  () => state.value.view === "loaded" && state.value.activity.kind === "idle",
+  (isIdle) => {
+    if (isIdle) void lookAgainWhenIdle();
+  }
+);
+
+// Loading again at once, so another request can't start a second retry that
+// lands after the user has moved on.
+async function retryLoading() {
+  state.value = { view: "loading" };
+  state.value = await readTargets();
+}
+
+// The window regained focus, or the Library changed what Targets hold.
+function refresh() {
+  if (state.value.view === "failed") {
+    void retryLoading();
+    return;
+  }
+  lookAgain = true;
+  void lookAgainWhenIdle();
+}
+
+// Shown again. Only Targets that couldn't be found need another read.
+function revisit() {
+  if (state.value.view === "failed") void retryLoading();
+}
+
+onMounted(async () => {
+  window.addEventListener("focus", refresh);
+  state.value = await readTargets();
 });
+onUnmounted(() => window.removeEventListener("focus", refresh));
+defineExpose({ needsAttention, refresh, revisit });
 
 function setActivity(activity: Activity) {
   if (state.value.view !== "loaded") return;
@@ -121,12 +198,18 @@ async function runChange(
 ) {
   if (state.value.view !== "loaded" || working.value) return;
   setActivity({ kind: "working" });
+  let outcome: Activity;
   try {
-    setActivity(await change());
+    outcome = await change();
   } catch (error) {
     await reloadTargets();
-    settle({ kind: "error", message: describeFailure(messageOf(error)) });
+    outcome = {
+      kind: "idle",
+      feedback: { kind: "error", message: describeFailure(messageOf(error)) },
+    };
   }
+  setActivity(outcome);
+  if (outcome.kind !== "choosing") emit("changed");
 }
 
 function setTargetEnabled(

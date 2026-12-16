@@ -150,7 +150,7 @@ describe("Loadout bridge over IPC", () => {
     const renderer = rendererBridge();
 
     expect(Object.keys(renderer).toSorted()).toEqual(
-      [...bridgeMethods, "onScheduledCheck"].toSorted()
+      [...bridgeMethods, "onScheduledCheck", "platform"].toSorted()
     );
     for (const method of bridgeMethods) {
       const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;
@@ -159,6 +159,13 @@ describe("Loadout bridge over IPC", () => {
         args: ["first", 2],
       });
     }
+  });
+
+  it("tells the renderer which side of the top bar the window controls use", () => {
+    const expected = { darwin: "darwin", win32: "win32" }[
+      process.platform as string
+    ];
+    expect(rendererBridge().platform).toBe(expected ?? "linux");
   });
 
   it("forwards only check feedback and stops when the Library unsubscribes", () => {

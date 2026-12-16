@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import type { UnmanagedSkill } from "../../../shared/loadout-bridge";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 
 defineProps<{
   skills: UnmanagedSkill[];
@@ -46,6 +47,7 @@ const headingId = useId();
             :disabled="busy"
             @click="emit('open', skill)"
           >
+            <OutlineIcon name="folder" />
             Open folder
           </button>
           <button
@@ -54,6 +56,7 @@ const headingId = useId();
             :disabled="busy"
             @click="emit('remove', skill)"
           >
+            <OutlineIcon name="trash" />
             Remove
           </button>
         </div>

@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, shell } from "electron";
+import { app, BrowserWindow, clipboard, Menu, shell } from "electron";
 import {
   createCoreEngine,
   createGitHubConnection,
@@ -10,10 +10,12 @@ import {
   type CoreEngine,
   type FileManager,
 } from "../core";
+import { desktopPlatform } from "../shared/window-chrome";
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
-import { createThemedWindow, withWindowAppearance } from "./window-appearance";
+import { withWindowAppearance } from "./window-appearance";
+import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
 import { windowIconFileName } from "./window-icon";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
@@ -41,6 +43,7 @@ const defaultWindowHeight = 700;
 const minWindowWidth = 640;
 const minWindowHeight = 480;
 const windowIcon = join(import.meta.dirname, windowIconFileName);
+const platform = desktopPlatform(process.platform);
 
 function parseWindowDimension(
   value: string | undefined,
@@ -92,29 +95,32 @@ function createMainWindow(
   headless: boolean
 ): BrowserWindow {
   const { width, height } = initialWindowSize();
-  const window = createThemedWindow({
-    title: "Loadout",
-    icon: windowIcon,
-    width,
-    height,
-    minWidth: minWindowWidth,
-    minHeight: minWindowHeight,
-    show: false,
-    ...(headless && {
-      skipTaskbar: true,
-      focusable: false,
-    }),
-    webPreferences: {
-      preload: join(import.meta.dirname, "../preload/index.cjs"),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
+  const window = createLoadoutWindow(
+    {
+      title: "Loadout",
+      icon: windowIcon,
+      width,
+      height,
+      minWidth: minWindowWidth,
+      minHeight: minWindowHeight,
+      show: false,
       ...(headless && {
-        offscreen: true,
-        backgroundThrottling: false,
+        skipTaskbar: true,
+        focusable: false,
       }),
+      webPreferences: {
+        preload: join(import.meta.dirname, "../preload/index.cjs"),
+        contextIsolation: true,
+        sandbox: true,
+        nodeIntegration: false,
+        ...(headless && {
+          offscreen: true,
+          backgroundThrottling: false,
+        }),
+      },
     },
-  });
+    platform
+  );
 
   if (!headless) {
     window.once("ready-to-show", () => window.show());
@@ -166,6 +172,11 @@ void app.whenReady().then(async () => {
   } else {
     app.dock?.setIcon(windowIcon);
   }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(
+      applicationMenuTemplate(platform, { developerTools: !app.isPackaged })
+    )
+  );
   const dataDir = app.getPath("userData");
   const core = createCoreEngine({
     dataDir,

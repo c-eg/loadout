@@ -1,12 +1,21 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, shallowRef } from "vue";
+import {
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  shallowRef,
+  useTemplateRef,
+} from "vue";
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
 const bridge = useLoadoutBridge();
+const appearancePanel = useTemplateRef("appearancePanel");
+const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
 type State =
   | GitHubStatus
   | {
@@ -48,6 +57,14 @@ async function update(operation: () => Promise<State>) {
 function refreshAccount() {
   if (state.value.kind === "signed-in") void update(bridge.getGitHubStatus);
 }
+// Shown again: another screen may have found that GitHub revoked access, and
+// reads that failed may work now.
+function revisit() {
+  refreshAccount();
+  appearancePanel.value?.reload();
+  updateSettingsPanel.value?.reload();
+}
+defineExpose({ revisit });
 
 onMounted(() => {
   window.addEventListener("focus", refreshAccount);
@@ -119,8 +136,8 @@ function openGitHub() {
 <template>
   <div class="settings-screen">
     <h1>Settings</h1>
-    <AppearancePanel />
-    <UpdateSettingsPanel />
+    <AppearancePanel ref="appearancePanel" />
+    <UpdateSettingsPanel ref="updateSettingsPanel" />
     <section class="settings-panel" aria-labelledby="github-heading">
       <h2 id="github-heading">GitHub</h2>
       <p v-if="state.kind === 'loading'" role="status">Checking sign-in…</p>
@@ -165,6 +182,7 @@ function openGitHub() {
         <div class="github-actions">
           <button type="button" class="primary-button" @click="openGitHub">
             Open GitHub in browser
+            <OutlineIcon name="external-link" />
           </button>
           <button type="button" class="secondary-button" @click="cancel">
             Cancel

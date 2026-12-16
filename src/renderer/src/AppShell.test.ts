@@ -1,0 +1,619 @@
+import { rm } from "node:fs/promises";
+import userEvent from "@testing-library/user-event";
+import { fireEvent, screen, within } from "@testing-library/vue";
+import { describe, expect, it, vi } from "vitest";
+import { useCoreSandbox } from "../../core/testing/core-sandbox";
+import {
+  pdfToolsFiles,
+  pdfToolsLocalChange,
+  revisedPdfToolsFiles,
+} from "../../core/testing/skill-fixtures";
+import { findManagedSkillRow, waitForSwitch } from "./testing/loadout-queries";
+import { renderLoadout } from "./testing/render-loadout";
+
+const sandbox = useCoreSandbox();
+
+function tab(name: string) {
+  return within(screen.getByRole("navigation", { name: "Main" })).getByRole(
+    "button",
+    { name }
+  );
+}
+
+function publishPdfToolsUpdate() {
+  sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+}
+
+async function installWithModifiedCursorCopy() {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+  await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+}
+
+const crispOutline = {
+  "aria-hidden": "true",
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": "1.75",
+};
+
+function iconStyle(element: Element) {
+  const icon = element.querySelector("svg");
+  return Object.fromEntries(
+    Object.keys(crispOutline).map((name) => [name, icon?.getAttribute(name)])
+  );
+}
+
+async function previewPdfTools(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "Add Skill" }));
+  await user.type(
+    screen.getByRole("textbox", { name: "GitHub repository" }),
+    "acme/pdf-tools"
+  );
+  await user.click(screen.getByRole("button", { name: "Find Skill" }));
+}
+
+async function setTarget(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+  state: "on" | "off"
+) {
+  await user.click(
+    await screen.findByRole("switch", { name: `Enable ${name}` })
+  );
+  await waitForSwitch(`Enable ${name}`, state);
+}
+
+function menuIsOpen() {
+  return screen.queryByRole("list", { name: "Screens" }) !== null;
+}
+
+function openLoadout(engine = sandbox.launchEngine()) {
+  const user = userEvent.setup();
+  renderLoadout(engine);
+  return {
+    user,
+    show: (name: string) => user.click(tab(name)),
+    click: async (name: string) =>
+      user.click(await screen.findByRole("button", { name })),
+  };
+}
+
+describe("switching screens", () => {
+  it("goes back to the Library from the Loadout brand", async () => {
+    const { user, show } = openLoadout();
+    await show("Settings");
+    const brand = within(screen.getByRole("banner")).getByRole("button", {
+      name: "Loadout",
+    });
+    expect(brand).toHaveAccessibleDescription("Go to Library");
+    await user.click(brand);
+    expect(tab("Library")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Library" })).toBeVisible();
+  });
+
+  it("keeps each screen as the user left it", async () => {
+    sandbox.account.device.interval = 60;
+    const { user, show, click } = openLoadout();
+    await click("Add Skill");
+    const source = screen.getByRole("textbox", { name: "GitHub repository" });
+    await user.type(source, "acme/pdf-tools");
+    await show("Settings");
+    await click("Sign in with GitHub");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    await show("Targets");
+    await show("Library");
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toHaveValue("acme/pdf-tools");
+    await show("Settings");
+    expect(screen.getByText("WDJB-MJHT")).toBeVisible();
+  });
+
+  it("doesn't read the Library or Targets again just because the user switches screens", async () => {
+    const engine = sandbox.launchEngine();
+    const reads = vi.fn<(what: string) => void>();
+    const { show } = openLoadout({
+      ...engine,
+      listLibrarySkills: () => {
+        reads("Library");
+        return engine.listLibrarySkills();
+      },
+      listTargets: () => {
+        reads("Targets");
+        return engine.listTargets();
+      },
+    });
+    await screen.findByText(/Your Library is empty/);
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByText("Looking for AI tools on this computer…")
+      ).not.toBeInTheDocument()
+    );
+    const initialReads = reads.mock.calls.length;
+    for (const name of ["Targets", "Settings", "Library", "Targets"]) {
+      await show(name);
+    }
+    expect(reads).toHaveBeenCalledTimes(initialReads);
+  });
+
+  it("shows changes made on another screen when the user comes back", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const { user, show } = openLoadout();
+    const row = await findManagedSkillRow("pdf-tools");
+    expect(within(row).queryByRole("switch")).not.toBeInTheDocument();
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await waitForSwitch("Enable Claude Code", "on");
+    await show("Library");
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Claude Code" }
+      )
+    ).not.toBeChecked();
+  });
+
+  it("shows a Target enabled while Add Skill was open once the user cancels it", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const { user, show, click } = openLoadout();
+    await findManagedSkillRow("pdf-tools");
+    await click("Add Skill");
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await waitForSwitch("Enable Claude Code", "on");
+    await show("Library");
+    await click("Cancel");
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Claude Code" }
+      )
+    ).not.toBeChecked();
+  });
+});
+
+describe("tab attention dots", () => {
+  it("marks the Library tab while a Skill has Drift or an update", async () => {
+    await installWithModifiedCursorCopy();
+    const { user } = openLoadout();
+    const row = await findManagedSkillRow("pdf-tools");
+    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    expect(tab("Targets")).not.toHaveAccessibleDescription();
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Keep local copy (stop managing)",
+      })
+    );
+    await vi.waitFor(() =>
+      expect(tab("Library")).not.toHaveAccessibleDescription()
+    );
+    publishPdfToolsUpdate();
+    await user.click(screen.getByRole("button", { name: "Check for Updates" }));
+    await vi.waitFor(() =>
+      expect(tab("Library")).toHaveAccessibleDescription("Needs attention")
+    );
+  });
+
+  it("clears the Library tab's dot when a change on the Targets screen resolves the Drift", async () => {
+    await installWithModifiedCursorCopy();
+    const { user, show } = openLoadout();
+    await findManagedSkillRow("pdf-tools");
+    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Cursor" })
+    );
+    await user.click(
+      within(
+        await screen.findByRole("alertdialog", { name: "Disable Cursor?" })
+      ).getByRole("button", { name: "Disable Target (keep files)" })
+    );
+    await vi.waitFor(() =>
+      expect(tab("Library")).not.toHaveAccessibleDescription()
+    );
+  });
+
+  it("marks the Targets tab while a Target is paused, before the user opens it", async () => {
+    await sandbox.installAiTool("claude-code");
+    openLoadout(sandbox.launchEngineWithOpenCodeClash("claude-code"));
+    await vi.waitFor(() =>
+      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+    );
+    expect(tab("Library")).not.toHaveAccessibleDescription();
+  });
+
+  it("marks the Targets tab when a Target pauses or resumes while another screen is open", async () => {
+    await sandbox.installAiTool("claude-code");
+    const engine = sandbox.launchEngine();
+    const clashing = sandbox.launchEngineWithOpenCodeClash("claude-code");
+    let clash = false;
+    openLoadout({
+      ...engine,
+      listTargets: () => (clash ? clashing : engine).listTargets(),
+    });
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByText("Looking for AI tools on this computer…")
+      ).not.toBeInTheDocument()
+    );
+    expect(tab("Targets")).not.toHaveAccessibleDescription();
+    clash = true;
+    await fireEvent.focus(window);
+    await vi.waitFor(() =>
+      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+    );
+    clash = false;
+    await fireEvent.focus(window);
+    await vi.waitFor(() =>
+      expect(tab("Targets")).not.toHaveAccessibleDescription()
+    );
+  });
+});
+
+describe("Add Skill while Targets change", () => {
+  it("keeps the user's choices, offers newly enabled Targets unticked and drops disabled ones", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const { user, show } = openLoadout();
+    await previewPdfTools(user);
+    expect(
+      await screen.findByRole("checkbox", { name: "Cursor" })
+    ).toBeChecked();
+    await show("Targets");
+    await setTarget(user, "Claude Code", "on");
+    await setTarget(user, "Cursor", "off");
+    await show("Library");
+    expect(
+      await screen.findByRole("checkbox", { name: "Claude Code" })
+    ).not.toBeChecked();
+    expect(
+      screen.queryByRole("checkbox", { name: "Cursor" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toHaveValue("acme/pdf-tools");
+    await user.click(screen.getByRole("button", { name: "Add to Library" }));
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Claude Code" }
+      )
+    ).not.toBeChecked();
+  });
+
+  it("offers a Target enabled while the Skill was still being found, unticked", async () => {
+    await sandbox.installAiTool("claude-code");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    let found!: () => void;
+    const finding = new Promise<void>((resolve) => {
+      found = resolve;
+    });
+    const { user, show } = openLoadout({
+      ...engine,
+      previewSource: async (source) => {
+        await finding;
+        return engine.previewSource(source);
+      },
+    });
+    await previewPdfTools(user);
+    await show("Targets");
+    await setTarget(user, "Claude Code", "on");
+    found();
+    await show("Library");
+    expect(
+      await screen.findByRole("checkbox", { name: "Claude Code" })
+    ).not.toBeChecked();
+  });
+
+  it("drops a Target disabled between two overlapping refreshes", async () => {
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    let holding = false;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { user } = openLoadout({
+      ...engine,
+      // Each read sees the Targets as they were when it was asked for.
+      listTargets: () => {
+        const read = engine.listTargets();
+        if (!holding) return read;
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => read);
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    await previewPdfTools(user);
+    expect(
+      await screen.findByRole("checkbox", { name: "Cursor" })
+    ).toBeChecked();
+    holding = true;
+    await fireEvent.focus(window);
+    await engine.setTargetEnabled("cursor", false);
+    await fireEvent.focus(window);
+    holding = false;
+    // The older read lands first, as it would when it started first.
+    for (const { answer, answered } of held.splice(0)) {
+      answer();
+      await answered;
+    }
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("checkbox", { name: "Cursor" })
+      ).not.toBeInTheDocument()
+    );
+  });
+});
+
+describe("refreshing in the background", () => {
+  it("retries a Library that couldn't open once, keeping Add Skill opened afterwards", async () => {
+    const engine = sandbox.launchEngine();
+    let reads = 0;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { show, click } = openLoadout({
+      ...engine,
+      listLibrarySkills: () => {
+        reads += 1;
+        if (reads === 1) return Promise.reject(new Error("Disk busy."));
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => engine.listLibrarySkills());
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Disk busy/);
+    await fireEvent.focus(window);
+    await show("Targets");
+    await show("Library");
+    await vi.waitFor(() => expect(held).not.toHaveLength(0));
+    const [firstRetry, ...laterRetries] = held.splice(0);
+    firstRetry!.answer();
+    await click("Add Skill");
+    for (const { answer, answered } of laterRetries) {
+      answer();
+      await answered;
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toBeInTheDocument();
+    expect(reads).toBe(2);
+  });
+
+  it("retries Targets that couldn't be found once, keeping a question asked afterwards", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const engine = sandbox.launchEngine();
+    let reachable = false;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { user, show } = openLoadout({
+      ...engine,
+      listTargets: () => {
+        if (!reachable) return Promise.reject(new Error("Permission denied."));
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => engine.listTargets());
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    await show("Targets");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Permission denied/
+    );
+    reachable = true;
+    await fireEvent.focus(window);
+    await show("Library");
+    await show("Targets");
+    // The Library's retry asks first, then the Targets screen's.
+    await vi.waitFor(() => expect(held.length).toBeGreaterThanOrEqual(2));
+    for (const { answer, answered } of held.splice(0, 2)) {
+      answer();
+      await answered;
+    }
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    const question = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    for (const { answer, answered } of held.splice(0)) {
+      answer();
+      await answered;
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(question).toBeInTheDocument();
+  });
+
+  it("keeps the newest Targets when two refreshes overlap", async () => {
+    await sandbox.installAiTool("claude-code");
+    const engine = sandbox.launchEngine();
+    const clashing = sandbox.launchEngineWithOpenCodeClash("claude-code");
+    let clash = false;
+    let holding = false;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    openLoadout({
+      ...engine,
+      // Each read sees the folders as they were when it was asked for.
+      listTargets: () => {
+        const source = clash ? clashing : engine;
+        if (!holding) return source.listTargets();
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => source.listTargets());
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByText("Looking for AI tools on this computer…")
+      ).not.toBeInTheDocument()
+    );
+    holding = true;
+    await fireEvent.focus(window);
+    clash = true;
+    await fireEvent.focus(window);
+    holding = false;
+    // The older read lands first, as it would when it started first.
+    for (const { answer, answered } of held.splice(0)) {
+      answer();
+      await answered;
+    }
+    await vi.waitFor(() =>
+      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+    );
+  });
+
+  it("looks again once the Library's first read finishes if Targets changed meanwhile", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    let answer!: () => void;
+    const firstAnswer = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const { user, show } = openLoadout({
+      ...engine,
+      listLibrarySkills: async () => {
+        const skills = await engine.listLibrarySkills();
+        await firstAnswer;
+        return skills;
+      },
+    });
+    await show("Targets");
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    await waitForSwitch("Enable Claude Code", "on");
+    answer();
+    await show("Library");
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Claude Code" }
+      )
+    ).not.toBeChecked();
+  });
+});
+
+describe("icons", () => {
+  it("marks tabs, actions and status badges with Crisp Outline icons", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+    await rm(sandbox.skillFolderIn("claude-code", "pdf-tools"), {
+      recursive: true,
+    });
+    publishPdfToolsUpdate();
+    const { user } = openLoadout();
+    await user.click(
+      await screen.findByRole("button", { name: "Check for Updates" })
+    );
+    const row = await findManagedSkillRow("pdf-tools");
+    await within(row).findByText("Update available");
+
+    const marked = [
+      ...["Library", "Targets", "Settings"].map(tab),
+      ...["Add Skill", "Check for Updates", "Update All"].map((name) =>
+        screen.getByRole("button", { name })
+      ),
+      ...["Update", "Remove from Library"].map((name) =>
+        within(row).getByRole("button", { name })
+      ),
+      ...["Update available", "Modified", "Missing"].map((badge) =>
+        within(row).getByText(badge)
+      ),
+      within(row).getByRole("link", { name: "View changes" }),
+    ];
+    for (const element of marked) {
+      expect(iconStyle(element)).toEqual(crispOutline);
+    }
+    for (const icon of document.querySelectorAll("svg")) {
+      expect(iconStyle(icon.parentElement!)).toEqual(crispOutline);
+    }
+  });
+});
+
+describe("menu for a narrow top bar", () => {
+  it("lists every screen with its attention dot and switches to the chosen one", async () => {
+    await installWithModifiedCursorCopy();
+    const { user } = openLoadout();
+    await findManagedSkillRow("pdf-tools");
+    const menuButton = tab("Menu");
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    expect(menuButton).toHaveAccessibleDescription("Needs attention");
+    await user.click(menuButton);
+    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    const menu = screen.getByRole("list", { name: "Screens" });
+    const library = within(menu).getByRole("button", { name: "Library" });
+    expect(library).toHaveAttribute("aria-current", "page");
+    expect(library).toHaveAccessibleDescription("Needs attention");
+    expect(
+      within(menu).getByRole("button", { name: "Targets" })
+    ).not.toHaveAccessibleDescription();
+    await user.click(within(menu).getByRole("button", { name: "Targets" }));
+    expect(
+      screen.queryByRole("list", { name: "Screens" })
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Targets" })
+    ).toBeVisible();
+    expect(menuButton).toHaveFocus();
+  });
+
+  it("closes on Escape or a click elsewhere, returning focus to its button", async () => {
+    const { user } = openLoadout();
+    const menuButton = tab("Menu");
+    await user.click(menuButton);
+    await user.keyboard("{Escape}");
+    expect(menuIsOpen()).toBe(false);
+    expect(menuButton).toHaveFocus();
+    await user.click(menuButton);
+    await user.click(await screen.findByRole("heading", { name: "Library" }));
+    expect(menuIsOpen()).toBe(false);
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    await vi.waitFor(() => expect(menuButton).toHaveFocus());
+  });
+
+  it("closes when focus moves on, leaving it where the user put it", async () => {
+    const { user } = openLoadout();
+    const menuButton = tab("Menu");
+    await user.click(menuButton);
+    const menu = screen.getByRole("list", { name: "Screens" });
+    await user.tab();
+    expect(within(menu).getByRole("button", { name: "Library" })).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    expect(menu).toBeVisible();
+    await user.tab();
+    expect(
+      screen.queryByRole("list", { name: "Screens" })
+    ).not.toBeInTheDocument();
+    const movedTo = document.activeElement;
+    expect(movedTo).not.toBe(document.body);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(document.activeElement).toBe(movedTo);
+  });
+});

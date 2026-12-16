@@ -14,6 +14,18 @@ export const pdfToolsFiles = {
   "reference/forms.md": "# Filling in forms",
 };
 
+// Published as a newer commit so pdf-tools has an update available.
+export const revisedPdfToolsFiles = {
+  "SKILL.md": skillMarkdown(
+    "name: pdf-tools\ndescription: Updated instructions."
+  ),
+};
+
+// Written into a Target's copy of pdf-tools to make it Modified.
+export const pdfToolsLocalChange = {
+  "reference/forms.md": "# My own form notes",
+};
+
 export const slidesFiles = {
   "SKILL.md": skillMarkdown("name: slides\ndescription: Build slide decks."),
 };

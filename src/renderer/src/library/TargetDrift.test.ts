@@ -4,7 +4,10 @@ import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
-import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
+import {
+  pdfToolsFiles,
+  pdfToolsLocalChange,
+} from "../../../core/testing/skill-fixtures";
 import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
@@ -17,9 +20,7 @@ async function findCopyNotice(targetName: string) {
 }
 
 async function editCursorCopy() {
-  return sandbox.seedTargetFolder("cursor", "pdf-tools", {
-    "reference/forms.md": "# My own form notes",
-  });
+  return sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
 }
 
 async function expectCopyNoticeCleared(targetName: string) {
@@ -42,10 +43,7 @@ async function turnOffInCursor(user: ReturnType<typeof userEvent.setup>) {
   });
 }
 
-const editedFiles = {
-  ...pdfToolsFiles,
-  "reference/forms.md": "# My own form notes",
-};
+const editedFiles = { ...pdfToolsFiles, ...pdfToolsLocalChange };
 
 async function installInClaudeCodeAndCursor() {
   await sandbox.enableTargets("claude-code", "cursor");

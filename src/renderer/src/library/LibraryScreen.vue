@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, watchEffect } from "vue";
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
   ActiveTarget,
@@ -10,6 +18,7 @@ import type {
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -56,8 +65,14 @@ type LibraryScreenState =
   | { view: "adding"; overview: LibraryOverview }
   | { view: "failed"; message: string };
 
+const emit = defineEmits<{
+  // Another screen may show what this change touched.
+  changed: [];
+}>();
+
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
+const addSkillFlow = useTemplateRef("addSkillFlow");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
@@ -70,6 +85,19 @@ const availableUpdates = computed(() =>
         (skill) => skill.update?.kind === "available"
       )
     : []
+);
+
+// Drift only shows up in enabled Targets, where Loadout checks copies.
+const needsAttention = computed(
+  () =>
+    "overview" in state.value &&
+    state.value.overview.skills.some(
+      (skill) =>
+        skill.update?.kind === "available" ||
+        skill.activeTargets.some(
+          (target) => target.copy === "modified" || target.copy === "missing"
+        )
+    )
 );
 
 const shownFeedback = computed(() =>
@@ -107,7 +135,16 @@ async function readOverview(): Promise<LibraryOverview> {
   };
 }
 
+// Target copies can change in other apps while Loadout is open, and other
+// screens can change what the Library shows. A look asked for while the user
+// is busy waits until the Library is idle, and looks never overlap, so an
+// older read can't replace a newer one.
+let lookAgain = false;
+let looking = false;
+
 async function loadLibrary(feedback = noFeedback) {
+  // This read already shows anything a pending look would.
+  lookAgain = false;
   try {
     state.value = {
       view: "loaded",
@@ -122,22 +159,62 @@ async function loadLibrary(feedback = noFeedback) {
   }
 }
 
-// Target copies can change in other apps while Loadout is open.
-async function refreshOverview() {
-  const shown = state.value;
-  if (shown.view !== "loaded" || shown.activity.kind !== "idle") {
-    return;
-  }
-  let overview: LibraryOverview;
+async function lookAgainWhenIdle() {
+  if (looking) return;
+  looking = true;
   try {
-    overview = await readOverview();
-  } catch {
-    return;
-  }
-  if (state.value === shown) {
-    state.value = { ...shown, overview };
+    while (lookAgain) {
+      const shown = state.value;
+      if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
+      lookAgain = false;
+      let overview: LibraryOverview;
+      try {
+        overview = await readOverview();
+      } catch {
+        continue;
+      }
+      const current = state.value;
+      if (current.view === "loaded" && current.activity === shown.activity) {
+        state.value = { ...current, overview };
+      } else {
+        lookAgain = true;
+      }
+    }
+  } finally {
+    looking = false;
   }
 }
+
+watch(
+  () => state.value.view === "loaded" && state.value.activity.kind === "idle",
+  (isIdle) => {
+    if (isIdle) void lookAgainWhenIdle();
+  }
+);
+
+// The window regained focus, or another screen changed what the Library shows.
+// Loading again at once, so another request can't start a second retry that
+// lands after the user has moved on.
+function retryLoading() {
+  state.value = { view: "loading" };
+  void loadLibrary();
+}
+
+function refresh() {
+  if (state.value.view === "failed") {
+    retryLoading();
+    return;
+  }
+  if (state.value.view === "adding") addSkillFlow.value?.refreshTargets();
+  lookAgain = true;
+  void lookAgainWhenIdle();
+}
+
+// Shown again. Only a Library that couldn't open needs another read.
+function revisit() {
+  if (state.value.view === "failed") retryLoading();
+}
+defineExpose({ needsAttention, refresh, revisit });
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -181,6 +258,7 @@ async function runChange(
     return;
   }
   await loadLibrary(outcome.feedback);
+  emit("changed");
 }
 
 async function checkForUpdates() {
@@ -511,28 +589,31 @@ function cancelAdding() {
   if (state.value.view !== "adding") {
     return;
   }
+  // A fresh activity, so a look started before Add Skill can't pass as current.
   state.value = {
     view: "loaded",
     overview: state.value.overview,
-    activity: idle,
+    activity: { kind: "idle", feedback: noFeedback },
   };
 }
 
 async function onSkillsAdded() {
   await loadLibrary();
+  emit("changed");
 }
 
 onMounted(() => {
-  window.addEventListener("focus", refreshOverview);
+  window.addEventListener("focus", refresh);
   void loadLibrary();
 });
-onUnmounted(() => window.removeEventListener("focus", refreshOverview));
+onUnmounted(() => window.removeEventListener("focus", refresh));
 </script>
 
 <template>
   <div class="library-screen">
     <AddSkillFlow
       v-if="state.view === 'adding'"
+      ref="addSkillFlow"
       @added="onSkillsAdded"
       @cancel="cancelAdding"
     />
@@ -553,6 +634,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :disabled="working || checking"
             @click="checkForUpdates"
           >
+            <OutlineIcon name="refresh" />
             Check for Updates
           </button>
           <button
@@ -562,6 +644,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :disabled="working || checking"
             @click="updateSkills(availableUpdates)"
           >
+            <OutlineIcon name="update" />
             Update All
           </button>
           <button
@@ -570,6 +653,7 @@ onUnmounted(() => window.removeEventListener("focus", refreshOverview));
             :disabled="working"
             @click="startAdding"
           >
+            <OutlineIcon name="add" />
             Add Skill
           </button>
         </div>
