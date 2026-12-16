@@ -24,6 +24,7 @@ import {
 import { linkFolder, removePath } from "../src/core/testing/folder-files";
 import {
   pdfToolsFiles,
+  revisedPdfToolsFiles,
   skillMarkdown,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
@@ -456,11 +457,15 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
   await expectTheme(restarted, "system");
 });
 
-test("distinguishes Modified and Missing copies in both themes", async () => {
+async function openLibraryWithMixedDrift() {
   await mkdir(join(homeDir, ".claude"));
   await mkdir(join(homeDir, ".cursor"));
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  const window = await (await launchLoadout()).firstWindow();
+  const app = await launchLoadout(
+    { ...isolatedEnvironment(), LOADOUT_WINDOW_WIDTH: "640" },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
   await setTargetEnabled(window, "Cursor", true);
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
@@ -472,7 +477,41 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
   await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
   await regainFocus(window);
   await openLibrary(window);
+  return { app, window, row };
+}
 
+test("keeps the Skill name and Update action visible when zooming a narrow Library", async () => {
+  const { app, window, row } = await openLibraryWithMixedDrift();
+  github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  await checkForUpdates(window);
+  await expect(row.getByText("Modified")).toBeVisible();
+  await expect(row.getByText("Missing")).toBeVisible();
+  const name = row.getByRole("link", { name: "pdf-tools" });
+  const update = row.getByRole("button", { name: "Update", exact: true });
+  for (const zoom of [1, 1.25, 1.5]) {
+    await app.evaluate(({ BrowserWindow }, factor) => {
+      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
+    }, zoom);
+    await expect
+      .poll(() =>
+        row.evaluate(
+          (element) => element.ownerDocument.documentElement.clientWidth
+        )
+      )
+      .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(update).toBeInViewport({ ratio: 1 });
+    const text = row.getByText("pdf-tools", { exact: true });
+    expect(
+      await text.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth
+      )
+    ).toBe(true);
+  }
+});
+
+test("distinguishes Modified and Missing copies in both themes", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
   const modified = row.getByText("Modified", { exact: true });
   const missing = row.getByText("Missing", { exact: true });
   await window.emulateMedia({ colorScheme: "light" });

@@ -127,6 +127,38 @@ describe("showing Target copies that drifted from the Library", () => {
 });
 
 describe("resolving a Modified copy", () => {
+  it("keeps one of two Modified copies locally and leaves the other for review", async () => {
+    await installInClaudeCodeAndCursor();
+    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    expect(row.getByText("Modified")).toBeVisible();
+    await expandManagedSkillRow("pdf-tools");
+    expect(row.getByText("2 Targets need attention")).toBeVisible();
+    await user.click(
+      within(await findCopyNotice("Cursor")).getByRole("button", {
+        name: "Keep local copy",
+      })
+    );
+    await expectCopyNoticeCleared("Cursor");
+    expect(row.queryByText(/Targets need attention/)).toBeNull();
+    expect(row.getByRole("switch", { name: "Cursor" })).not.toBeChecked();
+    expect(
+      row.getByRole("switch", { name: "Claude Code" })
+    ).toHaveAccessibleDescription("Modified");
+    expect(
+      within(await findCopyNotice("Claude Code")).getByRole("button", {
+        name: "Discard changes",
+      })
+    ).toBeEnabled();
+    expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
+    expect(await filesIn(claude)).toEqual({
+      ...pdfToolsFiles,
+      local: "also mine",
+    });
+  });
+
   it("discards its changes by replacing it with the Library copy once the user confirms", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();

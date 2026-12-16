@@ -25,6 +25,22 @@ async function check(user: UserEvent) {
 }
 
 describe("Library updates", () => {
+  it("updates a collapsed Skill without expanding its details", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await check(user);
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    await user.click(await row.findByRole("button", { name: "Update" }));
+    await waitFor(() => expect(row.queryByText("Update available")).toBeNull());
+    expect(
+      row.getByRole("button", { name: "Expand pdf-tools", expanded: false })
+    ).toBeVisible();
+    await expandManagedSkillRow("pdf-tools");
+    expect(row.getByText("Updated instructions.")).toBeVisible();
+  });
+
   it("keeps confirmation open and shows only the latest scheduled result after cancellation", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const user = userEvent.setup();

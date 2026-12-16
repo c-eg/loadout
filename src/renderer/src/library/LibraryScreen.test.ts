@@ -31,32 +31,60 @@ describe("Managed Skill rows", () => {
       expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
     );
     await user.click(row.getByRole("button", { name: "Expand pdf-tools" }));
-    await user.click(link);
+    await user.tab();
+    expect(link).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await vi.waitFor(() => expect(sandbox.openedUrls).toHaveLength(2));
     expect(
       row.getByRole("button", { name: "Collapse pdf-tools" })
     ).toBeVisible();
   });
 
-  it.each(["", "https://example.com/acme/pdf-tools"])(
-    "shows plain text for an unsupported Source URL (%s)",
-    async (url) => {
-      const skill = await sandbox.installSkill(
-        "acme/pdf-tools",
-        pdfToolsFiles,
-        []
-      );
-      skill.source.url = url;
-      renderLoadout({
-        ...sandbox.launchEngine(),
-        listLibrarySkills: async () => [skill],
-      });
-      const row = within(await findManagedSkillRow("pdf-tools"));
-      expect(row.getByText("pdf-tools")).toBeVisible();
-      expect(row.queryByRole("link")).toBeNull();
-    }
-  );
+  it.each([
+    { url: "" },
+    { url: "https://example.com/acme/pdf-tools" },
+    { repository: "acme/..", url: "https://github.com/acme/.." },
+    { repository: "-acme/tools", url: "https://github.com/-acme/tools" },
+    { path: "docs/../tools" },
+    { path: "docs//tools" },
+    { path: "docs", branch: "." },
+    { path: "docs", branch: "" },
+    { path: "docs", branch: 42 },
+    { path: 42 },
+  ])("shows plain text for invalid Source metadata %j", async (invalid) => {
+    const skill = await sandbox.installSkill(
+      "acme/pdf-tools",
+      pdfToolsFiles,
+      []
+    );
+    Object.assign(skill.source, invalid);
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      listLibrarySkills: async () => [skill],
+    });
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    expect(row.getByText("pdf-tools")).toBeVisible();
+    expect(row.queryByRole("link")).toBeNull();
+  });
 
-  it("opens a Source while a Target change is pending", async () => {
+  it("explains a failed Source launch without opening the row", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const user = userEvent.setup();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      openSkillSource: async () => {
+        throw new Error("No browser available.");
+      },
+    });
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    await user.click(row.getByRole("link", { name: "pdf-tools" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't open the Source: No browser available."
+    );
+    expect(row.getByRole("button", { name: "Expand pdf-tools" })).toBeVisible();
+  });
+
+  it("keeps a Target change pending through a failed Source launch and retry", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
@@ -67,6 +95,9 @@ describe("Managed Skill rows", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
+      openSkillSource: vi
+        .fn<typeof engine.openSkillSource>(engine.openSkillSource)
+        .mockRejectedValueOnce(new Error("No browser available.")),
       async setSkillActiveInTarget(change) {
         await pending;
         return engine.setSkillActiveInTarget(change);
@@ -76,7 +107,11 @@ describe("Managed Skill rows", () => {
     const toggle = row.getByRole("switch", { name: "Cursor" });
     await user.click(toggle);
     expect(toggle).toBeDisabled();
-    await user.click(row.getByRole("link", { name: "pdf-tools" }));
+    const link = row.getByRole("link", { name: "pdf-tools" });
+    await user.click(link);
+    expect(toggle).toBeDisabled();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(link);
     await vi.waitFor(() =>
       expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
     );
@@ -115,6 +150,10 @@ describe("Managed Skill rows", () => {
     expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
     await user.click(toggle);
     expect(row.queryByRole("group", { name: "Active in" })).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard(" ");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 });
 

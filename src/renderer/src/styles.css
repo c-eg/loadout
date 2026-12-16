@@ -1090,6 +1090,21 @@ h2 {
   }
 }
 
+/* Zoom can reduce the available width below the minimum window size. */
+@media (max-width: 600px) {
+  .skill-header {
+    flex-wrap: wrap;
+  }
+
+  .skill-header .skill-name {
+    flex: 1 1 8rem;
+  }
+
+  .skill-header .secondary-button {
+    margin-left: auto;
+  }
+}
+
 .unmanaged-skills {
   display: flex;
   flex-direction: column;
