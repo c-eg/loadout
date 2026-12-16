@@ -217,6 +217,7 @@ export interface CoreEngine extends GitHubAccount {
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
   checkForUpdates(): Promise<void>;
   checkForUpdatesIfDue(): Promise<boolean>;
+  openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   updateSkills(requests: SkillUpdateRequest[]): Promise<void>;
   listLibrarySkills(): Promise<LibrarySkill[]>;

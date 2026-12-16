@@ -1,3 +1,6 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pdfToolsFiles } from "../core/testing/skill-fixtures";
 import { nativeTheme, type WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../core/testing/core-sandbox";
@@ -103,6 +106,35 @@ function rendererBridge(): LoadoutBridge {
 
 describe("Loadout bridge over IPC", () => {
   const sandbox = useCoreSandbox();
+
+  it("opens only the installed Skill's GitHub Source through the preload", async () => {
+    await sandbox.installSkill(
+      "acme/tools",
+      { "docs/PDF forms/SKILL.md": pdfToolsFiles["SKILL.md"] },
+      []
+    );
+    openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
+    const renderer = rendererBridge();
+    await renderer.openSkillSource("pdf-tools");
+    const path = join(sandbox.dataDir, "library.json");
+    const manifest = JSON.parse(await readFile(path, "utf8"));
+    for (const url of [
+      "http://github.com/acme/tools",
+      "https://github.com.example.org/acme/tools",
+      "https://github.com@evil.example/acme/tools",
+      "file:///tmp/tools",
+      undefined,
+    ]) {
+      manifest.skills["pdf-tools"].source.url = url;
+      await writeFile(path, JSON.stringify(manifest));
+      await expect(renderer.openSkillSource("pdf-tools")).rejects.toThrow(
+        /GitHub Source/
+      );
+    }
+    expect(sandbox.openedUrls).toEqual([
+      "https://github.com/acme/tools/tree/main/docs/PDF%20forms",
+    ]);
+  });
 
   it("reads and saves Appearance through the preload bridge", async () => {
     const engine = await withWindowAppearance(sandbox.launchEngine());

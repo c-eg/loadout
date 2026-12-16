@@ -5,7 +5,11 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
-import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
+import {
+  expandManagedSkillRow,
+  findManagedSkillRow,
+  waitForSwitch,
+} from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -13,6 +17,66 @@ const sandbox = useCoreSandbox();
 async function findUnmanagedSkills() {
   return screen.findByRole("region", { name: "Unmanaged Skills" });
 }
+
+describe("Managed Skill rows", () => {
+  it("opens the GitHub Source without changing the disclosure", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    const link = row.getByRole("link", { name: "pdf-tools" });
+    expect(link).toHaveAttribute("href", "https://github.com/acme/pdf-tools");
+    await user.click(link);
+    await vi.waitFor(() =>
+      expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
+    );
+    await user.click(row.getByRole("button", { name: "Expand pdf-tools" }));
+    await user.click(link);
+    expect(
+      row.getByRole("button", { name: "Collapse pdf-tools" })
+    ).toBeVisible();
+  });
+
+  it.each(["", "https://example.com/acme/pdf-tools"])(
+    "shows plain text for an unsupported Source URL (%s)",
+    async (url) => {
+      const skill = await sandbox.installSkill(
+        "acme/pdf-tools",
+        pdfToolsFiles,
+        []
+      );
+      skill.source.url = url;
+      renderLoadout({
+        ...sandbox.launchEngine(),
+        listLibrarySkills: async () => [skill],
+      });
+      const row = within(await findManagedSkillRow("pdf-tools"));
+      expect(row.getByText("pdf-tools")).toBeVisible();
+      expect(row.queryByRole("link")).toBeNull();
+    }
+  );
+
+  it("keeps details collapsed until the user clicks the row or its disclosure", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    const toggle = row.getByRole("button", {
+      name: "Expand pdf-tools",
+      expanded: false,
+    });
+    expect(row.queryByRole("switch")).toBeNull();
+    expect(row.queryByText("Fill in and merge PDF forms.")).toBeNull();
+    await user.click(row.getByText("1/2 Targets"));
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(row.getByRole("switch", { name: "Cursor" })).toBeChecked();
+    expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
+    await user.click(toggle);
+    expect(row.queryByRole("group", { name: "Active in" })).toBeNull();
+  });
+});
 
 describe("turning a Skill on or off per Target", () => {
   it("turns a Skill off in one Target from its Library row and keeps it in the Library", async () => {
@@ -24,7 +88,7 @@ describe("turning a Skill on or off per Target", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -46,7 +110,7 @@ describe("turning a Skill on or off per Target", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     expect(
       within(row).getByText("Not active in any Target")
     ).toBeInTheDocument();
@@ -71,7 +135,7 @@ describe("turning a Skill on or off per Target", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     );
@@ -108,7 +172,7 @@ describe("turning a Skill on or off per Target", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     );
@@ -132,7 +196,7 @@ describe("turning a Skill on or off per Target", () => {
     ]);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "my own version",
     });
@@ -163,7 +227,7 @@ describe("when a change can't be made", () => {
     });
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
         name: "Cursor",
       })
     );
@@ -210,7 +274,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );
@@ -243,7 +307,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );
@@ -280,7 +344,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );
@@ -300,7 +364,7 @@ describe("removing a Skill from the Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
         name: "Remove from Library",
       })
     );

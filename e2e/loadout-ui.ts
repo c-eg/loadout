@@ -88,6 +88,10 @@ export function libraryRow(page: Page, skillName: string): Locator {
     .getByRole("listitem", { name: skillName, exact: true });
 }
 
+export async function expandSkillRow(row: Locator): Promise<void> {
+  await row.getByRole("button", { name: /^Expand /, expanded: false }).click();
+}
+
 /**
  * Switches snap back on click and flip only once the change lands, so
  * the switch reaching `on` marks the change as done.

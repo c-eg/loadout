@@ -279,21 +279,23 @@ watchEffect(() => {
   void loadLibrary(check.feedback);
 });
 
-async function viewChanges(skill: LibrarySkill) {
+async function openSkillLink(
+  skill: LibrarySkill,
+  link: "Source" | "comparison"
+) {
   const shown = state.value;
-  if (
-    shown.view !== "loaded" ||
-    shown.activity.kind !== "idle" ||
-    skill.update?.kind !== "available"
-  )
-    return;
+  if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
   try {
-    await bridge.openSkillChanges(skill.name, skill.update.commitSha);
+    if (link === "Source") {
+      await bridge.openSkillSource(skill.name);
+    } else if (skill.update?.kind === "available") {
+      await bridge.openSkillChanges(skill.name, skill.update.commitSha);
+    }
   } catch (error) {
     if (state.value !== shown) return;
     settle({
       kind: "error",
-      message: `Loadout couldn't open the comparison: ${messageOf(error)}`,
+      message: `Loadout couldn't open the ${link}: ${messageOf(error)}`,
     });
   }
 }
@@ -667,7 +669,8 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             @toggle="(target, active) => onToggle(skill, target, active)"
             @remove="confirmRemovalFromLibrary(skill)"
             @update="updateSkills([skill])"
-            @view-changes="viewChanges(skill)"
+            @view-source="openSkillLink(skill, 'Source')"
+            @view-changes="openSkillLink(skill, 'comparison')"
             @discard-changes="
               (target) =>
                 askToChoose({ kind: 'discard-modified-copy', skill, target })

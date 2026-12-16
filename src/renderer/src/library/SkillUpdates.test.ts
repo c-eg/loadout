@@ -9,7 +9,10 @@ import {
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
-import { findManagedSkillRow } from "../testing/loadout-queries";
+import {
+  expandManagedSkillRow,
+  findManagedSkillRow,
+} from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
@@ -27,7 +30,7 @@ describe("Library updates", () => {
     const user = userEvent.setup();
     const engine = sandbox.launchEngine();
     const { finishScheduledCheck } = renderLoadout(engine);
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     await user.click(
       within(row).getByRole("button", { name: "Remove from Library" })
     );
@@ -76,6 +79,7 @@ describe("Library updates", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Checking for updates"
     );
+    await expandManagedSkillRow("pdf-tools");
     await user.click(screen.getByRole("switch", { name: "Cursor" }));
     expect(
       await screen.findByRole("switch", { name: "Cursor", checked: true })
@@ -94,6 +98,7 @@ describe("Library updates", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     await check(user);
+    await expandManagedSkillRow("pdf-tools");
     expect(await screen.findByText("Source unavailable")).toBeVisible();
     expect(screen.getByText(/no folder at stable/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Update All" })).toBeNull();
@@ -121,6 +126,7 @@ describe("Library updates", () => {
           : /rate limit.*sign in with GitHub in Settings for higher rate limits/i;
       expect(await screen.findByRole("alert")).toHaveTextContent(reason);
       expect(screen.queryByText("Source unavailable")).toBeNull();
+      await expandManagedSkillRow("pdf-tools");
       await user.click(screen.getByRole("switch", { name: "Cursor" }));
       expect(
         await screen.findByRole("switch", { name: "Cursor", checked: true })
@@ -156,6 +162,8 @@ describe("Library updates", () => {
     await check(user);
     const updateAll = await screen.findByRole("button", { name: "Update All" });
     const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
+    await expandManagedSkillRow("pdf-tools");
+    await expandManagedSkillRow("other");
     await user.click(updateAll);
     const first = await screen.findByRole("alertdialog", {
       name: /Claude Code.*pdf-tools/,
@@ -171,7 +179,11 @@ describe("Library updates", () => {
     await user.click(within(second).getByRole("button", { name: "Skip" }));
     expect(await screen.findByText("Updated instructions.")).toBeVisible();
     expect(screen.getByText("Also updated.")).toBeVisible();
-    expect(screen.getByText("Modified")).toBeVisible();
+    expect(
+      within(
+        screen.getByRole("group", { name: "pdf-tools in Cursor" })
+      ).getByRole("button", { name: "Discard changes" })
+    ).toBeVisible();
     expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
     expect(await filesIn(claude)).toEqual(revised);
     expect(screen.queryByText("Update available")).toBeNull();
@@ -191,6 +203,8 @@ describe("Library updates", () => {
       await screen.findByRole("listitem", { name: "pdf-tools" })
     );
     expect(await row.findByText("Update available")).toBeVisible();
+    expect(row.queryByRole("link", { name: "View changes" })).toBeNull();
+    await expandManagedSkillRow("pdf-tools");
     await user.click(row.getByRole("link", { name: "View changes" }));
     await waitFor(() =>
       expect(sandbox.openedUrls).toEqual([

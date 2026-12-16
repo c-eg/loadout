@@ -9,7 +9,11 @@ import {
   pdfToolsLocalChange,
   revisedPdfToolsFiles,
 } from "../../core/testing/skill-fixtures";
-import { findManagedSkillRow, waitForSwitch } from "./testing/loadout-queries";
+import {
+  expandManagedSkillRow,
+  findManagedSkillRow,
+  waitForSwitch,
+} from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -157,7 +161,7 @@ describe("switching screens", () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const { user, show } = openLoadout();
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     expect(within(row).queryByRole("switch")).not.toBeInTheDocument();
     await show("Targets");
     await user.click(
@@ -166,10 +170,7 @@ describe("switching screens", () => {
     await waitForSwitch("Enable Claude Code", "on");
     await show("Library");
     expect(
-      await within(await findManagedSkillRow("pdf-tools")).findByRole(
-        "switch",
-        { name: "Claude Code" }
-      )
+      await within(row).findByRole("switch", { name: "Claude Code" })
     ).not.toBeChecked();
   });
 
@@ -187,7 +188,7 @@ describe("switching screens", () => {
     await show("Library");
     await click("Cancel");
     expect(
-      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+      await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
         { name: "Claude Code" }
       )
@@ -199,12 +200,12 @@ describe("tab attention dots", () => {
   it("marks the Library tab while a Skill has Drift or an update", async () => {
     await installWithModifiedCursorCopy();
     const { user } = openLoadout();
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
     expect(tab("Targets")).not.toHaveAccessibleDescription();
     await user.click(
       within(row).getByRole("button", {
-        name: "Keep local copy (stop managing)",
+        name: "Keep local copy",
       })
     );
     await vi.waitFor(() =>
@@ -298,7 +299,7 @@ describe("Add Skill while Targets change", () => {
     ).toHaveValue("acme/pdf-tools");
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
     expect(
-      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+      await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
         { name: "Claude Code" }
       )
@@ -529,7 +530,7 @@ describe("refreshing in the background", () => {
     answer();
     await show("Library");
     expect(
-      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+      await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
         { name: "Claude Code" }
       )
@@ -553,7 +554,7 @@ describe("icons", () => {
     await user.click(
       await screen.findByRole("button", { name: "Check for Updates" })
     );
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     await within(row).findByText("Update available");
 
     const marked = [
@@ -564,8 +565,8 @@ describe("icons", () => {
       ...["Update", "Remove from Library"].map((name) =>
         within(row).getByRole("button", { name })
       ),
-      ...["Update available", "Modified", "Missing"].map((badge) =>
-        within(row).getByText(badge)
+      ...["Update available", "Modified", "Missing"].flatMap((badge) =>
+        within(row).getAllByText(badge)
       ),
       within(row).getByRole("link", { name: "View changes" }),
     ];

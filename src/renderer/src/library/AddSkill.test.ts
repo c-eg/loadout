@@ -9,7 +9,10 @@ import {
   pdfToolsFiles,
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
-import { findManagedSkillRow } from "../testing/loadout-queries";
+import {
+  expandManagedSkillRow,
+  findManagedSkillRow,
+} from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -30,7 +33,7 @@ function listedTexts(list: HTMLElement): string[] {
 }
 
 async function findActiveTargets(skillName: string): Promise<string[]> {
-  return within(await findManagedSkillRow(skillName))
+  return within(await expandManagedSkillRow(skillName))
     .queryAllByRole("switch", { checked: true })
     .map(
       (targetSwitch) => targetSwitch.closest("label")?.textContent?.trim() ?? ""
@@ -93,7 +96,7 @@ describe("Add Skill", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install Skill" }));
 
-    const installed = await findManagedSkillRow("pdf-tools");
+    const installed = await expandManagedSkillRow("pdf-tools");
     expect(
       within(installed).getByText("Fill in and merge PDF forms.")
     ).toBeInTheDocument();
@@ -320,9 +323,7 @@ describe("Library", () => {
 
     renderLoadout(sandbox.launchEngine());
 
-    const installed = await screen.findByRole("listitem", {
-      name: "pdf-tools",
-    });
+    const installed = await expandManagedSkillRow("pdf-tools");
     expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
     for (const targetName of ["Claude Code", "Cursor"]) {
       expect(
@@ -749,11 +750,15 @@ describe("Add Skill from a folder link on the default branch", () => {
       await screen.findByRole("button", { name: "Add to Library" })
     );
 
-    const installed = await screen.findByRole("listitem", {
-      name: "pdf-tools",
-    });
+    const installed = await expandManagedSkillRow("pdf-tools");
     expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
     expect(within(installed).getByText("skills/pdf-tools")).toBeInTheDocument();
+    expect(
+      within(installed).getByRole("link", { name: "pdf-tools" })
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/acme/skills/tree/main/skills/pdf-tools"
+    );
   });
 
   it("explains that only the default branch is supported when given a tag or non-default branch link", async () => {
