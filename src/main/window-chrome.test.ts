@@ -129,7 +129,7 @@ describe("Loadout window chrome", () => {
   });
 
   it.each(["win32", "linux"] as const)(
-    "replaces the %s title bar and menu bar with transparent controls that follow the theme",
+    "replaces the %s title bar and menu bar with standard-height transparent controls that follow the theme",
     (platform) => {
       setSystemDark(true);
       const window = openWindow(platform);
@@ -137,14 +137,14 @@ describe("Loadout window chrome", () => {
       expect(window.titleBarOverlay()).toEqual({
         color: "#01000000",
         symbolColor: "#ececf1",
-        height: 44,
+        height: 32,
       });
       expect(window.isMenuBarVisible()).toBe(false);
       setSystemDark(false);
       expect(window.titleBarOverlay()).toEqual({
         color: "#01000000",
         symbolColor: "#1c1c21",
-        height: 44,
+        height: 32,
       });
     }
   );
@@ -162,25 +162,25 @@ describe("Loadout window chrome", () => {
     {
       platform: "win32",
       controls: (window: RecordingWindow) => window.titleBarOverlay()?.height,
-      sizes: [48, 44, 40, 44],
+      // Standard 32px caption buttons, until the top bar is shorter than that.
+      sizes: [32, 32, 32, 32, 32, 31, 32],
     },
     {
       platform: "darwin",
       controls: (window: RecordingWindow) =>
         window.getWindowButtonPosition()?.y,
-      sizes: [16, 14, 12, 14],
+      sizes: [16, 14, 12, 10, 9, 7, 14],
     },
   ] as const)(
     "keeps the $platform window controls aligned with the top bar as the page zooms",
     ({ platform, controls, sizes }) => {
       const window = openWindow(platform);
       const menu = applicationMenuTemplate(platform);
-      const seen = ["Zoom In", "Zoom Out", "Zoom Out", "Actual Size"].map(
-        (label) => {
-          chooseMenuItem(menu, label, window);
-          return controls(window);
-        }
-      );
+      const labels = ["Zoom In", ...Array(5).fill("Zoom Out"), "Actual Size"];
+      const seen = labels.map((label) => {
+        chooseMenuItem(menu, label, window);
+        return controls(window);
+      });
       expect(seen).toEqual(sizes);
       expect(window.webContents.zoomLevel).toBe(0);
     }
@@ -203,9 +203,9 @@ describe("Loadout window chrome", () => {
 
   it("realigns the window controls with a zoom level the page keeps after loading", () => {
     const window = openWindow("linux");
-    window.webContents.zoomLevel = 1;
+    window.webContents.zoomLevel = -2;
     window.webContents.emit("did-finish-load");
-    expect(window.titleBarOverlay()?.height).toBe(53);
+    expect(window.titleBarOverlay()?.height).toBe(31);
   });
 });
 

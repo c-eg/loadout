@@ -15,6 +15,8 @@ const themes = {
 };
 // Fully transparent overlays fall back to an opaque one on some Linux desktops.
 const transparentOverlay = "#01000000";
+// Windows' standard caption button height, which page zoom doesn't change.
+const captionButtonHeight = 32;
 // macOS fixes the traffic lights' size, whatever the page's zoom.
 const trafficLights = { x: 16, width: 54, height: 16 };
 
@@ -26,6 +28,7 @@ function currentTheme() {
 }
 
 // The top bar is sized in CSS pixels, so it grows and shrinks with page zoom.
+// The window controls stay inside it.
 function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
   const barHeight = topBarHeight * zoomFactor;
   if (platform === "darwin") {
@@ -40,7 +43,7 @@ function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
     titleBarOverlay: {
       color: transparentOverlay,
       symbolColor: currentTheme().symbols,
-      height: Math.round(barHeight),
+      height: Math.min(captionButtonHeight, Math.round(barHeight)),
     },
   };
 }

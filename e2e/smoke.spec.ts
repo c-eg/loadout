@@ -253,7 +253,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
       const area = overlay.getTitlebarAreaRect();
       return { visible: overlay.visible, height: area.height, end: area.right };
     });
-    expect(controls).toMatchObject({ visible: true, height: 44 });
+    expect(controls).toMatchObject({ visible: true, height: 32 });
     const tabBox = await tabs.getByRole("button").last().boundingBox();
     expect(tabBox!.x + tabBox!.width).toBeLessThan(controls.end);
   }
