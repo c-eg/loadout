@@ -208,3 +208,55 @@ describe("icons", () => {
     }
   });
 });
+
+describe("menu for a narrow top bar", () => {
+  it("lists every screen with its attention dot and switches to the chosen one", async () => {
+    await installWithModifiedCursorCopy();
+    const { user } = openLoadout();
+    await findManagedSkillRow("pdf-tools");
+    const menuButton = tab("Menu");
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    expect(menuButton).toHaveAccessibleDescription("Needs attention");
+    await user.click(menuButton);
+    expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    const menu = screen.getByRole("list", { name: "Screens" });
+    const library = within(menu).getByRole("button", { name: "Library" });
+    expect(library).toHaveAttribute("aria-current", "page");
+    expect(library).toHaveAccessibleDescription("Needs attention");
+    expect(
+      within(menu).getByRole("button", { name: "Targets" })
+    ).not.toHaveAccessibleDescription();
+    await user.click(within(menu).getByRole("button", { name: "Targets" }));
+    expect(
+      screen.queryByRole("list", { name: "Screens" })
+    ).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Targets" })
+    ).toBeVisible();
+    expect(menuButton).toHaveFocus();
+  });
+
+  it("closes on Escape or a click elsewhere", async () => {
+    const { user } = openLoadout();
+    const menuButton = tab("Menu");
+    await user.click(menuButton);
+    await user.click(
+      within(screen.getByRole("list", { name: "Screens" })).getByRole(
+        "button",
+        { name: "Settings" }
+      )
+    );
+    await user.click(menuButton);
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("list", { name: "Screens" })
+    ).not.toBeInTheDocument();
+    expect(menuButton).toHaveFocus();
+    await user.click(menuButton);
+    await user.click(await screen.findByRole("heading", { name: "Settings" }));
+    expect(
+      screen.queryByRole("list", { name: "Screens" })
+    ).not.toBeInTheDocument();
+    expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  });
+});

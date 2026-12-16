@@ -292,6 +292,35 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   expect(screenshot.readUInt32BE(20)).toBe(fullHeight);
 });
 
+test("swaps the tabs for a menu once zooming leaves the top bar too narrow for them", async () => {
+  const app = await launchLoadout(
+    { ...isolatedEnvironment(), LOADOUT_WINDOW_WIDTH: "640" },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
+  const nav = window.getByRole("navigation", { name: "Main" });
+  const settingsTab = nav.getByRole("button", { name: "Settings" });
+  const menuButton = nav.getByRole("button", { name: "Menu" });
+  await openLibrary(window);
+  await expect(settingsTab).toBeVisible();
+  await expect(menuButton).toBeHidden();
+
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]!.webContents.zoomLevel = 2;
+  });
+  await expect(menuButton).toBeVisible();
+  await expect(settingsTab).toBeHidden();
+  await menuButton.click();
+  await nav
+    .getByRole("list", { name: "Screens" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await expect(
+    window.getByRole("heading", { name: "Settings", exact: true })
+  ).toBeVisible();
+  await expect(nav.getByRole("list", { name: "Screens" })).toBeHidden();
+});
+
 test("keeps native and rendered backgrounds in sync across Appearance changes and relaunch", async () => {
   const app = await launchLoadout();
   const window = await app.firstWindow();

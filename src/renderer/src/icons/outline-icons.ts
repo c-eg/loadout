@@ -18,6 +18,7 @@ export const outlineIcons = {
     circle(15, 7, 2),
     circle(9, 17, 2),
   ],
+  menu: ["M4 6h16", "M4 12h16", "M4 18h16"],
   add: ["M12 5v14", "M5 12h14"],
   refresh: ["M20 12a8 8 0 1 1-2.34-5.66L20 8.5", "M20 4v4.5h-4.5"],
   update: [circle(12, 12, 9), "M12 16V8", "m8.5 11.5 3.5-3.5 3.5 3.5"],

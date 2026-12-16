@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { topBarHeight } from "../../shared/window-chrome";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
@@ -30,6 +38,37 @@ const attention = computed<Record<ScreenId, boolean>>(() => ({
   settings: false,
 }));
 const attentionNoteId = useId();
+const needsAttention = computed(() =>
+  screens.some(({ id }) => attention.value[id])
+);
+
+// Stands in for the tabs when the top bar is too narrow for them.
+const menuOpen = ref(false);
+const menuId = useId();
+const navMenu = useTemplateRef("navMenu");
+const menuButton = useTemplateRef("menuButton");
+
+function closeMenu() {
+  menuOpen.value = false;
+  menuButton.value?.focus();
+}
+
+function chooseFromMenu(id: ScreenId) {
+  closeMenu();
+  void show(id);
+}
+
+function closeMenuOnClickElsewhere(event: PointerEvent) {
+  if (!navMenu.value?.contains(event.target as Node)) menuOpen.value = false;
+}
+
+watch(menuOpen, (open) => {
+  if (open) document.addEventListener("pointerdown", closeMenuOnClickElsewhere);
+  else document.removeEventListener("pointerdown", closeMenuOnClickElsewhere);
+});
+onBeforeUnmount(() =>
+  document.removeEventListener("pointerdown", closeMenuOnClickElsewhere)
+);
 
 // Screens stay mounted so switching keeps what the user was doing, and look
 // again quietly in case another screen changed what they show.
@@ -62,19 +101,60 @@ function refreshOthers(source: ScreenId) {
         Loadout
       </span>
       <nav class="app-nav" aria-label="Main">
-        <button
-          v-for="screen in screens"
-          :key="screen.id"
-          type="button"
-          class="app-nav-link"
-          :aria-current="currentScreen === screen.id ? 'page' : undefined"
-          :aria-describedby="attention[screen.id] ? attentionNoteId : undefined"
-          @click="show(screen.id)"
-        >
-          <OutlineIcon :name="screen.icon" />
-          {{ screen.label }}
-          <span v-if="attention[screen.id]" class="nav-attention-dot" />
-        </button>
+        <div class="app-tabs">
+          <button
+            v-for="screen in screens"
+            :key="screen.id"
+            type="button"
+            class="app-nav-link"
+            :aria-current="currentScreen === screen.id ? 'page' : undefined"
+            :aria-describedby="
+              attention[screen.id] ? attentionNoteId : undefined
+            "
+            @click="show(screen.id)"
+          >
+            <OutlineIcon :name="screen.icon" />
+            {{ screen.label }}
+            <span v-if="attention[screen.id]" class="nav-attention-dot" />
+          </button>
+        </div>
+        <div ref="navMenu" class="app-nav-menu" @keydown.esc="closeMenu">
+          <button
+            ref="menuButton"
+            type="button"
+            class="app-nav-link app-menu-button"
+            aria-label="Menu"
+            :aria-expanded="menuOpen"
+            :aria-controls="menuId"
+            :aria-describedby="needsAttention ? attentionNoteId : undefined"
+            @click="menuOpen = !menuOpen"
+          >
+            <OutlineIcon name="menu" />
+            <span v-if="needsAttention" class="nav-attention-dot" />
+          </button>
+          <ul
+            v-show="menuOpen"
+            :id="menuId"
+            class="app-menu"
+            aria-label="Screens"
+          >
+            <li v-for="screen in screens" :key="screen.id">
+              <button
+                type="button"
+                class="app-menu-item"
+                :aria-current="currentScreen === screen.id ? 'page' : undefined"
+                :aria-describedby="
+                  attention[screen.id] ? attentionNoteId : undefined
+                "
+                @click="chooseFromMenu(screen.id)"
+              >
+                <OutlineIcon :name="screen.icon" />
+                {{ screen.label }}
+                <span v-if="attention[screen.id]" class="nav-attention-dot" />
+              </button>
+            </li>
+          </ul>
+        </div>
         <span :id="attentionNoteId" hidden>Needs attention</span>
       </nav>
     </header>
