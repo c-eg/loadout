@@ -81,6 +81,18 @@ function openLoadout(engine = sandbox.launchEngine()) {
 }
 
 describe("switching screens", () => {
+  it("goes back to the Library from the Loadout brand", async () => {
+    const { user, show } = openLoadout();
+    await show("Settings");
+    const brand = within(screen.getByRole("banner")).getByRole("button", {
+      name: "Loadout",
+    });
+    expect(brand).toHaveAccessibleDescription("Go to Library");
+    await user.click(brand);
+    expect(tab("Library")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Library" })).toBeVisible();
+  });
+
   it("keeps each screen as the user left it", async () => {
     sandbox.account.device.interval = 60;
     const { user, show, click } = openLoadout();
@@ -380,6 +392,54 @@ describe("refreshing in the background", () => {
       screen.getByRole("textbox", { name: "GitHub repository" })
     ).toBeInTheDocument();
     expect(reads).toBe(2);
+  });
+
+  it("retries Targets that couldn't be found once, keeping a question asked afterwards", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const engine = sandbox.launchEngine();
+    let reachable = false;
+    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { user, show } = openLoadout({
+      ...engine,
+      listTargets: () => {
+        if (!reachable) return Promise.reject(new Error("Permission denied."));
+        let answer!: () => void;
+        const answered = new Promise<void>((resolve) => {
+          answer = resolve;
+        }).then(() => engine.listTargets());
+        held.push({ answer, answered });
+        return answered;
+      },
+    });
+    await show("Targets");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Permission denied/
+    );
+    reachable = true;
+    await fireEvent.focus(window);
+    await show("Library");
+    await show("Targets");
+    // The Library's retry asks first, then the Targets screen's.
+    await vi.waitFor(() => expect(held.length).toBeGreaterThanOrEqual(2));
+    for (const { answer, answered } of held.splice(0, 2)) {
+      answer();
+      await answered;
+    }
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    const question = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    for (const { answer, answered } of held.splice(0)) {
+      answer();
+      await answered;
+    }
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(question).toBeInTheDocument();
   });
 
   it("keeps the newest Targets when two refreshes overlap", async () => {

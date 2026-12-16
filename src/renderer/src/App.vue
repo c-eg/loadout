@@ -123,10 +123,16 @@ function refreshOther(changed: "library" | "targets") {
     :style="{ '--top-bar-height': `${topBarHeight}px` }"
   >
     <header class="app-header">
-      <span class="app-name">
+      <button
+        type="button"
+        class="app-name"
+        aria-label="Loadout"
+        title="Go to Library"
+        @click="show('library')"
+      >
         <img src="./fold.svg" alt="" width="24" height="24" />
         <span class="app-wordmark">Loadout</span>
-      </span>
+      </button>
       <nav
         class="app-nav"
         aria-label="Main"
@@ -184,7 +190,7 @@ function refreshOther(changed: "library" | "targets") {
               @click="chooseFromMenu(screen.id)"
             >
               <OutlineIcon :name="screen.icon" />
-              {{ screen.label }}
+              <span class="app-menu-label">{{ screen.label }}</span>
               <span v-if="attention[screen.id]" class="nav-attention-dot" />
             </button>
           </li>

@@ -235,6 +235,14 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   const tabs = window.getByRole("navigation", { name: "Main" });
   const content = window.getByRole("main");
   await expect(topBar).toHaveCSS("height", "44px");
+  // The empty bar drags the window; the brand and tabs stay clickable.
+  await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
+  for (const control of [
+    topBar.getByRole("button", { name: "Loadout" }),
+    tabs.getByRole("button", { name: "Library" }),
+  ]) {
+    await expect(control).toHaveCSS("-webkit-app-region", "no-drag");
+  }
   if (process.platform === "darwin") {
     expect(
       await nativeWindow.evaluate((win) => win.getWindowButtonPosition())
@@ -294,6 +302,8 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
 });
 
 test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
+  await mkdir(join(homeDir, ".claude"));
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const app = await launchLoadout(
     {
       ...isolatedEnvironment(),
@@ -307,7 +317,18 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
   const settingsTab = nav.getByRole("button", { name: "Settings" });
   const menuButton = nav.getByRole("button", { name: "Menu" });
   const menu = nav.getByRole("list", { name: "Screens" });
+  // A Modified copy gives the Library an attention dot in the menu too.
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await writeFile(
+    join(homeDir, ".claude", "skills", "pdf-tools", "notes.md"),
+    "mine"
+  );
+  await regainFocus(window);
   await openLibrary(window);
+  await expect(
+    nav.getByRole("button", { name: "Library", exact: true })
+  ).toHaveAccessibleDescription("Needs attention");
   await expect(settingsTab).toBeVisible();
   await expect(menuButton).toBeHidden();
 
@@ -353,6 +374,17 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     expect(button.x + button.width).toBeLessThanOrEqual(room.controlsStart);
     await menuButton.click();
     const list = (await menu.boundingBox())!;
+    // Every choice, attention dot included, fits inside its own row.
+    expect(
+      await menu.evaluate((screens) =>
+        Math.max(
+          screens.scrollWidth - screens.clientWidth,
+          ...[...screens.querySelectorAll("button")].map(
+            (choice) => choice.scrollWidth - choice.clientWidth
+          )
+        )
+      )
+    ).toBe(0);
     expect(list.x).toBeGreaterThanOrEqual(0);
     expect(list.x + list.width).toBeLessThanOrEqual(room.width);
     expect(list.y + list.height).toBeLessThanOrEqual(room.height);
