@@ -130,12 +130,16 @@ h2 {
   --top-bar-end: 16px;
 }
 
+/* Sized by the room left between the window controls, so the brand can give
+   way at high zoom. */
 .app-header {
+  container: top-bar / inline-size;
+  position: relative;
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  gap: 20px;
-  height: var(--top-bar-height);
+  /* The main process sets the minimum so the window controls always fit. */
+  height: max(var(--top-bar-height), var(--top-bar-min-height, 0px));
   padding: 0 var(--top-bar-end) 0 var(--top-bar-start);
   border-bottom: 1px solid var(--border);
   background: var(--surface-raised);
@@ -156,9 +160,33 @@ h2 {
   -webkit-app-region: no-drag;
 }
 
-/* The tabs give way to a menu once the room left beside the brand, which the
-   window controls and page zoom also take from, is too narrow for them. */
+@container top-bar (width < 180px) {
+  .app-wordmark {
+    display: none;
+  }
+}
+
+@container top-bar (width < 100px) {
+  .app-name {
+    display: none;
+  }
+
+  .app-nav {
+    margin-left: 0;
+  }
+}
+
 .app-nav {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  margin-left: 20px;
+}
+
+/* The tabs give way to a menu once the room left beside the brand is too
+   narrow for them. */
+.app-nav-fit {
   container: top-bar-nav / inline-size;
   flex: 1;
   min-width: 0;
@@ -172,9 +200,10 @@ h2 {
   gap: 6px;
 }
 
-.app-nav-menu {
-  position: relative;
+/* Also an .app-nav-link, whose display this overrides. */
+.app-nav-fit > .app-menu-button {
   display: none;
+  padding-inline: 8px;
 }
 
 @container top-bar-nav (width < 320px) {
@@ -182,21 +211,23 @@ h2 {
     display: none;
   }
 
-  .app-nav-menu {
-    display: block;
+  .app-nav-fit > .app-menu-button {
+    display: inline-flex;
   }
 }
 
-.app-menu-button {
-  padding-inline: 8px;
-}
-
+/* Hangs from the top bar, not the nav, so it can use the window's width and
+   height even at high zoom. */
 .app-menu {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  left: var(--top-bar-start);
   z-index: 5;
-  min-width: 180px;
+  width: max-content;
+  min-width: min(180px, 100% - var(--top-bar-start) - 8px);
+  max-width: calc(100% - var(--top-bar-start) - 8px);
+  max-height: calc(100vh - 100% - 14px);
+  overflow-y: auto;
   margin: 0;
   padding: 6px;
   list-style: none;

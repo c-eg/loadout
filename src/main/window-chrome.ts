@@ -15,7 +15,8 @@ const themes = {
 };
 // Fully transparent overlays fall back to an opaque one on some Linux desktops.
 const transparentOverlay = "#01000000";
-// Windows' standard caption button height, which page zoom doesn't change.
+// Windows' standard caption button height. Page zoom doesn't change it, and the
+// top bar never gets shorter, which also leaves room around the traffic lights.
 const captionButtonHeight = 32;
 // macOS fixes the traffic lights' size, whatever the page's zoom.
 const trafficLights = { x: 16, width: 54, height: 16 };
@@ -30,7 +31,7 @@ function currentTheme() {
 // The top bar is sized in CSS pixels, so it grows and shrinks with page zoom.
 // The window controls stay inside it.
 function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
-  const barHeight = topBarHeight * zoomFactor;
+  const barHeight = Math.max(topBarHeight * zoomFactor, captionButtonHeight);
   if (platform === "darwin") {
     return {
       trafficLightPosition: {
@@ -43,7 +44,7 @@ function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
     titleBarOverlay: {
       color: transparentOverlay,
       symbolColor: currentTheme().symbols,
-      height: Math.min(captionButtonHeight, Math.round(barHeight)),
+      height: captionButtonHeight,
     },
   };
 }
@@ -62,16 +63,22 @@ export function createLoadoutWindow(
   if (platform !== "darwin") window.setMenuBarVisibility(false);
   const contents = window.webContents;
 
-  // Tells the top bar where the traffic lights end in its zoomed pixels, as
+  // Tells the top bar, in its zoomed pixels, the least height that fits the
+  // window controls and, on macOS, where the traffic lights end, as
   // env(titlebar-area-x) does for the overlay on Windows and Linux.
-  let trafficLightsEnd: Promise<string | undefined> | undefined;
-  function showTrafficLightsEnd(zoomFactor: number) {
-    const end = Math.round(
-      (trafficLights.x + trafficLights.width) / zoomFactor
-    );
-    const previous = trafficLightsEnd;
-    trafficLightsEnd = contents
-      .insertCSS(`:root { --traffic-lights-end: ${end}px; }`)
+  let sharedGeometry: Promise<string | undefined> | undefined;
+  function shareGeometry(zoomFactor: number) {
+    const pixels = (size: number) => `${Math.ceil(size / zoomFactor)}px`;
+    const trafficLightsEnd = trafficLights.x + trafficLights.width;
+    const properties = [
+      `--top-bar-min-height: ${pixels(captionButtonHeight)};`,
+      ...(platform === "darwin"
+        ? [`--traffic-lights-end: ${pixels(trafficLightsEnd)};`]
+        : []),
+    ];
+    const previous = sharedGeometry;
+    sharedGeometry = contents
+      .insertCSS(`:root { ${properties.join(" ")} }`)
       .catch(() => undefined);
     void previous?.then((key) =>
       key ? contents.removeInsertedCSS(key).catch(() => {}) : undefined
@@ -84,10 +91,10 @@ export function createLoadoutWindow(
     const controls = windowControlOptions(platform, zoomFactor);
     if (controls.titleBarOverlay) {
       window.setTitleBarOverlay(controls.titleBarOverlay);
-      return;
+    } else {
+      window.setWindowButtonPosition(controls.trafficLightPosition);
     }
-    window.setWindowButtonPosition(controls.trafficLightPosition);
-    showTrafficLightsEnd(zoomFactor);
+    shareGeometry(zoomFactor);
   }
 
   refits.set(window, refit);

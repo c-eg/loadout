@@ -162,14 +162,15 @@ describe("Loadout window chrome", () => {
     {
       platform: "win32",
       controls: (window: RecordingWindow) => window.titleBarOverlay()?.height,
-      // Standard 32px caption buttons, until the top bar is shorter than that.
-      sizes: [32, 32, 32, 32, 32, 31, 32],
+      // Standard 32px caption buttons, however far the page zooms.
+      sizes: [32, 32, 32, 32, 32, 32, 32],
     },
     {
       platform: "darwin",
       controls: (window: RecordingWindow) =>
         window.getWindowButtonPosition()?.y,
-      sizes: [16, 14, 12, 10, 9, 7, 14],
+      // Centred until the top bar reaches its 32px minimum.
+      sizes: [16, 14, 12, 10, 9, 8, 14],
     },
   ] as const)(
     "keeps the $platform window controls aligned with the top bar as the page zooms",
@@ -186,26 +187,44 @@ describe("Loadout window chrome", () => {
     }
   );
 
-  it("keeps the top bar's content clear of the macOS traffic lights as the page zooms", async () => {
-    const window = openWindow("darwin");
-    const insertedCss = () => [...window.webContents.insertedCss.values()];
-    window.webContents.emit("did-finish-load");
-    await vi.waitFor(() =>
-      expect(insertedCss()).toEqual([":root { --traffic-lights-end: 70px; }"])
-    );
-    const menu = applicationMenuTemplate("darwin");
-    chooseMenuItem(menu, "Zoom Out", window);
-    chooseMenuItem(menu, "Zoom Out", window);
-    await vi.waitFor(() =>
-      expect(insertedCss()).toEqual([":root { --traffic-lights-end: 84px; }"])
-    );
-  });
+  it.each([
+    {
+      platform: "darwin",
+      // Clear of the traffic lights, which page zoom doesn't resize.
+      atLoad:
+        ":root { --top-bar-min-height: 32px; --traffic-lights-end: 70px; }",
+      zoomedOut:
+        ":root { --top-bar-min-height: 39px; --traffic-lights-end: 84px; }",
+    },
+    {
+      platform: "win32",
+      atLoad: ":root { --top-bar-min-height: 32px; }",
+      zoomedOut: ":root { --top-bar-min-height: 39px; }",
+    },
+  ] as const)(
+    "tells the $platform top bar how much room the window controls need as the page zooms",
+    async ({ platform, atLoad, zoomedOut }) => {
+      const window = openWindow(platform);
+      const insertedCss = () => [...window.webContents.insertedCss.values()];
+      window.webContents.emit("did-finish-load");
+      await vi.waitFor(() => expect(insertedCss()).toEqual([atLoad]));
+      const menu = applicationMenuTemplate(platform);
+      chooseMenuItem(menu, "Zoom Out", window);
+      chooseMenuItem(menu, "Zoom Out", window);
+      await vi.waitFor(() => expect(insertedCss()).toEqual([zoomedOut]));
+    }
+  );
 
-  it("realigns the window controls with a zoom level the page keeps after loading", () => {
-    const window = openWindow("linux");
+  it("realigns the window controls with a zoom level the page keeps after loading", async () => {
+    const window = openWindow("darwin");
     window.webContents.zoomLevel = -2;
     window.webContents.emit("did-finish-load");
-    expect(window.titleBarOverlay()?.height).toBe(31);
+    expect(window.getWindowButtonPosition()).toEqual({ x: 16, y: 8 });
+    await vi.waitFor(() =>
+      expect([...window.webContents.insertedCss.values()]).toEqual([
+        ":root { --top-bar-min-height: 47px; --traffic-lights-end: 101px; }",
+      ])
+    );
   });
 });
 

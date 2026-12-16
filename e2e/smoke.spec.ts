@@ -36,6 +36,7 @@ import {
   openLibrary,
   openSettings,
   openTargets,
+  regainFocus,
   removeAllManagedSkills,
   setSwitch,
   setTargetEnabled,
@@ -292,33 +293,76 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   expect(screenshot.readUInt32BE(20)).toBe(fullHeight);
 });
 
-test("swaps the tabs for a menu once zooming leaves the top bar too narrow for them", async () => {
+test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
   const app = await launchLoadout(
-    { ...isolatedEnvironment(), LOADOUT_WINDOW_WIDTH: "640" },
+    {
+      ...isolatedEnvironment(),
+      LOADOUT_WINDOW_WIDTH: "640",
+      LOADOUT_WINDOW_HEIGHT: "480",
+    },
     ["--force-device-scale-factor=1"]
   );
   const window = await app.firstWindow();
   const nav = window.getByRole("navigation", { name: "Main" });
   const settingsTab = nav.getByRole("button", { name: "Settings" });
   const menuButton = nav.getByRole("button", { name: "Menu" });
+  const menu = nav.getByRole("list", { name: "Screens" });
   await openLibrary(window);
   await expect(settingsTab).toBeVisible();
   await expect(menuButton).toBeHidden();
 
-  await app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]!.webContents.zoomLevel = 2;
-  });
-  await expect(menuButton).toBeVisible();
-  await expect(settingsTab).toBeHidden();
-  await menuButton.click();
-  await nav
-    .getByRole("list", { name: "Screens" })
-    .getByRole("button", { name: "Settings" })
-    .click();
-  await expect(
-    window.getByRole("heading", { name: "Settings", exact: true })
-  ).toBeVisible();
-  await expect(nav.getByRole("list", { name: "Screens" })).toBeHidden();
+  // Zoom In from the View menu, as its shortcut would, up to Chromium's 500%.
+  const zoomIn = (times: number) =>
+    app.evaluate(({ BrowserWindow, Menu }, clicks) => {
+      const zoomInItem = Menu.getApplicationMenu()
+        ?.items.flatMap((item) => item.submenu?.items ?? [])
+        .find((item) => item.label === "Zoom In");
+      const mainWindow = BrowserWindow.getAllWindows()[0]!;
+      for (let click = 0; click < clicks; click++) {
+        zoomInItem!.click(undefined, mainWindow, mainWindow.webContents);
+      }
+    }, times);
+  // Each click zooms half a level: 120%, 158%, 249%, then the 500% limit.
+  for (const [times, screenName] of [
+    [2, "Settings"],
+    [3, "Targets"],
+    [5, "Settings"],
+    [8, "Targets"],
+  ] as const) {
+    await zoomIn(times);
+    await expect(menuButton).toBeVisible();
+    await expect(settingsTab).toBeHidden();
+    const room = await nav.evaluate((element) => {
+      const view = element.ownerDocument.defaultView!;
+      // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
+      const { windowControlsOverlay: overlay } = view.navigator as Navigator & {
+        windowControlsOverlay?: {
+          visible: boolean;
+          getTitlebarAreaRect(): { right: number };
+        };
+      };
+      return {
+        controlsStart: overlay?.visible
+          ? overlay.getTitlebarAreaRect().right
+          : view.innerWidth,
+        width: view.innerWidth,
+        height: view.innerHeight,
+      };
+    });
+    const button = (await menuButton.boundingBox())!;
+    expect(button.x + button.width).toBeLessThanOrEqual(room.controlsStart);
+    await menuButton.click();
+    const list = (await menu.boundingBox())!;
+    expect(list.x).toBeGreaterThanOrEqual(0);
+    expect(list.x + list.width).toBeLessThanOrEqual(room.width);
+    expect(list.y + list.height).toBeLessThanOrEqual(room.height);
+    // At the highest zoom the menu scrolls to fit below the top bar.
+    await menu.getByRole("button", { name: screenName }).click();
+    await expect(
+      window.getByRole("heading", { name: screenName, exact: true })
+    ).toBeVisible();
+    await expect(menu).toBeHidden();
+  }
 });
 
 test("keeps native and rendered backgrounds in sync across Appearance changes and relaunch", async () => {
@@ -386,6 +430,7 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
     "mine"
   );
   await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
+  await regainFocus(window);
   await openLibrary(window);
 
   const modified = row.getByText("Modified", { exact: true });
@@ -638,6 +683,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     expect(await readFile(unavailableCopy, "utf8")).toBe(original);
 
     await lifecycle.recover();
+    await regainFocus(window);
     await openTargets(window);
     await expect(
       window.getByRole("switch", { name: "Enable Claude Code" })

@@ -6,13 +6,30 @@
 import type { Locator, Page } from "@playwright/test";
 
 /**
+ * Tells the page its window regained focus, as when the user comes back from
+ * the app that changed files on disk. Loadout looks again at Targets and the
+ * Library then, not on every switch between its screens.
+ */
+export async function regainFocus(page: Page): Promise<void> {
+  await page.evaluate('window.dispatchEvent(new Event("focus"))');
+}
+
+/**
  * Switches to a screen from the top bar. Screens keep what the user left open,
  * such as an unfinished Add Skill flow, so this waits for nothing on them.
  */
-export function showScreen(page: Page, name: string): Promise<void> {
-  return page
-    .getByRole("navigation", { name: "Main" })
-    .getByRole("button", { name })
+export async function showScreen(page: Page, name: string): Promise<void> {
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const tab = nav.getByRole("button", { name, exact: true });
+  if (await tab.isVisible()) {
+    await tab.click();
+    return;
+  }
+  // A narrow top bar swaps the tabs for a menu.
+  await nav.getByRole("button", { name: "Menu" }).click();
+  await nav
+    .getByRole("list", { name: "Screens" })
+    .getByRole("button", { name, exact: true })
     .click();
 }
 

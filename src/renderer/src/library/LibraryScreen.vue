@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, watchEffect } from "vue";
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  shallowRef,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
   ActiveTarget,
@@ -64,6 +72,7 @@ const emit = defineEmits<{
 
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
+const addSkillFlow = useTemplateRef("addSkillFlow");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
@@ -126,7 +135,16 @@ async function readOverview(): Promise<LibraryOverview> {
   };
 }
 
+// Target copies can change in other apps while Loadout is open, and other
+// screens can change what the Library shows. A look asked for while the user
+// is busy waits until the Library is idle, and looks never overlap, so an
+// older read can't replace a newer one.
+let lookAgain = false;
+let looking = false;
+
 async function loadLibrary(feedback = noFeedback) {
+  // This read already shows anything a pending look would.
+  lookAgain = false;
   try {
     state.value = {
       view: "loaded",
@@ -141,29 +159,55 @@ async function loadLibrary(feedback = noFeedback) {
   }
 }
 
-// Target copies can change in other apps while Loadout is open.
-async function refreshOverview() {
-  const shown = state.value;
-  if (shown.view !== "loaded" || shown.activity.kind !== "idle") {
-    return;
-  }
-  let overview: LibraryOverview;
+async function lookAgainWhenIdle() {
+  if (looking) return;
+  looking = true;
   try {
-    overview = await readOverview();
-  } catch {
-    return;
-  }
-  if (state.value === shown) {
-    state.value = { ...shown, overview };
+    while (lookAgain) {
+      const shown = state.value;
+      if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
+      lookAgain = false;
+      let overview: LibraryOverview;
+      try {
+        overview = await readOverview();
+      } catch {
+        continue;
+      }
+      const current = state.value;
+      if (current.view === "loaded" && current.activity === shown.activity) {
+        state.value = { ...current, overview };
+      } else {
+        lookAgain = true;
+      }
+    }
+  } finally {
+    looking = false;
   }
 }
 
-// Shown again, or another screen changed what the Library shows.
+watch(
+  () => state.value.view === "loaded" && state.value.activity.kind === "idle",
+  (isIdle) => {
+    if (isIdle) void lookAgainWhenIdle();
+  }
+);
+
+// The window regained focus, or another screen changed what the Library shows.
 function refresh() {
-  if (state.value.view === "failed") void loadLibrary();
-  else void refreshOverview();
+  if (state.value.view === "failed") {
+    void loadLibrary();
+    return;
+  }
+  if (state.value.view === "adding") addSkillFlow.value?.refreshTargets();
+  lookAgain = true;
+  void lookAgainWhenIdle();
 }
-defineExpose({ needsAttention, refresh });
+
+// Shown again. Only a Library that couldn't open needs another read.
+function revisit() {
+  if (state.value.view === "failed") void loadLibrary();
+}
+defineExpose({ needsAttention, refresh, revisit });
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -538,13 +582,12 @@ function cancelAdding() {
   if (state.value.view !== "adding") {
     return;
   }
+  // A fresh activity, so a look started before Add Skill can't pass as current.
   state.value = {
     view: "loaded",
     overview: state.value.overview,
-    activity: idle,
+    activity: { kind: "idle", feedback: noFeedback },
   };
-  // Other screens may have changed the Library while Add Skill was open.
-  void refreshOverview();
 }
 
 async function onSkillsAdded() {
@@ -553,16 +596,17 @@ async function onSkillsAdded() {
 }
 
 onMounted(() => {
-  window.addEventListener("focus", refreshOverview);
+  window.addEventListener("focus", refresh);
   void loadLibrary();
 });
-onUnmounted(() => window.removeEventListener("focus", refreshOverview));
+onUnmounted(() => window.removeEventListener("focus", refresh));
 </script>
 
 <template>
   <div class="library-screen">
     <AddSkillFlow
       v-if="state.view === 'adding'"
+      ref="addSkillFlow"
       @added="onSkillsAdded"
       @cancel="cancelAdding"
     />

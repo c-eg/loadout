@@ -62,6 +62,33 @@ it("restores the saved Appearance and explains a failed change", async () => {
   expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled();
 });
 
+it("loads Appearance and update settings again when Settings is shown after a failed read", async () => {
+  const user = userEvent.setup();
+  const engine = sandbox.launchEngine();
+  let reachable = false;
+  const unlessReachable =
+    <T>(read: () => Promise<T>) =>
+    async () => {
+      if (!reachable) throw new Error("Disk busy.");
+      return read();
+    };
+  renderLoadout({
+    ...engine,
+    getAppearance: unlessReachable(engine.getAppearance),
+    getUpdateSettings: unlessReachable(engine.getUpdateSettings),
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+  reachable = true;
+  await user.click(screen.getByRole("button", { name: "Library" }));
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  expect(await screen.findByRole("radio", { name: "System" })).toBeChecked();
+  expect(
+    await screen.findByRole("combobox", { name: "Update check frequency" })
+  ).toHaveDisplayValue("Daily");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
 it("explains automatic updates and saves the frequency and opt-in in Settings", async () => {
   const { user, click } = await openSettings();
   const frequency = await screen.findByRole("combobox", {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId } from "vue";
+import { computed, ref, shallowRef, useId, watch } from "vue";
 import type {
   BuiltInTargetId,
   InstallSkillRequest,
@@ -103,10 +103,10 @@ async function findSkill() {
   }
   state.value = { step: "fetching" };
   try {
-    const [preview, targets] = await Promise.all([
-      bridge.previewSource(sourceInput.value),
-      bridge.listTargets(),
-    ]);
+    const preview = await bridge.previewSource(sourceInput.value);
+    // Read after the slower preview, so Targets changed meanwhile show up.
+    targetsChanged = false;
+    const targets = await bridge.listTargets();
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets.map((target) => target.id);
@@ -120,6 +120,41 @@ async function findSkill() {
     };
   }
 }
+
+// Another screen enabled or disabled Targets while this flow is open. Keep the
+// user's choices: drop disabled Targets, and offer new ones unticked. Catch up
+// once back on the preview if the change came mid-way through installing.
+let targetsChanged = false;
+
+async function refreshTargets() {
+  targetsChanged = true;
+  const shown = state.value;
+  if (shown.step !== "previewing") return;
+  targetsChanged = false;
+  let targets: Target[];
+  try {
+    targets = await bridge.listTargets();
+  } catch {
+    return;
+  }
+  if (state.value !== shown) {
+    targetsChanged = true;
+    return;
+  }
+  const enabledTargets = targets.filter((target) => target.enabled);
+  selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
+    enabledTargets.some((target) => target.id === id)
+  );
+  state.value = { ...shown, enabledTargets };
+}
+
+watch(
+  () => state.value.step === "previewing",
+  (previewing) => {
+    if (previewing && targetsChanged) void refreshTargets();
+  }
+);
+defineExpose({ refreshTargets });
 
 function showInstallProblem(
   preview: SourcePreview,

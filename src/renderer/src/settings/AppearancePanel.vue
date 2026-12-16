@@ -17,7 +17,8 @@ type State =
   | { kind: "save-failed"; selected: Appearance; error: string };
 const state = shallowRef<State>({ kind: "loading" });
 
-onMounted(async () => {
+async function load() {
+  state.value = { kind: "loading" };
   try {
     state.value = { kind: "ready", selected: await bridge.getAppearance() };
   } catch (cause) {
@@ -26,7 +27,15 @@ onMounted(async () => {
       error: `Couldn't load appearance: ${messageOf(cause)}`,
     };
   }
-});
+}
+
+onMounted(load);
+
+// Settings is shown again, and a read that failed may work now.
+function reload() {
+  if (state.value.kind === "load-failed") void load();
+}
+defineExpose({ reload });
 
 async function select(choice: Appearance) {
   if (!("selected" in state.value) || state.value.kind === "saving") return;

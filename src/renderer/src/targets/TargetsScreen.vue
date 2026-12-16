@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef, watch } from "vue";
 import type {
   SetTargetEnabledOptions,
   Target,
@@ -87,27 +87,73 @@ async function readTargets(): Promise<TargetsScreenState> {
   }
 }
 
-onMounted(async () => {
-  state.value = await readTargets();
-});
+// Skills Folders can start or stop clashing while Loadout is open, and the
+// Library can change which Managed Skills Targets hold. A look asked for while
+// the user is busy waits until Targets is idle, and looks never overlap, so an
+// older read can't replace a newer one.
+let lookAgain = false;
+let looking = false;
 
-// Shown again, or the Library changed which Managed Skills Targets hold.
-async function refresh() {
-  const shown = state.value;
-  if (shown.view === "failed") {
-    const next = await readTargets();
-    if (state.value === shown) state.value = next;
-    return;
-  }
-  if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
+async function lookAgainWhenIdle() {
+  if (looking) return;
+  looking = true;
   try {
-    const targets = await bridge.listTargets();
-    if (state.value === shown) state.value = { ...shown, targets };
-  } catch {
-    // Keep showing the last list. Looking again later may work.
+    while (lookAgain) {
+      const shown = state.value;
+      if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
+      lookAgain = false;
+      let targets: Target[];
+      try {
+        targets = await bridge.listTargets();
+      } catch {
+        continue;
+      }
+      const current = state.value;
+      if (current.view === "loaded" && current.activity === shown.activity) {
+        state.value = { ...current, targets };
+      } else {
+        lookAgain = true;
+      }
+    }
+  } finally {
+    looking = false;
   }
 }
-defineExpose({ needsAttention, refresh });
+
+watch(
+  () => state.value.view === "loaded" && state.value.activity.kind === "idle",
+  (isIdle) => {
+    if (isIdle) void lookAgainWhenIdle();
+  }
+);
+
+async function retryLoading() {
+  const shown = state.value;
+  const next = await readTargets();
+  if (state.value === shown) state.value = next;
+}
+
+// The window regained focus, or the Library changed what Targets hold.
+function refresh() {
+  if (state.value.view === "failed") {
+    void retryLoading();
+    return;
+  }
+  lookAgain = true;
+  void lookAgainWhenIdle();
+}
+
+// Shown again. Only Targets that couldn't be found need another read.
+function revisit() {
+  if (state.value.view === "failed") void retryLoading();
+}
+
+onMounted(async () => {
+  window.addEventListener("focus", refresh);
+  state.value = await readTargets();
+});
+onUnmounted(() => window.removeEventListener("focus", refresh));
+defineExpose({ needsAttention, refresh, revisit });
 
 function setActivity(activity: Activity) {
   if (state.value.view !== "loaded") return;
