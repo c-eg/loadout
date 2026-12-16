@@ -284,7 +284,6 @@ async function openSkillLink(
   link: "Source" | "comparison"
 ) {
   const shown = state.value;
-  if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
   try {
     if (link === "Source") {
       await bridge.openSkillSource(skill.name);
@@ -292,7 +291,13 @@ async function openSkillLink(
       await bridge.openSkillChanges(skill.name, skill.update.commitSha);
     }
   } catch (error) {
-    if (state.value !== shown) return;
+    // A failed browser launch must not interrupt an ongoing change or dialog.
+    if (
+      state.value !== shown ||
+      shown.view !== "loaded" ||
+      shown.activity.kind !== "idle"
+    )
+      return;
     settle({
       kind: "error",
       message: `Loadout couldn't open the ${link}: ${messageOf(error)}`,

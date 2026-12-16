@@ -14,6 +14,7 @@ import {
   findManagedSkillRow,
   waitForSwitch,
 } from "./testing/loadout-queries";
+import { installWithMixedDrift } from "./testing/mixed-drift";
 import { renderLoadout } from "./testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -540,15 +541,7 @@ describe("refreshing in the background", () => {
 
 describe("icons", () => {
   it("marks tabs, actions and status badges with Crisp Outline icons", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
-      "claude-code",
-      "cursor",
-    ]);
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
-    await rm(sandbox.skillFolderIn("claude-code", "pdf-tools"), {
-      recursive: true,
-    });
+    await installWithMixedDrift(sandbox);
     publishPdfToolsUpdate();
     const { user } = openLoadout();
     await user.click(

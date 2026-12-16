@@ -13,6 +13,7 @@ import {
   findManagedSkillRow,
   waitForSwitch,
 } from "../testing/loadout-queries";
+import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -59,11 +60,7 @@ async function installInClaudeCodeAndCursor() {
 
 describe("showing Target copies that drifted from the Library", () => {
   it("summarizes mixed Drift and clears only the resolved Target", async () => {
-    await installInClaudeCodeAndCursor();
-    await editCursorCopy();
-    await rm(sandbox.skillFolderIn("claude-code", "pdf-tools"), {
-      recursive: true,
-    });
+    await installWithMixedDrift(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const row = within(await findManagedSkillRow("pdf-tools"));

@@ -1048,7 +1048,7 @@ h2 {
   text-align: right;
 }
 
-.skill-targets + .skill-removal {
+.skill-removal:not(:first-child) {
   border-top: 1px solid var(--border);
   padding-top: 8px;
 }

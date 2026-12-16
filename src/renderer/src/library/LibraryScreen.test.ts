@@ -56,6 +56,46 @@ describe("Managed Skill rows", () => {
     }
   );
 
+  it("opens a Source while a Target change is pending", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const user = userEvent.setup();
+    renderLoadout({
+      ...engine,
+      async setSkillActiveInTarget(change) {
+        await pending;
+        return engine.setSkillActiveInTarget(change);
+      },
+    });
+    const row = within(await expandManagedSkillRow("pdf-tools"));
+    const toggle = row.getByRole("switch", { name: "Cursor" });
+    await user.click(toggle);
+    expect(toggle).toBeDisabled();
+    await user.click(row.getByRole("link", { name: "pdf-tools" }));
+    await vi.waitFor(() =>
+      expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
+    );
+    finish();
+    await waitForSwitch("Cursor", "on");
+  });
+
+  it("counts a retained placement when its Target is disabled instead of showing a parked Skill", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const engine = sandbox.launchEngine();
+    await engine.setTargetEnabled("cursor", false);
+    renderLoadout(engine);
+    const row = within(await expandManagedSkillRow("pdf-tools"));
+    expect(row.getByText("1/2 Targets")).toBeVisible();
+    expect(row.getByText(/Cursor isn't enabled/)).toBeVisible();
+    expect(row.queryByRole("switch", { name: "Cursor" })).toBeNull();
+  });
+
   it("keeps details collapsed until the user clicks the row or its disclosure", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);

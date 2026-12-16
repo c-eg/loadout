@@ -1,8 +1,13 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
-import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
+import { computed, ref, useId } from "vue";
+import type {
+  ActiveTarget,
+  LibrarySkill,
+  Target,
+} from "../../../shared/loadout-bridge";
 import { gitHubSourceUrl } from "../../../shared/source-location";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import DriftBadge from "./DriftBadge.vue";
 
 const props = defineProps<{
   skill: LibrarySkill;
@@ -24,25 +29,36 @@ const emit = defineEmits<{
 
 const sourceUrl = computed(() => gitHubSourceUrl(props.skill.source));
 const expanded = ref(false);
-const driftLabels = { modified: "Modified", missing: "Missing" } as const;
+const badgePrefix = useId();
+function isDrift(copy: ActiveTarget["copy"] | undefined) {
+  return copy === "modified" || copy === "missing";
+}
+
 const targetCopies = computed(() =>
   props.enabledTargets.map((target) => {
     const copy = props.skill.activeTargets.find(
       (active) => active.id === target.id
     )?.copy;
-    const drift = copy === "modified" || copy === "missing" ? copy : undefined;
-    return { target, active: !!copy, drift };
+    return { target, copy };
   })
 );
-const activeCount = computed(
-  () => targetCopies.value.filter(({ active }) => active).length
+// Disabling a Target can leave a placement that Loadout will resume checking.
+const retainedTargets = computed(() =>
+  props.skill.activeTargets.filter(
+    (active) => !props.enabledTargets.some((target) => target.id === active.id)
+  )
 );
+const coverage = computed(() => {
+  const active = props.skill.activeTargets.length;
+  const total = props.enabledTargets.length + retainedTargets.value.length;
+  return active ? `${active}/${total} Targets` : "Not active in any Target";
+});
 const driftedCopies = computed(() =>
-  targetCopies.value.filter(({ drift }) => drift)
+  targetCopies.value.filter(({ copy }) => isDrift(copy))
 );
 const statuses = computed(() =>
   (["modified", "missing"] as const).filter((status) =>
-    driftedCopies.value.some(({ drift }) => drift === status)
+    driftedCopies.value.some(({ copy }) => copy === status)
   )
 );
 
@@ -79,22 +95,8 @@ function onSwitchChange(target: Target, event: Event) {
         <OutlineIcon name="update" />
         Update available
       </span>
-      <span
-        v-for="status in statuses"
-        :key="status"
-        class="copy-badge"
-        :data-copy="status"
-      >
-        <OutlineIcon :name="status" />
-        {{ driftLabels[status] }}
-      </span>
-      <span class="skill-coverage">
-        {{
-          activeCount
-            ? `${activeCount}/${enabledTargets.length} Targets`
-            : "Not active in any Target"
-        }}
-      </span>
+      <DriftBadge v-for="status in statuses" :key="status" :status="status" />
+      <span class="skill-coverage">{{ coverage }}</span>
       <button
         v-if="skill.update?.kind === 'available'"
         type="button"
@@ -111,7 +113,7 @@ function onSwitchChange(target: Target, event: Event) {
           {{ driftedCopies.length }} Targets need attention
         </p>
         <div
-          v-for="{ target, drift: copy } in driftedCopies"
+          v-for="{ target, copy } in driftedCopies"
           :key="target.id"
           role="group"
           class="copy-notice"
@@ -204,26 +206,36 @@ function onSwitchChange(target: Target, event: Event) {
           >
             <legend class="skill-targets-legend">Active in</legend>
             <label
-              v-for="{ target, active, drift } in targetCopies"
+              v-for="{ target, copy } in targetCopies"
               :key="target.id"
               class="skill-target-option"
             >
               {{ target.name }}
-              <span v-if="drift" class="copy-badge" :data-copy="drift">
-                <OutlineIcon :name="drift" />
-                {{ driftLabels[drift] }}
-              </span>
+              <DriftBadge
+                v-if="isDrift(copy)"
+                :id="badgePrefix + target.id"
+                :status="copy"
+              />
               <input
                 class="target-switch"
                 type="checkbox"
                 role="switch"
                 :aria-label="target.name"
-                :aria-description="drift && driftLabels[drift]"
-                :checked="active"
+                :aria-describedby="
+                  isDrift(copy) ? badgePrefix + target.id : undefined
+                "
+                :checked="!!copy"
                 @change="onSwitchChange(target, $event)"
               />
             </label>
           </fieldset>
+          <span
+            v-for="target in retainedTargets"
+            :key="target.id"
+            class="skill-source"
+          >
+            {{ target.name }} isn't enabled. Loadout isn't checking this copy.
+          </span>
           <div class="skill-removal">
             <button
               type="button"
