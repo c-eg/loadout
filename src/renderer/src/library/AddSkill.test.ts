@@ -7,6 +7,7 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
   pdfToolsFiles,
+  slidesFiles,
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
 import {
@@ -41,6 +42,74 @@ async function findActiveTargets(skillName: string): Promise<string[]> {
 }
 
 describe("Add Skill", () => {
+  it("starts a reinstalled Skill collapsed without closing other rows", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await user.click(await screen.findByRole("button", { name: "Expand all" }));
+    const pdf = await findManagedSkillRow("pdf-tools");
+    await user.click(
+      within(pdf).getByRole("button", { name: "Remove from Library" })
+    );
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Remove from Library",
+      })
+    );
+    await screen.findByRole("button", { name: "All 1" });
+
+    await findSkill(user, "acme/pdf-tools");
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Expand pdf-tools" })
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Collapse slides" })
+    ).toBeVisible();
+  });
+
+  it("keeps the filtered view on cancel and reveals a new Skill without closing open rows", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await user.type(search, "forms");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter by Target" }),
+      "Cursor"
+    );
+    await expandManagedSkillRow("pdf-tools");
+    await user.click(screen.getByRole("button", { name: "Add Skill" }));
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("searchbox")).toHaveValue("forms");
+    expect(
+      screen.getByRole("combobox", { name: "Filter by Target" })
+    ).toHaveDisplayValue("Cursor");
+    expect(
+      screen.getByRole("button", { name: "Collapse pdf-tools" })
+    ).toBeVisible();
+
+    await findSkill(user, "acme/slides");
+    await user.click(
+      await screen.findByRole("button", { name: "Install Skill" })
+    );
+    expect(await findManagedSkillRow("slides")).toBeVisible();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(
+      screen.getByRole("combobox", { name: "Filter by Target" })
+    ).toHaveDisplayValue("All Targets");
+    expect(
+      screen.getByRole("button", { name: "Collapse pdf-tools" })
+    ).toBeVisible();
+  });
+
   it("previews the Skill's name, description, Source and files before anything is installed", async () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();

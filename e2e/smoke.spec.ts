@@ -333,7 +333,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
   await openLibrary(window);
   await expect(
     nav.getByRole("button", { name: "Library", exact: true })
-  ).toHaveAccessibleDescription("Needs attention");
+  ).toHaveAccessibleDescription("Target copies need attention");
   await expect(settingsTab).toBeVisible();
   await expect(menuButton).toBeHidden();
 
@@ -499,6 +499,15 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await setSwitch(slides, "Cursor", false);
   await search.fill("FORMS");
   await expect(slides).toBeHidden();
+  await search.press("Tab");
+  const clearSearch = filters.getByRole("button", { name: "Clear search" });
+  await expect(clearSearch).toBeFocused();
+  await expect(clearSearch).toHaveCSS("outline-style", "solid");
+  expect(
+    await clearSearch.evaluate(
+      (button) => getComputedStyle(button.parentElement!).outlineStyle
+    )
+  ).toBe("none");
   await filters.getByRole("button", { name: "Collapse all" }).click();
   await expect(
     row.getByRole("button", { name: "Expand pdf-tools" })
@@ -521,6 +530,7 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await expect(slides).toBeHidden();
   await search.fill("slides");
   await expect(window.getByText("No Skills match your filters.")).toBeVisible();
+  await expect(search).toBeFocused();
   await window.getByRole("button", { name: "Clear filters" }).click();
   await expect(search).toHaveValue("");
   await expect(target).toHaveValue("");
@@ -529,6 +539,13 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   ).toBeVisible();
   await expect(row).toBeVisible();
   await expect(slides).toBeVisible();
+
+  await search.fill("slides");
+  await target.selectOption({ label: "Claude Code" });
+  await slides.getByRole("switch", { name: "Claude Code" }).press("Space");
+  await expect(
+    window.getByRole("button", { name: "Clear filters" })
+  ).toBeFocused();
 });
 
 test("keeps the Skill name and Update action visible when zooming a narrow Library", async () => {

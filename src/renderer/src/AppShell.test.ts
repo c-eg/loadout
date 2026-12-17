@@ -232,7 +232,9 @@ describe("tab attention dots", () => {
     await installWithModifiedCursorCopy();
     const { user } = openLoadout();
     const row = await expandManagedSkillRow("pdf-tools");
-    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    expect(tab("Library")).toHaveAccessibleDescription(
+      "Target copies need attention"
+    );
     expect(tab("Targets")).not.toHaveAccessibleDescription();
     await user.click(
       within(row).getByRole("button", {
@@ -245,7 +247,7 @@ describe("tab attention dots", () => {
     publishPdfToolsUpdate();
     await user.click(screen.getByRole("button", { name: "Check for Updates" }));
     await vi.waitFor(() =>
-      expect(tab("Library")).toHaveAccessibleDescription("Needs attention")
+      expect(tab("Library")).toHaveAccessibleDescription("Updates available")
     );
   });
 
@@ -253,7 +255,9 @@ describe("tab attention dots", () => {
     await installWithModifiedCursorCopy();
     const { user, show } = openLoadout();
     await findManagedSkillRow("pdf-tools");
-    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    expect(tab("Library")).toHaveAccessibleDescription(
+      "Target copies need attention"
+    );
     await show("Targets");
     await user.click(
       await screen.findByRole("switch", { name: "Enable Cursor" })
@@ -612,6 +616,9 @@ describe("icons", () => {
     );
     const row = await expandManagedSkillRow("pdf-tools");
     await within(row).findByText("Update available");
+    expect(tab("Library")).toHaveAccessibleDescription(
+      "Updates available. Target copies need attention"
+    );
 
     const marked = [
       ...["Library", "Targets", "Settings"].map(tab),
@@ -648,7 +655,7 @@ describe("menu for a narrow top bar", () => {
     const menu = screen.getByRole("list", { name: "Screens" });
     const library = within(menu).getByRole("button", { name: "Library" });
     expect(library).toHaveAttribute("aria-current", "page");
-    expect(library).toHaveAccessibleDescription("Needs attention");
+    expect(library).toHaveAccessibleDescription("Target copies need attention");
     expect(
       within(menu).getByRole("button", { name: "Targets" })
     ).not.toHaveAccessibleDescription();

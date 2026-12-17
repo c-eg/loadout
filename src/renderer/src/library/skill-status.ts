@@ -14,6 +14,11 @@ export function isDrift(copy: ActiveTarget["copy"] | undefined) {
   return copy === "modified" || copy === "missing";
 }
 
-export function hasDrift(skill: LibrarySkill) {
-  return skill.activeTargets.some(({ copy }) => isDrift(copy));
+export function hasDrift(
+  skill: LibrarySkill,
+  targetId: ActiveTarget["id"] | "" = ""
+) {
+  return skill.activeTargets.some(
+    ({ id, copy }) => (!targetId || id === targetId) && isDrift(copy)
+  );
 }

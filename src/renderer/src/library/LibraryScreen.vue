@@ -75,6 +75,7 @@ const emit = defineEmits<{
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const addSkillFlow = useTemplateRef("addSkillFlow");
+const managedList = useTemplateRef("managedList");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
@@ -88,13 +89,15 @@ const availableUpdates = computed(() =>
 );
 
 // Drift only shows up in enabled Targets, where Loadout checks copies.
-const needsAttention = computed(
-  () =>
-    "overview" in state.value &&
-    state.value.overview.skills.some(
-      (skill) => hasAvailableUpdate(skill) || hasDrift(skill)
-    )
-);
+const attentionNote = computed(() => {
+  if (!("overview" in state.value)) return "";
+  const { skills } = state.value.overview;
+  const notes = [];
+  if (skills.some(hasAvailableUpdate)) notes.push("Updates available");
+  if (skills.some((skill) => hasDrift(skill)))
+    notes.push("Target copies need attention");
+  return notes.join(". ");
+});
 
 const shownFeedback = computed(() =>
   state.value.view === "loaded" && state.value.activity.kind === "idle"
@@ -179,7 +182,7 @@ function refresh() {
 function revisit() {
   if (state.value.view === "failed") retryLoading();
 }
-defineExpose({ needsAttention, refresh, revisit });
+defineExpose({ attentionNote, refresh, revisit });
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -570,6 +573,8 @@ function cancelAdding() {
 }
 
 async function onSkillsAdded() {
+  // Reveal newly installed Skills even if they don't match the previous filters.
+  managedList.value?.resetFilters();
   await loadLibrary();
   emit("changed");
 }
@@ -658,53 +663,56 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           All Skills are up to date.
         </p>
       </template>
-      <p
-        v-if="state.view === 'loaded' && state.overview.skills.length === 0"
-        class="library-empty"
-      >
-        Your Library is empty. Add a Skill from GitHub to get started.
-      </p>
-      <!-- A failed reload hides the list until retry. Keep its filters and open rows. -->
-      <KeepAlive v-else>
-        <ManagedSkillList
-          v-if="state.view === 'loaded'"
-          :skills="state.overview.skills"
-          :enabled-targets="state.overview.enabledTargets"
-          v-slot="{ skill, enabledTargets, expanded, setExpanded }"
-        >
-          <ManagedSkillRow
-            :skill="skill"
-            :expanded="expanded"
-            @update:expanded="setExpanded(skill.name, $event)"
-            :checking="checking"
-            :enabled-targets="enabledTargets"
-            :busy="working"
-            @toggle="(target, active) => onToggle(skill, target, active)"
-            @remove="confirmRemovalFromLibrary(skill)"
-            @update="updateSkills([skill])"
-            @view-source="openSkillLink(skill, 'Source')"
-            @view-changes="openSkillLink(skill, 'comparison')"
-            @discard-changes="
-              (target) =>
-                askToChoose({ kind: 'discard-modified-copy', skill, target })
-            "
-            @keep-local-copy="(target) => keepLocalCopy(skill, target)"
-            @restore="(target) => restoreCopy(skill, target, false)"
-          />
-        </ManagedSkillList>
-      </KeepAlive>
-      <UnmanagedSkillList
-        v-if="
-          state.view === 'loaded' && state.overview.unmanagedSkills.length > 0
-        "
-        :skills="state.overview.unmanagedSkills"
-        :busy="working"
-        @open="openUnmanagedSkillFolder"
-        @remove="
-          (skill) => askToChoose({ kind: 'remove-unmanaged-skill', skill })
-        "
-      />
     </template>
+    <p
+      v-if="state.view === 'loaded' && state.overview.skills.length === 0"
+      class="library-empty"
+    >
+      Your Library is empty. Add a Skill from GitHub to get started.
+    </p>
+    <!-- A failed reload hides the list until retry. Keep its filters and open rows. -->
+    <KeepAlive v-else>
+      <ManagedSkillList
+        v-if="'overview' in state && state.overview.skills.length > 0"
+        v-show="state.view === 'loaded'"
+        ref="managedList"
+        :busy="working"
+        :skills="state.overview.skills"
+        :enabled-targets="state.overview.enabledTargets"
+        v-slot="{ skill, enabledTargets, expanded, setExpanded }"
+      >
+        <ManagedSkillRow
+          :skill="skill"
+          :expanded="expanded"
+          @update:expanded="setExpanded(skill.name, $event)"
+          :checking="checking"
+          :enabled-targets="enabledTargets"
+          :busy="working"
+          @toggle="(target, active) => onToggle(skill, target, active)"
+          @remove="confirmRemovalFromLibrary(skill)"
+          @update="updateSkills([skill])"
+          @view-source="openSkillLink(skill, 'Source')"
+          @view-changes="openSkillLink(skill, 'comparison')"
+          @discard-changes="
+            (target) =>
+              askToChoose({ kind: 'discard-modified-copy', skill, target })
+          "
+          @keep-local-copy="(target) => keepLocalCopy(skill, target)"
+          @restore="(target) => restoreCopy(skill, target, false)"
+        />
+      </ManagedSkillList>
+    </KeepAlive>
+    <UnmanagedSkillList
+      v-if="
+        state.view === 'loaded' && state.overview.unmanagedSkills.length > 0
+      "
+      :skills="state.overview.unmanagedSkills"
+      :busy="working"
+      @open="openUnmanagedSkillFolder"
+      @remove="
+        (skill) => askToChoose({ kind: 'remove-unmanaged-skill', skill })
+      "
+    />
     <UnmanagedCollisionDialog
       v-if="pendingChoice?.kind === 'unmanaged-collision'"
       :skill-name="pendingChoice.skill.name"

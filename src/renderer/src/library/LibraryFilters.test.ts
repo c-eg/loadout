@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import {
   pdfToolsFiles,
+  pdfToolsLocalChange,
   skillMarkdown,
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
@@ -22,6 +23,27 @@ async function installPair() {
 }
 
 describe("Library filters", () => {
+  it("counts Drift only in the selected Target", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const target = await screen.findByRole("combobox", {
+      name: "Filter by Target",
+    });
+    await user.click(button("Needs attention 1"));
+    await user.selectOptions(target, "Claude Code");
+    expect(button("Needs attention 0")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("listitem", { name: "pdf-tools" })).toBeNull();
+    expect(target).toHaveFocus();
+    await user.selectOptions(target, "Cursor");
+    expect(screen.getByRole("listitem", { name: "pdf-tools" })).toBeVisible();
+  });
+
   it("keeps matching a Greek description as the search reaches a sigma", async () => {
     await sandbox.installSkill(
       "acme/notes",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
@@ -7,6 +7,7 @@ import { hasAvailableUpdate, hasDrift } from "./skill-status";
 const props = defineProps<{
   skills: LibrarySkill[];
   enabledTargets: Target[];
+  busy: boolean;
 }>();
 const search = useTemplateRef("search");
 const query = ref("");
@@ -39,11 +40,38 @@ const groups = computed(() => {
   return {
     All: matches,
     "Updates available": matches.filter(hasAvailableUpdate),
-    "Needs attention": matches.filter(hasDrift),
+    "Needs attention": matches.filter((skill) =>
+      hasDrift(skill, targetId.value)
+    ),
   };
 });
 const visibleSkills = computed(() => groups.value[status.value]);
+const rows = useTemplateRef("rows");
+const clearButton = useTemplateRef("clearButton");
+// Disabling a row action while it runs can blur it before its row disappears.
+let rowHadFocus = false;
+watch(
+  [() => props.busy, () => visibleSkills.value.length],
+  async ([busy, count], [wasBusy, previousCount]) => {
+    const inRow = rows.value?.contains(document.activeElement);
+    if (!wasBusy && busy) rowHadFocus = !!inRow;
+    if (previousCount && !count && (inRow || (wasBusy && rowHadFocus))) {
+      await nextTick();
+      if (document.activeElement === document.body) clearButton.value?.focus();
+    }
+  }
+);
+
 const expanded = reactive(new Set<string>());
+watch(
+  () => props.skills,
+  (skills) => {
+    const installed = new Set(skills.map((skill) => skill.name));
+    for (const name of expanded) {
+      if (!installed.has(name)) expanded.delete(name);
+    }
+  }
+);
 const allExpanded = computed(
   () =>
     visibleSkills.value.length > 0 &&
@@ -65,80 +93,102 @@ function clearSearch() {
   search.value?.focus();
 }
 
-function clearFilters() {
+function resetFilters() {
   status.value = "All";
   targetId.value = "";
-  clearSearch();
+  query.value = "";
 }
+
+function clearFilters() {
+  resetFilters();
+  search.value?.focus();
+}
+
+defineExpose({ resetFilters });
 </script>
 
 <template>
-  <div class="library-filters" role="group" aria-label="Library filters">
-    <div class="library-filter-row">
-      <div class="library-search">
-        <OutlineIcon name="search" />
-        <input
-          ref="search"
-          v-model="query"
-          type="search"
-          aria-label="Search Skills"
-          placeholder="Search Skills"
-        />
+  <div class="managed-skill-list">
+    <div class="library-filters" role="group" aria-label="Library filters">
+      <div class="library-filter-row">
+        <div class="library-search">
+          <OutlineIcon name="search" />
+          <input
+            ref="search"
+            v-model="query"
+            type="search"
+            aria-label="Search Skills"
+            placeholder="Search Skills"
+          />
+          <button
+            v-if="query"
+            type="button"
+            aria-label="Clear search"
+            @click="clearSearch"
+          >
+            <OutlineIcon name="close" />
+          </button>
+        </div>
+        <select v-model="targetId" aria-label="Filter by Target">
+          <option value="">All Targets</option>
+          <option
+            v-for="target in enabledTargets"
+            :key="target.id"
+            :value="target.id"
+          >
+            {{ target.name }}
+          </option>
+        </select>
+      </div>
+      <div class="library-filter-row">
         <button
-          v-if="query"
+          v-for="(skills, label) in groups"
+          :key="label"
           type="button"
-          aria-label="Clear search"
-          @click="clearSearch"
+          class="status-filter"
+          :aria-pressed="status === label"
+          @click="status = label"
         >
-          <OutlineIcon name="close" />
+          {{ label }} <span>{{ skills.length }}</span>
+        </button>
+        <button
+          class="toggle-all"
+          type="button"
+          :disabled="!visibleSkills.length"
+          @click="toggleAll"
+        >
+          {{ allExpanded ? "Collapse all" : "Expand all" }}
         </button>
       </div>
-      <select v-model="targetId" aria-label="Filter by Target">
-        <option value="">All Targets</option>
-        <option
-          v-for="target in enabledTargets"
-          :key="target.id"
-          :value="target.id"
-        >
-          {{ target.name }}
-        </option>
-      </select>
     </div>
-    <div class="library-filter-row">
+    <ul
+      v-if="visibleSkills.length"
+      ref="rows"
+      class="skill-list"
+      aria-label="Skills"
+    >
+      <template v-for="skill in visibleSkills" :key="skill.name">
+        <slot
+          :skill="skill"
+          :enabled-targets="enabledTargets"
+          :expanded="expanded.has(skill.name)"
+          :set-expanded="setExpanded"
+        />
+      </template>
+    </ul>
+    <div class="no-matches">
+      <span aria-live="polite">{{
+        visibleSkills.length ? "" : "No Skills match your filters."
+      }}</span>
       <button
-        v-for="(skills, label) in groups"
-        :key="label"
+        v-if="!visibleSkills.length"
+        ref="clearButton"
         type="button"
-        class="status-filter"
-        :aria-pressed="status === label"
-        @click="status = label"
+        class="secondary-button"
+        @click="clearFilters"
       >
-        {{ label }} <span>{{ skills.length }}</span>
-      </button>
-      <button
-        class="toggle-all"
-        type="button"
-        :disabled="!visibleSkills.length"
-        @click="toggleAll"
-      >
-        {{ allExpanded ? "Collapse all" : "Expand all" }}
+        Clear filters
       </button>
     </div>
-  </div>
-  <ul v-if="visibleSkills.length" class="skill-list" aria-label="Skills">
-    <template v-for="skill in visibleSkills" :key="skill.name">
-      <slot
-        :skill="skill"
-        :enabled-targets="enabledTargets"
-        :expanded="expanded.has(skill.name)"
-        :set-expanded="setExpanded"
-      />
-    </template>
-  </ul>
-  <div v-else class="no-matches">
-    <span role="status">No Skills match your filters.</span>
-    <button type="button" class="secondary-button" @click="clearFilters">
-      Clear filters
-    </button>
   </div>
 </template>
