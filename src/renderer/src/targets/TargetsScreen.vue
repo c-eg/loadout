@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef, watch } from "vue";
+import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import type {
   SetTargetEnabledOptions,
   Target,
@@ -7,6 +7,7 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
 import TargetGroup from "./TargetGroup.vue";
 
@@ -87,43 +88,14 @@ async function readTargets(): Promise<TargetsScreenState> {
   }
 }
 
-// Skills Folders can start or stop clashing while Loadout is open, and the
-// Library can change which Managed Skills Targets hold. A look asked for while
-// the user is busy waits until Targets is idle, and looks never overlap, so an
-// older read can't replace a newer one.
-let lookAgain = false;
-let looking = false;
-
-async function lookAgainWhenIdle() {
-  if (looking) return;
-  looking = true;
-  try {
-    while (lookAgain) {
-      const shown = state.value;
-      if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
-      lookAgain = false;
-      let targets: Target[];
-      try {
-        targets = await bridge.listTargets();
-      } catch {
-        continue;
-      }
-      const current = state.value;
-      if (current.view === "loaded" && current.activity === shown.activity) {
-        state.value = { ...current, targets };
-      } else {
-        lookAgain = true;
-      }
-    }
-  } finally {
-    looking = false;
-  }
-}
-
-watch(
-  () => state.value.view === "loaded" && state.value.activity.kind === "idle",
-  (isIdle) => {
-    if (isIdle) void lookAgainWhenIdle();
+const background = useBackgroundRefresh(
+  () =>
+    state.value.view === "loaded" && state.value.activity.kind === "idle"
+      ? state.value
+      : undefined,
+  () => bridge.listTargets(),
+  (shown, targets) => {
+    state.value = { ...shown, targets };
   }
 );
 
@@ -140,8 +112,7 @@ function refresh() {
     void retryLoading();
     return;
   }
-  lookAgain = true;
-  void lookAgainWhenIdle();
+  background.request();
 }
 
 // Shown again. Only Targets that couldn't be found need another read.

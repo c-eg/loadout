@@ -2,13 +2,10 @@
 
 - **`SKILL.md` format, frontmatter validation, or provider extensions**: read `docs/research/skill-format-and-deviations.md`.
 - **Target config directories, tool-owned folders, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
-- **Build/CI constraints, Windows file-lock retries, headless Electron runs (`LOADOUT_HEADLESS`), Electron screenshots, or the `/code-review` base in worktrees**: see `docs/agents/build-and-ci.md`.
-- **Test seams, sandboxes, or fixtures**: see `docs/agents/testing.md`.
-- **Never steal OS focus when launching Electron**: `pnpm test:e2e`, `scripts/capture-screenshots.mjs`, and Playwright-launched runs stay hidden by default (`LOADOUT_HEADLESS=1`); if you run `pnpm dev` or `pnpm start` directly during automated work, set `LOADOUT_HEADLESS=1`.
-
-## Handoff
-
-- **CI is currently Windows-only** while the repository is private (`ubuntu-latest` and `macos-latest` runners are temporarily disabled to save Actions minutes and runner wait time; see `docs/agents/build-and-ci.md`). Once the repo is public and those runners are re-enabled, restore the rule to open a draft PR before handing off Electron or OS-specific changes (`src/main/`, `src/preload/`, `e2e/`, or platform-dependent code) for macOS and Linux verification.
+- **Build, CI, Windows file locks, headless Electron or worktree review base** — see `docs/agents/build-and-ci.md`.
+- **Test seams, fixtures or UI review** — see `docs/agents/testing.md`.
+- **Screenshots or native controls capture** — see `docs/agents/screenshots.md`.
+- **Automated launches** — preserve OS focus. Set `LOADOUT_HEADLESS=1` for direct `pnpm dev` or `pnpm start` runs and hide background consoles.
 
 ## Agent skills
 

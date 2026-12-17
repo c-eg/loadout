@@ -1,3 +1,5 @@
+// Interactive dev/start forwards the terminal to Electron Vite.
+// oxlint-disable-next-line no-restricted-imports
 import { spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";

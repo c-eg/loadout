@@ -6,6 +6,13 @@ export default defineConfig({
     projects: [
       {
         test: {
+          name: "scripts",
+          environment: "node",
+          include: ["scripts/**/*.test.ts"],
+        },
+      },
+      {
+        test: {
           name: "core",
           environment: "node",
           include: ["src/core/**/*.test.ts"],

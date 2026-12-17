@@ -9,4 +9,15 @@ Test external behavior through public boundaries against real temporary director
 3. **Electron smoke** (`e2e/smoke.spec.ts`, Playwright): boot built `out/` against temp `userData` and fake GitHub to verify preload/IPC wiring. Drive the UI with `e2e/loadout-ui.ts`, shared with `scripts/capture-screenshots.mjs`. Screens stay mounted and look at the disk again on window focus or a change on another screen, not on every switch between them, so after changing files on disk call `regainFocus` before expecting the change on screen.
 4. **Main process IPC** (`src/main/**/*.test.ts`, Vitest): invoke `registerLoadoutBridgeHandlers` directly against a stub `WebContents`, with `electron` mocked so the preload's `window.loadout` calls round-trip to it, to verify channel wiring and `senderFrame` checks.
 
-Reuse helpers in `src/core/testing/` and `src/renderer/src/testing/` before adding new ones.
+## Shared fixtures
+
+- `src/core/testing/` — use `core-sandbox.ts` for engines and temporary profiles, `skill-fixtures.ts` for original, revised and locally modified Skills, and `folder-files.ts` for folder contents and links.
+- `src/renderer/src/testing/` — mount the app with `render-loadout.ts` and wait for visible changes with `loadout-queries.ts`.
+
+## UI review
+
+For changes to kept-mounted views, delay bridge responses in renderer tests as in `AppShell.test.ts`. Trigger another refresh or a user action before releasing the read. Check the final visible choices and recovery after failure.
+
+For layout, zoom, keyboard focus or native chrome changes, the reviewer coordinating the review should verify uncertain behaviour in hidden Electron. Exercise the affected window size and zoom with realistic content. Measure bounds and compare `scrollWidth` with `clientWidth` on both the container and its rows. Use [native screenshots](screenshots.md) for controls outside the DOM. Turn reproducible failures into regression tests.
+
+For follow-up reviews, pass along the checked revision, any uncommitted changes, commands and results. Target the changed behaviour and unresolved risks. Repeat wider checks when the evidence is stale or the change affects other areas.

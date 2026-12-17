@@ -7,5 +7,10 @@ export function desktopPlatform(platform: string): DesktopPlatform {
   return platform === "darwin" || platform === "win32" ? platform : "linux";
 }
 
-// In CSS pixels, so the native controls grow with the page's zoom.
+export const defaultWindowWidth = 960;
+export const defaultWindowHeight = 700;
+export const minWindowWidth = 640;
+export const minWindowHeight = 480;
+
+// CSS pixels. Page zoom scales the bar while native controls stay fixed.
 export const topBarHeight = 44;

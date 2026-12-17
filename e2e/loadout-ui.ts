@@ -11,7 +11,7 @@ import type { Locator, Page } from "@playwright/test";
  * Library then, not on every switch between its screens.
  */
 export async function regainFocus(page: Page): Promise<void> {
-  await page.evaluate('window.dispatchEvent(new Event("focus"))');
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
 }
 
 /**
@@ -72,7 +72,9 @@ export async function withFullHeightPage<T>(
   try {
     return await capture();
   } finally {
-    await fullHeightStyle.evaluate((style) => style.remove());
+    await fullHeightStyle.evaluate((style) => {
+      style.parentNode?.removeChild(style);
+    });
   }
 }
 

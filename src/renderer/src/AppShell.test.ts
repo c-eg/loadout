@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { setImmediate } from "node:timers/promises";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
@@ -12,6 +13,20 @@ import { findManagedSkillRow, waitForSwitch } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
 
 const sandbox = useCoreSandbox();
+
+// Delay the response independently of when the engine takes its snapshot.
+function holdResponses() {
+  const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+  function hold<T>(read: () => Promise<T>) {
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    }).then(read);
+    held.push({ answer, answered });
+    return answered;
+  }
+  return { held, hold };
+}
 
 function tab(name: string) {
   return within(screen.getByRole("navigation", { name: "Main" })).getByRole(
@@ -320,19 +335,14 @@ describe("Add Skill while Targets change", () => {
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
     let holding = false;
-    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { held, hold } = holdResponses();
     const { user } = openLoadout({
       ...engine,
       // Each read sees the Targets as they were when it was asked for.
       listTargets: () => {
         const read = engine.listTargets();
         if (!holding) return read;
-        let answer!: () => void;
-        const answered = new Promise<void>((resolve) => {
-          answer = resolve;
-        }).then(() => read);
-        held.push({ answer, answered });
-        return answered;
+        return hold(() => read);
       },
     });
     await previewPdfTools(user);
@@ -358,21 +368,43 @@ describe("Add Skill while Targets change", () => {
 });
 
 describe("refreshing in the background", () => {
+  it("keeps the last good Library after a failed refresh and catches up on focus", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const listLibrarySkills = vi.fn<typeof engine.listLibrarySkills>(() =>
+      engine.listLibrarySkills()
+    );
+    openLoadout({ ...engine, listLibrarySkills });
+    const row = await findManagedSkillRow("pdf-tools");
+    await sandbox.enableTargets("cursor");
+    listLibrarySkills.mockRejectedValueOnce(new Error("Disk busy."));
+    await fireEvent.focus(window);
+    // Let the rejected overview and Vue's render queue settle before retrying.
+    await setImmediate();
+    expect(listLibrarySkills).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(row).toBeInTheDocument();
+    expect(row).toBeVisible();
+    expect(within(row).queryByRole("switch", { name: "Cursor" })).toBeNull();
+    await fireEvent.focus(window);
+    expect(
+      await within(await findManagedSkillRow("pdf-tools")).findByRole(
+        "switch",
+        { name: "Cursor" }
+      )
+    ).toBeVisible();
+  });
+
   it("retries a Library that couldn't open once, keeping Add Skill opened afterwards", async () => {
     const engine = sandbox.launchEngine();
     let reads = 0;
-    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { held, hold } = holdResponses();
     const { show, click } = openLoadout({
       ...engine,
       listLibrarySkills: () => {
         reads += 1;
         if (reads === 1) return Promise.reject(new Error("Disk busy."));
-        let answer!: () => void;
-        const answered = new Promise<void>((resolve) => {
-          answer = resolve;
-        }).then(() => engine.listLibrarySkills());
-        held.push({ answer, answered });
-        return answered;
+        return hold(() => engine.listLibrarySkills());
       },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(/Disk busy/);
@@ -401,17 +433,12 @@ describe("refreshing in the background", () => {
     ]);
     const engine = sandbox.launchEngine();
     let reachable = false;
-    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { held, hold } = holdResponses();
     const { user, show } = openLoadout({
       ...engine,
       listTargets: () => {
         if (!reachable) return Promise.reject(new Error("Permission denied."));
-        let answer!: () => void;
-        const answered = new Promise<void>((resolve) => {
-          answer = resolve;
-        }).then(() => engine.listTargets());
-        held.push({ answer, answered });
-        return answered;
+        return hold(() => engine.listTargets());
       },
     });
     await show("Targets");
@@ -448,19 +475,14 @@ describe("refreshing in the background", () => {
     const clashing = sandbox.launchEngineWithOpenCodeClash("claude-code");
     let clash = false;
     let holding = false;
-    const held: Array<{ answer: () => void; answered: Promise<unknown> }> = [];
+    const { held, hold } = holdResponses();
     openLoadout({
       ...engine,
       // Each read sees the folders as they were when it was asked for.
       listTargets: () => {
         const source = clash ? clashing : engine;
         if (!holding) return source.listTargets();
-        let answer!: () => void;
-        const answered = new Promise<void>((resolve) => {
-          answer = resolve;
-        }).then(() => source.listTargets());
-        held.push({ answer, answered });
-        return answered;
+        return hold(() => source.listTargets());
       },
     });
     await vi.waitFor(() =>
