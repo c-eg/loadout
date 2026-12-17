@@ -21,6 +21,7 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
+import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
@@ -663,11 +664,16 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         <p v-if="state.overview.skills.length === 0" class="library-empty">
           Your Library is empty. Add a Skill from GitHub to get started.
         </p>
-        <ul v-else class="skill-list" aria-label="Skills">
+        <ManagedSkillList
+          v-else
+          :skills="state.overview.skills"
+          :enabled-targets="state.overview.enabledTargets"
+          v-slot="{ skill, expanded, setExpanded }"
+        >
           <ManagedSkillRow
-            v-for="skill in state.overview.skills"
-            :key="skill.name"
             :skill="skill"
+            :expanded="expanded"
+            @update:expanded="setExpanded(skill.name, $event)"
             :checking="checking"
             :enabled-targets="state.overview.enabledTargets"
             :busy="working"
@@ -683,7 +689,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             @keep-local-copy="(target) => keepLocalCopy(skill, target)"
             @restore="(target) => restoreCopy(skill, target, false)"
           />
-        </ul>
+        </ManagedSkillList>
         <UnmanagedSkillList
           v-if="state.overview.unmanagedSkills.length > 0"
           :skills="state.overview.unmanagedSkills"

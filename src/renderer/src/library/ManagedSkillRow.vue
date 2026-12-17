@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
+import { computed, useId } from "vue";
 import type {
   ActiveTarget,
   LibrarySkill,
@@ -28,7 +28,7 @@ const emit = defineEmits<{
 }>();
 
 const sourceUrl = computed(() => gitHubSourceUrl(props.skill.source));
-const expanded = ref(false);
+const expanded = defineModel<boolean>("expanded", { required: true });
 const badgePrefix = useId();
 function isDrift(copy: ActiveTarget["copy"] | undefined) {
   return copy === "modified" || copy === "missing";

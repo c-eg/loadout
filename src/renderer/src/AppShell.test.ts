@@ -100,6 +100,37 @@ function openLoadout(engine = sandbox.launchEngine()) {
 }
 
 describe("switching screens", () => {
+  it("drops a disabled Target filter without losing a search made during refresh", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { user, show } = openLoadout({
+      ...engine,
+      listLibrarySkills: vi
+        .fn<typeof engine.listLibrarySkills>(() =>
+          hold(() => engine.listLibrarySkills())
+        )
+        .mockImplementationOnce(engine.listLibrarySkills),
+    });
+    const target = await screen.findByRole("combobox", {
+      name: "Filter by Target",
+    });
+    await user.selectOptions(target, "Cursor");
+    await show("Settings");
+    await engine.setTargetEnabled("cursor", false);
+    await fireEvent.focus(window);
+    await show("Library");
+    expect(target).toHaveDisplayValue("Cursor");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "forms");
+    held[0]!.answer();
+    expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
+    expect(search).toHaveValue("forms");
+    expect(target).toHaveDisplayValue("All Targets");
+    expect(within(target).queryByRole("option", { name: "Cursor" })).toBeNull();
+  });
+
   it("goes back to the Library from the Loadout brand", async () => {
     const { user, show } = openLoadout();
     await show("Settings");

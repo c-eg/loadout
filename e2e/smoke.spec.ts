@@ -26,6 +26,7 @@ import {
   pdfToolsFiles,
   revisedPdfToolsFiles,
   skillMarkdown,
+  slidesFiles,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import { windowIconFileName } from "../src/main/window-icon";
@@ -481,6 +482,48 @@ async function openLibraryWithMixedDrift() {
   await openLibrary(window);
   return { app, window, row };
 }
+
+test("filters the Library, toggles matching rows and clears an empty result", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
+  github.publish("acme/slides", { files: slidesFiles });
+  const slides = await installSkill(window, "acme/slides", "slides");
+  github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  await checkForUpdates(window);
+
+  const filters = window.getByRole("group", { name: "Library filters" });
+  const search = filters.getByRole("searchbox");
+  const target = filters.getByRole("combobox");
+  await filters.getByRole("button", { name: "Expand all" }).click();
+  await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
+  await expect(slides.getByText("Build slide decks.")).toBeVisible();
+  await setSwitch(slides, "Cursor", false);
+  await search.fill("FORMS");
+  await expect(slides).toBeHidden();
+  await filters.getByRole("button", { name: "Collapse all" }).click();
+  await expect(
+    row.getByRole("button", { name: "Expand pdf-tools" })
+  ).toBeVisible();
+  await filters.getByRole("button", { name: "Clear search" }).click();
+  await expect(slides.getByText("Build slide decks.")).toBeVisible();
+
+  await search.fill("Acme");
+  await target.selectOption({ label: "Cursor" });
+  await expect(slides).toBeHidden();
+  await filters.getByRole("button", { name: "Updates available 1" }).click();
+  await expect(row).toBeVisible();
+  await filters.getByRole("button", { name: "Needs attention 1" }).click();
+  await expect(row).toBeVisible();
+  await search.fill("slides");
+  await expect(window.getByText("No Skills match your filters.")).toBeVisible();
+  await window.getByRole("button", { name: "Clear filters" }).click();
+  await expect(search).toHaveValue("");
+  await expect(target).toHaveValue("");
+  await expect(
+    filters.getByRole("button", { name: "All 2", pressed: true })
+  ).toBeVisible();
+  await expect(row).toBeVisible();
+  await expect(slides).toBeVisible();
+});
 
 test("keeps the Skill name and Update action visible when zooming a narrow Library", async () => {
   const { app, window, row } = await openLibraryWithMixedDrift();

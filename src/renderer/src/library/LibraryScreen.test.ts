@@ -405,6 +405,7 @@ describe("removing a Skill from the Library", () => {
         "Your Library is empty. Add a Skill from GitHub to get started."
       )
     ).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Library filters" })).toBeNull();
     expect(
       screen.queryByRole("listitem", { name: "pdf-tools" })
     ).not.toBeInTheDocument();
