@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { onMounted, useId, useTemplateRef } from "vue";
+import {
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  useId,
+  useTemplateRef,
+} from "vue";
 
 type ConfirmationDialogProps = {
   title: string;
@@ -37,23 +43,49 @@ const cancelButton = useTemplateRef<HTMLButtonElement>("cancelButton");
 const alternativeButton =
   useTemplateRef<HTMLButtonElement>("alternativeButton");
 
-onMounted(() =>
-  (defaultChoice === "alternative" && alternativeButton.value
+const dialog = useTemplateRef("dialog");
+const confirmButton = useTemplateRef("confirmButton");
+
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    emit("cancel");
+  } else if (event.key === "Tab") {
+    const first = cancelButton.value;
+    const last = confirmButton.value;
+    const focused = document.activeElement;
+    if (
+      !dialog.value?.contains(focused) ||
+      focused === (event.shiftKey ? first : last)
+    ) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
+}
+
+onMounted(async () => {
+  document.addEventListener("keydown", onKeydown, true);
+  // A question that arrived while away mounts before v-show reveals its screen.
+  await nextTick();
+  (defaultChoice === "alternative"
     ? alternativeButton.value
     : cancelButton.value
-  )?.focus()
-);
+  )?.focus();
+});
+onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown, true));
 </script>
 
 <template>
   <div class="dialog-backdrop">
     <div
+      ref="dialog"
       class="dialog"
       role="alertdialog"
       aria-modal="true"
       :aria-labelledby="titleId"
       :aria-describedby="messageId"
-      @keydown.esc="emit('cancel')"
     >
       <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
       <div :id="messageId" class="dialog-message">
@@ -81,7 +113,12 @@ onMounted(() =>
         >
           {{ alternativeLabel }}
         </button>
-        <button type="button" class="danger-button" @click="emit('confirm')">
+        <button
+          ref="confirmButton"
+          type="button"
+          class="danger-button"
+          @click="emit('confirm')"
+        >
           {{ confirmLabel }}
         </button>
       </div>

@@ -47,9 +47,10 @@ describe("Library updates", () => {
     const engine = sandbox.launchEngine();
     const { finishScheduledCheck } = renderLoadout(engine);
     const row = await expandManagedSkillRow("pdf-tools");
-    await user.click(
-      within(row).getByRole("button", { name: "Remove from Library" })
-    );
+    const trigger = within(row).getByRole("button", {
+      name: "Remove from Library",
+    });
+    await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog");
     finishScheduledCheck({ kind: "error", message: "Offline." });
     sandbox.github.publish(repository, { files: revised });
@@ -59,6 +60,7 @@ describe("Library updates", () => {
     expect(screen.queryByText("Update available")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Update available")).toBeVisible();
+    expect(trigger).toHaveFocus();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 

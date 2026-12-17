@@ -9,6 +9,7 @@ import {
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
@@ -140,7 +141,9 @@ function openGitHub() {
     <UpdateSettingsPanel ref="updateSettingsPanel" />
     <section class="settings-panel" aria-labelledby="github-heading">
       <h2 id="github-heading">GitHub</h2>
-      <p v-if="state.kind === 'loading'" role="status">Checking sign-in…</p>
+      <LoadingSkeleton v-if="state.kind === 'loading'" shape="github"
+        >Checking sign-in…</LoadingSkeleton
+      >
       <p v-else-if="state.kind === 'signing-out'" role="status">Signing out…</p>
       <template
         v-else-if="state.kind === 'signed-in' || state.kind === 'storage-error'"

@@ -2,6 +2,7 @@
 import { onMounted, shallowRef } from "vue";
 import type { UpdateSettings } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 const bridge = useLoadoutBridge();
@@ -96,6 +97,9 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
         </p>
       </div>
     </template>
+    <LoadingSkeleton v-else-if="state.kind === 'loading'" shape="updates"
+      >Loading update settings…</LoadingSkeleton
+    >
     <p v-if="'error' in state" role="alert" class="error-message">
       {{ state.error }}
     </p>

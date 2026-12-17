@@ -11,6 +11,7 @@ import {
 import {
   expandManagedSkillRow,
   findManagedSkillRow,
+  findSkill,
   waitForSwitch,
 } from "./testing/loadout-queries";
 import { installWithMixedDrift } from "./testing/mixed-drift";
@@ -64,15 +65,6 @@ function iconStyle(element: Element) {
   );
 }
 
-async function previewPdfTools(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: "Add Skill" }));
-  await user.type(
-    screen.getByRole("textbox", { name: "GitHub repository" }),
-    "acme/pdf-tools"
-  );
-  await user.click(screen.getByRole("button", { name: "Find Skill" }));
-}
-
 async function setTarget(
   user: ReturnType<typeof userEvent.setup>,
   name: string,
@@ -100,6 +92,85 @@ function openLoadout(engine = sandbox.launchEngine()) {
 }
 
 describe("switching screens", () => {
+  it("focuses a delayed confirmation only when its screen is shown again", async () => {
+    await installWithModifiedCursorCopy();
+    const engine = sandbox.launchEngine();
+    const { hold, held } = holdResponses();
+    const { user, show } = openLoadout({
+      ...engine,
+      checkTargetCopy: (reference) =>
+        hold(() => engine.checkTargetCopy(reference)),
+    });
+    const row = await expandManagedSkillRow("pdf-tools");
+    const trigger = within(row).getByRole("switch", { name: "Cursor" });
+    await user.click(trigger);
+    await show("Settings");
+    const check = held[0]!;
+    check.answer();
+    await check.answered;
+    await setImmediate();
+    expect(tab("Settings")).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(tab("Targets")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await show("Library");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" })
+    ).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+  });
+
+  it("reports initial loading on each screen until the data arrives", async () => {
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { show } = openLoadout({
+      ...engine,
+      listLibrarySkills: () => hold(engine.listLibrarySkills),
+      listTargets: () => hold(engine.listTargets),
+      getAppearance: () => hold(engine.getAppearance),
+      getUpdateSettings: () => hold(engine.getUpdateSettings),
+      getGitHubStatus: () => hold(engine.getGitHubStatus),
+    });
+    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
+      /Opening your Library/
+    );
+    await show("Targets");
+    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
+      /Looking for AI tools/
+    );
+    await show("Settings");
+    for (const name of ["Appearance", "Skill updates", "GitHub"]) {
+      const panel = screen.getByRole("region", { name });
+      expect(within(panel).getByRole("status", { busy: false })).toBeVisible();
+    }
+    for (const response of held) response.answer();
+    await vi.waitFor(() =>
+      expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0)
+    );
+    expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
+  });
+
+  it("offers a first Skill and a shortcut to enable a Target until one is enabled", async () => {
+    await sandbox.installAiTool("cursor");
+    const { user, show, click } = openLoadout();
+    await click("Enable a Target");
+    expect(tab("Targets")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
+    await setTarget(user, "Cursor", "on");
+    await show("Library");
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Enable a Target" })
+      ).toBeNull()
+    );
+    await click("Add your first Skill");
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toHaveFocus();
+  });
+
   it("drops a disabled Target filter without losing a search made during refresh", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
@@ -146,7 +217,7 @@ describe("switching screens", () => {
   it("keeps each screen as the user left it", async () => {
     sandbox.account.device.interval = 60;
     const { user, show, click } = openLoadout();
-    await click("Add Skill");
+    await click("Add your first Skill");
     const source = screen.getByRole("textbox", { name: "GitHub repository" });
     await user.type(source, "acme/pdf-tools");
     await show("Settings");
@@ -315,7 +386,7 @@ describe("Add Skill while Targets change", () => {
     await sandbox.enableTargets("cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const { user, show } = openLoadout();
-    await previewPdfTools(user);
+    await findSkill(user, "acme/pdf-tools");
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();
@@ -356,7 +427,7 @@ describe("Add Skill while Targets change", () => {
         return engine.previewSource(source);
       },
     });
-    await previewPdfTools(user);
+    await findSkill(user, "acme/pdf-tools");
     await show("Targets");
     await setTarget(user, "Claude Code", "on");
     found();
@@ -381,7 +452,7 @@ describe("Add Skill while Targets change", () => {
         return hold(() => read);
       },
     });
-    await previewPdfTools(user);
+    await findSkill(user, "acme/pdf-tools");
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();
@@ -483,7 +554,7 @@ describe("refreshing in the background", () => {
     await vi.waitFor(() => expect(held).not.toHaveLength(0));
     const [firstRetry, ...laterRetries] = held.splice(0);
     firstRetry!.answer();
-    await click("Add Skill");
+    await click("Add your first Skill");
     for (const { answer, answered } of laterRetries) {
       answer();
       await answered;

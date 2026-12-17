@@ -215,7 +215,7 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   const markUrl = new URL((await mark.getAttribute("src"))!, window.url());
   await expect(favicon).toHaveJSProperty("href", markUrl.href);
 
-  const add = window.getByRole("button", { name: "Add Skill" });
+  const add = window.getByRole("button", { name: "Add your first Skill" });
   // The banner mounts before the first Library read makes Add Skill available.
   await add.waitFor();
   await window.emulateMedia({ colorScheme: "light" });
@@ -274,7 +274,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
 
   await openLibrary(window);
   const source = window.getByRole("textbox", { name: "GitHub repository" });
-  await window.getByRole("button", { name: "Add Skill" }).click();
+  await window.getByRole("button", { name: "Add your first Skill" }).click();
   await source.fill("acme/pdf-tools");
   await source.press("ControlOrMeta+A");
   await source.pressSequentially("x");
@@ -627,6 +627,70 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   }
 });
 
+test("fits Library, Drift, Add Skill, Targets and Settings in a 640px window", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
+  const notes = "project-notes-" + "w".repeat(50);
+  const folder = join(homeDir, ".claude", "skills", notes);
+  await mkdir(folder);
+  await writeFile(join(folder, "SKILL.md"), "Local notes");
+  await regainFocus(window);
+  await expect(
+    window.getByRole("listitem", { name: notes + " in Claude Code" })
+  ).toBeVisible();
+  github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  await checkForUpdates(window);
+  await expandSkillRow(row);
+  await expect(row.getByText("2 Targets need attention")).toBeVisible();
+
+  async function expectFit(screen: string) {
+    const overflow = await window
+      .locator(
+        "header, main, li, section, form, fieldset, [role=group], button"
+      )
+      .evaluateAll((elements) =>
+        elements
+          .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth)
+          .map((el) => [
+            el.tagName,
+            el.getAttribute("aria-label"),
+            el.scrollWidth - el.clientWidth,
+          ])
+      );
+    expect(overflow, screen).toEqual([]);
+  }
+  await expectFit("Library");
+  const repo = "acme/" + "presentation".repeat(7) + "tools";
+  github.publish(repo, { files: slidesFiles });
+  await window.getByRole("button", { name: "Add Skill" }).click();
+  await window.getByRole("textbox", { name: "GitHub repository" }).fill(repo);
+  await window.getByRole("button", { name: "Find Skill" }).click();
+  await expect(window.getByText(repo, { exact: true })).toBeVisible();
+  await expectFit("Add Skill");
+  await openTargets(window);
+  await expectFit("Targets");
+  await openSettings(window);
+  await expectFit("Settings");
+});
+
+test("returns focus to the Skill switch after checking for local changes", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
+  await expandSkillRow(row);
+  const trigger = row.getByRole("switch", { name: "Claude Code" });
+  await trigger.focus();
+  await window.keyboard.press("Space");
+  const dialog = window.getByRole("alertdialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await window.keyboard.press("Shift+Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Delete and turn off" })
+  ).toBeFocused();
+  await window.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await window.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 test("distinguishes Modified and Missing copies in both themes", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   const modified = row.getByText("Modified", { exact: true });
@@ -790,7 +854,9 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
 
   await setTargetEnabled(firstWindow, "Claude Code", true);
   await openLibrary(firstWindow);
-  await firstWindow.getByRole("button", { name: "Add Skill" }).click();
+  await firstWindow
+    .getByRole("button", { name: "Add your first Skill" })
+    .click();
   const repoInput = firstWindow.getByRole("textbox", {
     name: "GitHub repository",
   });

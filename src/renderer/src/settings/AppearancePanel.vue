@@ -2,6 +2,7 @@
 import { onMounted, shallowRef } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type { Appearance } from "../../../shared/loadout-bridge";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 const bridge = useLoadoutBridge();
@@ -76,6 +77,9 @@ async function select(choice: Appearance) {
           <span>{{ label }}</span>
         </label>
       </div>
+      <LoadingSkeleton v-else-if="state.kind === 'loading'" shape="appearance"
+        >Loading appearance…</LoadingSkeleton
+      >
     </div>
     <p v-if="'error' in state" role="alert" class="error-message">
       {{ state.error }}
