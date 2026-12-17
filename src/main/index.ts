@@ -10,7 +10,13 @@ import {
   type CoreEngine,
   type FileManager,
 } from "../core";
-import { desktopPlatform } from "../shared/window-chrome";
+import {
+  desktopPlatform,
+  defaultWindowHeight,
+  defaultWindowWidth,
+  minWindowHeight,
+  minWindowWidth,
+} from "../shared/window-chrome";
 import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
@@ -38,10 +44,6 @@ function gitHubEndpointOverrides() {
   };
 }
 
-const defaultWindowWidth = 960;
-const defaultWindowHeight = 700;
-const minWindowWidth = 640;
-const minWindowHeight = 480;
 const windowIcon = join(import.meta.dirname, windowIconFileName);
 const platform = desktopPlatform(process.platform);
 
@@ -50,11 +52,11 @@ function parseWindowDimension(
   fallback: number,
   minimum: number
 ): number {
-  if (!value) {
+  if (!value || !/^\d+$/.test(value)) {
     return fallback;
   }
-  const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) && parsed >= minimum ? parsed : fallback;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : fallback;
 }
 
 function initialWindowSize(): { width: number; height: number } {

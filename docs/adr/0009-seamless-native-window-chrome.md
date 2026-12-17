@@ -2,6 +2,8 @@
 
 Loadout replaces the default OS title bar and application menu bar with a single unified sticky top bar flush to the top edge of the window (`titleBarStyle: "hiddenInset"` with centered `trafficLightPosition` on macOS; `titleBarStyle: "hidden"` with a transparent, theme-synced `titleBarOverlay` on Windows and Linux). This eliminates chunky system chrome while keeping native OS window ergonomics intact across all three platforms.
 
+The top bar is 44 CSS pixels tall at normal zoom. Its minimum height stays at 32 device-independent pixels (DIP) on every platform so zooming out leaves room for the native controls. Windows and Linux use a fixed 32-DIP overlay to match the Windows caption height. Page zoom scales the content while the buttons keep their native size. On macOS the traffic lights remain vertically centred in the resulting bar.
+
 ## Considered Options
 
 - **Fully frameless window (`frame: false`) with custom HTML window buttons**: Rejected because it forfeits native Windows 11 Snap Layouts on maximize hover, native window rounding/animations, and native macOS traffic-light and window-tiling behavior, while requiring custom window-state IPC and per-platform button styling.

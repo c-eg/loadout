@@ -27,6 +27,26 @@
   ],
   "overrides": [
     {
+      "files": ["scripts/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "regex": "^(node:)?child_process$",
+                "message": "Use scripts/hidden-process.ts to keep automation off the desktop."
+              },
+              {
+                "regex": "(^\\.|/storage)/json-file(\\.[jt]s)?$",
+                "message": "Keep JSON access in src/core/library/*-file.ts or src/core/targets/*-file.ts. Use the domain helper here."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["src/core/**"],
       "rules": {
         "no-restricted-imports": [

@@ -342,21 +342,28 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
       for (let click = 0; click < clicks; click++) {
         zoomInItem!.click(undefined, mainWindow, mainWindow.webContents);
       }
+      return Math.round(mainWindow.webContents.getZoomFactor() * 100);
     }, times);
   // Each click zooms half a level: 158%, which is narrow enough even beside
   // macOS's traffic lights, then 249%, then the 500% limit.
-  for (const [times, screenName] of [
-    [5, "Settings"],
-    [5, "Targets"],
-    [8, "Settings"],
+  for (const [times, screenName, zoomPercent] of [
+    [5, "Settings", 158],
+    [5, "Targets", 249],
+    [8, "Settings", 500],
   ] as const) {
-    await zoomIn(times);
+    expect(await zoomIn(times)).toBe(zoomPercent);
     await expect(menuButton).toBeVisible();
     await expect(settingsTab).toBeHidden();
-    const room = await nav.evaluate((element) => {
-      const view = element.ownerDocument.defaultView!;
+    if (zoomPercent === 500) {
+      // At 500% the brand gives way to the menu, including its gap.
+      await expect(
+        window.getByRole("button", { name: "Loadout", exact: true })
+      ).toBeHidden();
+      await expect(nav).toHaveCSS("margin-left", "0px");
+    }
+    const room = await nav.evaluate(() => {
       // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
-      const { windowControlsOverlay: overlay } = view.navigator as Navigator & {
+      const { windowControlsOverlay: overlay } = navigator as Navigator & {
         windowControlsOverlay?: {
           visible: boolean;
           getTitlebarAreaRect(): { right: number };
@@ -365,9 +372,9 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
       return {
         controlsStart: overlay?.visible
           ? overlay.getTitlebarAreaRect().right
-          : view.innerWidth,
-        width: view.innerWidth,
-        height: view.innerHeight,
+          : innerWidth,
+        width: innerWidth,
+        height: innerHeight,
       };
     });
     const button = (await menuButton.boundingBox())!;

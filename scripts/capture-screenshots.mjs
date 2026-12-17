@@ -1,4 +1,5 @@
-import { execFile, execFileSync, execSync } from "node:child_process";
+import { buildWorktree, runGit, runHidden } from "./hidden-process.ts";
+import { captureOptions, parseCliArgs, usage } from "./capture-options.ts";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -6,7 +7,6 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { promisify } from "node:util";
 import { _electron as electron } from "@playwright/test";
 import {
   openLibrary,
@@ -40,10 +40,6 @@ const strippedEnvVars = new Set([
   "LOADOUT_SCREENSHOT_GITHUB_GATEWAY",
 ]);
 
-const defaultWidth = 960;
-const defaultHeight = 700;
-
-const gitHubAccountStates = ["unavailable", "signed-out", "signed-in"];
 const gitHubAccountFixture = join(
   repoRoot,
   "scripts",
@@ -161,7 +157,7 @@ export async function captureNativeWindow(app, page, outputPath) {
   const handle = await window.evaluate((win) =>
     win.getNativeWindowHandle().readBigUInt64LE().toString()
   );
-  await promisify(execFile)(
+  await runHidden(
     "powershell.exe",
     [
       "-NoProfile",
@@ -176,7 +172,7 @@ export async function captureNativeWindow(app, page, outputPath) {
       resolve(outputPath),
     ],
     // PrintWindow waits on the window, so a hung app mustn't stall teardown.
-    { windowsHide: true, timeout: 30_000 }
+    30_000
   );
   return outputPath;
 }
@@ -217,25 +213,12 @@ export async function launchCaptureSession(options = {}) {
   if (options.nativeWindow && process.platform !== "win32") {
     throw new Error("Native window capture is only available on Windows.");
   }
-  const scaleFactor = options.scaleFactor ?? 1;
-  if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
-    throw new Error(
-      `Invalid scaleFactor "${options.scaleFactor}". Use a positive number, such as 1.5 for 150%.`
-    );
-  }
-  const githubAccount =
-    options.githubAccount ?? (options.fakeGitHub ? "unavailable" : undefined);
-  if (githubAccount && !gitHubAccountStates.includes(githubAccount)) {
-    throw new Error(
-      `Unknown githubAccount "${githubAccount}". Use one of: ${gitHubAccountStates.join(", ")}.`
-    );
-  }
+  const { width, height, scaleFactor, zoom, theme, githubAccount } =
+    captureOptions(options);
 
   // Electron 45 downloads its binary lazily when required.
   require("electron");
 
-  const width = options.width ?? defaultWidth;
-  const height = options.height ?? defaultHeight;
   const sandboxDir = await mkdtemp(join(tmpdir(), "loadout-capture-"));
   const homeDir = join(sandboxDir, "home");
   const userDataDir = join(sandboxDir, "user-data");
@@ -341,6 +324,30 @@ export async function launchCaptureSession(options = {}) {
         "The GitHub account fixture didn't load, so GitHub requests could leave this computer."
       );
     }
+    if (theme) {
+      // The native theme can still roll back until the preference is saved.
+      await page.evaluate(
+        (choice) => window.loadout.setAppearance(choice),
+        theme
+      );
+    }
+    // Reload to remount Settings with the saved choice and refit native controls.
+    if (zoom !== undefined) {
+      const win = await app.browserWindow(page);
+      await win.evaluate(
+        (window, percent) => window.webContents.setZoomFactor(percent / 100),
+        zoom
+      );
+      await page.reload();
+      const actual = await win.evaluate(
+        (window) => window.webContents.getZoomFactor() * 100
+      );
+      if (Math.abs(actual - zoom) > 0.01) {
+        throw new Error(`Requested ${zoom}% zoom, got ${actual}%.`);
+      }
+    } else if (theme) {
+      await page.reload();
+    }
     if (githubAccount === "signed-in") {
       await signInWithGitHub(page);
       await openLibrary(page);
@@ -388,17 +395,8 @@ export async function withCaptureSession(options, run) {
 export async function withBuiltRef(ref, run) {
   const worktreeDir = await mkdtemp(join(tmpdir(), "loadout-ref-"));
   try {
-    execFileSync("git", ["worktree", "add", "--detach", worktreeDir, ref], {
-      cwd: repoRoot,
-      stdio: "inherit",
-    });
-    const build = {
-      cwd: worktreeDir,
-      stdio: "inherit",
-      env: { ...process.env, HUSKY: "0" },
-    };
-    execSync("pnpm install --frozen-lockfile --prefer-offline", build);
-    execSync("pnpm build", build);
+    runGit(["worktree", "add", "--detach", worktreeDir, ref], repoRoot);
+    buildWorktree(worktreeDir);
     return await run({
       mainEntry: join(worktreeDir, "out", "main", "index.js"),
       executablePath: require("electron"),
@@ -410,58 +408,23 @@ export async function withBuiltRef(ref, run) {
       maxRetries: 10,
       retryDelay: 100,
     });
-    execFileSync("git", ["worktree", "prune"], { cwd: repoRoot });
+    runGit(["worktree", "prune"], repoRoot);
   }
-}
-
-function parseCliArgs(argv) {
-  const parsed = {
-    outDir: undefined,
-    width: defaultWidth,
-    height: defaultHeight,
-    githubAccount: undefined,
-    nativeWindow: false,
-    scaleFactor: 1,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    const next = argv[index + 1];
-    if (arg === "--native-window") {
-      parsed.nativeWindow = true;
-    } else if (arg === "--scale-factor") {
-      // Number() rejects "150%" and "1,5", which parseFloat would misread.
-      parsed.scaleFactor = Number(next ?? Number.NaN);
-      index += 1;
-    } else if (arg === "--github-account" && next) {
-      parsed.githubAccount = next;
-      index += 1;
-    } else if (arg === "--out" && next) {
-      parsed.outDir = resolve(next);
-      index += 1;
-    } else if (arg === "--width" && next) {
-      parsed.width = Number.parseInt(next, 10);
-      index += 1;
-    } else if (arg === "--height" && next) {
-      parsed.height = Number.parseInt(next, 10);
-      index += 1;
-    }
-  }
-  return parsed;
 }
 
 async function runDefaultCaptureCli() {
-  const { outDir, width, height, githubAccount, nativeWindow, scaleFactor } =
-    parseCliArgs(process.argv.slice(2));
+  const { help, outDir, ...options } = parseCliArgs(process.argv.slice(2));
+  if (help) {
+    console.log(usage);
+    return;
+  }
+  const { githubAccount, nativeWindow } = options;
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
 
   const savedPaths = await withCaptureSession(
     {
-      width,
-      height,
-      githubAccount,
-      nativeWindow,
-      scaleFactor,
+      ...options,
       async setupSandbox({ homeDir }) {
         await mkdir(join(homeDir, ".claude"), { recursive: true });
       },
@@ -471,9 +434,7 @@ async function runDefaultCaptureCli() {
       const capture = nativeWindow
         ? session.captureNativeWindow
         : session.capture;
-      await page
-        .getByRole("heading", { name: "Library", exact: true })
-        .waitFor();
+      await openLibrary(page);
       const saved = [await capture(join(targetDir, "library.png"))];
 
       await openTargets(page);

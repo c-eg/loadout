@@ -5,7 +5,6 @@ import {
   onUnmounted,
   shallowRef,
   useTemplateRef,
-  watch,
   watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
@@ -19,6 +18,7 @@ import type {
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -135,16 +135,19 @@ async function readOverview(): Promise<LibraryOverview> {
   };
 }
 
-// Target copies can change in other apps while Loadout is open, and other
-// screens can change what the Library shows. A look asked for while the user
-// is busy waits until the Library is idle, and looks never overlap, so an
-// older read can't replace a newer one.
-let lookAgain = false;
-let looking = false;
+const background = useBackgroundRefresh(
+  () =>
+    state.value.view === "loaded" && state.value.activity.kind === "idle"
+      ? state.value
+      : undefined,
+  readOverview,
+  (shown, overview) => {
+    state.value = { ...shown, overview };
+  }
+);
 
 async function loadLibrary(feedback = noFeedback) {
-  // This read already shows anything a pending look would.
-  lookAgain = false;
+  background.clearPending();
   try {
     state.value = {
       view: "loaded",
@@ -158,39 +161,6 @@ async function loadLibrary(feedback = noFeedback) {
     };
   }
 }
-
-async function lookAgainWhenIdle() {
-  if (looking) return;
-  looking = true;
-  try {
-    while (lookAgain) {
-      const shown = state.value;
-      if (shown.view !== "loaded" || shown.activity.kind !== "idle") return;
-      lookAgain = false;
-      let overview: LibraryOverview;
-      try {
-        overview = await readOverview();
-      } catch {
-        continue;
-      }
-      const current = state.value;
-      if (current.view === "loaded" && current.activity === shown.activity) {
-        state.value = { ...current, overview };
-      } else {
-        lookAgain = true;
-      }
-    }
-  } finally {
-    looking = false;
-  }
-}
-
-watch(
-  () => state.value.view === "loaded" && state.value.activity.kind === "idle",
-  (isIdle) => {
-    if (isIdle) void lookAgainWhenIdle();
-  }
-);
 
 // The window regained focus, or another screen changed what the Library shows.
 // Loading again at once, so another request can't start a second retry that
@@ -206,8 +176,7 @@ function refresh() {
     return;
   }
   if (state.value.view === "adding") addSkillFlow.value?.refreshTargets();
-  lookAgain = true;
-  void lookAgainWhenIdle();
+  background.request();
 }
 
 // Shown again. Only a Library that couldn't open needs another read.
@@ -589,7 +558,6 @@ function cancelAdding() {
   if (state.value.view !== "adding") {
     return;
   }
-  // A fresh activity, so a look started before Add Skill can't pass as current.
   state.value = {
     view: "loaded",
     overview: state.value.overview,
