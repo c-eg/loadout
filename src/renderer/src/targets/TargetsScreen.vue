@@ -9,6 +9,7 @@ import { messageOf } from "../../../shared/error-message";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { countManagedSkills } from "./count-managed-skills";
 import TargetGroup from "./TargetGroup.vue";
 
 type Feedback =
@@ -219,10 +220,6 @@ function onToggle(target: Target, enabled: boolean) {
     enabled,
     enabled ? undefined : { onlyIfEmpty: true }
   );
-}
-
-function countManagedSkills(count: number) {
-  return `${count} Managed Skill${count === 1 ? "" : "s"}`;
 }
 
 function describeHeldSkills(target: Target) {
