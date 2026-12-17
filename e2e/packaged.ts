@@ -1,4 +1,3 @@
-import { mkdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import {
@@ -11,7 +10,12 @@ import {
   expectBrand,
   expectNativeControls,
 } from "./electron";
-import { openLibrary, openSettings, openTargets } from "./loadout-ui";
+import {
+  openLibrary,
+  openSettings,
+  openTargets,
+  setAppearance,
+} from "./loadout-ui";
 
 const defaultExecutable = {
   win32: "dist/win-unpacked/Loadout.exe",
@@ -41,8 +45,7 @@ test("packaged Loadout ignores development overrides and keeps Appearance after 
       },
     });
   try {
-    const claude = join(sandbox.homeDir, ".claude");
-    await mkdir(claude);
+    const skillsFolder = await sandbox.installClaudeCode();
     const app = await launch();
     expect(
       await app.evaluate(({ app: application }) => ({
@@ -73,7 +76,7 @@ test("packaged Loadout ignores development overrides and keeps Appearance after 
     await expect(
       page
         .getByRole("region", { name: "Detected on this computer" })
-        .getByText(join(claude, "skills"))
+        .getByText(skillsFolder)
     ).toBeVisible();
     await openSettings(page);
     // Either development endpoint would disable sign-in, even before
@@ -81,10 +84,8 @@ test("packaged Loadout ignores development overrides and keeps Appearance after 
     expect(await page.evaluate(() => window.loadout.getGitHubStatus())).toEqual(
       { kind: "signed-out" }
     );
-    const system = page.getByRole("radio", { name: "System" });
-    await expect(system).toBeChecked();
-    await page.getByRole("radio", { name: "Dark" }).check();
-    await expect(system).toBeEnabled();
+    await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
+    await setAppearance(page, "dark");
     await app.close();
 
     const restarted = await launch();

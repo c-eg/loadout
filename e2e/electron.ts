@@ -22,6 +22,11 @@ export async function createElectronSandbox() {
     homeDir,
     root,
     env: isolatedElectronEnvironment(homeDir),
+    async installClaudeCode() {
+      const config = join(homeDir, ".claude");
+      await mkdir(config);
+      return join(config, "skills");
+    },
     async launch({
       env,
       switches = [],

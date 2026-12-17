@@ -38,6 +38,7 @@ import {
   openTargets,
   regainFocus,
   removeAllManagedSkills,
+  setAppearance,
   setSwitch,
   setTargetEnabled,
   showScreen,
@@ -336,7 +337,7 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
 });
 
 test("pins Loadout's own top bar above scrolling content in place of the system title bar and menu bar", async () => {
-  await mkdir(join(homeDir, ".claude"));
+  await sandbox.installClaudeCode();
   const app = await launchLoadout(
     { ...isolatedEnvironment(), LOADOUT_WINDOW_HEIGHT: "480" },
     ["--force-device-scale-factor=1"]
@@ -382,7 +383,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
 });
 
 async function launchNarrowWindowWithSkillSource() {
-  await mkdir(join(homeDir, ".claude"));
+  await sandbox.installClaudeCode();
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   return launchLoadout(
     {
@@ -601,9 +602,8 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
   // Restart with the opposite preference so falling back to the OS is visible.
   const override = systemDark ? "light" : "dark";
   for (const source of [systemDark ? "dark" : "light", override] as const) {
-    await window.getByRole("radio", { name: source }).check();
+    await setAppearance(window, source);
     await expectTheme(app, source);
-    await expect(window.getByRole("radio", { name: "System" })).toBeEnabled();
   }
   await app.close();
 
@@ -612,12 +612,12 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
   const reopened = await restarted.firstWindow();
   await openSettings(reopened);
   await expect(reopened.getByRole("radio", { name: override })).toBeChecked();
-  await reopened.getByRole("radio", { name: "System" }).check();
+  await setAppearance(reopened, "system");
   await expectTheme(restarted, "system");
 });
 
 async function openLibraryWithMixedDrift() {
-  await mkdir(join(homeDir, ".claude"));
+  await sandbox.installClaudeCode();
   await mkdir(join(homeDir, ".cursor"));
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const app = await launchLoadout(
@@ -833,7 +833,7 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
 });
 
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
-  await mkdir(join(homeDir, ".claude"));
+  const skillsFolder = await sandbox.installClaudeCode();
 
   const env = isolatedEnvironment();
   const app = await launchLoadout(env);
@@ -861,9 +861,7 @@ test("opens the main window and lists Targets detected by the Core Engine over I
     name: "Detected on this computer",
   });
   await expect(detected.getByText("Claude Code")).toBeVisible();
-  await expect(
-    detected.getByText(join(homeDir, ".claude", "skills"))
-  ).toBeVisible();
+  await expect(detected.getByText(skillsFolder)).toBeVisible();
 });
 
 test("adds a Skill to the Library when no Targets are enabled", async () => {
@@ -885,7 +883,7 @@ test("checks on launch and refreshes an open Library after waking and regaining 
     });
   }
   publish("Original.");
-  await mkdir(join(homeDir, ".claude"));
+  await sandbox.installClaudeCode();
   const first = await launchLoadout();
   const window = await first.firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
@@ -927,7 +925,7 @@ test("checks on launch and refreshes an open Library after waking and regaining 
 });
 
 test("keeps a Target enabled after the app restarts", async () => {
-  await mkdir(join(homeDir, ".claude"));
+  await sandbox.installClaudeCode();
   const firstRun = await launchLoadout();
   const firstWindow = await firstRun.firstWindow();
   await openTargets(firstWindow);
@@ -946,7 +944,7 @@ test("keeps a Target enabled after the app restarts", async () => {
 });
 
 test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
-  await mkdir(join(homeDir, ".claude"));
+  await sandbox.installClaudeCode();
   const skillContent = skillMarkdown(
     "name: pdf-tools\ndescription: Fill in and merge PDF forms."
   );

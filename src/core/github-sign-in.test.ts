@@ -3,9 +3,16 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 import { filesIn } from "./testing/folder-files";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import type { CoreEngine } from "./api";
+import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 
 const sandbox = useCoreSandbox();
+
+async function installPdfTools(engine: CoreEngine, repository: string) {
+  const { source } = await previewOnlySkill(engine, repository);
+  await engine.installSkills([{ source, targetIds: [] }]);
+  return filesIn(join(sandbox.dataDir, "library", "pdf-tools"));
+}
 
 async function signIn() {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -56,11 +63,7 @@ describe("GitHub Device Flow", () => {
       }
     };
     const engine = await signIn();
-    const { skills } = await engine.previewSource("acme/large");
-    await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
-    expect(
-      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
-    ).toEqual(files);
+    expect(await installPdfTools(engine, "acme/large")).toEqual(files);
   });
   it("follows a public repository rename on the GitHub API without signing in", async () => {
     sandbox.github.publish("acme/renamed", { files: pdfToolsFiles });
@@ -147,11 +150,7 @@ describe("GitHub Device Flow", () => {
       message: expect.stringMatching(/secure storage/i),
     });
     expect(request).not.toHaveBeenCalled();
-    const { skills } = await engine.previewSource("acme/public");
-    await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
-    expect(
-      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
-    ).toEqual(pdfToolsFiles);
+    expect(await installPdfTools(engine, "acme/public")).toEqual(pdfToolsFiles);
     for (const [, init] of request.mock.calls) {
       expect(new Headers(init.headers).has("authorization")).toBe(false);
     }
