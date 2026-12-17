@@ -18,6 +18,8 @@ Test external behavior through public boundaries against real temporary director
 
 For changes to kept-mounted views, delay bridge responses in renderer tests as in `AppShell.test.ts`. Trigger another refresh or a user action before releasing the read. Check the final visible choices and recovery after failure.
 
+To delay a bridge read in hidden Electron, use a main-process fixture preloaded with `-r` to wrap `contents.ipc.handle` on `web-contents-created`. Loadout registers handlers on each window's WebContents, so `ipcMain.handle` misses those calls.
+
 For layout, zoom, keyboard focus or native chrome changes, the reviewer coordinating the review should verify uncertain behaviour in hidden Electron. Exercise the affected window size and zoom with realistic content. Measure bounds and compare `scrollWidth` with `clientWidth` on both the container and its rows. Use [native screenshots](screenshots.md) for controls outside the DOM. Turn reproducible failures into regression tests.
 
 For follow-up reviews, pass along the checked revision, any uncommitted changes, commands and results. Target the changed behaviour and unresolved risks. Repeat wider checks when the evidence is stale or the change affects other areas.

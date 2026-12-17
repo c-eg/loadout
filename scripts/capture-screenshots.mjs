@@ -1,7 +1,7 @@
 import { buildWorktree, runGit, runHidden } from "./hidden-process.ts";
 import { captureOptions, parseCliArgs, usage } from "./capture-options.ts";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -9,11 +9,12 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
 import {
+  capturePagePng,
   openLibrary,
   openSettings,
   openTargets,
   signInWithGitHub,
-  withFullHeightPage,
+  waitForFontsAndFrame,
 } from "../e2e/loadout-ui.ts";
 import { gitHubAppClientId } from "../src/core/sources/github-app.ts";
 import { createFakeGitHubAccount } from "../src/core/testing/fake-github-account.ts";
@@ -112,36 +113,28 @@ function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
   };
 }
 
-function waitForFontsAndFrame(page) {
-  return page.evaluate(() =>
-    document.fonts.ready.then(
-      () =>
-        new Promise((resolveFrame) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolveFrame))
-        )
-    )
-  );
-}
-
 /**
  * Captures a full-page PNG with animations disabled and webfonts settled, so
  * content below the window's fold (such as a long Targets list) is included.
- * `options` are passed to `page.screenshot`; pass `fullPage: false` for a
- * viewport-only capture.
+ * Pass `fullPage: false` for the viewport. Extra viewport options use
+ * Playwright's CSS pixel bounds, which can crop the image when zoomed in.
  */
 export async function captureScreenshot(page, outputPath, options = {}) {
   await mkdir(dirname(outputPath), { recursive: true });
-  await waitForFontsAndFrame(page);
-  const screenshotOptions = {
-    path: outputPath,
-    animations: "disabled",
-    fullPage: true,
-    ...options,
-  };
-  const capture = () => page.screenshot(screenshotOptions);
-  await (screenshotOptions.fullPage
-    ? withFullHeightPage(page, capture)
-    : capture());
+  const { fullPage = true, ...viewportOptions } = options;
+  if (Object.keys(viewportOptions).length === 0) {
+    await writeFile(outputPath, await capturePagePng(page, { fullPage }));
+  } else {
+    if (fullPage) {
+      throw new Error("Playwright screenshot options require fullPage: false.");
+    }
+    await waitForFontsAndFrame(page);
+    await page.screenshot({
+      path: outputPath,
+      animations: "disabled",
+      ...viewportOptions,
+    });
+  }
   return outputPath;
 }
 
