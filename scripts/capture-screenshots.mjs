@@ -263,10 +263,12 @@ export async function launchCaptureSession(options = {}) {
       executablePath: options.executablePath,
       colorScheme: null,
       args: [
+        "-r",
+        join(import.meta.dirname, "capture-profile.cjs"),
         ...(gateway ? ["-r", gitHubAccountFixture] : []),
         ...(options.nativeWindow ? ["-r", nativeWindowFixture] : []),
         entry,
-        `--user-data-dir=${sandboxDir}`,
+        `--user-data-dir=${userDataDir}`,
         `--force-device-scale-factor=${scaleFactor}`,
       ],
       env: launchEnv,
