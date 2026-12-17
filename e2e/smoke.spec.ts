@@ -14,6 +14,7 @@ import {
   test,
   type ElectronApplication,
 } from "@playwright/test";
+import { createCoreEngine, createGitHubConnection } from "../src/core";
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../src/core/storage/remove-with-retry";
@@ -21,15 +22,21 @@ import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
-import { linkFolder, removePath } from "../src/core/testing/folder-files";
+import {
+  filesIn,
+  linkFolder,
+  removePath,
+} from "../src/core/testing/folder-files";
 import {
   pdfToolsFiles,
+  pdfToolsLocalChange,
   revisedPdfToolsFiles,
   skillMarkdown,
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import { windowIconFileName } from "../src/main/window-icon";
+import { isolatedElectronEnvironment } from "./isolated-environment";
 import {
   capturePagePng,
   checkForUpdates,
@@ -48,14 +55,6 @@ import {
 } from "./loadout-ui";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
-const strippedEnvVars = [
-  "ELECTRON_RUN_AS_NODE",
-  "CLAUDE_CONFIG_DIR",
-  "CODEX_HOME",
-  "GEMINI_CLI_HOME",
-  "OPENCODE_CONFIG_DIR",
-  "XDG_CONFIG_HOME",
-];
 
 let sandboxDir: string;
 let homeDir: string;
@@ -66,7 +65,7 @@ const launchedApps: ElectronApplication[] = [];
 test.beforeEach(async () => {
   sandboxDir = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
   homeDir = join(sandboxDir, "home");
-  userDataDir = join(sandboxDir, "user-data");
+  userDataDir = join(sandboxDir, "Loadout Development");
   await mkdir(homeDir);
   github = await startFakeGitHub();
 });
@@ -81,27 +80,25 @@ test.afterEach(async () => {
 });
 
 function isolatedEnvironment(): Record<string, string> {
-  const inherited = Object.entries(process.env).filter(
-    (entry): entry is [string, string] =>
-      entry[1] !== undefined && !strippedEnvVars.includes(entry[0])
-  );
   return {
-    ...Object.fromEntries(inherited),
-    HOME: homeDir,
-    USERPROFILE: homeDir,
-    APPDATA: join(homeDir, "AppData", "Roaming"),
+    ...isolatedElectronEnvironment(homeDir),
     LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
     LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-    LOADOUT_HEADLESS: process.env.LOADOUT_HEADLESS ?? "1",
   };
 }
 
 async function launchLoadout(
   env = isolatedEnvironment(),
-  switches: string[] = []
+  switches: string[] = [],
+  preloads: string[] = []
 ): Promise<ElectronApplication> {
   const app = await electron.launch({
-    args: [mainEntry, `--user-data-dir=${userDataDir}`, ...switches],
+    args: [
+      ...preloads,
+      mainEntry,
+      `--user-data-dir=${sandboxDir}`,
+      ...switches,
+    ],
     // Let Electron drive prefers-color-scheme instead of emulating light.
     colorScheme: null,
     env,
@@ -116,6 +113,160 @@ function signInEnvironment() {
   delete env.LOADOUT_GITHUB_RAW_URL;
   return env;
 }
+
+async function seedEarlierProfile() {
+  const oldProfile = join(sandboxDir, "loadout");
+  const realConfig = join(homeDir, "custom-claude");
+  const realSkills = join(realConfig, "skills");
+  const modified = join(realSkills, "pdf-tools");
+  await mkdir(realConfig);
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const earlier = createCoreEngine({
+    dataDir: oldProfile,
+    host: {
+      platform: process.platform,
+      homeDir,
+      env: { CLAUDE_CONFIG_DIR: realConfig },
+    },
+    ...createGitHubConnection(github),
+    fileManager: { async openFolder() {} },
+    async openExternal() {},
+  });
+  await earlier.setTargetEnabled("claude-code", true);
+  await earlier.setAppearance("dark");
+  await earlier.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  const { skills } = await earlier.previewSource("acme/pdf-tools");
+  await earlier.installSkills([
+    { source: skills[0]!.source, targetIds: ["claude-code"] },
+  ]);
+  await writeFile(
+    join(modified, "reference", "forms.md"),
+    pdfToolsLocalChange["reference/forms.md"]
+  );
+  await writeFile(join(oldProfile, "github.enc"), "older encrypted credential");
+  return { oldProfile, realConfig, realSkills, modified };
+}
+
+async function expectFreshProfile(
+  instance: ElectronApplication,
+  directory: string
+) {
+  const window = await instance.firstWindow();
+  expect(
+    await instance.evaluate(({ app }) => [
+      app.getPath("userData"),
+      app.getPath("sessionData"),
+    ])
+  ).toEqual([directory, directory]);
+  await expect(
+    window.getByRole("button", { name: "Add your first Skill" })
+  ).toBeVisible();
+  await openSettings(window);
+  await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
+  await expect(
+    window.getByRole("switch", { name: "Auto-apply updates" })
+  ).not.toBeChecked();
+  await expect(lstat(join(directory, "github.enc"))).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+  await openTargets(window);
+  await expect(
+    window.getByRole("switch", { name: "Enable Claude Code" })
+  ).not.toBeChecked();
+  return window;
+}
+
+test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
+  const { oldProfile, realConfig, realSkills, modified } =
+    await seedEarlierProfile();
+  const before = await filesIn(realSkills);
+  const original = await filesIn(oldProfile);
+  github.publish("acme/slides", { files: slidesFiles });
+
+  const env = isolatedEnvironment();
+  env.CLAUDE_CONFIG_DIR = realConfig;
+  delete env.LOADOUT_REAL_TARGETS;
+  const first = await launchLoadout(env);
+  const window = await expectFreshProfile(first, userDataDir);
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await first.close();
+  const sandboxSkills = join(
+    sandboxDir,
+    "Loadout Development Targets",
+    "claude-code",
+    "skills"
+  );
+  expect(await filesIn(join(sandboxSkills, "pdf-tools"))).toEqual(
+    pdfToolsFiles
+  );
+  expect(await filesIn(realSkills)).toEqual(before);
+
+  const second = await launchLoadout({ ...env, LOADOUT_REAL_TARGETS: "1" });
+  const optedIn = await second.firstWindow();
+  await expect(libraryRow(optedIn, "pdf-tools")).toBeVisible();
+  await setTargetEnabled(optedIn, "Claude Code", true);
+  await installSkill(optedIn, "acme/slides", "slides");
+  await second.close();
+  expect(await filesIn(join(realSkills, "slides"))).toEqual(slidesFiles);
+  expect(await filesIn(modified)).toEqual({
+    ...pdfToolsFiles,
+    ...pdfToolsLocalChange,
+  });
+  expect(await readdir(sandboxSkills)).toEqual(["pdf-tools"]);
+  expect(await filesIn(oldProfile)).toEqual(original);
+});
+
+test("the packaged profile starts fresh and leaves earlier copies Unmanaged regardless of the development override", async () => {
+  const { oldProfile, realConfig, realSkills } = await seedEarlierProfile();
+  const before = await filesIn(realSkills);
+  const original = await filesIn(oldProfile);
+  const env = isolatedEnvironment();
+  env.CLAUDE_CONFIG_DIR = realConfig;
+  env.LOADOUT_REAL_TARGETS = "0";
+  const development = await launchLoadout(env);
+  const devWindow = await development.firstWindow();
+  await setTargetEnabled(devWindow, "Claude Code", true);
+  await installSkill(devWindow, "acme/pdf-tools", "pdf-tools");
+  await development.close();
+
+  const preload = ["-r", join(import.meta.dirname, "packaged-profile.cjs")];
+  const packaged = await launchLoadout(env, [], preload);
+  const window = await expectFreshProfile(
+    packaged,
+    join(sandboxDir, "Loadout Desktop")
+  );
+  await expect(window.getByText(realSkills, { exact: true })).toBeVisible();
+  await setTargetEnabled(window, "Claude Code", true);
+  await openLibrary(window);
+  await expect(
+    window.getByRole("listitem", { name: "pdf-tools in Claude Code" })
+  ).toBeVisible();
+  await openSettings(window);
+  await window.getByRole("radio", { name: "Light" }).check();
+  await expect(window.getByRole("radio", { name: "System" })).toBeEnabled();
+  await packaged.close();
+
+  const reopened = await launchLoadout(
+    { ...env, LOADOUT_REAL_TARGETS: "1" },
+    [],
+    preload
+  );
+  const restarted = await reopened.firstWindow();
+  await openSettings(restarted);
+  await expect(restarted.getByRole("radio", { name: "Light" })).toBeChecked();
+  await openTargets(restarted);
+  await expect(restarted.getByText(realSkills, { exact: true })).toBeVisible();
+  await expect(
+    restarted.getByRole("switch", { name: "Enable Claude Code" })
+  ).toBeChecked();
+  await reopened.close();
+  expect(await filesIn(realSkills)).toEqual(before);
+  expect(await filesIn(oldProfile)).toEqual(original);
+});
 
 test("refuses Linux basic_text storage before requesting a GitHub code", async () => {
   test.skip(process.platform !== "linux", "Linux password store selection");

@@ -19,7 +19,7 @@ import type {
   UnmanagedSkillReference,
 } from "./api";
 import type { FileManager } from "./file-manager";
-import type { HostEnvironment } from "./host-environment";
+import { hostPaths, type HostEnvironment } from "./host-environment";
 import { openAppearanceFile } from "./library/appearance-file";
 import {
   isPlacedIn,
@@ -338,9 +338,16 @@ export function createCoreEngine({
   fileManager,
   openExternal,
 }: CoreEngineOptions): CoreEngine {
-  const targetSettings = openTargetSettingsFile(join(dataDir, "targets.json"));
+  const targetScope = host.sandboxTargetsDir ? "sandbox" : "real";
+  const targetSettings = openTargetSettingsFile(
+    join(
+      dataDir,
+      targetScope === "sandbox" ? "sandbox-targets.json" : "targets.json"
+    )
+  );
   const libraryManifest = openLibraryManifestFile(
-    join(dataDir, "library.json")
+    join(dataDir, "library.json"),
+    targetScope
   );
   const libraryFolder = join(dataDir, "library");
   const runChangesSerially = createSerialQueue();
@@ -366,10 +373,22 @@ export function createCoreEngine({
   );
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
-    return builtInTargetPresets.map((preset) => ({
-      preset,
-      paths: preset.resolvePaths(host),
-    }));
+    return builtInTargetPresets.map((preset) => {
+      const paths = preset.resolvePaths(host);
+      if (!host.sandboxTargetsDir) return { preset, paths };
+      // Only detection uses the AI Tool's configuration in the sandbox.
+      return {
+        preset,
+        paths: {
+          detectionPaths: paths.detectionPaths,
+          skillsFolder: hostPaths(host).join(
+            host.sandboxTargetsDir,
+            preset.id,
+            "skills"
+          ),
+        },
+      };
+    });
   }
 
   async function loadTargetSnapshot(): Promise<TargetSnapshot> {

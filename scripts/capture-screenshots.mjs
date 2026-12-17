@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
+import { isolatedElectronEnvironment } from "../e2e/isolated-environment.ts";
 import {
   capturePagePng,
   openLibrary,
@@ -28,18 +29,6 @@ export * from "../e2e/loadout-ui.ts";
 const require = createRequire(import.meta.url);
 const repoRoot = resolve(import.meta.dirname, "..");
 const mainEntry = join(repoRoot, "out", "main", "index.js");
-
-const strippedEnvVars = new Set([
-  "ELECTRON_RUN_AS_NODE",
-  "CLAUDE_CONFIG_DIR",
-  "CODEX_HOME",
-  "GEMINI_CLI_HOME",
-  "OPENCODE_CONFIG_DIR",
-  "XDG_CONFIG_HOME",
-  "LOADOUT_GITHUB_API_URL",
-  "LOADOUT_GITHUB_RAW_URL",
-  "LOADOUT_SCREENSHOT_GITHUB_GATEWAY",
-]);
 
 const gitHubAccountFixture = join(
   repoRoot,
@@ -95,20 +84,10 @@ async function startGitHubGateway(github) {
 }
 
 function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
-  const env = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !strippedEnvVars.has(key)) {
-      env[key] = value;
-    }
-  }
   return {
-    ...env,
-    HOME: homeDir,
-    USERPROFILE: homeDir,
-    APPDATA: join(homeDir, "AppData", "Roaming"),
+    ...isolatedElectronEnvironment(homeDir),
     LOADOUT_WINDOW_WIDTH: String(width),
     LOADOUT_WINDOW_HEIGHT: String(height),
-    LOADOUT_HEADLESS: process.env.LOADOUT_HEADLESS ?? "1",
     ...extraEnv,
   };
 }
@@ -214,7 +193,7 @@ export async function launchCaptureSession(options = {}) {
 
   const sandboxDir = await mkdtemp(join(tmpdir(), "loadout-capture-"));
   const homeDir = join(sandboxDir, "home");
-  const userDataDir = join(sandboxDir, "user-data");
+  const userDataDir = join(sandboxDir, "Loadout Development");
   await mkdir(homeDir, { recursive: true });
 
   let app;
@@ -287,7 +266,7 @@ export async function launchCaptureSession(options = {}) {
         ...(gateway ? ["-r", gitHubAccountFixture] : []),
         ...(options.nativeWindow ? ["-r", nativeWindowFixture] : []),
         entry,
-        `--user-data-dir=${userDataDir}`,
+        `--user-data-dir=${sandboxDir}`,
         `--force-device-scale-factor=${scaleFactor}`,
       ],
       env: launchEnv,

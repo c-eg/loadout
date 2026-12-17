@@ -61,6 +61,8 @@ pnpm install
 pnpm dev
 ```
 
+Source builds use [sandboxed Skills Folders](#development-profiles-and-targets) by default. To install Skills where your AI tools can use them, opt in to real Targets.
+
 On Linux distributions that restrict unprivileged user namespaces (such as Ubuntu 24.04 and later), the unpackaged Electron binary in `node_modules` can fail to start its sandbox. Allow unprivileged user namespaces for local development:
 
 ```sh
@@ -105,6 +107,27 @@ pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
 ```
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
+
+### Development profiles and Targets
+
+`pnpm dev` and `pnpm start` share the **Loadout Development** profile. The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
+
+Source builds detect your AI tools but put copies in **Loadout Development Targets** alongside the profiles, one Skills Folder per Target. AI tool configuration overrides affect detection only. Check **Targets** to see the exact paths.
+
+To test with real Skills Folders, set `LOADOUT_REAL_TARGETS=1` for that launch. You can substitute `pnpm start` to preview a build.
+
+```sh
+# macOS or Linux
+LOADOUT_REAL_TARGETS=1 pnpm dev
+```
+
+```powershell
+# Windows PowerShell
+$env:LOADOUT_REAL_TARGETS = "1"
+try { pnpm dev } finally { Remove-Item Env:LOADOUT_REAL_TARGETS }
+```
+
+**This opt-in allows changes to the same files your AI tools and installed app use.** The development Library stays the same, but enabled Targets and tracked copies are separate for sandbox and real folders. Launch again without the variable to return to the sandbox. Packaged Loadout always uses real Targets and ignores this variable. When you enable a Target in a fresh profile, existing copies appear as Unmanaged Skills.
 
 ### Layout
 
