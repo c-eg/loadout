@@ -49,7 +49,7 @@ const menuButton = useTemplateRef("menuButton");
 const menuList = useTemplateRef("menuList");
 const {
   open: menuOpen,
-  close: closeMenu,
+  closeAndRestoreFocus: closeMenu,
   dismiss: dismissMenu,
   dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
 } = useDismissibleMenu(menuButton, menuList);

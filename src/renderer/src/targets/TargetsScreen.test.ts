@@ -31,14 +31,16 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   return rendered;
 }
 
+function moreActionsFor(targetName: string) {
+  return screen.getByRole("button", { name: `More actions for ${targetName}` });
+}
+
 async function chooseRemoveAllManagedSkills(
   user: ReturnType<typeof userEvent.setup>,
   targetName: string
 ) {
   const row = screen.getByRole("listitem", { name: targetName });
-  await user.click(
-    within(row).getByRole("button", { name: `More actions for ${targetName}` })
-  );
+  await user.click(moreActionsFor(targetName));
   await user.click(
     within(row).getByRole("menuitem", { name: "Remove all Managed Skills" })
   );
@@ -217,6 +219,9 @@ describe("Targets screen", () => {
 
     await waitForSwitch("Enable Claude Code", "off");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const row = within(screen.getByRole("listitem", { name: "Claude Code" }));
+    expect(row.getByText("1 Managed Skill")).toBeVisible();
+    expect(row.queryByRole("button")).not.toBeInTheDocument();
     expect(await filesIn(skillsFolder)).toEqual(before);
     const engine = sandbox.launchEngine();
     const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
@@ -410,12 +415,8 @@ describe("Targets screen", () => {
       name: "Claude Code",
     });
     const cursorRow = screen.getByRole("listitem", { name: "Cursor" });
-    const claudeMore = within(claudeRow).getByRole("button", {
-      name: "More actions for Claude Code",
-    });
-    const cursorMore = within(cursorRow).getByRole("button", {
-      name: "More actions for Cursor",
-    });
+    const claudeMore = moreActionsFor("Claude Code");
+    const cursorMore = moreActionsFor("Cursor");
     const removeFromClaude = () =>
       within(claudeRow).queryByRole("menuitem", {
         name: "Remove all Managed Skills",
@@ -425,8 +426,12 @@ describe("Targets screen", () => {
     await user.keyboard("{Enter}");
     expect(claudeMore).toHaveAttribute("aria-expanded", "true");
     await vi.waitFor(() => expect(removeFromClaude()).toHaveFocus());
-    await user.keyboard("{ArrowDown}");
-    expect(removeFromClaude()).toHaveFocus();
+    const menu = within(claudeRow).getByRole("menu");
+    for (const key of ["ArrowDown", "Home", "End", "ArrowUp"]) {
+      menu.focus();
+      await user.keyboard(`{${key}}`);
+      expect(removeFromClaude()).toHaveFocus();
+    }
     await user.keyboard("{Escape}");
     expect(removeFromClaude()).not.toBeInTheDocument();
     expect(claudeMore).toHaveAttribute("aria-expanded", "false");
@@ -450,6 +455,9 @@ describe("Targets screen", () => {
 
     await user.click(claudeMore);
     await user.click(cursorMore);
+    await vi.waitFor(() =>
+      expect(within(cursorRow).getByRole("menuitem")).toHaveFocus()
+    );
     expect(removeFromClaude()).not.toBeInTheDocument();
     expect(claudeMore).toHaveAttribute("aria-expanded", "false");
     expect(within(cursorRow).getByRole("menu")).toBeVisible();

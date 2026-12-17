@@ -67,26 +67,28 @@ const headingId = useId();
           Not detected
         </span>
         <div v-else class="target-actions">
-          <span v-if="target.enabled" class="target-skill-count">
+          <span class="target-skill-count">
             {{ formatManagedSkillCount(target.managedSkillCount) }}
           </span>
-          <input
-            class="target-switch"
-            type="checkbox"
-            role="switch"
-            :checked="target.enabled"
-            :disabled="busy"
-            :aria-label="`Enable ${target.name}`"
-            @change="onSwitchChange(target, $event)"
-          />
-          <!-- Holds the ⋯ button's place so switches line up across rows. -->
-          <div class="target-menu-slot">
-            <TargetActionsMenu
-              v-if="target.enabled && target.managedSkillCount > 0"
-              :target-name="target.name"
+          <div class="target-controls">
+            <input
+              class="target-switch"
+              type="checkbox"
+              role="switch"
+              :checked="target.enabled"
               :disabled="busy"
-              @remove-managed-skills="emit('removeManagedSkills', target)"
+              :aria-label="`Enable ${target.name}`"
+              @change="onSwitchChange(target, $event)"
             />
+            <!-- Holds the ⋯ button's place so switches line up across rows. -->
+            <div class="target-menu-slot">
+              <TargetActionsMenu
+                v-if="target.enabled && target.managedSkillCount > 0"
+                :target-name="target.name"
+                :disabled="busy"
+                @remove-managed-skills="emit('removeManagedSkills', target)"
+              />
+            </div>
           </div>
         </div>
       </li>

@@ -15,55 +15,26 @@ const emit = defineEmits<{
 const menuId = useId();
 const trigger = useTemplateRef("trigger");
 const menu = useTemplateRef("menu");
-const { open, close, dismissOnFocusElsewhere } = useDismissibleMenu(
-  trigger,
-  menu
-);
+const cleanup = useTemplateRef("cleanup");
+const { open, closeAndRestoreFocus, dismissOnFocusElsewhere } =
+  useDismissibleMenu(trigger, menu);
 
-function menuItems() {
-  return [
-    ...(menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
-  ];
-}
-
-async function openMenu(focus: "first" | "last" = "first") {
+async function openMenu() {
   open.value = true;
   await nextTick();
-  const items = menuItems();
-  (focus === "first" ? items[0] : items.at(-1))?.focus();
+  cleanup.value?.focus();
 }
 
 function toggle() {
-  if (open.value) close();
+  if (open.value) closeAndRestoreFocus();
   else void openMenu();
 }
 
-function onTriggerKeydown(event: KeyboardEvent) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-  event.preventDefault();
-  void openMenu(event.key === "ArrowDown" ? "first" : "last");
-}
-
 function onMenuKeydown(event: KeyboardEvent) {
-  const items = menuItems();
-  const current = items.indexOf(document.activeElement as HTMLElement);
-  const moveTo = (index: number) => {
+  // All navigation keys lead to the sole action.
+  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
     event.preventDefault();
-    items[(index + items.length) % items.length]?.focus();
-  };
-  switch (event.key) {
-    case "ArrowDown":
-      moveTo(current + 1);
-      break;
-    case "ArrowUp":
-      moveTo(current - 1);
-      break;
-    case "Home":
-      moveTo(0);
-      break;
-    case "End":
-      moveTo(items.length - 1);
-      break;
+    cleanup.value?.focus();
   }
 }
 
@@ -71,11 +42,11 @@ function onMenuKeydown(event: KeyboardEvent) {
 function closeOnEscape(event: KeyboardEvent) {
   if (!open.value) return;
   event.preventDefault();
-  close();
+  closeAndRestoreFocus();
 }
 
 function removeManagedSkills() {
-  close();
+  closeAndRestoreFocus();
   emit("removeManagedSkills");
 }
 </script>
@@ -92,7 +63,8 @@ function removeManagedSkills() {
       :aria-controls="menuId"
       :disabled="disabled"
       @click="toggle"
-      @keydown="onTriggerKeydown"
+      @keydown.down.prevent="openMenu"
+      @keydown.up.prevent="openMenu"
       @focusout="dismissOnFocusElsewhere"
     >
       <OutlineIcon name="more" />
@@ -110,6 +82,7 @@ function removeManagedSkills() {
     >
       <button
         type="button"
+        ref="cleanup"
         class="target-menu-item target-menu-item-danger"
         role="menuitem"
         tabindex="-1"

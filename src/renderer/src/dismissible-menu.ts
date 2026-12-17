@@ -1,10 +1,13 @@
 import { onScopeDispose, ref, watch, type Ref } from "vue";
 
-type Part = Readonly<Ref<HTMLElement | null>>;
+type MenuElementRef = Readonly<Ref<HTMLElement | null>>;
 
 // A menu that opens from `button`, closes on Escape or a choice, and is
 // dismissed by a click or focus elsewhere.
-export function useDismissibleMenu(button: Part, menu: Part) {
+export function useDismissibleMenu(
+  button: MenuElementRef,
+  menu: MenuElementRef
+) {
   const open = ref(false);
 
   function isInMenu(node: EventTarget | null) {
@@ -15,7 +18,7 @@ export function useDismissibleMenu(button: Part, menu: Part) {
   }
 
   // Escape or a choice hands focus back to the menu button.
-  function close() {
+  function closeAndRestoreFocus() {
     open.value = false;
     button.value?.focus();
   }
@@ -50,5 +53,5 @@ export function useDismissibleMenu(button: Part, menu: Part) {
   });
   onScopeDispose(stopListening);
 
-  return { open, close, dismiss, dismissOnFocusElsewhere };
+  return { open, closeAndRestoreFocus, dismiss, dismissOnFocusElsewhere };
 }

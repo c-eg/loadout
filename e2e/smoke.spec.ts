@@ -306,10 +306,10 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   expect(screenshot.readUInt32BE(20)).toBe(fullHeight);
 });
 
-test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
+async function launchNarrowWindowWithSkillSource() {
   await mkdir(join(homeDir, ".claude"));
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  const app = await launchLoadout(
+  return launchLoadout(
     {
       ...isolatedEnvironment(),
       LOADOUT_WINDOW_WIDTH: "640",
@@ -317,6 +317,10 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     },
     ["--force-device-scale-factor=1"]
   );
+}
+
+test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
   const window = await app.firstWindow();
   const nav = window.getByRole("navigation", { name: "Main" });
   const settingsTab = nav.getByRole("button", { name: "Settings" });
@@ -406,6 +410,51 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
       window.getByRole("heading", { name: screenName, exact: true })
     ).toBeVisible();
     await expect(menu).toBeHidden();
+  }
+});
+
+test("keeps Target rows and the cleanup menu within a narrow window at high zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await openTargets(window);
+  const trigger = window.getByRole("button", {
+    name: "More actions for Claude Code",
+  });
+  const cleanup = window.getByRole("menuitem", {
+    name: "Remove all Managed Skills",
+  });
+  for (const zoom of [2, 2.5, 3, 5]) {
+    await app.evaluate(({ BrowserWindow }, factor) => {
+      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
+    }, zoom);
+    await expect
+      .poll(() => window.evaluate(() => innerWidth))
+      .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    await trigger.press("Enter");
+    await expect(cleanup).toBeFocused();
+    await expect(cleanup).toBeInViewport({ ratio: 1 });
+    const overflow = await window
+      .getByRole("main")
+      .evaluate((main) =>
+        [
+          main,
+          ...main.querySelectorAll(
+            '.target-row, [role="menu"], [role="menuitem"]'
+          ),
+        ].map((element) => element.scrollWidth - element.clientWidth)
+      );
+    expect(Math.max(...overflow), `Horizontal overflow at ${zoom * 100}%`).toBe(
+      0
+    );
+    const menu = (await window.getByRole("menu").boundingBox())!;
+    expect(menu.x).toBeGreaterThanOrEqual(0);
+    expect(menu.x + menu.width).toBeLessThanOrEqual(
+      await window.getByRole("main").evaluate((main) => main.clientWidth)
+    );
+    await cleanup.press("Escape");
+    await expect(trigger).toBeFocused();
   }
 });
 
