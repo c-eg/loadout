@@ -160,17 +160,13 @@ export async function removeAllManagedSkills(
   targetName: string
 ): Promise<string> {
   await openTargets(page);
+  const name = "Remove all Managed Skills";
   const row = page.getByRole("listitem", { name: targetName, exact: true });
   await row
     .getByRole("button", { name: `More actions for ${targetName}` })
     .click();
-  await row
-    .getByRole("menuitem", { name: "Remove all Managed Skills" })
-    .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Remove all managed skills" })
-    .click();
+  await row.getByRole("menuitem", { name }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name }).click();
   const report = page.getByRole("status");
   await report.waitFor();
   return (await report.textContent()) ?? "";

@@ -33,11 +33,11 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
 
 async function chooseRemoveAllManagedSkills(
   user: ReturnType<typeof userEvent.setup>,
-  row: HTMLElement
+  targetName: string
 ) {
-  const name = row.getAttribute("aria-label") ?? "";
+  const row = screen.getByRole("listitem", { name: targetName });
   await user.click(
-    within(row).getByRole("button", { name: `More actions for ${name}` })
+    within(row).getByRole("button", { name: `More actions for ${targetName}` })
   );
   await user.click(
     within(row).getByRole("menuitem", { name: "Remove all Managed Skills" })
@@ -331,13 +331,13 @@ describe("Targets screen", () => {
       within(row).queryByRole("button", { name: /remove/i })
     ).not.toBeInTheDocument();
 
-    await chooseRemoveAllManagedSkills(user, row);
+    await chooseRemoveAllManagedSkills(user, "Claude Code");
     const dialog = await screen.findByRole("alertdialog", {
-      name: "Remove all managed skills from Claude Code?",
+      name: "Remove all Managed Skills from Claude Code?",
     });
     expect(dialog).toHaveTextContent("Claude Code stays enabled");
     await user.click(
-      within(dialog).getByRole("button", { name: "Remove all managed skills" })
+      within(dialog).getByRole("button", { name: "Remove all Managed Skills" })
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -360,10 +360,10 @@ describe("Targets screen", () => {
     const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
     expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
 
-    await chooseRemoveAllManagedSkills(user, cursorRow);
+    await chooseRemoveAllManagedSkills(user, "Cursor");
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: "Remove all managed skills",
+        name: "Remove all Managed Skills",
       })
     );
 
@@ -432,6 +432,14 @@ describe("Targets screen", () => {
     expect(claudeMore).toHaveAttribute("aria-expanded", "false");
     expect(claudeMore).toHaveFocus();
 
+    await user.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(removeFromClaude()).toHaveFocus());
+    await user.tab({ shift: true });
+    expect(claudeMore).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(removeFromClaude()).not.toBeInTheDocument();
+    expect(claudeMore).toHaveFocus();
+
     await user.click(claudeMore);
     expect(
       within(claudeRow).getByRole("menu", { name: "Actions for Claude Code" })
@@ -452,7 +460,7 @@ describe("Targets screen", () => {
     await user.keyboard("{Enter}");
     expect(
       await screen.findByRole("alertdialog", {
-        name: "Remove all managed skills from Cursor?",
+        name: "Remove all Managed Skills from Cursor?",
       })
     ).toBeInTheDocument();
     expect(within(cursorRow).queryByRole("menu")).not.toBeInTheDocument();

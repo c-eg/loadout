@@ -231,29 +231,18 @@ h2 {
   }
 }
 
-/* Hangs from the top bar, not the nav, so it can use the window's width and
-   height even at high zoom. */
-.app-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: var(--top-bar-start);
-  z-index: 5;
-  width: max-content;
-  min-width: min(180px, 100% - var(--top-bar-start) - 8px);
-  max-width: calc(100% - var(--top-bar-start) - 8px);
-  max-height: calc(100vh - 100% - 14px);
-  overflow-y: auto;
-  margin: 0;
+/* Pop-up menus: the top bar's screens and each Target row's ⋯ actions. */
+.app-menu,
+.target-menu-list {
   padding: 6px;
-  list-style: none;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-raised);
   box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }
 
-.app-menu-item {
-  position: relative;
+.app-menu-item,
+.target-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -269,19 +258,41 @@ h2 {
   cursor: pointer;
 }
 
-.app-menu-item:hover {
+.app-menu-item:hover,
+.target-menu-item:hover {
   background: var(--surface-hover);
+}
+
+.app-menu-item:focus-visible,
+.target-menu-item:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Hangs from the top bar, not the nav, so it can use the window's width and
+   height even at high zoom. */
+.app-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: var(--top-bar-start);
+  z-index: 5;
+  width: max-content;
+  min-width: min(180px, 100% - var(--top-bar-start) - 8px);
+  max-width: calc(100% - var(--top-bar-start) - 8px);
+  max-height: calc(100vh - 100% - 14px);
+  overflow-y: auto;
+  margin: 0;
+  list-style: none;
+}
+
+.app-menu-item {
+  position: relative;
 }
 
 .app-menu-item[aria-current="page"] {
   color: var(--accent);
   background: var(--accent-soft);
   font-weight: 600;
-}
-
-.app-menu-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 /* In line after the label, so it can't cover it in a narrow menu. */
@@ -652,37 +663,11 @@ h2 {
   right: 0;
   z-index: 4;
   width: max-content;
-  padding: 6px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-raised);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
   outline: none;
 }
 
 .target-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  font-size: 0.9rem;
   white-space: nowrap;
-  cursor: pointer;
-}
-
-.target-menu-item:hover {
-  background: var(--surface-hover);
-}
-
-.target-menu-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 
 .target-menu-item-danger:hover,

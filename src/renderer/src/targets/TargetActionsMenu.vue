@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, ref, useId, useTemplateRef } from "vue";
+import { nextTick, useId, useTemplateRef } from "vue";
+import { useDismissibleMenu } from "../dismissible-menu";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 
 const { targetName, disabled = false } = defineProps<{
@@ -11,22 +12,18 @@ const emit = defineEmits<{
   removeManagedSkills: [];
 }>();
 
-const open = ref(false);
 const menuId = useId();
 const trigger = useTemplateRef("trigger");
 const menu = useTemplateRef("menu");
+const { open, close, dismissOnFocusElsewhere } = useDismissibleMenu(
+  trigger,
+  menu
+);
 
 function menuItems() {
   return [
     ...(menu.value?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []),
   ];
-}
-
-function isInMenu(node: EventTarget | null) {
-  return (
-    node instanceof Node &&
-    [trigger.value, menu.value].some((part) => part?.contains(node))
-  );
 }
 
 async function openMenu(focus: "first" | "last" = "first") {
@@ -36,22 +33,8 @@ async function openMenu(focus: "first" | "last" = "first") {
   (focus === "first" ? items[0] : items.at(-1))?.focus();
 }
 
-// Escape or a choice hands focus back to the ⋯ button.
-function closeMenu() {
-  open.value = false;
-  trigger.value?.focus();
-}
-
-// Focus stays wherever the user moved it, unless that left it nowhere.
-function dismissMenu() {
-  open.value = false;
-  setTimeout(() => {
-    if (document.activeElement === document.body) trigger.value?.focus();
-  });
-}
-
 function toggle() {
-  if (open.value) closeMenu();
+  if (open.value) close();
   else void openMenu();
 }
 
@@ -81,26 +64,24 @@ function onMenuKeydown(event: KeyboardEvent) {
     case "End":
       moveTo(items.length - 1);
       break;
-    case "Escape":
-      event.preventDefault();
-      closeMenu();
-      break;
   }
 }
 
-function choose(action: "removeManagedSkills") {
-  closeMenu();
-  emit(action);
+// Also while focus is back on the ⋯ button, such as after Shift+Tab.
+function closeOnEscape(event: KeyboardEvent) {
+  if (!open.value) return;
+  event.preventDefault();
+  close();
 }
 
-// Opening moves focus into the menu, so a click elsewhere or Tab takes it out.
-function dismissOnFocusElsewhere(event: FocusEvent) {
-  if (open.value && !isInMenu(event.relatedTarget)) dismissMenu();
+function removeManagedSkills() {
+  close();
+  emit("removeManagedSkills");
 }
 </script>
 
 <template>
-  <div class="target-menu">
+  <div class="target-menu" @keydown.esc="closeOnEscape">
     <button
       ref="trigger"
       type="button"
@@ -132,7 +113,7 @@ function dismissOnFocusElsewhere(event: FocusEvent) {
         class="target-menu-item target-menu-item-danger"
         role="menuitem"
         tabindex="-1"
-        @click="choose('removeManagedSkills')"
+        @click="removeManagedSkills"
       >
         <OutlineIcon name="trash" />
         Remove all Managed Skills

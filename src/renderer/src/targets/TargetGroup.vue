@@ -2,7 +2,7 @@
 import { useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
-import { countManagedSkills } from "./count-managed-skills";
+import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetActionsMenu from "./TargetActionsMenu.vue";
 
 defineProps<{
@@ -68,7 +68,7 @@ const headingId = useId();
         </span>
         <div v-else class="target-actions">
           <span v-if="target.enabled" class="target-skill-count">
-            {{ countManagedSkills(target.managedSkillCount) }}
+            {{ formatManagedSkillCount(target.managedSkillCount) }}
           </span>
           <input
             class="target-switch"
