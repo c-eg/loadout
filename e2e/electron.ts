@@ -40,6 +40,8 @@ export async function createElectronSandbox() {
     }) {
       const app = await electron.launch({
         executablePath,
+        // Playwright otherwise adds --no-sandbox on Linux.
+        chromiumSandbox: Boolean(executablePath),
         cwd: homeDir,
         args: [
           ...(executablePath ? [] : [...preloads, mainEntry]),
@@ -79,7 +81,7 @@ export async function expectBrand(app: ElectronApplication, window: Page) {
     },
     windowIconFileName
   );
-  expect(iconSize).toEqual({ width: 512, height: 512 });
+  expect(iconSize).toEqual({ width: 1024, height: 1024 });
   const banner = window.getByRole("banner");
   await expect(banner.getByText("Loadout", { exact: true })).toBeVisible();
   const mark = banner.locator("img");

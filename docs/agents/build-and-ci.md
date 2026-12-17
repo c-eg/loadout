@@ -11,7 +11,7 @@ Non-obvious constraints not explained by config files.
 - **Windows file-lock retries**: Windows Defender and Search Indexer transiently lock freshly written files and folders, causing `rename` and `rm` to throw `EPERM`, `EACCES`, `EBUSY` (and `ENOTEMPTY` on recursive delete). Route renames in `src/core`, `src/main` and their tests through `renameWithTransientLockRetry` in `src/core/storage/atomic-rename.ts` (`overwrite: "replace"` for files, `overwrite: "forbid"` for create-only folders) and deletions through `removeWithTransientLockRetry` in `src/core/storage/remove-with-retry.ts` (enforced by `.oxlintrc.json`).
 - **Headless Electron** — Playwright, CI and recognised agent shells default to offscreen rendering in unpackaged builds. Offscreen rendering keeps animation frames running even on hidden Windows desktops. `LOADOUT_HEADLESS=1` forces it and `0` opts into a visible window for interactive debugging. Packaged builds ignore the override. For the off-display Windows capture exception see [Screenshots](screenshots.md).
 - **Worktree diff base for `/code-review`**: Anchor `/code-review` on `origin/main` (after fetching) because local `main` in git worktrees can lag behind `origin/main`.
-- **Profile isolation** ? Smoke tests pass `--user-data-dir` as a temporary root. Development uses `Loadout Development` and packaged builds use `Loadout Desktop` under that root. The unpackaged suite also redirects Electron's `appData` in a test-only preload to exercise default packaged startup. Screenshot captures redirect both `appData` and `userData` for compatibility with earlier builds. An explicit profile root alone does not isolate real Targets.
+- **Profile isolation** — Smoke tests pass `--user-data-dir` as a temporary root. Development uses `Loadout Development` and packaged builds use `Loadout Desktop` under that root. The unpackaged suite also redirects Electron's `appData` in a test-only preload to exercise default packaged startup. Screenshot captures redirect both `appData` and `userData` for compatibility with earlier builds. An explicit profile root alone does not isolate real Targets.
 
 ## Packaged desktop checks
 
@@ -24,11 +24,19 @@ On the target OS, use Node.js 24 and the pinned pnpm version. Run `pnpm install 
 | macOS Intel         | `dist/mac/Loadout.app/Contents/MacOS/Loadout`       |
 | Linux x64           | `dist/linux-unpacked/loadout`                       |
 
-Keep the whole application directory together. The archive includes the main bundle, CommonJS preload, renderer assets and runtime dependencies. Electron-builder uses the generated Midnight Blue Fold PNG for Linux and converts it to ICO on Windows and ICNS on macOS. Keep the identifier in [ADR-0011](../adr/0011-stable-application-identifier.md) consistent with the Windows AppUserModelID and Linux desktop name.
+Keep the whole application directory together. The archive includes the main bundle, CommonJS preload, renderer assets and runtime dependencies. Electron-builder uses the generated Midnight Blue Fold PNG for Linux and converts it to ICO on Windows and ICNS on macOS. The installer, Windows AppUserModelID and Linux desktop name share the [permanent application ID](../adr/0011-stable-application-identifier.md). The packaged [Electron fuses](https://www.electronjs.org/docs/latest/tutorial/fuses) restrict app loading to `app.asar` and disable RunAsNode and Node environment options. Playwright requires the main-process inspector.
+
+By default, packaged launches use `Loadout Desktop` under Electron's app data directory. The previous source-run profile (`loadout`) stays separate even on case-insensitive filesystems. **Use a disposable profile for every verification run.** A separate profile still detects the current account's real Skills Folders. Use a disposable OS account when testing manually.
 
 ### Automated smoke
 
-Run `pnpm test:packaged` on an isolated graphical desktop, such as a disposable Windows or macOS VM. On Linux use `xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:packaged`. The test opens **visible** windows. Packaged Loadout ignores `LOADOUT_HEADLESS`. The regular `pnpm test:e2e` and routine CI only launch unpackaged Electron.
+Run `pnpm test:packaged` on an isolated graphical desktop, such as a disposable Windows or macOS VM. The test opens **visible** windows. Packaged Loadout ignores `LOADOUT_HEADLESS`. The regular `pnpm test:e2e` and routine CI only launch unpackaged Electron.
+
+On Linux, run as an unprivileged user on a runner that allows Chromium's sandbox. On [Ubuntu hosts with AppArmor restrictions](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces), the executable needs permission to create user namespaces. Use a suitably configured disposable runner or an AppArmor profile for that binary. Keep the sandbox enabled.
+
+```sh
+xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:packaged
+```
 
 To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environment to the absolute path of the installed Windows executable, the binary inside a copied Mac app, or the executable from an extracted AppImage. Run the same test without rebuilding. Verify the installation or copy step separately. The runner supplies a temporary home and `--user-data-dir`, checks the profile before changing Appearance, restarts against that profile, then removes it. It needs no GitHub account.
 

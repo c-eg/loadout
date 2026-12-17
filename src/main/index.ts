@@ -11,6 +11,7 @@ import {
   type CoreEngine,
   type FileManager,
 } from "../core";
+import { appId } from "../shared/app-identity";
 import {
   desktopPlatform,
   defaultWindowHeight,
@@ -41,7 +42,7 @@ app.setPath("sessionData", dataDir);
 
 // Match the installer shortcut's AppUserModelID (ADR-0011).
 if (app.isPackaged && process.platform === "win32") {
-  app.setAppUserModelId("uk.co.conoregan.loadout");
+  app.setAppUserModelId(appId);
 }
 
 const osFileManager: FileManager = {

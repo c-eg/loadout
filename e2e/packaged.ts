@@ -52,11 +52,15 @@ test("packaged Loadout ignores development overrides and keeps Appearance after 
         packaged: application.isPackaged,
         name: application.getName(),
         profile: application.getPath("userData"),
+        session: application.getPath("sessionData"),
+        sandboxDisabled: application.commandLine.hasSwitch("no-sandbox"),
       }))
     ).toEqual({
       packaged: true,
       name: "Loadout",
       profile: join(sandbox.root, "Loadout Desktop"),
+      session: join(sandbox.root, "Loadout Desktop"),
+      sandboxDisabled: false,
     });
     const page = await app.firstWindow();
     await openLibrary(page);
