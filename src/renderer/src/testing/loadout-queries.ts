@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
 
@@ -10,6 +11,14 @@ export async function findManagedSkillRow(name: string) {
     "listitem",
     { name }
   );
+}
+
+export async function expandManagedSkillRow(name: string) {
+  const row = await findManagedSkillRow(name);
+  await userEvent.click(
+    within(row).getByRole("button", { name: `Expand ${name}` })
+  );
+  return row;
 }
 
 /**

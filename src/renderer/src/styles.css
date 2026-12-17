@@ -798,67 +798,187 @@ h2 {
 }
 
 .managed-skill-row {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 12px;
+  display: block;
+  padding: 0;
 }
 
-.skill-summary {
+.skill-header {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
+  align-items: center;
+  gap: 8px;
+  min-height: 54px;
+  padding: 10px 16px 10px 10px;
+  cursor: pointer;
+}
+
+.skill-header:hover {
+  background: var(--surface-hover);
+}
+
+.skill-disclosure,
+.remove-skill {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  border-radius: 6px;
+  padding: 6px;
+  font: inherit;
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.skill-disclosure[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+
+.skill-header .skill-name {
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.skill-header .skill-name,
+.skill-header .skill-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.skill-header a {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+}
+
+.skill-header a .icon {
+  width: 0.9em;
+  opacity: 0;
+}
+
+.skill-header a:is(:hover, :focus-visible) {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.skill-header a:is(:hover, :focus-visible) .icon {
+  opacity: 1;
+}
+
+.skill-header a:focus-visible,
+.skill-disclosure:focus-visible,
+.remove-skill:focus-visible,
+.update-actions a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.skill-coverage {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.managed-skill-row .secondary-button {
+  padding: 5px 10px;
+  font-size: 0.83rem;
+}
+
+.attention-strip {
+  border-bottom: 1px solid var(--border);
+}
+
+.attention-heading {
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
 }
 
 .copy-notice {
-  --notice-border: var(--warning-border);
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px 16px;
-  padding: 10px 12px;
-  border: 1px solid var(--notice-border);
-  border-radius: 8px;
-  background: var(--warning-surface);
-  color: var(--warning-text);
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
 }
 
-.copy-notice[data-copy="modified"] {
-  --notice-border: var(--modified-border);
+[data-copy="modified"] {
   background: var(--modified-surface);
   color: var(--modified-text);
 }
 
-.copy-notice[data-copy="missing"] {
-  --notice-border: var(--missing-border);
+[data-copy="missing"] {
   background: var(--missing-surface);
   color: var(--missing-text);
 }
 
 .copy-notice-message {
+  position: relative;
   margin: 0;
+  padding-left: 16px;
   font-size: 0.9rem;
+}
+
+.copy-notice-message::before {
+  content: "";
+  position: absolute;
+  top: 0.5em;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .copy-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-right: 6px;
-  padding: 1px 8px;
-  border: 1px solid var(--notice-border);
+  padding: 2px 8px;
   border-radius: 999px;
-  background: var(--surface-raised);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  vertical-align: middle;
+}
+
+.copy-badge,
+.update-badge {
+  white-space: nowrap;
 }
 
 .copy-notice-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
+  margin-left: auto;
+}
+
+.skill-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(275px, 42%);
+  gap: 32px;
+  padding: 16px 20px 16px 48px;
+}
+
+.skill-summary .skill-details {
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.skill-summary .skill-folder {
+  white-space: normal;
+}
+
+.source-unavailable {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--warning-text);
+}
+
+.source-unavailable .copy-badge {
+  background: var(--warning-surface);
 }
 
 .skill-details {
@@ -884,24 +1004,20 @@ h2 {
 .skill-controls {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
-  align-items: flex-end;
-  gap: 10px;
+  gap: 16px;
 }
 
 .skill-targets {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   border: none;
 }
 
 .skill-targets-legend {
-  float: right;
-  margin-bottom: 2px;
+  margin-bottom: 10px;
   padding: 0;
   font-size: 0.75rem;
   font-weight: 600;
@@ -912,23 +1028,81 @@ h2 {
 
 .skill-target-option {
   display: flex;
-  flex-direction: row-reverse;
   align-items: center;
   gap: 8px;
-  font-size: 0.85rem;
-  white-space: nowrap;
+  font-size: 0.9rem;
   cursor: pointer;
 }
 
-.skill-targets:disabled .skill-target-option {
+.skill-target-option .target-switch {
+  margin-left: auto;
+}
+
+.skill-targets:disabled .skill-target-option,
+.remove-skill:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
-.skill-parked {
-  flex-shrink: 0;
-  font-size: 0.8rem;
-  color: var(--text-muted);
+.skill-removal {
+  text-align: right;
+}
+
+.skill-removal:not(:first-child) {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.remove-skill {
+  gap: 6px;
+  font-size: 0.85rem;
+}
+
+.remove-skill:hover:not(:disabled) {
+  color: var(--danger-text);
+  background: var(--danger-surface);
+}
+
+@media (max-width: 720px) {
+  .skill-header {
+    gap: 5px;
+    padding-inline: 6px 10px;
+  }
+
+  .skill-header .copy-badge,
+  .skill-header .update-badge {
+    padding-inline: 5px;
+    font-size: 0.75rem;
+  }
+
+  .skill-header .secondary-button .icon {
+    display: none;
+  }
+
+  .skill-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 16px 20px;
+  }
+
+  .copy-notice {
+    flex-wrap: wrap;
+  }
+}
+
+/* Zoom can reduce the available width below the minimum window size. */
+@media (max-width: 600px) {
+  .skill-header {
+    flex-wrap: wrap;
+  }
+
+  .skill-header .skill-name {
+    flex: 1 1 8rem;
+  }
+
+  .skill-header .secondary-button {
+    margin-left: auto;
+  }
 }
 
 .unmanaged-skills {

@@ -8,7 +8,12 @@ import {
   pdfToolsFiles,
   pdfToolsLocalChange,
 } from "../../../core/testing/skill-fixtures";
-import { findManagedSkillRow, waitForSwitch } from "../testing/loadout-queries";
+import {
+  expandManagedSkillRow,
+  findManagedSkillRow,
+  waitForSwitch,
+} from "../testing/loadout-queries";
+import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -54,6 +59,35 @@ async function installInClaudeCodeAndCursor() {
 }
 
 describe("showing Target copies that drifted from the Library", () => {
+  it("summarizes mixed Drift and clears only the resolved Target", async () => {
+    await installWithMixedDrift(sandbox);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    expect(row.getByText("Modified")).toBeVisible();
+    expect(row.getByText("Missing")).toBeVisible();
+    await expandManagedSkillRow("pdf-tools");
+    const targets = within(row.getByRole("group", { name: "Active in" }));
+    expect(targets.getByText("Modified")).toBeVisible();
+    expect(targets.getByText("Missing")).toBeVisible();
+    expect(
+      targets.getByRole("switch", { name: "Cursor" })
+    ).toHaveAccessibleDescription("Modified");
+    expect(
+      targets.getByRole("switch", { name: "Claude Code" })
+    ).toHaveAccessibleDescription("Missing");
+    expect(row.getByText("2 Targets need attention")).toBeVisible();
+    await user.click(row.getByRole("button", { name: "Restore" }));
+    await expectCopyNoticeCleared("Claude Code");
+    expect(row.queryByText(/Targets need attention/)).toBeNull();
+    expect(row.queryByText("Missing")).toBeNull();
+    expect(targets.getByText("Modified")).toBeVisible();
+    expect(row.getByRole("button", { name: "Discard changes" })).toBeEnabled();
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      editedFiles
+    );
+  });
+
   it("badges a copy edited outside Loadout as Modified, but not one where Finder or Explorer only added metadata files", async () => {
     await installInClaudeCodeAndCursor();
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
@@ -64,12 +98,11 @@ describe("showing Target copies that drifted from the Library", () => {
       "reference/forms.md": "# My own form notes",
     });
     renderLoadout(sandbox.launchEngine());
-
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     const cursorCopy = within(row).getByRole("group", {
       name: "pdf-tools in Cursor",
     });
-    expect(within(cursorCopy).getByText("Modified")).toBeInTheDocument();
+    expect(within(row).queryByText(/Targets need attention/)).toBeNull();
     expect(cursorCopy).toHaveTextContent(
       "Cursor's copy has changes made outside Loadout."
     );
@@ -82,21 +115,56 @@ describe("showing Target copies that drifted from the Library", () => {
   it("checks the copies again when the Loadout window regains focus", async () => {
     await installInClaudeCodeAndCursor();
     renderLoadout(sandbox.launchEngine());
-    await findManagedSkillRow("pdf-tools");
+    await expandManagedSkillRow("pdf-tools");
     await editCursorCopy();
 
     window.dispatchEvent(new Event("focus"));
 
-    expect(await findCopyNotice("Cursor")).toHaveTextContent("Modified");
+    expect(await findCopyNotice("Cursor")).toHaveTextContent(
+      "changes made outside Loadout"
+    );
   });
 });
 
 describe("resolving a Modified copy", () => {
+  it("keeps one of two Modified copies locally and leaves the other for review", async () => {
+    await installInClaudeCodeAndCursor();
+    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    expect(row.getByText("Modified")).toBeVisible();
+    await expandManagedSkillRow("pdf-tools");
+    expect(row.getByText("2 Targets need attention")).toBeVisible();
+    await user.click(
+      within(await findCopyNotice("Cursor")).getByRole("button", {
+        name: "Keep local copy",
+      })
+    );
+    await expectCopyNoticeCleared("Cursor");
+    expect(row.queryByText(/Targets need attention/)).toBeNull();
+    expect(row.getByRole("switch", { name: "Cursor" })).not.toBeChecked();
+    expect(
+      row.getByRole("switch", { name: "Claude Code" })
+    ).toHaveAccessibleDescription("Modified");
+    expect(
+      within(await findCopyNotice("Claude Code")).getByRole("button", {
+        name: "Discard changes",
+      })
+    ).toBeEnabled();
+    expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
+    expect(await filesIn(claude)).toEqual({
+      ...pdfToolsFiles,
+      local: "also mine",
+    });
+  });
+
   it("discards its changes by replacing it with the Library copy once the user confirms", async () => {
     await installInClaudeCodeAndCursor();
     await editCursorCopy();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
@@ -124,10 +192,11 @@ describe("resolving a Modified copy", () => {
     const edited = await editCursorCopy();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Keep local copy (stop managing)",
+        name: "Keep local copy",
       })
     );
 
@@ -151,6 +220,7 @@ describe("resolving a Modified copy", () => {
     await editCursorCopy();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
@@ -164,7 +234,9 @@ describe("resolving a Modified copy", () => {
     );
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(await findCopyNotice("Cursor")).toHaveTextContent("Modified");
+    expect(await findCopyNotice("Cursor")).toHaveTextContent(
+      "changes made outside Loadout"
+    );
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       editedFiles
     );
@@ -177,9 +249,12 @@ describe("resolving a Missing copy", () => {
     await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     const notice = await findCopyNotice("Cursor");
-    expect(within(notice).getByText("Missing")).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Cursor" })
+    ).toHaveAccessibleDescription("Missing");
     expect(notice).toHaveTextContent(
       "Cursor's copy was deleted outside Loadout."
     );
@@ -191,15 +266,16 @@ describe("resolving a Missing copy", () => {
     );
   });
 
-  it("turns the Skill off in that Target on Turn off for this Target", async () => {
+  it("turns the Skill off in that Target on Turn off", async () => {
     await installInClaudeCodeAndCursor();
     await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Turn off for this Target",
+        name: "Turn off",
       })
     );
 
@@ -217,7 +293,7 @@ describe("turning a Skill off where its copy has local changes", () => {
     await installInClaudeCodeAndCursor();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    await findManagedSkillRow("pdf-tools");
+    await expandManagedSkillRow("pdf-tools");
     const edited = await editCursorCopy();
 
     const warning = await turnOffInCursor(user);
@@ -241,6 +317,7 @@ describe("turning a Skill off where its copy has local changes", () => {
     await editCursorCopy();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     const warning = await turnOffInCursor(user);
     await user.click(
@@ -263,6 +340,7 @@ describe("turning a Skill off where its copy has local changes", () => {
     const edited = await editCursorCopy();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     const warning = await turnOffInCursor(user);
     await user.click(
@@ -291,6 +369,7 @@ describe("removing a Skill from the Library while a copy has local changes", () 
     const edited = await editCursorCopy();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
+    await expandManagedSkillRow("pdf-tools");
 
     await user.click(
       within(await findManagedSkillRow("pdf-tools")).getByRole("button", {

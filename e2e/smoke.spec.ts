@@ -24,6 +24,7 @@ import {
 import { linkFolder, removePath } from "../src/core/testing/folder-files";
 import {
   pdfToolsFiles,
+  revisedPdfToolsFiles,
   skillMarkdown,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
@@ -31,6 +32,7 @@ import { windowIconFileName } from "../src/main/window-icon";
 import {
   checkForUpdates,
   disableTarget,
+  expandSkillRow,
   installSkill,
   libraryRow,
   openLibrary,
@@ -213,6 +215,8 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   await expect(favicon).toHaveJSProperty("href", markUrl.href);
 
   const add = window.getByRole("button", { name: "Add Skill" });
+  // The banner mounts before the first Library read makes Add Skill available.
+  await add.waitFor();
   await window.emulateMedia({ colorScheme: "light" });
   await expect(add).toHaveCSS("background-color", "rgb(37, 99, 235)");
   await expect(add).toHaveCSS("color", "rgb(255, 255, 255)");
@@ -455,11 +459,15 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
   await expectTheme(restarted, "system");
 });
 
-test("distinguishes Modified and Missing copies in both themes", async () => {
+async function openLibraryWithMixedDrift() {
   await mkdir(join(homeDir, ".claude"));
   await mkdir(join(homeDir, ".cursor"));
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  const window = await (await launchLoadout()).firstWindow();
+  const app = await launchLoadout(
+    { ...isolatedEnvironment(), LOADOUT_WINDOW_WIDTH: "640" },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
   await setTargetEnabled(window, "Cursor", true);
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
@@ -471,7 +479,41 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
   await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
   await regainFocus(window);
   await openLibrary(window);
+  return { app, window, row };
+}
 
+test("keeps the Skill name and Update action visible when zooming a narrow Library", async () => {
+  const { app, window, row } = await openLibraryWithMixedDrift();
+  github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  await checkForUpdates(window);
+  await expect(row.getByText("Modified")).toBeVisible();
+  await expect(row.getByText("Missing")).toBeVisible();
+  const name = row.getByRole("link", { name: "pdf-tools" });
+  const update = row.getByRole("button", { name: "Update", exact: true });
+  for (const zoom of [1, 1.25, 1.5]) {
+    await app.evaluate(({ BrowserWindow }, factor) => {
+      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
+    }, zoom);
+    await expect
+      .poll(() =>
+        row.evaluate(
+          (element) => element.ownerDocument.documentElement.clientWidth
+        )
+      )
+      .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    await expect(name).toBeInViewport({ ratio: 1 });
+    await expect(update).toBeInViewport({ ratio: 1 });
+    const text = row.getByText("pdf-tools", { exact: true });
+    expect(
+      await text.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth
+      )
+    ).toBe(true);
+  }
+});
+
+test("distinguishes Modified and Missing copies in both themes", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
   const modified = row.getByText("Modified", { exact: true });
   const missing = row.getByText("Missing", { exact: true });
   await window.emulateMedia({ colorScheme: "light" });
@@ -480,6 +522,28 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
   await window.emulateMedia({ colorScheme: "dark" });
   await expect(modified).toHaveCSS("color", "rgb(255, 207, 123)");
   await expect(missing).toHaveCSS("color", "rgb(255, 180, 198)");
+
+  const targets = row.getByRole("group", { name: "Active in" });
+  await expect(targets).toBeHidden();
+  await row.getByText("2/2 Targets").click();
+  await expect(row.getByText("2 Targets need attention")).toBeVisible();
+  await expect(targets.getByText("Modified")).toHaveCSS(
+    "color",
+    "rgb(255, 207, 123)"
+  );
+  await expect(targets.getByText("Missing")).toHaveCSS(
+    "color",
+    "rgb(255, 180, 198)"
+  );
+  await row.getByRole("button", { name: "Restore" }).click();
+  await expect(missing).toHaveCount(0);
+  await expect(row.getByText("2 Targets need attention")).toBeHidden();
+  await expect(
+    row.getByRole("button", { name: "Discard changes" })
+  ).toBeEnabled();
+  await row.getByRole("button", { name: "Collapse pdf-tools" }).click();
+  await expect(modified).toBeVisible();
+  await expect(targets).toBeHidden();
 });
 
 test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
@@ -550,6 +614,7 @@ test("checks on launch and refreshes an open Library after waking and regaining 
   publish("Updated on launch.");
   const app = await launchLoadout();
   const row = libraryRow(await app.firstWindow(), "pdf-tools");
+  await expandSkillRow(row);
   await expect(row.getByText("Updated on launch.")).toBeVisible();
   function afterSixHours(event: "resume" | "focus") {
     return app.evaluate(({ powerMonitor, BrowserWindow }, trigger) => {
@@ -567,7 +632,11 @@ test("checks on launch and refreshes an open Library after waking and regaining 
   publish("Updated on focus.");
   await afterSixHours("focus");
   await expect(row.getByText("Updated on focus.")).toBeVisible();
-  await expect(row.getByText("Modified", { exact: true })).toBeVisible();
+  await expect(
+    row
+      .getByRole("group", { name: "Active in" })
+      .getByText("Modified", { exact: true })
+  ).toBeVisible();
   expect(await readFile(copy, "utf8")).toBe("My local edits");
 });
 
@@ -626,6 +695,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   );
 
   await firstWindow.getByRole("button", { name: "Install Skill" }).click();
+  await expandSkillRow(libraryRow(firstWindow, "pdf-tools"));
   await expect(
     libraryRow(firstWindow, "pdf-tools").getByRole("switch", {
       name: "Claude Code",
@@ -642,6 +712,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   const secondWindow = await (await launchLoadout()).firstWindow();
   const installed = libraryRow(secondWindow, "pdf-tools");
   await expect(installed).toBeVisible();
+  await expandSkillRow(installed);
   await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
   await expect(installed.getByText("Claude Code")).toBeVisible();
   const updated = skillMarkdown(
@@ -717,6 +788,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
     await checkForUpdates(window);
     await row.getByRole("button", { name: "Update", exact: true }).click();
+    await expandSkillRow(row);
     await expect(row.getByText("Updated PDF instructions.")).toBeVisible();
     const unavailableCopy = join(lifecycle.copyWhileUnavailable(), "SKILL.md");
     expect(await readFile(unavailableCopy, "utf8")).toBe(original);
@@ -752,6 +824,7 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
   const window = await (await launchLoadout()).firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await expandSkillRow(row);
   await expect(row.getByRole("switch", { name: "Claude Code" })).toBeChecked();
   await setSwitch(row, "Claude Code", false);
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes"]);
@@ -825,6 +898,7 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
   await openLibrary(window);
   await checkForUpdates(window);
   await slides.getByRole("button", { name: "Update", exact: true }).click();
+  await expandSkillRow(slides);
   await expect(slides.getByText("New slides.")).toBeVisible();
   await expect(slides.getByRole("switch", { name: "Claude Code" })).toHaveCount(
     0
@@ -861,6 +935,7 @@ test("removes all managed skills from an enabled Target on request, keeping it e
   ).toBeChecked();
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
   await openLibrary(window);
+  await expandSkillRow(row);
   await expect(
     row.getByRole("switch", { name: "Claude Code" })
   ).not.toBeChecked();

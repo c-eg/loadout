@@ -1,3 +1,4 @@
+import { isGitHubRepository } from "../../shared/source-location";
 import { skillEntryPoint } from "../skills/skill-folder";
 
 export type GitHubSourceLinkTarget =
@@ -14,8 +15,6 @@ const gitHubHosts = new Set(["github.com", "www.github.com"]);
 const webProtocols = new Set(["http:", "https:"]);
 const urlSchemePattern = /^[a-z][a-z0-9+.-]*:\/\//i;
 const schemelessGitHubUrlPattern = /^(www\.)?github\.com\//i;
-const ownerPattern = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
-const repoPattern = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}$/;
 const gitSuffixPattern = /\.git$/i;
 
 function decodeSegments(segments: string[]): string[] | undefined {
@@ -66,9 +65,7 @@ function repositoryName(
   repoSegment: string
 ): Omit<GitHubSourceLink, "target"> | undefined {
   const repo = repoSegment.replace(gitSuffixPattern, "");
-  return ownerPattern.test(owner) && repoPattern.test(repo)
-    ? { owner, repo }
-    : undefined;
+  return isGitHubRepository(owner, repo) ? { owner, repo } : undefined;
 }
 
 function parseGitHubUrl(input: string): GitHubSourceLink | undefined {

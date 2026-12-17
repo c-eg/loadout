@@ -1,5 +1,6 @@
 import { lstat, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { gitHubSourceUrl } from "../shared/source-location";
 import { messageOf } from "../shared/error-message";
 import type {
   ActiveTarget,
@@ -822,6 +823,13 @@ export function createCoreEngine({
     },
     async checkForUpdatesIfDue() {
       return (await libraryUpdates).check("scheduled", autoApply);
+    },
+
+    async openSkillSource(skillName) {
+      const { source } = await requireLibrarySkill(skillName);
+      const url = gitHubSourceUrl(source);
+      if (!url) throw new Error("This Skill has no valid GitHub Source.");
+      await openExternal(url);
     },
 
     async openSkillChanges(skillName, commitSha) {

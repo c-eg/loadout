@@ -43,6 +43,7 @@ export const loadoutBridgeChannels = {
   getUpdateSettings: "loadout:get-update-settings",
   setUpdateSettings: "loadout:set-update-settings",
   checkForUpdates: "loadout:check-for-updates",
+  openSkillSource: "loadout:open-skill-source",
   openSkillChanges: "loadout:open-skill-changes",
   updateSkills: "loadout:update-skills",
   listLibrarySkills: "loadout:list-library-skills",
