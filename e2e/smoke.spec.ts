@@ -31,6 +31,7 @@ import {
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import { windowIconFileName } from "../src/main/window-icon";
 import {
+  capturePagePng,
   checkForUpdates,
   disableTarget,
   expandSkillRow,
@@ -44,7 +45,6 @@ import {
   setSwitch,
   setTargetEnabled,
   showScreen,
-  withFullHeightPage,
 } from "./loadout-ui";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
@@ -295,15 +295,6 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   await expect(source).toHaveValue("acme/pdf-tools");
   await showScreen(window, "Targets");
   expect(await content.evaluate((region) => region.scrollTop)).toBe(scrolled);
-
-  const fullHeight = await content.evaluate(
-    (region) => 44 + region.scrollHeight
-  );
-  const screenshot = await withFullHeightPage(window, () =>
-    window.screenshot({ fullPage: true })
-  );
-  // A PNG's height is the big-endian integer at byte 20 of its header.
-  expect(screenshot.readUInt32BE(20)).toBe(fullHeight);
 });
 
 async function launchNarrowWindowWithSkillSource() {
@@ -318,6 +309,38 @@ async function launchNarrowWindowWithSkillSource() {
     ["--force-device-scale-factor=1"]
   );
 }
+
+function expectPngSize(png: Buffer, width: number, height: number) {
+  // PNG dimensions start at bytes 16 and 20. DOM sizes round to whole CSS pixels.
+  expect(Math.abs(png.readUInt32BE(16) - width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(png.readUInt32BE(20) - height)).toBeLessThanOrEqual(1);
+}
+
+test("captures the viewport and full scrolling page at different zoom levels", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const nativeWindow = await app.browserWindow(window);
+  await openTargets(window);
+  const content = window.getByRole("main");
+  for (const zoom of [1, 1.5]) {
+    await nativeWindow.evaluate(
+      (win, factor) => win.webContents.setZoomFactor(factor),
+      zoom
+    );
+    await expect.poll(() => window.evaluate(() => devicePixelRatio)).toBe(zoom);
+    const size = await content.evaluate((region) => ({
+      viewportWidth: innerWidth * devicePixelRatio,
+      viewportHeight: innerHeight * devicePixelRatio,
+      width: region.scrollWidth * devicePixelRatio,
+      height:
+        (region.getBoundingClientRect().top + region.scrollHeight) *
+        devicePixelRatio,
+    }));
+    const viewport = await capturePagePng(window, { fullPage: false });
+    expectPngSize(viewport, size.viewportWidth, size.viewportHeight);
+    expectPngSize(await capturePagePng(window), size.width, size.height);
+  }
+});
 
 test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
   const app = await launchNarrowWindowWithSkillSource();

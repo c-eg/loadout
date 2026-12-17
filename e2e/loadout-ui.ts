@@ -61,25 +61,74 @@ export function openSettings(page: Page): Promise<void> {
   return openScreen(page, "Settings", "Checking sign-in…");
 }
 
-/**
- * Loadout scrolls inside the content region below its pinned top bar, so a
- * full-page screenshot would stop at the window's height. Lets the page grow to
- * its full height while `capture` runs.
- */
-export async function withFullHeightPage<T>(
+async function withPageStyle<T>(
   page: Page,
+  content: string,
   capture: () => Promise<T>
 ): Promise<T> {
-  const fullHeightStyle = await page.addStyleTag({
-    content: ".app-shell, .app-content { height: auto; overflow: visible; }",
-  });
+  const tag = await page.addStyleTag({ content });
   try {
     return await capture();
   } finally {
-    await fullHeightStyle.evaluate((style) => {
+    await tag.evaluate((style) => {
       style.parentNode?.removeChild(style);
     });
   }
+}
+
+// Loadout scrolls below its pinned top bar. Let the page grow to fit the content.
+const fullHeightStyle =
+  ".app-shell, .app-content { height: auto; overflow: visible; }";
+
+export function withFullHeightPage<T>(
+  page: Page,
+  capture: () => Promise<T>
+): Promise<T> {
+  return withPageStyle(page, fullHeightStyle, capture);
+}
+
+export async function waitForFontsAndFrame(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    );
+  });
+}
+
+/** Capture a stable PNG at the current zoom, including offscreen content by default. */
+export function capturePagePng(
+  page: Page,
+  { fullPage = true } = {}
+): Promise<Buffer> {
+  const style = `
+    ${fullPage ? fullHeightStyle : ""}
+    *, *::before, *::after {
+      animation: none !important;
+      transition: none !important;
+      caret-color: transparent !important;
+    }
+  `;
+  return withPageStyle(page, style, async () => {
+    await waitForFontsAndFrame(page);
+    const session = await page.context().newCDPSession(page);
+    try {
+      // Chromium clips in device-independent pixels (contentSize). Using
+      // CSS pixels as Playwright does crops the right and bottom when zoomed in.
+      const bounds = fullPage
+        ? (await session.send("Page.getLayoutMetrics")).contentSize
+        : undefined;
+      const { data } = await session.send(
+        "Page.captureScreenshot",
+        bounds
+          ? { captureBeyondViewport: true, clip: { ...bounds, scale: 1 } }
+          : {}
+      );
+      return Buffer.from(data, "base64");
+    } finally {
+      await session.detach();
+    }
+  });
 }
 
 /**
