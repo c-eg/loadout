@@ -4,6 +4,16 @@ Loadout manages reusable AI skills—installing them from remote repositories in
 
 ## Language
 
+### Updates
+
+**App Update**:
+A new version of Loadout itself. A **Managed Skill** can have a separate update from its **Source**.
+_Avoid_: Update (when ambiguous), self-update
+
+**Pending App Update**:
+A downloaded **App Update** awaiting the user's explicit approval to restart Loadout and install it.
+_Avoid_: Scheduled update, queued update
+
 ### Skills
 
 **Skill**:
