@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, useId } from "vue";
-import type {
-  ActiveTarget,
-  LibrarySkill,
-  Target,
-} from "../../../shared/loadout-bridge";
+import { computed, useId } from "vue";
+import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { gitHubSourceUrl } from "../../../shared/source-location";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import DriftBadge from "./DriftBadge.vue";
+import { hasAvailableUpdate, isDrift } from "./skill-status";
 
 const props = defineProps<{
   skill: LibrarySkill;
@@ -28,11 +25,8 @@ const emit = defineEmits<{
 }>();
 
 const sourceUrl = computed(() => gitHubSourceUrl(props.skill.source));
-const expanded = ref(false);
+const expanded = defineModel<boolean>("expanded", { required: true });
 const badgePrefix = useId();
-function isDrift(copy: ActiveTarget["copy"] | undefined) {
-  return copy === "modified" || copy === "missing";
-}
 
 const targetCopies = computed(() =>
   props.enabledTargets.map((target) => {
@@ -91,14 +85,14 @@ function onSwitchChange(target: Target, event: Event) {
         <OutlineIcon name="external-link" />
       </a>
       <span v-else class="skill-name">{{ skill.name }}</span>
-      <span v-if="skill.update?.kind === 'available'" class="update-badge">
+      <span v-if="hasAvailableUpdate(skill)" class="update-badge">
         <OutlineIcon name="update" />
         Update available
       </span>
       <DriftBadge v-for="status in statuses" :key="status" :status="status" />
       <span class="skill-coverage">{{ coverage }}</span>
       <button
-        v-if="skill.update?.kind === 'available'"
+        v-if="hasAvailableUpdate(skill)"
         type="button"
         class="secondary-button"
         :disabled="busy || checking"
@@ -177,7 +171,7 @@ function onSwitchChange(target: Target, event: Event) {
           <code v-if="skill.source.path !== ''" class="skill-folder">
             {{ skill.source.path }}
           </code>
-          <div v-if="skill.update?.kind === 'available'" class="update-actions">
+          <div v-if="hasAvailableUpdate(skill)" class="update-actions">
             <a
               v-if="skill.update.compareUrl"
               :href="skill.update.compareUrl"

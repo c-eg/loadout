@@ -100,6 +100,37 @@ function openLoadout(engine = sandbox.launchEngine()) {
 }
 
 describe("switching screens", () => {
+  it("drops a disabled Target filter without losing a search made during refresh", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { user, show } = openLoadout({
+      ...engine,
+      listLibrarySkills: vi
+        .fn<typeof engine.listLibrarySkills>(() =>
+          hold(() => engine.listLibrarySkills())
+        )
+        .mockImplementationOnce(engine.listLibrarySkills),
+    });
+    const target = await screen.findByRole("combobox", {
+      name: "Filter by Target",
+    });
+    await user.selectOptions(target, "Cursor");
+    await show("Settings");
+    await engine.setTargetEnabled("cursor", false);
+    await fireEvent.focus(window);
+    await show("Library");
+    expect(target).toHaveDisplayValue("Cursor");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "forms");
+    held[0]!.answer();
+    expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
+    expect(search).toHaveValue("forms");
+    expect(target).toHaveDisplayValue("All Targets");
+    expect(within(target).queryByRole("option", { name: "Cursor" })).toBeNull();
+  });
+
   it("goes back to the Library from the Loadout brand", async () => {
     const { user, show } = openLoadout();
     await show("Settings");
@@ -201,7 +232,9 @@ describe("tab attention dots", () => {
     await installWithModifiedCursorCopy();
     const { user } = openLoadout();
     const row = await expandManagedSkillRow("pdf-tools");
-    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    expect(tab("Library")).toHaveAccessibleDescription(
+      "Target copies need attention"
+    );
     expect(tab("Targets")).not.toHaveAccessibleDescription();
     await user.click(
       within(row).getByRole("button", {
@@ -214,7 +247,7 @@ describe("tab attention dots", () => {
     publishPdfToolsUpdate();
     await user.click(screen.getByRole("button", { name: "Check for Updates" }));
     await vi.waitFor(() =>
-      expect(tab("Library")).toHaveAccessibleDescription("Needs attention")
+      expect(tab("Library")).toHaveAccessibleDescription("Updates available")
     );
   });
 
@@ -222,7 +255,9 @@ describe("tab attention dots", () => {
     await installWithModifiedCursorCopy();
     const { user, show } = openLoadout();
     await findManagedSkillRow("pdf-tools");
-    expect(tab("Library")).toHaveAccessibleDescription("Needs attention");
+    expect(tab("Library")).toHaveAccessibleDescription(
+      "Target copies need attention"
+    );
     await show("Targets");
     await user.click(
       await screen.findByRole("switch", { name: "Enable Cursor" })
@@ -369,6 +404,42 @@ describe("Add Skill while Targets change", () => {
 });
 
 describe("refreshing in the background", () => {
+  it("preserves Library choices made during a failed update reload through retry", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { user, click } = openLoadout({
+      ...engine,
+      listLibrarySkills: vi
+        .fn<typeof engine.listLibrarySkills>(engine.listLibrarySkills)
+        .mockImplementationOnce(engine.listLibrarySkills)
+        .mockImplementationOnce(() =>
+          hold(async () => {
+            throw new Error("Disk busy.");
+          })
+        ),
+    });
+    await click("Check for Updates");
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    await user.type(screen.getByRole("searchbox"), "forms");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter by Target" }),
+      "Cursor"
+    );
+    await click("Expand all");
+    held[0]!.answer();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Disk busy.");
+    await fireEvent.focus(window);
+    expect(await screen.findByRole("searchbox")).toHaveValue("forms");
+    expect(
+      screen.getByRole("combobox", { name: "Filter by Target" })
+    ).toHaveDisplayValue("Cursor");
+    expect(
+      screen.getByRole("button", { name: "Collapse pdf-tools" })
+    ).toBeVisible();
+  });
+
   it("keeps the last good Library after a failed refresh and catches up on focus", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
@@ -545,6 +616,9 @@ describe("icons", () => {
     );
     const row = await expandManagedSkillRow("pdf-tools");
     await within(row).findByText("Update available");
+    expect(tab("Library")).toHaveAccessibleDescription(
+      "Updates available. Target copies need attention"
+    );
 
     const marked = [
       ...["Library", "Targets", "Settings"].map(tab),
@@ -581,7 +655,7 @@ describe("menu for a narrow top bar", () => {
     const menu = screen.getByRole("list", { name: "Screens" });
     const library = within(menu).getByRole("button", { name: "Library" });
     expect(library).toHaveAttribute("aria-current", "page");
-    expect(library).toHaveAccessibleDescription("Needs attention");
+    expect(library).toHaveAccessibleDescription("Target copies need attention");
     expect(
       within(menu).getByRole("button", { name: "Targets" })
     ).not.toHaveAccessibleDescription();

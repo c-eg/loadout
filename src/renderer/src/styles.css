@@ -648,6 +648,7 @@ h2 {
 }
 
 .library-screen,
+.managed-skill-list,
 .add-skill {
   display: flex;
   flex-direction: column;
@@ -772,6 +773,149 @@ h2 {
 .library-empty,
 .progress-message {
   margin: 0;
+  color: var(--text-muted);
+}
+
+.library-filters {
+  display: grid;
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.library-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.library-filters select {
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.library-filters :is(select, button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.toggle-all {
+  margin-left: auto;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.toggle-all:enabled:hover {
+  background: var(--accent-soft);
+}
+
+.toggle-all:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.status-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.status-filter span {
+  font-variant-numeric: tabular-nums;
+}
+
+.status-filter:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.status-filter[aria-pressed="true"] {
+  border-color: currentColor;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.library-search {
+  flex: 1 1 180px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.library-search:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.library-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
+.library-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.library-search button {
+  display: flex;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.library-search button:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.no-matches:has(span:empty) {
+  position: absolute;
+}
+
+.no-matches:has(button) {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 24px 0;
   color: var(--text-muted);
 }
 

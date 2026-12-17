@@ -32,10 +32,10 @@ const views = {
   settings: useTemplateRef("settings"),
 };
 const scrollPositions: Partial<Record<ScreenId, number>> = {};
-const attention = computed<Record<ScreenId, boolean>>(() => ({
-  library: views.library.value?.needsAttention ?? false,
-  targets: views.targets.value?.needsAttention ?? false,
-  settings: false,
+const attention = computed<Record<ScreenId, string>>(() => ({
+  library: views.library.value?.attentionNote ?? "",
+  targets: views.targets.value?.needsAttention ? "Needs attention" : "",
+  settings: "",
 }));
 const attentionNoteId = useId();
 const needsAttention = computed(() =>
@@ -147,7 +147,7 @@ function refreshOther(changed: "library" | "targets") {
               class="app-nav-link"
               :aria-current="currentScreen === screen.id ? 'page' : undefined"
               :aria-describedby="
-                attention[screen.id] ? attentionNoteId : undefined
+                attention[screen.id] ? attentionNoteId + screen.id : undefined
               "
               @click="show(screen.id)"
             >
@@ -185,7 +185,7 @@ function refreshOther(changed: "library" | "targets") {
               class="app-menu-item"
               :aria-current="currentScreen === screen.id ? 'page' : undefined"
               :aria-describedby="
-                attention[screen.id] ? attentionNoteId : undefined
+                attention[screen.id] ? attentionNoteId + screen.id : undefined
               "
               @click="chooseFromMenu(screen.id)"
             >
@@ -196,6 +196,14 @@ function refreshOther(changed: "library" | "targets") {
           </li>
         </ul>
         <span :id="attentionNoteId" hidden>Needs attention</span>
+        <span
+          v-for="screen in screens"
+          :key="screen.id"
+          :id="attentionNoteId + screen.id"
+          hidden
+        >
+          {{ attention[screen.id] }}
+        </span>
       </nav>
     </header>
     <main ref="content" class="app-content" :data-screen="currentScreen">

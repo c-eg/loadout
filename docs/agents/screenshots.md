@@ -1,6 +1,21 @@
 # Electron screenshots
 
-Build the revision under review with `pnpm build`. Run `node scripts/capture-screenshots.mjs --help` for current options. Keep scenario scripts and PNGs in the OS temp directory. Share screenshots locally in chat while the repo is private. Publish images only on explicit request.
+Build the revision under review with `pnpm build`. Run `node scripts/capture-screenshots.mjs --help` for current options. Keep scenario scripts and working PNGs in the OS temp directory.
+
+## Pull request descriptions
+
+Embed screenshots under **Evidence** in every PR that changes what users see. Skip screenshots for nonvisual changes such as CI-only work.
+
+1. Capture the affected screen on the base and head revisions with the same window size, theme and sample data. For a new screen, show the new state. Include a focused example when interaction reveals the change.
+2. Inspect each PNG before publishing. Use sample data and keep personal paths, real accounts, tokens and private repository details out of public images.
+3. Attach the PNGs directly to the GitHub description or publish them under `<pr-number>/` on the separate `pr-screenshots` branch. For the branch option, start from its latest commit, preserve other PRs' images and link to the full screenshot commit SHA. Keep review images out of the feature branch.
+4. Use descriptive alt text, verify the images load without signing in and refresh them if the UI changes during review.
+
+Example for a screenshot hosted on the branch
+
+```markdown
+![Library filtered to Modified copies in Cursor](https://raw.githubusercontent.com/c-eg/loadout/<screenshot-commit-sha>/<pr-number>/filtered.png)
+```
 
 ## Choose what to capture
 
