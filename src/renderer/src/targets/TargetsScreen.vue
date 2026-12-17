@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import type {
   SetTargetEnabledOptions,
@@ -60,6 +62,7 @@ const pendingChoice = computed(() =>
     ? state.value.activity.choice
     : undefined
 );
+useDialogFocusRestoration(working, () => !!pendingChoice.value);
 
 const shownTargets = computed(() =>
   state.value.view === "loaded" ? state.value.targets : []
@@ -298,9 +301,9 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     >
       {{ shownFeedback.message }}
     </p>
-    <p v-if="state.view === 'loading'">
+    <LoadingSkeleton v-if="state.view === 'loading'" shape="targets">
       Looking for AI tools on this computer…
-    </p>
+    </LoadingSkeleton>
     <template v-else-if="state.view === 'loaded'">
       <TargetGroup
         title="Detected on this computer"

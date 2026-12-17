@@ -19,7 +19,9 @@ import { renderLoadout } from "../testing/render-loadout";
 const sandbox = useCoreSandbox();
 
 async function findSkill(user: UserEvent, sourceInput: string) {
-  await user.click(await screen.findByRole("button", { name: "Add Skill" }));
+  await user.click(
+    await screen.findByRole("button", { name: /^Add (your first )?Skill$/ })
+  );
   await user.type(
     screen.getByRole("textbox", { name: "GitHub repository" }),
     sourceInput
@@ -325,7 +327,9 @@ describe("Add Skill", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
-    await user.click(await screen.findByRole("button", { name: "Add Skill" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Add your first Skill" })
+    );
     expect(
       screen.getByRole("heading", { name: "Add Skill" })
     ).toBeInTheDocument();
@@ -377,9 +381,7 @@ describe("Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     expect(
-      await screen.findByText(
-        "Your Library is empty. Add a Skill from GitHub to get started."
-      )
+      await screen.findByRole("heading", { name: "Your Library is empty" })
     ).toBeInTheDocument();
   });
 

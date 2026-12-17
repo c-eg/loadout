@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import {
   onBeforeUnmount,
   onMounted,
@@ -140,7 +141,9 @@ function openGitHub() {
     <UpdateSettingsPanel ref="updateSettingsPanel" />
     <section class="settings-panel" aria-labelledby="github-heading">
       <h2 id="github-heading">GitHub</h2>
-      <p v-if="state.kind === 'loading'" role="status">Checking sign-in…</p>
+      <LoadingSkeleton v-if="state.kind === 'loading'" shape="github"
+        >Checking sign-in…</LoadingSkeleton
+      >
       <p v-else-if="state.kind === 'signing-out'" role="status">Signing out…</p>
       <template
         v-else-if="state.kind === 'signed-in' || state.kind === 'storage-error'"

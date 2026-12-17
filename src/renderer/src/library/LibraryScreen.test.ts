@@ -401,9 +401,7 @@ describe("removing a Skill from the Library", () => {
     );
 
     expect(
-      await screen.findByText(
-        "Your Library is empty. Add a Skill from GitHub to get started."
-      )
+      await screen.findByRole("heading", { name: "Your Library is empty" })
     ).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Library filters" })).toBeNull();
     expect(

@@ -155,6 +155,32 @@ describe("Targets screen", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
+  it("wraps focus in both directions and restores the Target switch on Escape even after focus leaves", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    const trigger = screen.getByRole("switch", { name: "Enable Claude Code" });
+    await user.click(trigger);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    const cancel = dialog.getByRole("button", { name: "Cancel" });
+    const cleanup = dialog.getByRole("button", {
+      name: /clean up managed skills/,
+    });
+    await user.tab({ shift: true });
+    expect(cancel).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(cleanup).toHaveFocus();
+    await user.tab();
+    expect(cancel).toHaveFocus();
+    screen.getByRole("button", { name: "Settings" }).focus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(trigger).toHaveFocus();
+  });
+
   it("asks before disabling a Target holding Managed Skills, defaulting to keeping its files, and Cancel leaves it enabled", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [

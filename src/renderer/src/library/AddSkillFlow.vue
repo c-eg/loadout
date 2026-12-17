@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import { computed, ref, shallowRef, useId } from "vue";
 import type {
   BuiltInTargetId,
@@ -84,6 +85,10 @@ const busy = computed(
     state.value.step === "fetching" ||
     state.value.step === "choosing" ||
     state.value.step === "installing"
+);
+useDialogFocusRestoration(
+  () => state.value.step === "installing",
+  () => state.value.step === "choosing"
 );
 const problem = computed(() =>
   state.value.step === "entering-source" || state.value.step === "previewing"

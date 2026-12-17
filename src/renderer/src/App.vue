@@ -184,6 +184,7 @@ function refreshOther(changed: "library" | "targets") {
           v-show="currentScreen === 'library'"
           ref="library"
           @changed="refreshOther('library')"
+          @show-targets="show('targets')"
         />
         <TargetsScreen
           v-show="currentScreen === 'targets'"
