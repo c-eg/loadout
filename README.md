@@ -112,7 +112,7 @@ Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` fo
 
 `pnpm dev` and `pnpm start` share the **Loadout Development** profile. The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
 
-Source builds detect your AI tools but put copies in **Loadout Development Targets** alongside the profiles, one Skills Folder per Target. AI tool configuration overrides affect detection only. Check **Targets** to see the exact paths.
+Source builds detect your AI tools but put copies in **Loadout Development Targets** alongside the profiles, one Skills Folder per Target. AI tool settings inform detection and safety checks. If a real Skills Folder overlaps a sandbox folder, Loadout pauses the affected sandbox Target. Check **Targets** to see the exact paths.
 
 To test with real Skills Folders, set `LOADOUT_REAL_TARGETS=1` for that launch. You can substitute `pnpm start` to preview a build.
 

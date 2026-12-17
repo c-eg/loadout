@@ -147,7 +147,17 @@ async function seedEarlierProfile() {
     pdfToolsLocalChange["reference/forms.md"]
   );
   await writeFile(join(oldProfile, "github.enc"), "older encrypted credential");
-  return { oldProfile, realConfig, realSkills, modified };
+  const env = isolatedEnvironment();
+  env.CLAUDE_CONFIG_DIR = realConfig;
+  delete env.LOADOUT_REAL_TARGETS;
+  return {
+    env,
+    oldProfile,
+    original: await filesIn(oldProfile),
+    realSkills,
+    before: await filesIn(realSkills),
+    modified,
+  };
 }
 
 async function expectFreshProfile(
@@ -180,15 +190,10 @@ async function expectFreshProfile(
 }
 
 test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
-  const { oldProfile, realConfig, realSkills, modified } =
+  const { env, oldProfile, original, realSkills, before, modified } =
     await seedEarlierProfile();
-  const before = await filesIn(realSkills);
-  const original = await filesIn(oldProfile);
   github.publish("acme/slides", { files: slidesFiles });
 
-  const env = isolatedEnvironment();
-  env.CLAUDE_CONFIG_DIR = realConfig;
-  delete env.LOADOUT_REAL_TARGETS;
   const first = await launchLoadout(env);
   const window = await expectFreshProfile(first, userDataDir);
   await setTargetEnabled(window, "Claude Code", true);
@@ -221,11 +226,8 @@ test("isolates development installs from an earlier profile and real Targets unt
 });
 
 test("the packaged profile starts fresh and leaves earlier copies Unmanaged regardless of the development override", async () => {
-  const { oldProfile, realConfig, realSkills } = await seedEarlierProfile();
-  const before = await filesIn(realSkills);
-  const original = await filesIn(oldProfile);
-  const env = isolatedEnvironment();
-  env.CLAUDE_CONFIG_DIR = realConfig;
+  const { env, oldProfile, original, realSkills, before } =
+    await seedEarlierProfile();
   env.LOADOUT_REAL_TARGETS = "0";
   const development = await launchLoadout(env);
   const devWindow = await development.firstWindow();

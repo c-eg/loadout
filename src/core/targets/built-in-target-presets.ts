@@ -14,6 +14,8 @@ export interface SkillsFolderEnvOverride {
 
 export interface ResolvedTargetPaths {
   skillsFolder: string;
+  // In the development sandbox this path is protected from writes.
+  realSkillsFolder?: string;
   detectionPaths: string[];
   skillsFolderEnvOverride?: SkillsFolderEnvOverride;
 }

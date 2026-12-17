@@ -14,7 +14,7 @@ export interface TargetReference {
 }
 
 export interface TargetPause {
-  kind: "skills-folder-clash" | "data-folder-clash" | "outside-sandbox";
+  kind: "skills-folder-clash" | "data-folder-clash" | "sandbox-folder-clash";
   otherTargets: TargetReference[];
   sharedFolder: string;
   explanation: string;

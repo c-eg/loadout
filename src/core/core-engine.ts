@@ -267,7 +267,7 @@ async function describeTarget(
     managedSkillCount: manifest
       .listSkills()
       .filter((skill) => isPlacedIn(skill, preset.id)).length,
-    ...(preset.sharedSkillsNote
+    ...(preset.sharedSkillsNote && !paths.realSkillsFolder
       ? { sharedSkillsNote: preset.sharedSkillsNote }
       : {}),
   };
@@ -376,11 +376,12 @@ export function createCoreEngine({
     return builtInTargetPresets.map((preset) => {
       const paths = preset.resolvePaths(host);
       if (!host.sandboxTargetsDir) return { preset, paths };
-      // Only detection uses the AI Tool's configuration in the sandbox.
+      // Detect the AI Tool as usual, but reserve its real folder for overlap checks.
       return {
         preset,
         paths: {
           detectionPaths: paths.detectionPaths,
+          realSkillsFolder: paths.skillsFolder,
           skillsFolder: hostPaths(host).join(
             host.sandboxTargetsDir,
             preset.id,

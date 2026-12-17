@@ -11,6 +11,51 @@ import {
 
 const sandbox = useCoreSandbox();
 
+it("does not advertise a private sandbox folder as shared and pauses it if a real AI Tool is pointed there", async () => {
+  const root = join(sandbox.rootDir, "sandbox");
+  const codex = join(root, "codex");
+  const engine = sandbox.launchEngine({
+    ...sandbox.localHost(),
+    sandboxTargetsDir: root,
+    env: { CLAUDE_CONFIG_DIR: codex },
+  });
+  const target = (await engine.listTargets()).find(({ id }) => id === "codex");
+  expect(target?.pause?.kind).toBe("sandbox-folder-clash");
+  expect(target?.sharedSkillsNote).toBeUndefined();
+});
+
+it("pauses sandbox writes when a real Skills Folder links in, then catches up after restart", async () => {
+  await sandbox.installAiTool("cursor");
+  const engine = launchDevelopment();
+  await engine.setTargetEnabled("cursor", true);
+  sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
+  await engine.installSkills([{ source, targetIds: ["cursor"] }]);
+  const folder = join(sandbox.rootDir, "sandbox", "cursor", "skills");
+  const real = sandbox.skillsFolderOf("cursor");
+  await linkFolder(folder, real);
+  expect(await engine.listTargets()).toContainEqual(
+    expect.objectContaining({
+      id: "cursor",
+      enabled: false,
+      pause: expect.objectContaining({ kind: "sandbox-folder-clash" }),
+    })
+  );
+  const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+    files: revisedPdfToolsFiles,
+  });
+  await engine.checkForUpdates();
+  await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  expect(await filesIn(join(real, "pdf-tools"))).toEqual(pdfToolsFiles);
+  await removePath(real);
+  expect(await launchDevelopment().listLibrarySkills()).toMatchObject([
+    { activeTargets: [{ id: "cursor", copy: "synced" }] },
+  ]);
+  expect(await filesIn(join(folder, "pdf-tools"))).toEqual(
+    revisedPdfToolsFiles
+  );
+});
+
 it("pauses a sandbox Target linked into a real Skills Folder until the link is removed", async () => {
   const real = sandbox.skillsFolderOf("cursor");
   await mkdir(real, { recursive: true });
@@ -24,7 +69,7 @@ it("pauses a sandbox Target linked into a real Skills Folder until the link is r
     (await engine.listTargets()).find((target) => target.id === "cursor");
   expect(await cursor()).toMatchObject({
     enabled: false,
-    pause: { kind: "outside-sandbox" },
+    pause: { kind: "sandbox-folder-clash" },
   });
   await expect(engine.setTargetEnabled("cursor", true)).rejects.toThrow(
     /sandbox/

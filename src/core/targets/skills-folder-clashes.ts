@@ -194,6 +194,53 @@ function sharedDisplayFolderByLocation(
     target.location.displayPath;
 }
 
+async function sandboxClashCheck(
+  sandboxDir: string,
+  targets: readonly ResolvedBuiltInTarget[],
+  resolver: FolderLocationResolver
+) {
+  const { paths } = resolver;
+  // A link replacing the sandbox itself must not move the boundary.
+  const parent = await resolver.resolve(paths.dirname(sandboxDir));
+  const root = resolver.toLexicalKey(
+    paths.join(parent.realKey, paths.basename(sandboxDir))
+  );
+  const realFolders = await Promise.all(
+    targets.flatMap(({ paths: { realSkillsFolder } }) =>
+      realSkillsFolder ? [resolver.resolve(realSkillsFolder)] : []
+    )
+  );
+
+  return ({
+    name,
+    location,
+  }: ResolvedTargetFolder): TargetPause | undefined => {
+    const outside = !isKeyInside(
+      root,
+      resolver.toLexicalKey(location.realKey),
+      paths
+    );
+    const overlap = realFolders.find((folder) =>
+      keysOverlap(folder.realKey, location.realKey, paths)
+    );
+    if (!outside && !overlap) return;
+
+    const folder = overlap?.displayPath ?? location.displayPath;
+    return {
+      kind: "sandbox-folder-clash",
+      otherTargets: [],
+      sharedFolder: folder,
+      ...pauseExplanation(
+        overlap
+          ? `${name}'s sandbox folder overlaps a real Skills Folder (`
+          : `${name}'s Skills Folder points outside the development sandbox (`,
+        { path: folder },
+        "). Check folder links and AI tool settings before using this Target."
+      ),
+    };
+  };
+}
+
 export async function detectSkillsFolderClashes(
   targets: readonly ResolvedBuiltInTarget[],
   host: HostEnvironment,
@@ -201,20 +248,9 @@ export async function detectSkillsFolderClashes(
 ): Promise<ReadonlyMap<BuiltInTargetId, TargetPause>> {
   const resolver = await createFolderLocationResolver(host);
   const dataFolder = await resolver.resolve(dataDir);
-  // Resolve the parent so a link replacing the sandbox itself cannot move the boundary.
-  const sandboxDir = host.sandboxTargetsDir;
-  const sandboxParent = sandboxDir
-    ? await resolver.resolve(resolver.paths.dirname(sandboxDir))
+  const sandboxClash = host.sandboxTargetsDir
+    ? await sandboxClashCheck(host.sandboxTargetsDir, targets, resolver)
     : undefined;
-  const sandboxRoot =
-    sandboxParent && sandboxDir
-      ? resolver.toLexicalKey(
-          resolver.paths.join(
-            sandboxParent.realKey,
-            resolver.paths.basename(sandboxDir)
-          )
-        )
-      : undefined;
   const resolvedTargets: ResolvedTargetFolder[] = await Promise.all(
     targets.map(async (target) => {
       const location = await resolver.resolve(target.paths.skillsFolder);
@@ -276,25 +312,8 @@ export async function detectSkillsFolderClashes(
     }
 
     if (overlaps.length === 0) {
-      if (
-        sandboxRoot &&
-        !isKeyInside(
-          sandboxRoot,
-          resolver.toLexicalKey(target.location.realKey),
-          resolver.paths
-        )
-      ) {
-        clashes.set(target.id, {
-          kind: "outside-sandbox",
-          otherTargets: [],
-          sharedFolder: target.location.displayPath,
-          ...pauseExplanation(
-            `${target.name}'s Skills Folder points outside the development sandbox (`,
-            { path: target.location.displayPath },
-            "). Remove or repoint the folder link to resume this Target."
-          ),
-        });
-      }
+      const pause = sandboxClash?.(target);
+      if (pause) clashes.set(target.id, pause);
       continue;
     }
 
