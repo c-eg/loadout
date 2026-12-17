@@ -11,6 +11,24 @@ import {
 
 const sandbox = useCoreSandbox();
 
+it("blocks a Library-only install while a real Skills Folder points into the development Library", async () => {
+  const library = join(sandbox.dataDir, "library");
+  await mkdir(library, { recursive: true });
+  await sandbox.installAiTool("cursor");
+  const real = sandbox.skillsFolderOf("cursor");
+  await linkFolder(library, real);
+  const engine = launchDevelopment();
+  sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
+  const install = () => engine.installSkills([{ source, targetIds: [] }]);
+
+  await expect(install()).rejects.toThrow(/overlaps.*data folder/);
+  expect(await filesIn(real)).toEqual({});
+  await removePath(real);
+  await install();
+  expect(await filesIn(join(library, "pdf-tools"))).toEqual(pdfToolsFiles);
+});
+
 it("does not advertise a private sandbox folder as shared and pauses it if a real AI Tool is pointed there", async () => {
   const root = join(sandbox.rootDir, "sandbox");
   const codex = join(root, "codex");
