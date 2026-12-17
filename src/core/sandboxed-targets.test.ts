@@ -96,6 +96,27 @@ it("pauses a sandbox Target linked into a real Skills Folder until the link is r
   expect(await cursor()).toMatchObject({ enabled: true });
 });
 
+it("does not follow a link replacing the sandbox root even when it leads to an empty folder", async () => {
+  await sandbox.installAiTool("cursor");
+  const engine = launchDevelopment();
+  await engine.setTargetEnabled("cursor", true);
+  const root = join(sandbox.rootDir, "sandbox");
+  const outside = join(sandbox.rootDir, "outside");
+  await mkdir(outside);
+  await linkFolder(outside, root);
+  sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
+  const install = () =>
+    engine.installSkills([{ source, targetIds: ["cursor"] }]);
+  await expect(install()).rejects.toThrow(/outside the development sandbox/);
+  expect(await filesIn(outside)).toEqual({});
+  await removePath(root);
+  await install();
+  expect(await filesIn(join(root, "cursor", "skills", "pdf-tools"))).toEqual(
+    pdfToolsFiles
+  );
+});
+
 function launchDevelopment() {
   return sandbox.launchEngine({
     ...sandbox.localHost(),
@@ -166,6 +187,34 @@ it("preserves Modified real copies across sandbox updates and keeps the sandbox 
     ...pdfToolsFiles,
     ...pdfToolsLocalChange,
   });
+});
+
+it("catches up a Synced real copy only after opting back in", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+  const real = sandbox.skillFolderIn("cursor", "pdf-tools");
+  const development = launchDevelopment();
+  const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+    files: revisedPdfToolsFiles,
+  });
+  await development.checkForUpdates();
+  await development.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  expect(await filesIn(real)).toEqual(pdfToolsFiles);
+
+  await sandbox.launchEngine().listLibrarySkills();
+  expect(await filesIn(real)).toEqual(revisedPdfToolsFiles);
+});
+
+it("leaves a real copy Unmanaged after removing the Skill from the shared development Library in sandbox mode", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+  const real = sandbox.skillFolderIn("cursor", "pdf-tools");
+  await launchDevelopment().removeSkillFromLibrary("pdf-tools");
+
+  const optedIn = sandbox.launchEngine();
+  expect(await optedIn.listLibrarySkills()).toEqual([]);
+  expect(await optedIn.listUnmanagedSkills()).toMatchObject([{ folder: real }]);
+  expect(await filesIn(real)).toEqual(pdfToolsFiles);
 });
 
 it("detects AI Tools through host settings but confines their copies to independent sandbox folders", async () => {
