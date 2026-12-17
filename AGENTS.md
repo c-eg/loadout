@@ -4,7 +4,7 @@
 - **Target config directories, tool-owned folders, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
 - **Build, CI, Windows file locks, headless Electron or worktree review base** — see `docs/agents/build-and-ci.md`.
 - **Test seams, fixtures or UI review** — see `docs/agents/testing.md`.
-- **Pull requests with visible changes** — embed screenshots in the PR description under Evidence. See `docs/agents/screenshots.md` for capture and publishing. Skip screenshots for nonvisual changes.
+- **Pull requests with visible changes** — upload screenshots as GitHub attachments and embed them under Evidence in the PR description. Never commit PR-only images. See `docs/agents/screenshots.md` for capture and uploads from Markdown-only tools. Skip screenshots for nonvisual changes.
 - **Automated launches** — preserve OS focus. Set `LOADOUT_HEADLESS=1` for direct `pnpm dev` or `pnpm start` runs and hide background consoles.
 
 ## Agent skills
