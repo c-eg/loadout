@@ -11,6 +11,7 @@ import {
 import {
   expandManagedSkillRow,
   findManagedSkillRow,
+  findSkill,
   waitForSwitch,
 } from "./testing/loadout-queries";
 import { installWithMixedDrift } from "./testing/mixed-drift";
@@ -62,17 +63,6 @@ function iconStyle(element: Element) {
   return Object.fromEntries(
     Object.keys(crispOutline).map((name) => [name, icon?.getAttribute(name)])
   );
-}
-
-async function previewPdfTools(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(
-    await screen.findByRole("button", { name: /^Add (your first )?Skill$/ })
-  );
-  await user.type(
-    screen.getByRole("textbox", { name: "GitHub repository" }),
-    "acme/pdf-tools"
-  );
-  await user.click(screen.getByRole("button", { name: "Find Skill" }));
 }
 
 async function setTarget(
@@ -367,7 +357,7 @@ describe("Add Skill while Targets change", () => {
     await sandbox.enableTargets("cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const { user, show } = openLoadout();
-    await previewPdfTools(user);
+    await findSkill(user, "acme/pdf-tools");
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();
@@ -408,7 +398,7 @@ describe("Add Skill while Targets change", () => {
         return engine.previewSource(source);
       },
     });
-    await previewPdfTools(user);
+    await findSkill(user, "acme/pdf-tools");
     await show("Targets");
     await setTarget(user, "Claude Code", "on");
     found();
@@ -433,7 +423,7 @@ describe("Add Skill while Targets change", () => {
         return hold(() => read);
       },
     });
-    await previewPdfTools(user);
+    await findSkill(user, "acme/pdf-tools");
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();

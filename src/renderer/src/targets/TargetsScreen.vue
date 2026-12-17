@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
-import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { computed, onMounted, onUnmounted, shallowRef } from "vue";
 import type {
   SetTargetEnabledOptions,
@@ -9,6 +7,8 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
@@ -62,7 +62,9 @@ const pendingChoice = computed(() =>
     ? state.value.activity.choice
     : undefined
 );
-useDialogFocusRestoration(working, () => !!pendingChoice.value);
+useDialogFocusRestoration(() =>
+  state.value.view === "loaded" ? state.value.activity.kind : "idle"
+);
 
 const shownTargets = computed(() =>
   state.value.view === "loaded" ? state.value.targets : []

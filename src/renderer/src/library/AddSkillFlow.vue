@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import { computed, ref, shallowRef, useId } from "vue";
 import type {
   BuiltInTargetId,
@@ -10,6 +9,7 @@ import type {
   UnmanagedCollision,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -86,10 +86,11 @@ const busy = computed(
     state.value.step === "choosing" ||
     state.value.step === "installing"
 );
-useDialogFocusRestoration(
-  () => state.value.step === "installing",
-  () => state.value.step === "choosing"
-);
+useDialogFocusRestoration(() => {
+  const { step } = state.value;
+  if (step === "installing") return "working";
+  return step === "choosing" ? "choosing" : "idle";
+});
 const problem = computed(() =>
   state.value.step === "entering-source" || state.value.step === "previewing"
     ? state.value.problem

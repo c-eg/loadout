@@ -1,24 +1,30 @@
-import { nextTick, watch, type WatchSource } from "vue";
+import { nextTick, watch } from "vue";
 
-// A preflight check can disable and blur the trigger before the dialog mounts.
-// Keep it through consecutive questions and wait for controls to be enabled again.
+// A check can disable and blur the trigger before the dialog mounts.
+// Remember it through consecutive questions and any queued refresh.
 export function useDialogFocusRestoration(
-  working: WatchSource<boolean>,
-  choosing: WatchSource<boolean>
+  phase: () => "idle" | "working" | "choosing"
 ) {
-  let trigger: Element | null = null;
-  let asked = false;
-  watch([working, choosing], async ([busy, open], [wasBusy, wasOpen]) => {
-    if (!wasBusy && !wasOpen) trigger = document.activeElement;
-    if (open) asked = true;
-    if (busy || open) return;
+  let pending: { trigger: Element | null; asked: boolean } | undefined;
+  watch(phase, async (current, previous) => {
+    if (current !== "idle") {
+      pending ??= { trigger: document.activeElement, asked: false };
+      if (current === "choosing") pending.asked = true;
+      return;
+    }
 
-    const restore = asked && trigger;
-    trigger = null;
-    asked = false;
-    if (restore instanceof HTMLElement) {
-      await nextTick();
-      if (wasOpen || document.activeElement === document.body) restore.focus();
+    // Dismissing the dialog can immediately start another read. Only
+    // restore focus once the controls are enabled and the user hasn't moved on.
+    await nextTick();
+    if (phase() !== "idle") return;
+    const restore = pending;
+    pending = undefined;
+    if (
+      restore?.asked &&
+      restore.trigger instanceof HTMLElement &&
+      (previous === "choosing" || document.activeElement === document.body)
+    ) {
+      restore.trigger.focus();
     }
   });
 }

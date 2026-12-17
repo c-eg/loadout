@@ -1,6 +1,17 @@
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
+
+export async function findSkill(user: UserEvent, sourceInput: string) {
+  await user.click(
+    await screen.findByRole("button", { name: /^Add (your first )?Skill$/ })
+  );
+  await user.type(
+    screen.getByRole("textbox", { name: "GitHub repository" }),
+    sourceInput
+  );
+  await user.click(screen.getByRole("button", { name: "Find Skill" }));
+}
 
 /**
  * Scoped to the Library's Skills list because the Add Skill picker also

@@ -633,13 +633,14 @@ test("fits Library, Drift, Add Skill, Targets and Settings in a 640px window", a
   const folder = join(homeDir, ".claude", "skills", notes);
   await mkdir(folder);
   await writeFile(join(folder, "SKILL.md"), "Local notes");
+  await regainFocus(window);
+  await expect(
+    window.getByRole("listitem", { name: notes + " in Claude Code" })
+  ).toBeVisible();
   github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   await checkForUpdates(window);
   await expandSkillRow(row);
   await expect(row.getByText("2 Targets need attention")).toBeVisible();
-  await expect(
-    window.getByRole("listitem", { name: notes + " in Claude Code" })
-  ).toBeVisible();
 
   async function expectFit(screen: string) {
     const overflow = await window

@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
-import LoadingSkeleton from "../LoadingSkeleton.vue";
 import {
   computed,
   onMounted,
@@ -19,6 +17,8 @@ import type {
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -123,7 +123,9 @@ const pendingChoice = computed(() =>
     ? state.value.activity.choice
     : undefined
 );
-useDialogFocusRestoration(working, () => !!pendingChoice.value);
+useDialogFocusRestoration(() =>
+  state.value.view === "loaded" ? state.value.activity.kind : "idle"
+);
 
 async function readOverview(): Promise<LibraryOverview> {
   const [skills, targets, unmanagedSkills] = await Promise.all([

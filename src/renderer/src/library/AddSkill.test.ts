@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import userEvent, { type UserEvent } from "@testing-library/user-event";
+import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
@@ -13,21 +13,11 @@ import {
 import {
   expandManagedSkillRow,
   findManagedSkillRow,
+  findSkill,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
-
-async function findSkill(user: UserEvent, sourceInput: string) {
-  await user.click(
-    await screen.findByRole("button", { name: /^Add (your first )?Skill$/ })
-  );
-  await user.type(
-    screen.getByRole("textbox", { name: "GitHub repository" }),
-    sourceInput
-  );
-  await user.click(screen.getByRole("button", { name: "Find Skill" }));
-}
 
 function listedTexts(list: HTMLElement): string[] {
   return within(list)
