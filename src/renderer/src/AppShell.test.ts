@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises";
 import { setImmediate } from "node:timers/promises";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
@@ -377,7 +376,7 @@ describe("refreshing in the background", () => {
       engine.listLibrarySkills()
     );
     openLoadout({ ...engine, listLibrarySkills });
-    const row = await findManagedSkillRow("pdf-tools");
+    const row = await expandManagedSkillRow("pdf-tools");
     await sandbox.enableTargets("cursor");
     listLibrarySkills.mockRejectedValueOnce(new Error("Disk busy."));
     await fireEvent.focus(window);
@@ -390,10 +389,7 @@ describe("refreshing in the background", () => {
     expect(within(row).queryByRole("switch", { name: "Cursor" })).toBeNull();
     await fireEvent.focus(window);
     expect(
-      await within(await findManagedSkillRow("pdf-tools")).findByRole(
-        "switch",
-        { name: "Cursor" }
-      )
+      await within(row).findByRole("switch", { name: "Cursor" })
     ).toBeVisible();
   });
 
