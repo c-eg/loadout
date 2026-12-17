@@ -8,14 +8,28 @@ Embed screenshots under **Evidence** in every PR that changes what users see. Sk
 
 1. Capture the affected screen on the base and head revisions with the same window size, theme and sample data. For a new screen, show the new state. Include a focused example when interaction reveals the change.
 2. Inspect each PNG before publishing. Use sample data and keep personal paths, real accounts, tokens and private repository details out of public images.
-3. Attach the PNGs directly to the GitHub description or publish them under `<pr-number>/` on the separate `pr-screenshots` branch. For the branch option, start from its latest commit, preserve other PRs' images and link to the full screenshot commit SHA. Keep review images out of the feature branch.
-4. Use descriptive alt text, verify the images load without signing in and refresh them if the UI changes during review.
+3. Upload the PNGs as GitHub attachments and embed them with descriptive alt text. Never commit PR-only images to any branch.
+4. After saving the description, verify each image loads without signing in. GitHub may return a 404 before the attachment appears in the PR. Refresh screenshots if the UI changes during review.
 
-Example for a screenshot hosted on the branch
+### Upload from a Markdown-only PR tool
 
-```markdown
-![Library filtered to Modified copies in Cursor](https://raw.githubusercontent.com/c-eg/loadout/<screenshot-commit-sha>/<pr-number>/filtered.png)
+For tools such as T3 Code, run this from the project root with the paths of the reviewed PNGs. The command uses your existing GitHub CLI sign-in and requires push access to `c-eg/loadout`.
+
+```sh
+node scripts/upload-pr-screenshots.ts "/path/to/before.png" "/path/to/after.png"
 ```
+
+The command uploads each file to the public repository and prints its name and attachment URL. It leaves the PR unchanged. Use the returned URLs in the PR tool's create or update action. Preserve the surrounding description when replacing images. If an upload fails, reuse the URLs already printed and retry only the remaining files.
+
+### Upload from GitHub or its CLI
+
+Drag the PNGs into GitHub's description editor or use [GitHub CLI attachments](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli). For example, put the full updated description in a temporary `body.md` beside the PNGs, with references such as `![Library with Target filters](./after.png)`. Run this from that directory, replacing `PR_NUMBER` with the actual number.
+
+```sh
+gh pr edit PR_NUMBER --repo c-eg/loadout --body-file body.md --attach ./before.png --attach ./after.png
+```
+
+GitHub CLI replaces matching image paths in place and appends unreferenced files. If it reports a partial failure, check the saved description before retrying.
 
 ## Choose what to capture
 
