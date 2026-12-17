@@ -21,12 +21,16 @@ export async function regainFocus(page: Page): Promise<void> {
 export async function showScreen(page: Page, name: string): Promise<void> {
   const nav = page.getByRole("navigation", { name: "Main" });
   const tab = nav.getByRole("button", { name, exact: true });
+  const menu = nav.getByRole("button", { name: "Menu" });
+  // firstWindow() can resolve before the top bar mounts. Wait for either
+  // layout before deciding which control to use.
+  await tab.or(menu).first().waitFor();
   if (await tab.isVisible()) {
     await tab.click();
     return;
   }
   // A narrow top bar swaps the tabs for a menu.
-  await nav.getByRole("button", { name: "Menu" }).click();
+  await menu.click();
   await nav
     .getByRole("list", { name: "Screens" })
     .getByRole("button", { name, exact: true })

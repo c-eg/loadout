@@ -215,6 +215,8 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   await expect(favicon).toHaveJSProperty("href", markUrl.href);
 
   const add = window.getByRole("button", { name: "Add Skill" });
+  // The banner mounts before the first Library read makes Add Skill available.
+  await add.waitFor();
   await window.emulateMedia({ colorScheme: "light" });
   await expect(add).toHaveCSS("background-color", "rgb(37, 99, 235)");
   await expect(add).toHaveCSS("color", "rgb(255, 255, 255)");
