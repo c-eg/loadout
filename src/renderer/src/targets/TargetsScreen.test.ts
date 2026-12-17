@@ -31,6 +31,21 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   return rendered;
 }
 
+function moreActionsFor(targetName: string) {
+  return screen.getByRole("button", { name: `More actions for ${targetName}` });
+}
+
+async function chooseRemoveAllManagedSkills(
+  user: ReturnType<typeof userEvent.setup>,
+  targetName: string
+) {
+  const row = screen.getByRole("listitem", { name: targetName });
+  await user.click(moreActionsFor(targetName));
+  await user.click(
+    within(row).getByRole("menuitem", { name: "Remove all Managed Skills" })
+  );
+}
+
 describe("Targets screen", () => {
   it("lists detected AI tools separately from read-only undetected tools, with their skills folders", async () => {
     await sandbox.installAiTool("claude-code");
@@ -204,6 +219,9 @@ describe("Targets screen", () => {
 
     await waitForSwitch("Enable Claude Code", "off");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    const row = within(screen.getByRole("listitem", { name: "Claude Code" }));
+    expect(row.getByText("1 Managed Skill")).toBeVisible();
+    expect(row.queryByRole("button")).not.toBeInTheDocument();
     expect(await filesIn(skillsFolder)).toEqual(before);
     const engine = sandbox.launchEngine();
     const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
@@ -313,16 +331,18 @@ describe("Targets screen", () => {
     const user = userEvent.setup();
     await openTargetsScreen();
     const row = await screen.findByRole("listitem", { name: "Claude Code" });
+    expect(within(row).getByText("2 Managed Skills")).toBeInTheDocument();
+    expect(
+      within(row).queryByRole("button", { name: /remove/i })
+    ).not.toBeInTheDocument();
 
-    await user.click(
-      within(row).getByRole("button", { name: "Remove all managed skills" })
-    );
+    await chooseRemoveAllManagedSkills(user, "Claude Code");
     const dialog = await screen.findByRole("alertdialog", {
-      name: "Remove all managed skills from Claude Code?",
+      name: "Remove all Managed Skills from Claude Code?",
     });
     expect(dialog).toHaveTextContent("Claude Code stays enabled");
     await user.click(
-      within(dialog).getByRole("button", { name: "Remove all managed skills" })
+      within(dialog).getByRole("button", { name: "Remove all Managed Skills" })
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -336,7 +356,7 @@ describe("Targets screen", () => {
     ).toEqual(["notes", "pdf-tools", "slides"]);
   });
 
-  it("offers Remove all managed skills only on enabled Targets holding Managed Skills", async () => {
+  it("offers Remove all Managed Skills only on enabled Targets holding Managed Skills", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     const user = userEvent.setup();
@@ -345,14 +365,10 @@ describe("Targets screen", () => {
     const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
     expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
 
-    await user.click(
-      within(cursorRow).getByRole("button", {
-        name: "Remove all managed skills",
-      })
-    );
+    await chooseRemoveAllManagedSkills(user, "Cursor");
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
-        name: "Remove all managed skills",
+        name: "Remove all Managed Skills",
       })
     );
 
@@ -385,6 +401,77 @@ describe("Targets screen", () => {
         within(others).getByRole("listitem", { name: "Cursor" })
       ).queryByRole("button")
     ).not.toBeInTheDocument();
+  });
+
+  it("opens a row's ⋯ menu from the keyboard and closes it on Escape or a click elsewhere, returning focus to its button", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    const claudeRow = await screen.findByRole("listitem", {
+      name: "Claude Code",
+    });
+    const cursorRow = screen.getByRole("listitem", { name: "Cursor" });
+    const claudeMore = moreActionsFor("Claude Code");
+    const cursorMore = moreActionsFor("Cursor");
+    const removeFromClaude = () =>
+      within(claudeRow).queryByRole("menuitem", {
+        name: "Remove all Managed Skills",
+      });
+
+    claudeMore.focus();
+    await user.keyboard("{Enter}");
+    expect(claudeMore).toHaveAttribute("aria-expanded", "true");
+    await vi.waitFor(() => expect(removeFromClaude()).toHaveFocus());
+    const menu = within(claudeRow).getByRole("menu");
+    for (const key of ["ArrowDown", "Home", "End", "ArrowUp"]) {
+      menu.focus();
+      await user.keyboard(`{${key}}`);
+      expect(removeFromClaude()).toHaveFocus();
+    }
+    await user.keyboard("{Escape}");
+    expect(removeFromClaude()).not.toBeInTheDocument();
+    expect(claudeMore).toHaveAttribute("aria-expanded", "false");
+    expect(claudeMore).toHaveFocus();
+
+    await user.keyboard("{ArrowDown}");
+    await vi.waitFor(() => expect(removeFromClaude()).toHaveFocus());
+    await user.tab({ shift: true });
+    expect(claudeMore).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(removeFromClaude()).not.toBeInTheDocument();
+    expect(claudeMore).toHaveFocus();
+
+    await user.click(claudeMore);
+    expect(
+      within(claudeRow).getByRole("menu", { name: "Actions for Claude Code" })
+    ).toBeVisible();
+    await user.click(screen.getByRole("heading", { name: "Targets" }));
+    expect(removeFromClaude()).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(claudeMore).toHaveFocus());
+
+    await user.click(claudeMore);
+    await user.click(cursorMore);
+    await vi.waitFor(() =>
+      expect(within(cursorRow).getByRole("menuitem")).toHaveFocus()
+    );
+    expect(removeFromClaude()).not.toBeInTheDocument();
+    expect(claudeMore).toHaveAttribute("aria-expanded", "false");
+    expect(within(cursorRow).getByRole("menu")).toBeVisible();
+
+    await user.keyboard("{Escape}");
+    expect(cursorMore).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "Remove all Managed Skills from Cursor?",
+      })
+    ).toBeInTheDocument();
+    expect(within(cursorRow).queryByRole("menu")).not.toBeInTheDocument();
   });
 
   it("opens the disable confirmation modal instead of silently disabling when a Skill was installed after Targets opened", async () => {

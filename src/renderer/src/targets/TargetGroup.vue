@@ -2,6 +2,8 @@
 import { useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import { formatManagedSkillCount } from "./format-managed-skill-count";
+import TargetActionsMenu from "./TargetActionsMenu.vue";
 
 defineProps<{
   title: string;
@@ -41,7 +43,9 @@ const headingId = useId();
       >
         <div class="target-details">
           <span class="target-name">{{ target.name }}</span>
-          <code class="target-path">{{ target.skillsFolder }}</code>
+          <code class="target-path" :title="target.skillsFolder">{{
+            target.skillsFolder
+          }}</code>
           <p v-if="target.sharedSkillsNote" class="target-note">
             {{ target.sharedSkillsNote }}
           </p>
@@ -63,25 +67,29 @@ const headingId = useId();
           Not detected
         </span>
         <div v-else class="target-actions">
-          <button
-            v-if="target.enabled && target.managedSkillCount > 0"
-            type="button"
-            class="secondary-button"
-            :disabled="busy"
-            @click="emit('removeManagedSkills', target)"
-          >
-            <OutlineIcon name="trash" />
-            Remove all managed skills
-          </button>
-          <input
-            class="target-switch"
-            type="checkbox"
-            role="switch"
-            :checked="target.enabled"
-            :disabled="busy"
-            :aria-label="`Enable ${target.name}`"
-            @change="onSwitchChange(target, $event)"
-          />
+          <span class="target-skill-count">
+            {{ formatManagedSkillCount(target.managedSkillCount) }}
+          </span>
+          <div class="target-controls">
+            <input
+              class="target-switch"
+              type="checkbox"
+              role="switch"
+              :checked="target.enabled"
+              :disabled="busy"
+              :aria-label="`Enable ${target.name}`"
+              @change="onSwitchChange(target, $event)"
+            />
+            <!-- Holds the ⋯ button's place so switches line up across rows. -->
+            <div class="target-menu-slot">
+              <TargetActionsMenu
+                v-if="target.enabled && target.managedSkillCount > 0"
+                :target-name="target.name"
+                :disabled="busy"
+                @remove-managed-skills="emit('removeManagedSkills', target)"
+              />
+            </div>
+          </div>
         </div>
       </li>
     </ul>

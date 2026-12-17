@@ -9,6 +9,7 @@ import { messageOf } from "../../../shared/error-message";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetGroup from "./TargetGroup.vue";
 
 type Feedback =
@@ -221,12 +222,8 @@ function onToggle(target: Target, enabled: boolean) {
   );
 }
 
-function countManagedSkills(count: number) {
-  return `${count} Managed Skill${count === 1 ? "" : "s"}`;
-}
-
 function describeHeldSkills(target: Target) {
-  return `${target.name} holds ${countManagedSkills(target.managedSkillCount)} from your Library.`;
+  return `${target.name} holds ${formatManagedSkillCount(target.managedSkillCount)} from your Library.`;
 }
 
 function describeCleanupScope(lead: string, tail = "") {
@@ -234,7 +231,7 @@ function describeCleanupScope(lead: string, tail = "") {
 }
 
 function describeRemoval({ target, removedSkills }: TargetCleanup) {
-  const removed = countManagedSkills(removedSkills.length);
+  const removed = formatManagedSkillCount(removedSkills.length);
   if (target.enabled) {
     return removedSkills.length > 0
       ? `Loadout removed ${removed} from ${target.name}.`
@@ -343,8 +340,8 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     </ConfirmationDialog>
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'remove-managed-skills'"
-      :title="`Remove all managed skills from ${pendingChoice.target.name}?`"
-      confirm-label="Remove all managed skills"
+      :title="`Remove all Managed Skills from ${pendingChoice.target.name}?`"
+      confirm-label="Remove all Managed Skills"
       @confirm="removeManagedSkills(pendingChoice.target, false)"
       @cancel="settle(noFeedback)"
     >

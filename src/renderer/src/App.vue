@@ -9,6 +9,7 @@ import {
   watch,
 } from "vue";
 import { topBarHeight } from "../../shared/window-chrome";
+import { useDismissibleMenu } from "./dismissible-menu";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
 import { useLoadoutBridge } from "./loadout-bridge";
@@ -43,60 +44,31 @@ const needsAttention = computed(() =>
 );
 
 // Stands in for the tabs when the top bar is too narrow for them.
-const menuOpen = ref(false);
 const menuId = useId();
 const menuButton = useTemplateRef("menuButton");
 const menuList = useTemplateRef("menuList");
-
-function isInMenu(node: EventTarget | null) {
-  return (
-    node instanceof Node &&
-    [menuButton.value, menuList.value].some((part) => part?.contains(node))
-  );
-}
-
-// Escape or a choice hands focus back to the menu button.
-function closeMenu() {
-  menuOpen.value = false;
-  menuButton.value?.focus();
-}
+const {
+  open: menuOpen,
+  closeAndRestoreFocus: closeMenu,
+  dismiss: dismissMenu,
+  dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
+} = useDismissibleMenu(menuButton, menuList);
 
 function chooseFromMenu(id: ScreenId) {
   closeMenu();
   void show(id);
 }
 
-// Focus stays wherever the user moved it, unless that left it nowhere.
-function dismissMenu() {
-  menuOpen.value = false;
-  setTimeout(() => {
-    if (document.activeElement === document.body) menuButton.value?.focus();
-  });
-}
-
-function dismissMenuOnClickElsewhere(event: PointerEvent) {
-  if (!isInMenu(event.target)) dismissMenu();
-}
-
-function dismissMenuOnFocusElsewhere(event: FocusEvent) {
-  if (menuOpen.value && !isInMenu(event.relatedTarget)) dismissMenu();
-}
-
 // The menu can't tell whether the tabs fit again, so resizing closes it.
-function stopDismissingMenu() {
-  document.removeEventListener("pointerdown", dismissMenuOnClickElsewhere);
+function stopDismissingOnResize() {
   window.removeEventListener("resize", dismissMenu);
 }
 
 watch(menuOpen, (open) => {
-  if (!open) {
-    stopDismissingMenu();
-    return;
-  }
-  document.addEventListener("pointerdown", dismissMenuOnClickElsewhere);
-  window.addEventListener("resize", dismissMenu);
+  if (open) window.addEventListener("resize", dismissMenu);
+  else stopDismissingOnResize();
 });
-onBeforeUnmount(stopDismissingMenu);
+onBeforeUnmount(stopDismissingOnResize);
 
 // Screens stay mounted so switching keeps what the user was doing. Their data
 // stays current through changes on other screens and window focus instead.
