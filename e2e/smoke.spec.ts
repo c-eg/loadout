@@ -509,10 +509,16 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await search.fill("Acme");
   await target.selectOption({ label: "Cursor" });
   await expect(slides).toBeHidden();
+  await target.selectOption({ label: "Claude Code" });
+  await expect(slides).toBeVisible();
   await filters.getByRole("button", { name: "Updates available 1" }).click();
   await expect(row).toBeVisible();
+  await expect(slides).toBeHidden();
+  await filters.getByRole("button", { name: "All 2" }).click();
+  await expect(slides).toBeVisible();
   await filters.getByRole("button", { name: "Needs attention 1" }).click();
   await expect(row).toBeVisible();
+  await expect(slides).toBeHidden();
   await search.fill("slides");
   await expect(window.getByText("No Skills match your filters.")).toBeVisible();
   await window.getByRole("button", { name: "Clear filters" }).click();

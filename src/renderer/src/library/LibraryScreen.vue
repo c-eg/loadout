@@ -23,6 +23,7 @@ import { useLoadoutBridge } from "../loadout-bridge";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
+import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 
@@ -82,9 +83,7 @@ const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
 
 const availableUpdates = computed(() =>
   state.value.view === "loaded"
-    ? state.value.overview.skills.filter(
-        (skill) => skill.update?.kind === "available"
-      )
+    ? state.value.overview.skills.filter(hasAvailableUpdate)
     : []
 );
 
@@ -93,11 +92,7 @@ const needsAttention = computed(
   () =>
     "overview" in state.value &&
     state.value.overview.skills.some(
-      (skill) =>
-        skill.update?.kind === "available" ||
-        skill.activeTargets.some(
-          (target) => target.copy === "modified" || target.copy === "missing"
-        )
+      (skill) => hasAvailableUpdate(skill) || hasDrift(skill)
     )
 );
 
@@ -288,7 +283,7 @@ async function openSkillLink(
   try {
     if (link === "Source") {
       await bridge.openSkillSource(skill.name);
-    } else if (skill.update?.kind === "available") {
+    } else if (hasAvailableUpdate(skill)) {
       await bridge.openSkillChanges(skill.name, skill.update.commitSha);
     }
   } catch (error) {
@@ -307,11 +302,12 @@ async function openSkillLink(
 }
 
 function updateSkills(skills: LibrarySkill[]) {
-  const requests: SkillUpdateRequest[] = skills.flatMap(({ name, update }) =>
-    update?.kind === "available"
-      ? [{ skillName: name, commitSha: update.commitSha }]
-      : []
-  );
+  const requests = skills
+    .filter(hasAvailableUpdate)
+    .map(({ name, update }) => ({
+      skillName: name,
+      commitSha: update.commitSha,
+    }));
   continueUpdate(requests);
 }
 
@@ -661,21 +657,27 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         >
           All Skills are up to date.
         </p>
-        <p v-if="state.overview.skills.length === 0" class="library-empty">
-          Your Library is empty. Add a Skill from GitHub to get started.
-        </p>
+      </template>
+      <p
+        v-if="state.view === 'loaded' && state.overview.skills.length === 0"
+        class="library-empty"
+      >
+        Your Library is empty. Add a Skill from GitHub to get started.
+      </p>
+      <!-- A failed reload hides the list until retry. Keep its filters and open rows. -->
+      <KeepAlive v-else>
         <ManagedSkillList
-          v-else
+          v-if="state.view === 'loaded'"
           :skills="state.overview.skills"
           :enabled-targets="state.overview.enabledTargets"
-          v-slot="{ skill, expanded, setExpanded }"
+          v-slot="{ skill, enabledTargets, expanded, setExpanded }"
         >
           <ManagedSkillRow
             :skill="skill"
             :expanded="expanded"
             @update:expanded="setExpanded(skill.name, $event)"
             :checking="checking"
-            :enabled-targets="state.overview.enabledTargets"
+            :enabled-targets="enabledTargets"
             :busy="working"
             @toggle="(target, active) => onToggle(skill, target, active)"
             @remove="confirmRemovalFromLibrary(skill)"
@@ -690,16 +692,18 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             @restore="(target) => restoreCopy(skill, target, false)"
           />
         </ManagedSkillList>
-        <UnmanagedSkillList
-          v-if="state.overview.unmanagedSkills.length > 0"
-          :skills="state.overview.unmanagedSkills"
-          :busy="working"
-          @open="openUnmanagedSkillFolder"
-          @remove="
-            (skill) => askToChoose({ kind: 'remove-unmanaged-skill', skill })
-          "
-        />
-      </template>
+      </KeepAlive>
+      <UnmanagedSkillList
+        v-if="
+          state.view === 'loaded' && state.overview.unmanagedSkills.length > 0
+        "
+        :skills="state.overview.unmanagedSkills"
+        :busy="working"
+        @open="openUnmanagedSkillFolder"
+        @remove="
+          (skill) => askToChoose({ kind: 'remove-unmanaged-skill', skill })
+        "
+      />
     </template>
     <UnmanagedCollisionDialog
       v-if="pendingChoice?.kind === 'unmanaged-collision'"

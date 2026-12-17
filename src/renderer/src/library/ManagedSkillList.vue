@@ -2,6 +2,7 @@
 import { computed, reactive, ref, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import { hasAvailableUpdate, hasDrift } from "./skill-status";
 
 const props = defineProps<{
   skills: LibrarySkill[];
@@ -20,7 +21,8 @@ watch(
 
 const status = ref<keyof typeof groups.value>("All");
 const groups = computed(() => {
-  const text = query.value.trim().toLowerCase();
+  // Uppercasing treats both forms of Greek sigma alike, even mid-query.
+  const text = query.value.trim().toUpperCase();
   const matches = props.skills.filter((skill) => {
     if (
       targetId.value &&
@@ -30,20 +32,14 @@ const groups = computed(() => {
     return (
       !text ||
       [skill.name, skill.description, skill.source.repository].some((field) =>
-        field.toLowerCase().includes(text)
+        field.toUpperCase().includes(text)
       )
     );
   });
   return {
     All: matches,
-    "Updates available": matches.filter(
-      (skill) => skill.update?.kind === "available"
-    ),
-    "Needs attention": matches.filter((skill) =>
-      skill.activeTargets.some(
-        ({ copy }) => copy === "modified" || copy === "missing"
-      )
-    ),
+    "Updates available": matches.filter(hasAvailableUpdate),
+    "Needs attention": matches.filter(hasDrift),
   };
 });
 const visibleSkills = computed(() => groups.value[status.value]);
@@ -133,6 +129,7 @@ function clearFilters() {
     <template v-for="skill in visibleSkills" :key="skill.name">
       <slot
         :skill="skill"
+        :enabled-targets="enabledTargets"
         :expanded="expanded.has(skill.name)"
         :set-expanded="setExpanded"
       />

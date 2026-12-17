@@ -400,6 +400,42 @@ describe("Add Skill while Targets change", () => {
 });
 
 describe("refreshing in the background", () => {
+  it("preserves Library choices made during a failed update reload through retry", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { user, click } = openLoadout({
+      ...engine,
+      listLibrarySkills: vi
+        .fn<typeof engine.listLibrarySkills>(engine.listLibrarySkills)
+        .mockImplementationOnce(engine.listLibrarySkills)
+        .mockImplementationOnce(() =>
+          hold(async () => {
+            throw new Error("Disk busy.");
+          })
+        ),
+    });
+    await click("Check for Updates");
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    await user.type(screen.getByRole("searchbox"), "forms");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter by Target" }),
+      "Cursor"
+    );
+    await click("Expand all");
+    held[0]!.answer();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Disk busy.");
+    await fireEvent.focus(window);
+    expect(await screen.findByRole("searchbox")).toHaveValue("forms");
+    expect(
+      screen.getByRole("combobox", { name: "Filter by Target" })
+    ).toHaveDisplayValue("Cursor");
+    expect(
+      screen.getByRole("button", { name: "Collapse pdf-tools" })
+    ).toBeVisible();
+  });
+
   it("keeps the last good Library after a failed refresh and catches up on focus", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const engine = sandbox.launchEngine();

@@ -22,6 +22,21 @@ async function installPair() {
 }
 
 describe("Library filters", () => {
+  it("keeps matching a Greek description as the search reaches a sigma", async () => {
+    await sandbox.installSkill(
+      "acme/notes",
+      {
+        "SKILL.md": skillMarkdown("name: notes\ndescription: ΠΡΟΣΟΧΗ"),
+      },
+      []
+    );
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await user.type(search, "προς");
+    expect(screen.getByRole("listitem", { name: "notes" })).toBeVisible();
+  });
+
   it("clears all three filters from a no-match result", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/documents", pdfToolsFiles, ["cursor"]);
