@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId } from "vue";
+import {
+  computed,
+  onMounted,
+  ref,
+  shallowRef,
+  useId,
+  useTemplateRef,
+} from "vue";
 import type {
   BuiltInTargetId,
   InstallSkillRequest,
@@ -46,6 +53,7 @@ type AddSkillState =
     }
   | { step: "installing"; preview: SourcePreview; enabledTargets: Target[] };
 
+defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
   added: [];
   cancel: [];
@@ -57,6 +65,8 @@ const selectedTargetIds = ref<BuiltInTargetId[]>([]);
 const pickedSkillPaths = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
+const repositoryInput = useTemplateRef("repositoryInput");
+onMounted(() => repositoryInput.value?.focus());
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
 function onlySkillIn(preview: SourcePreview): SkillPreview | undefined {
@@ -234,6 +244,12 @@ async function install() {
   await installChosen(preview, enabledTargets, installation, []);
 }
 
+function cancelInstallation() {
+  if (state.value.step !== "choosing") return;
+  const { preview, enabledTargets } = state.value;
+  state.value = { step: "previewing", preview, enabledTargets };
+}
+
 async function resolveCollision(overwrite: boolean) {
   if (state.value.step !== "choosing") {
     return;
@@ -278,6 +294,7 @@ async function resolveCollision(overwrite: boolean) {
       <div class="source-field">
         <input
           :id="sourceInputId"
+          ref="repositoryInput"
           v-model="sourceInput"
           class="text-input"
           type="text"
@@ -346,10 +363,12 @@ async function resolveCollision(overwrite: boolean) {
       </template>
     </template>
     <UnmanagedCollisionDialog
-      v-if="state.step === 'choosing'"
+      v-if="visible && state.step === 'choosing'"
       :key="`${state.collisions[0].skillName}:${state.collisions[0].target.id}`"
       :skill-name="state.collisions[0].skillName"
       :target-name="state.collisions[0].target.name"
+      installing
+      @cancel="cancelInstallation"
       @skip="resolveCollision(false)"
       @overwrite="resolveCollision(true)"
     />

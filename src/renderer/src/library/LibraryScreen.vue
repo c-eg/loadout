@@ -22,6 +22,7 @@ import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { focusScreenHeading } from "../screen-heading";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -69,6 +70,7 @@ type LibraryScreenState =
   | { view: "adding"; overview: LibraryOverview }
   | { view: "failed"; message: string };
 
+const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
   // Another screen may show what this change touched.
   changed: [];
@@ -77,6 +79,7 @@ const emit = defineEmits<{
 
 const bridge = useLoadoutBridge();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
+const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
@@ -119,12 +122,15 @@ const working = computed(
   () => state.value.view === "loaded" && state.value.activity.kind === "working"
 );
 const pendingChoice = computed(() =>
-  state.value.view === "loaded" && state.value.activity.kind === "choosing"
+  visible &&
+  state.value.view === "loaded" &&
+  state.value.activity.kind === "choosing"
     ? state.value.activity.choice
     : undefined
 );
-useDialogFocusRestoration(() =>
-  state.value.view === "loaded" ? state.value.activity.kind : "idle"
+useDialogFocusRestoration(
+  () => (state.value.view === "loaded" ? state.value.activity.kind : "idle"),
+  () => focusScreenHeading(heading.value)
 );
 
 async function readOverview(): Promise<LibraryOverview> {
@@ -593,9 +599,10 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
 </script>
 
 <template>
-  <div class="library-screen">
+  <div v-show="visible" class="library-screen">
     <AddSkillFlow
       v-if="state.view === 'adding'"
+      :visible="visible"
       ref="addSkillFlow"
       @added="onSkillsAdded"
       @cancel="cancelAdding"
@@ -603,7 +610,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
     <template v-else>
       <header class="screen-header">
         <div>
-          <h1>Library</h1>
+          <h1 ref="heading">Library</h1>
           <p class="screen-intro">
             Skills Loadout manages for you, and the Targets each one is active
             in.

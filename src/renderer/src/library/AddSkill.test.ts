@@ -413,6 +413,21 @@ function skillChoice(name: string): HTMLElement {
   );
 }
 
+async function selectBothWithCursorCollisions() {
+  const own = { "SKILL.md": "my version" };
+  const pdf = await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
+  const notes = await sandbox.seedTargetFolder("cursor", "release-notes", own);
+  sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+  const user = userEvent.setup();
+  renderLoadout(sandbox.launchEngine());
+  await findSkill(user, "acme/skills");
+  const checklist = await screen.findByRole("group", { name: /^Skills in / });
+  for (const name of ["pdf-tools", "release-notes"]) {
+    await user.click(within(checklist).getByRole("checkbox", { name }));
+  }
+  return { user, pdf, notes, own };
+}
+
 describe("Add Skill from a multi-skill Source", () => {
   it("offers a checklist of every Skill in the Source, with previews and script notices", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
@@ -538,26 +553,34 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
   });
 
+  it("returns to the preview on Escape without applying earlier overwrite choices", async () => {
+    await sandbox.enableTargets("cursor");
+    const { user, pdf, own } = await selectBothWithCursorCollisions();
+    const install = screen.getByRole("button", { name: "Install 2 Skills" });
+    await user.click(install);
+    const first = await screen.findByRole("alertdialog", {
+      name: /named pdf-tools/,
+    });
+    await user.click(
+      within(first).getByRole("button", { name: "Overwrite unmanaged folder" })
+    );
+    await screen.findByRole("alertdialog", { name: /named release-notes/ });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(install).toHaveFocus();
+    expect(await filesIn(pdf)).toEqual(own);
+    await user.click(install);
+    expect(
+      await screen.findByRole("alertdialog", { name: /named pdf-tools/ })
+    ).toBeVisible();
+  });
+
   it("resets focus for each collision and asks again on retry after mixed choices", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    const own = { "SKILL.md": "my version" };
-    const pdf = await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
-    const notes = await sandbox.seedTargetFolder(
-      "cursor",
-      "release-notes",
-      own
-    );
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
       "notes.md": "not a Skill",
     });
-    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
-    await findSkill(user, "acme/skills");
-    const checklist = await screen.findByRole("group", { name: /^Skills in / });
-    for (const name of ["pdf-tools", "release-notes"]) {
-      await user.click(within(checklist).getByRole("checkbox", { name }));
-    }
+    const { user, pdf, notes, own } = await selectBothWithCursorCollisions();
     async function resolveBoth() {
       await user.click(
         screen.getByRole("button", { name: "Install 2 Skills" })

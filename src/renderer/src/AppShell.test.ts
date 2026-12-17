@@ -92,7 +92,37 @@ function openLoadout(engine = sandbox.launchEngine()) {
 }
 
 describe("switching screens", () => {
-  it("marks each screen busy only while its initial data is loading", async () => {
+  it("focuses a delayed confirmation only when its screen is shown again", async () => {
+    await installWithModifiedCursorCopy();
+    const engine = sandbox.launchEngine();
+    const { hold, held } = holdResponses();
+    const { user, show } = openLoadout({
+      ...engine,
+      checkTargetCopy: (reference) =>
+        hold(() => engine.checkTargetCopy(reference)),
+    });
+    const row = await expandManagedSkillRow("pdf-tools");
+    const trigger = within(row).getByRole("switch", { name: "Cursor" });
+    await user.click(trigger);
+    await show("Settings");
+    const check = held[0]!;
+    check.answer();
+    await check.answered;
+    await setImmediate();
+    expect(tab("Settings")).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(tab("Targets")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await show("Library");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" })
+    ).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+  });
+
+  it("reports initial loading on each screen until the data arrives", async () => {
     const engine = sandbox.launchEngine();
     const { held, hold } = holdResponses();
     const { show } = openLoadout({
@@ -103,23 +133,21 @@ describe("switching screens", () => {
       getUpdateSettings: () => hold(engine.getUpdateSettings),
       getGitHubStatus: () => hold(engine.getGitHubStatus),
     });
-    expect(screen.getByRole("status", { busy: true })).toHaveTextContent(
+    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
       /Opening your Library/
     );
     await show("Targets");
-    expect(screen.getByRole("status", { busy: true })).toHaveTextContent(
+    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
       /Looking for AI tools/
     );
     await show("Settings");
     for (const name of ["Appearance", "Skill updates", "GitHub"]) {
       const panel = screen.getByRole("region", { name });
-      expect(within(panel).getByRole("status", { busy: true })).toBeVisible();
+      expect(within(panel).getByRole("status", { busy: false })).toBeVisible();
     }
     for (const response of held) response.answer();
     await vi.waitFor(() =>
-      expect(
-        screen.queryAllByRole("status", { busy: true, hidden: true })
-      ).toHaveLength(0)
+      expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0)
     );
     expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
   });
@@ -129,6 +157,7 @@ describe("switching screens", () => {
     const { user, show, click } = openLoadout();
     await click("Enable a Target");
     expect(tab("Targets")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
     await setTarget(user, "Cursor", "on");
     await show("Library");
     await vi.waitFor(() =>
@@ -139,7 +168,7 @@ describe("switching screens", () => {
     await click("Add your first Skill");
     expect(
       screen.getByRole("textbox", { name: "GitHub repository" })
-    ).toBeVisible();
+    ).toHaveFocus();
   });
 
   it("drops a disabled Target filter without losing a search made during refresh", async () => {

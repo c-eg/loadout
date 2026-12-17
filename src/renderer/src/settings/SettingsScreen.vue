@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import LoadingSkeleton from "../LoadingSkeleton.vue";
 import {
   onBeforeUnmount,
   onMounted,
@@ -10,6 +9,7 @@ import {
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";

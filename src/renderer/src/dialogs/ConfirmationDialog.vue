@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, useId, useTemplateRef } from "vue";
+import {
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  useId,
+  useTemplateRef,
+} from "vue";
 
 type ConfirmationDialogProps = {
   title: string;
@@ -41,8 +47,6 @@ const dialog = useTemplateRef("dialog");
 const confirmButton = useTemplateRef("confirmButton");
 
 function onKeydown(event: KeyboardEvent) {
-  // A delayed check can open a dialog on a screen the user has since left.
-  if (dialog.value?.checkVisibility?.() === false) return;
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
@@ -61,8 +65,10 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   document.addEventListener("keydown", onKeydown, true);
+  // A question that arrived while away mounts before v-show reveals its screen.
+  await nextTick();
   (defaultChoice === "alternative"
     ? alternativeButton.value
     : cancelButton.value

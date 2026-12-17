@@ -5,7 +5,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="skeleton" :data-shape="shape" role="status" aria-busy="true">
+  <div class="skeleton" :data-shape="shape" role="status">
     <span class="visually-hidden"><slot /></span>
     <template v-if="shape === 'library' || shape === 'targets'">
       <div v-if="shape === 'library'" class="library-filters">

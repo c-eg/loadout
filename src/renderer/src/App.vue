@@ -28,8 +28,8 @@ const { platform } = useLoadoutBridge();
 const currentScreen = ref<ScreenId>("library");
 const content = useTemplateRef("content");
 const views = {
-  library: useTemplateRef("library"),
-  targets: useTemplateRef("targets"),
+  library: useTemplateRef<InstanceType<typeof LibraryScreen>>("library"),
+  targets: useTemplateRef<InstanceType<typeof TargetsScreen>>("targets"),
   settings: useTemplateRef("settings"),
 };
 const scrollPositions: Partial<Record<ScreenId, number>> = {};
@@ -80,6 +80,11 @@ async function show(id: ScreenId) {
   views[id].value?.revisit();
   await nextTick();
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
+}
+
+async function showTargetsFromLibrary() {
+  await show("targets");
+  views.targets.value?.focusHeading();
 }
 
 // A change on one of these screens can alter what the other shows.
@@ -181,13 +186,13 @@ function refreshOther(changed: "library" | "targets") {
     <main ref="content" class="app-content" :data-screen="currentScreen">
       <div class="app-main">
         <LibraryScreen
-          v-show="currentScreen === 'library'"
+          :visible="currentScreen === 'library'"
           ref="library"
           @changed="refreshOther('library')"
-          @show-targets="show('targets')"
+          @show-targets="showTargetsFromLibrary"
         />
         <TargetsScreen
-          v-show="currentScreen === 'targets'"
+          :visible="currentScreen === 'targets'"
           ref="targets"
           @changed="refreshOther('targets')"
         />

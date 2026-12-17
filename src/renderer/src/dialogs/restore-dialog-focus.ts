@@ -3,7 +3,8 @@ import { nextTick, watch } from "vue";
 // A check can disable and blur the trigger before the dialog mounts.
 // Remember it through consecutive questions and any queued refresh.
 export function useDialogFocusRestoration(
-  phase: () => "idle" | "working" | "choosing"
+  phase: () => "idle" | "working" | "choosing",
+  focusFallback?: () => void
 ) {
   let pending: { trigger: Element | null; asked: boolean } | undefined;
   watch(phase, async (current, previous) => {
@@ -24,7 +25,8 @@ export function useDialogFocusRestoration(
       restore.trigger instanceof HTMLElement &&
       (previous === "choosing" || document.activeElement === document.body)
     ) {
-      restore.trigger.focus();
+      if (restore.trigger.isConnected) restore.trigger.focus();
+      else focusFallback?.();
     }
   });
 }

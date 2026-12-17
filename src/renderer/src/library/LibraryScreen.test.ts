@@ -403,6 +403,7 @@ describe("removing a Skill from the Library", () => {
     expect(
       await screen.findByRole("heading", { name: "Your Library is empty" })
     ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Library" })).toHaveFocus();
     expect(screen.queryByRole("group", { name: "Library filters" })).toBeNull();
     expect(
       screen.queryByRole("listitem", { name: "pdf-tools" })

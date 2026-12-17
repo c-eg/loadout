@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, shallowRef } from "vue";
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  shallowRef,
+  useTemplateRef,
+} from "vue";
 import type {
   SetTargetEnabledOptions,
   Target,
@@ -11,6 +17,7 @@ import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { focusScreenHeading } from "../screen-heading";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetGroup from "./TargetGroup.vue";
 
@@ -33,6 +40,7 @@ type TargetsScreenState =
   | { view: "loaded"; targets: Target[]; activity: Activity }
   | { view: "failed"; message: string };
 
+const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
   // The Library may show what this change touched.
   changed: [];
@@ -40,6 +48,7 @@ const emit = defineEmits<{
 
 const bridge = useLoadoutBridge();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
+const heading = useTemplateRef("heading");
 const noFeedback: Feedback = { kind: "none" };
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -58,12 +67,19 @@ const working = computed(
   () => state.value.view === "loaded" && state.value.activity.kind === "working"
 );
 const pendingChoice = computed(() =>
-  state.value.view === "loaded" && state.value.activity.kind === "choosing"
+  visible &&
+  state.value.view === "loaded" &&
+  state.value.activity.kind === "choosing"
     ? state.value.activity.choice
     : undefined
 );
-useDialogFocusRestoration(() =>
-  state.value.view === "loaded" ? state.value.activity.kind : "idle"
+function focusHeading() {
+  if (!pendingChoice.value) focusScreenHeading(heading.value);
+}
+
+useDialogFocusRestoration(
+  () => (state.value.view === "loaded" ? state.value.activity.kind : "idle"),
+  focusHeading
 );
 
 const shownTargets = computed(() =>
@@ -131,7 +147,7 @@ onMounted(async () => {
   state.value = await readTargets();
 });
 onUnmounted(() => window.removeEventListener("focus", refresh));
-defineExpose({ needsAttention, refresh, revisit });
+defineExpose({ needsAttention, refresh, revisit, focusHeading });
 
 function setActivity(activity: Activity) {
   if (state.value.view !== "loaded") return;
@@ -285,9 +301,9 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
 </script>
 
 <template>
-  <div class="targets-screen">
+  <div v-show="visible" class="targets-screen">
     <header>
-      <h1>Targets</h1>
+      <h1 ref="heading">Targets</h1>
       <p class="targets-intro">
         Choose which detected AI tools are enabled to receive Skills from
         Loadout.
