@@ -3,6 +3,7 @@
 const { app } = require("electron");
 
 app.setPath("appData", app.getPath("userData"));
+app.commandLine.removeSwitch("user-data-dir");
 Object.defineProperty(app, "isPackaged", { value: true });
 app.once("ready", () => app.dock?.hide());
 app.on("browser-window-created", (_event, window) => {

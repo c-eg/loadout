@@ -1,23 +1,9 @@
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import {
-  _electron as electron,
-  expect,
-  test,
-  type ElectronApplication,
-} from "@playwright/test";
+import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 import { createCoreEngine, createGitHubConnection } from "../src/core";
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
-import { removeWithTransientLockRetry } from "../src/core/storage/remove-with-retry";
 import {
   startFakeGitHub,
   type FakeGitHub,
@@ -35,8 +21,11 @@ import {
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
-import { windowIconFileName } from "../src/main/window-icon";
-import { isolatedElectronEnvironment } from "./isolated-environment";
+import {
+  createElectronSandbox,
+  expectBrand,
+  expectNativeControls,
+} from "./electron";
 import {
   capturePagePng,
   checkForUpdates,
@@ -54,34 +43,25 @@ import {
   showScreen,
 } from "./loadout-ui";
 
-const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
-
-let sandboxDir: string;
+let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
 let homeDir: string;
 let userDataDir: string;
 let github: FakeGitHub;
-const launchedApps: ElectronApplication[] = [];
 
 test.beforeEach(async () => {
-  sandboxDir = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
-  homeDir = join(sandboxDir, "home");
-  userDataDir = join(sandboxDir, "Loadout Development");
-  await mkdir(homeDir);
+  sandbox = await createElectronSandbox();
+  homeDir = sandbox.homeDir;
+  userDataDir = join(sandbox.root, "Loadout Development");
   github = await startFakeGitHub();
 });
 
 test.afterEach(async () => {
-  await Promise.all(launchedApps.splice(0).map((app) => app.close()));
-  await github.close();
-  await removeWithTransientLockRetry(sandboxDir, {
-    recursive: true,
-    force: true,
-  });
+  await Promise.all([sandbox.close(), github.close()]);
 });
 
 function isolatedEnvironment(): Record<string, string> {
   return {
-    ...isolatedElectronEnvironment(homeDir),
+    ...sandbox.env,
     LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
     LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
   };
@@ -92,19 +72,7 @@ async function launchLoadout(
   switches: string[] = [],
   preloads: string[] = []
 ): Promise<ElectronApplication> {
-  const app = await electron.launch({
-    args: [
-      ...preloads,
-      mainEntry,
-      `--user-data-dir=${sandboxDir}`,
-      ...switches,
-    ],
-    // Let Electron drive prefers-color-scheme instead of emulating light.
-    colorScheme: null,
-    env,
-  });
-  launchedApps.push(app);
-  return app;
+  return sandbox.launch({ env, switches, preloads });
 }
 
 function signInEnvironment() {
@@ -115,7 +83,7 @@ function signInEnvironment() {
 }
 
 async function seedEarlierProfile() {
-  const oldProfile = join(sandboxDir, "loadout");
+  const oldProfile = join(sandbox.root, "loadout");
   const realConfig = join(homeDir, "custom-claude");
   const realSkills = join(realConfig, "skills");
   const modified = join(realSkills, "pdf-tools");
@@ -200,7 +168,7 @@ test("isolates development installs from an earlier profile and real Targets unt
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
   await first.close();
   const sandboxSkills = join(
-    sandboxDir,
+    sandbox.root,
     "Loadout Development Targets",
     "claude-code",
     "skills"
@@ -239,7 +207,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   const packaged = await launchLoadout(env, [], preload);
   const window = await expectFreshProfile(
     packaged,
-    join(sandboxDir, "Loadout Desktop")
+    join(sandbox.root, "Loadout Desktop")
   );
   await expect(window.getByText(realSkills, { exact: true })).toBeVisible();
   await setTargetEnabled(window, "Claude Code", true);
@@ -352,21 +320,7 @@ test("keeps development endpoint overrides anonymous", async () => {
 test("shows the Loadout brand and adapts the primary action to the system theme", async () => {
   const app = await launchLoadout();
   const window = await app.firstWindow();
-  const nativeWindow = await app.browserWindow(window);
-  await expect(window).toHaveTitle("Loadout");
-  expect(await nativeWindow.evaluate((win) => win.getTitle())).toBe("Loadout");
-  const iconSize = await app.evaluate(
-    ({ nativeImage }, path) => nativeImage.createFromPath(path).getSize(),
-    join(dirname(mainEntry), windowIconFileName)
-  );
-  expect(iconSize).toEqual({ width: 512, height: 512 });
-  const banner = window.getByRole("banner");
-  await expect(banner.getByText("Loadout", { exact: true })).toBeVisible();
-  const mark = banner.locator("img");
-  await expect(mark).toHaveJSProperty("naturalWidth", 24);
-  const favicon = window.locator('link[rel="icon"]');
-  const markUrl = new URL((await mark.getAttribute("src"))!, window.url());
-  await expect(favicon).toHaveJSProperty("href", markUrl.href);
+  await expectBrand(app, window);
 
   const add = window.getByRole("button", { name: "Add your first Skill" });
   // The banner mounts before the first Library read makes Add Skill available.
@@ -388,7 +342,6 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
     ["--force-device-scale-factor=1"]
   );
   const window = await app.firstWindow();
-  const nativeWindow = await app.browserWindow(window);
   const topBar = window.getByRole("banner");
   const tabs = window.getByRole("navigation", { name: "Main" });
   const content = window.getByRole("main");
@@ -401,29 +354,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   ]) {
     await expect(control).toHaveCSS("-webkit-app-region", "no-drag");
   }
-  if (process.platform === "darwin") {
-    expect(
-      await nativeWindow.evaluate((win) => win.getWindowButtonPosition())
-    ).toEqual({ x: 16, y: 14 });
-  } else {
-    expect(await nativeWindow.evaluate((win) => win.isMenuBarVisible())).toBe(
-      false
-    );
-    const controls = await window.evaluate(() => {
-      // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
-      const { windowControlsOverlay: overlay } = navigator as Navigator & {
-        windowControlsOverlay: {
-          visible: boolean;
-          getTitlebarAreaRect(): { height: number; right: number };
-        };
-      };
-      const area = overlay.getTitlebarAreaRect();
-      return { visible: overlay.visible, height: area.height, end: area.right };
-    });
-    expect(controls).toMatchObject({ visible: true, height: 32 });
-    const tabBox = await tabs.getByRole("button").last().boundingBox();
-    expect(tabBox!.x + tabBox!.width).toBeLessThan(controls.end);
-  }
+  await expectNativeControls(app, window);
 
   await openLibrary(window);
   const source = window.getByRole("textbox", { name: "GitHub repository" });

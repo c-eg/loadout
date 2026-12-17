@@ -1,0 +1,21 @@
+appId: uk.co.conoregan.loadout
+productName: Loadout
+extraMetadata:
+  productName: Loadout
+files:
+  - out/**/*
+# electron-vite renders the Midnight Blue Fold. Builder converts it for each OS.
+icon: out/main/loadout.png
+win:
+  signExecutable: false
+mac:
+  category: public.app-category.developer-tools
+  identity: "-"
+  notarize: false
+linux:
+  executableName: loadout
+  category: Development
+  syncDesktopName: true
+  desktop:
+    entry:
+      StartupNotify: "true"

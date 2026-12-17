@@ -104,7 +104,10 @@ pnpm check        # lint, format check, type-check, and Vitest tests
 pnpm typecheck    # type-check main, preload, Core Engine, and renderer
 pnpm test         # Core Engine, main process, and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
+pnpm package:dir  # build a runnable desktop application under dist/
 ```
+
+See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in packaged smoke test.
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 

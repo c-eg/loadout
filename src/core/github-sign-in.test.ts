@@ -147,9 +147,14 @@ describe("GitHub Device Flow", () => {
       message: expect.stringMatching(/secure storage/i),
     });
     expect(request).not.toHaveBeenCalled();
-    expect(await engine.previewSource("acme/public")).toMatchObject({
-      repository: "acme/public",
-    });
+    const { skills } = await engine.previewSource("acme/public");
+    await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+    for (const [, init] of request.mock.calls) {
+      expect(new Headers(init.headers).has("authorization")).toBe(false);
+    }
   });
   it("checks only the Managed Skill's own tree for updates in a private repository", async () => {
     const repository = "acme/private";

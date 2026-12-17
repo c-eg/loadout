@@ -28,10 +28,9 @@ import { registerWindowUpdateChecks } from "./window-update-checks";
 
 // Select the profile before Electron starts its session. The old source
 // profile was "loadout", including on case-insensitive filesystems.
-const profileRoot =
-  !app.isPackaged && app.commandLine.hasSwitch("user-data-dir")
-    ? app.getPath("userData")
-    : app.getPath("appData");
+const profileRoot = app.commandLine.getSwitchValue("user-data-dir")
+  ? app.getPath("userData")
+  : app.getPath("appData");
 const dataDir = join(
   profileRoot,
   app.isPackaged ? "Loadout Desktop" : "Loadout Development"
@@ -39,6 +38,11 @@ const dataDir = join(
 mkdirSync(dataDir, { recursive: true });
 app.setPath("userData", dataDir);
 app.setPath("sessionData", dataDir);
+
+// Match the installer shortcut's AppUserModelID (ADR-0011).
+if (app.isPackaged && process.platform === "win32") {
+  app.setAppUserModelId("uk.co.conoregan.loadout");
+}
 
 const osFileManager: FileManager = {
   async openFolder(folder) {
