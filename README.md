@@ -14,7 +14,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
-    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library showing Managed Skills toggled across Claude Code, OpenAI Codex, and Cursor, with an available update on code-review" />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library with four Managed Skills, an available update on code-review, and pr-writer expanded to show it active in Claude Code and OpenAI Codex but not Cursor" />
   </picture>
 </p>
 
@@ -30,6 +30,7 @@ It works with Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Goo
 - **Updates on your terms.** Check for updates manually, every 6 hours, or daily. Review the GitHub diff before applying, or opt in to automatic updates for unmodified copies.
 - **Built-in guardrails.** Flags bundled scripts before you install, surfaces **Unmanaged Skills** already in your folders, and pauses **Targets** automatically if an environment variable or folder link causes two tools to overlap.
 - **Public by default, private when you want it.** Public GitHub repositories work without an account. Sign in with GitHub when you need private repositories or higher API rate limits, with short-lived tokens encrypted in your OS keychain.
+- **At home on your desktop.** Follows your system's light or dark theme, or pick one in **Settings**, with a unified top bar and native window controls.
 - **Open.** Source code is MIT licensed and built around a framework-agnostic TypeScript Core Engine.
 
 ## Supported AI tools
@@ -70,7 +71,7 @@ sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
 Public repositories work without an account. For private repositories and a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), open **Settings → Sign in with GitHub**. Copy the one-time code, open [GitHub's device page](https://github.com/login/device), and confirm the app name and permissions. Keep Settings open until you see your username.
 
-- **Repository permissions.** The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) must be installed on the account or organization that owns each private repository, and you must have read access yourself. Grant access only to the repositories you need. Maintainers should enable Device Flow, keep **Contents** read-only, and leave other optional permissions disabled. The desktop client uses the public client ID in [src/main/index.ts](./src/main/index.ts) and needs no client secret or private key.
+- **Repository permissions.** The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) must be installed on the account or organization that owns each private repository, and you must have read access yourself. Grant access only to the repositories you need. Maintainers should enable Device Flow, keep **Contents** read-only, and leave other optional permissions disabled. The desktop client uses the public client ID in [src/core/sources/github-app.ts](./src/core/sources/github-app.ts) and needs no client secret or private key.
 - **Token storage.** Loadout stores the account name, access token, and expiry in `github.enc` under Electron's user data folder, encrypted with [`safeStorage`](https://www.electronjs.org/docs/latest/api/safe-storage). Sign-in requires an available system keychain (on Linux, a supported keyring such as Secret Service or KWallet). OS encryption has platform-specific limits, particularly for other programs running as the same Windows user.
 - **Signing out and revoking.** **Sign out** removes the saved account from your computer while keeping your Managed Skills and Source metadata on disk. To revoke authorization on GitHub, use [Authorized GitHub Apps](https://github.com/settings/apps/authorizations). Loadout discards refresh tokens and prompts you to sign in again when access expires or is revoked.
 
@@ -83,10 +84,11 @@ Loadout maintains a single canonical **Library** and copies Skills strictly one 
 ## Documentation
 
 - [Domain glossary](./GLOSSARY.md) — Skills, Sources, Library, Targets, and Drift
-- [Architecture decision records](./docs/adr/) — Why Electron + Vue, HTTPS fetching, one-way copies, and security boundaries
+- [Architecture decision records](./docs/adr/) — Why Electron + Vue, HTTPS fetching, one-way copies, security boundaries, and native window chrome
 - [Coding standards](./CODING_STANDARDS.md)
 - [Testing seams](./docs/agents/testing.md)
 - [Build and CI notes](./docs/agents/build-and-ci.md)
+- [Screenshot capture](./docs/agents/screenshots.md)
 - [AI tool paths and symlink research](./docs/research/provider-paths-and-symlinks.md)
 - [`SKILL.md` format and tool extensions](./docs/research/skill-format-and-deviations.md)
 
@@ -94,6 +96,8 @@ Loadout maintains a single canonical **Library** and copies Skills strictly one 
 
 ```sh
 pnpm dev          # run the app with hot reload
+pnpm build        # build the main, preload, and renderer bundles into out/
+pnpm start        # preview the built app
 pnpm check        # lint, format check, type-check, and Vitest tests
 pnpm typecheck    # type-check main, preload, Core Engine, and renderer
 pnpm test         # Core Engine, main process, and renderer tests (Vitest)
@@ -112,6 +116,7 @@ Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` fo
 | `src/preload/`  | Exposes the typed bridge to the renderer as `window.loadout`.                           |
 | `src/renderer/` | Vue 3 UI. Talks to the Core Engine only through the bridge.                             |
 | `e2e/`          | Playwright smoke tests that boot the built app against a temporary user data directory. |
+| `scripts/`      | Development launcher and the Electron screenshot capture tooling.                       |
 
 ## License
 
