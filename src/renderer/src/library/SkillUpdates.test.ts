@@ -80,6 +80,19 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
   return { user, engine, scheduled, finishScheduledCheck, dialog, remove };
 }
 
+async function verifyRetryRecovery() {
+  const requests = sandbox.github.branchRequests.length;
+  await returnAfter(10_000);
+  expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+  await fireEvent.click(
+    screen.getByRole("button", { name: "Dismiss notification" })
+  );
+  await fireEvent(window, new Event("focus"));
+  await userEvent.setup().tab();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(sandbox.github.branchRequests).toHaveLength(requests);
+}
+
 describe("Library updates", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -313,6 +326,49 @@ describe("Library updates", () => {
     await returnAfter(15_000);
     expect(await screen.findByText("Check again in 0:45")).toBeVisible();
     expect(sandbox.github.branchRequests).toHaveLength(requests);
+  });
+
+  it("recovers Retry on focus after a failed startup read without replaying a dismissal", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const reconnect = disconnectGitHub(sandbox);
+    const engine = sandbox.launchEngine();
+    await expect(engine.checkForUpdates()).rejects.toThrow(
+      /internet connection/
+    );
+    reconnect();
+    renderLoadout({
+      ...engine,
+      getUpdateCheckState: vi
+        .fn<typeof engine.getUpdateCheckState>(engine.getUpdateCheckState)
+        .mockRejectedValueOnce(new Error("State unavailable")),
+    });
+    await findManagedSkillRow("pdf-tools");
+    await verifyRetryRecovery();
+  });
+
+  it("recovers Retry on focus after a failed overview read without replaying a dismissal", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const reconnect = disconnectGitHub(sandbox);
+    const engine = sandbox.launchEngine();
+    let failOverview = false;
+    renderLoadout({
+      ...engine,
+      async listLibrarySkills() {
+        if (failOverview) throw new Error("Overview unavailable");
+        return engine.listLibrarySkills();
+      },
+    });
+    await findManagedSkillRow("pdf-tools");
+    failOverview = true;
+    await check(userEvent.setup());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Overview unavailable"
+    );
+    failOverview = false;
+    reconnect();
+    await verifyRetryRecovery();
   });
 
   it("does not replay a dismissed rate limit when the startup read arrives after a focus refresh", async () => {
@@ -564,26 +620,36 @@ describe("Library updates", () => {
     );
   });
 
-  it("keeps the joined check's automatic changes through another scheduled check behind a confirmation", async () => {
-    await sandbox.installSkill(repository, pdfToolsFiles, []);
-    sandbox.github.publish(repository, { files: revised });
-    await sandbox
-      .launchEngine()
-      .setUpdateSettings({ frequency: "daily", autoApplyUpdates: true });
-    let now = 0;
-    const { user, engine, scheduled, finishScheduledCheck, dialog, remove } =
-      await joinCheckAndOpenConfirmation(() => now);
-    await scheduled;
-    now += 24 * 3_600_000;
-    finishScheduledCheck(await scheduledResult(engine));
-    expect(screen.queryByRole("status")).toBeNull();
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "1 Skill updated automatically."
-    );
-    expect(screen.getByText("Updated instructions.")).toBeVisible();
-    expect(remove).toHaveFocus();
-  });
+  it.each(["completed", "limited"])(
+    "keeps the joined check's automatic changes through a %s scheduled check behind a confirmation",
+    async (outcome) => {
+      await sandbox.installSkill(repository, pdfToolsFiles, []);
+      sandbox.github.publish(repository, { files: revised });
+      await sandbox
+        .launchEngine()
+        .setUpdateSettings({ frequency: "daily", autoApplyUpdates: true });
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { user, engine, scheduled, finishScheduledCheck, dialog, remove } =
+        await joinCheckAndOpenConfirmation();
+      await scheduled;
+      vi.setSystemTime(Date.now() + 24 * 3_600_000);
+      if (outcome === "limited") sandbox.github.simulateRateLimit();
+      finishScheduledCheck(
+        await scheduledResult(engine).catch((error: Error) => ({
+          kind: "error" as const,
+          message: error.message,
+        }))
+      );
+      expect(screen.queryByRole("status")).toBeNull();
+      expect(screen.queryByRole("alert")).toBeNull();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(
+        await screen.findByRole(outcome === "limited" ? "alert" : "status")
+      ).toHaveTextContent("1 Skill updated automatically.");
+      expect(screen.getByText("Updated instructions.")).toBeVisible();
+      expect(remove).toHaveFocus();
+    }
+  );
 
   it("replaces a queued all-clear when the next scheduled check fails", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);

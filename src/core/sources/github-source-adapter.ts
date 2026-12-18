@@ -199,8 +199,21 @@ async function downloadInBatches<T, R>(
     try {
       results.push(...(await Promise.all(pending)));
     } catch (error) {
-      // Let requests already sent report their allowance before ending a check.
-      if (mode === "check") await Promise.allSettled(pending);
+      if (mode === "check") {
+        // A missing file must not hide a later limit or interruption from
+        // another request already in flight.
+        const failures = (await Promise.allSettled(pending)).filter(
+          (item) => item.status === "rejected"
+        );
+        const interruption =
+          failures.find(
+            ({ reason }) => reason instanceof GitHubRateLimitError
+          ) ??
+          failures.find(
+            ({ reason }) => !(reason instanceof SourceUnavailableError)
+          );
+        if (interruption) throw interruption.reason;
+      }
       throw error;
     }
   }

@@ -1,7 +1,6 @@
 import type {
   CompletedUpdateCheck,
   LibrarySkill,
-  SkillSource,
   SkillUpdateRequest,
   UpdateCheckResult,
   UpdateCheckState,
@@ -22,21 +21,12 @@ import type {
   LibraryManifestFile,
   ManagedSkill,
 } from "./library-manifest-file";
-import { isSameSkillSource } from "./library-status";
+import { sameRevision } from "../../shared/source-location";
 import type {
   LastCheck,
   SkillProgress,
   UpdateHistoryFile,
 } from "./update-history-file";
-
-function sameRevision(a: SkillSource, b: SkillSource) {
-  return (
-    isSameSkillSource(a, b) &&
-    a.branch === b.branch &&
-    a.commitSha === b.commitSha &&
-    a.treeSha === b.treeSha
-  );
-}
 
 const retryDelayMs = 15 * 60_000;
 export const checkCooldownMs = 60_000;

@@ -1692,6 +1692,10 @@ h2 {
 }
 
 @media (max-width: 520px) {
+  .library-actions button {
+    padding-inline: min(2.5vw, 12px);
+  }
+
   .library-actions button:not(.check-button) .icon {
     display: none;
   }

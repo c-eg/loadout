@@ -16,6 +16,35 @@ const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
 const minute = 60_000;
 
+it("reports a rate limit even when a sibling automatic download fails first", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  sandbox.github.publish(repository, { files: revised });
+  const { request } = sandbox.account;
+  let files = 0;
+  sandbox.account.request = async (url, init) => {
+    if (!url.startsWith("https://raw.githubusercontent.com/"))
+      return request(url, init);
+    if (++files === 1) return new Response(null, { status: 404 });
+    await request(url, init);
+    return new Response(null, {
+      status: 429,
+      headers: { "Retry-After": "90" },
+    });
+  };
+  const engine = sandbox.launchEngine(undefined, () => 0);
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    kind: "waiting",
+    reason: "github",
+    retryAt: 90_000,
+    interruption: { manual: true, reason: "github", available: 1 },
+  });
+});
+
 it("stops at an exhausted 403 and honours the later reset across restart", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   let now = 1000;

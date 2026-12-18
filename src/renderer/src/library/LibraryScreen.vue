@@ -10,6 +10,7 @@ import {
   watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
+import { sameRevision } from "../../../shared/source-location";
 import type {
   ActiveTarget,
   CompletedUpdateCheck,
@@ -111,7 +112,7 @@ const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
-let restoreOnStartup = true;
+let restoreFailure: "startup" | ReturnType<typeof getToast> = "startup";
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
 const checkUnavailable = computed(
@@ -219,9 +220,18 @@ function retryLoading() {
   void loadLibrary();
 }
 
+async function restoreCheckFeedback() {
+  const interruption = await refreshWait();
+  if (!interruption?.manual || !restoreFailure) return;
+  // A later read can recover a missing Retry action, but dismissal is final.
+  if (restoreFailure === "startup" || restoreFailure === getToast(checkToastId))
+    showInterruption(interruption);
+  restoreFailure = undefined;
+}
+
 function refresh() {
   tick();
-  void refreshWait();
+  void restoreCheckFeedback();
   if (state.value.view === "failed") {
     retryLoading();
     return;
@@ -381,7 +391,7 @@ function showInterruption(interruption: UpdateCheckInterruption) {
 
 async function checkForUpdates() {
   if (checkUnavailable.value || state.value.view !== "loaded") return;
-  restoreOnStartup = false;
+  restoreFailure = undefined;
   updateCheck.value = { kind: "checking", showProgress: false };
   progressTimer = window.setTimeout(() => {
     updateCheck.value = { kind: "checking", showProgress: true };
@@ -414,7 +424,7 @@ async function checkForUpdates() {
 const unsubscribe = bridge.onScheduledCheck((event) => {
   // The latest check can resolve earlier failures or pending updates, but
   // cannot undo changes already made by the manual check behind a dialog.
-  restoreOnStartup = false;
+  restoreFailure = undefined;
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
   const interruption = afterCheck();
@@ -452,12 +462,7 @@ function matchingSkills(
   const sources = new Map(snapshot.map(({ name, source }) => [name, source]));
   return skills.filter(({ name, source }) => {
     const previous = sources.get(name);
-    return (
-      previous?.repository === source.repository &&
-      previous.path === source.path &&
-      previous.branch === source.branch &&
-      previous.commitSha === source.commitSha
-    );
+    return previous && sameRevision(previous, source);
   });
 }
 
@@ -614,8 +619,18 @@ watchEffect(async (onCleanup) => {
     )
       settle(noFeedback);
     if (result.kind === "error") {
-      if (interruption) showInterruption(interruption);
-      else if (!manual) {
+      if (interruption) {
+        // A later scheduled interruption replaces the pending status, but
+        // changes made by the joined check still need to be reported.
+        showInterruption(
+          manual && check.manualApplied
+            ? {
+                ...interruption,
+                applied: check.manualApplied + interruption.applied,
+              }
+            : interruption
+        );
+      } else if (!manual) {
         dismiss(checkToastId, "error");
         settle({ kind: "scheduled-error", message: result.message });
       } else {
@@ -623,6 +638,7 @@ watchEffect(async (onCleanup) => {
           ? `${appliedMessage(check.manualApplied)} ${result.message}`
           : result.message;
         notify({ id: checkToastId, kind: "error", message });
+        restoreFailure = getToast(checkToastId);
       }
     } else if (result.kind === "completed") {
       if (manual)
@@ -639,8 +655,11 @@ watchEffect(async (onCleanup) => {
   } catch (error) {
     if (stale) return;
     const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
-    if (check.manual) notify({ id: checkToastId, kind: "error", message });
-    else settle({ kind: "scheduled-error", message });
+    if (check.manual) {
+      notify({ id: checkToastId, kind: "error", message });
+      if (check.result.kind === "error")
+        restoreFailure = getToast(checkToastId);
+    } else settle({ kind: "scheduled-error", message });
   }
   updateCheck.value = { kind: "idle" };
 });
@@ -955,10 +974,7 @@ async function onSkillsAdded() {
 
 onMounted(() => {
   window.addEventListener("focus", refresh);
-  void refreshWait().then((interruption) => {
-    if (restoreOnStartup && interruption?.manual)
-      showInterruption(interruption);
-  });
+  void restoreCheckFeedback();
   void loadLibrary();
 });
 onUnmounted(() => window.removeEventListener("focus", refresh));

@@ -1,4 +1,20 @@
-import type { LinkedSource } from "../core/api";
+import type { LinkedSource, SkillSource } from "../core/api";
+
+export function isSameSkillSource(a: SkillSource, b: SkillSource): boolean {
+  return (
+    a.repository.toLowerCase() === b.repository.toLowerCase() &&
+    a.path === b.path
+  );
+}
+
+export function sameRevision(a: SkillSource, b: SkillSource) {
+  return (
+    isSameSkillSource(a, b) &&
+    a.branch === b.branch &&
+    a.commitSha === b.commitSha &&
+    a.treeSha === b.treeSha
+  );
+}
 
 export function describeSourceLocation({
   repository,
