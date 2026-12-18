@@ -176,6 +176,55 @@ export async function setSwitch(
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }
 
+export interface TruncatedTargetPath {
+  target: string;
+  path: string;
+  scrollWidth: number;
+  clientWidth: number;
+}
+
+/**
+ * Lists the Targets on the open Targets screen whose Skills Folder path is
+ * cut off, measured from the layout (`scrollWidth` beyond `clientWidth`).
+ * Rows end long paths with an ellipsis on purpose, so only checks that need
+ * the full path should treat these as failures.
+ */
+export async function truncatedTargetPaths(
+  page: Page
+): Promise<TruncatedTargetPath[]> {
+  await waitForFontsAndFrame(page);
+  return page.locator(".target-row").evaluateAll((rows) =>
+    rows.flatMap((row) => {
+      const path = row.querySelector<HTMLElement>(".target-path");
+      if (!path || path.scrollWidth <= path.clientWidth) {
+        return [];
+      }
+      return [
+        {
+          target: row.getAttribute("aria-label") ?? "",
+          path: path.textContent ?? "",
+          scrollWidth: path.scrollWidth,
+          clientWidth: path.clientWidth,
+        },
+      ];
+    })
+  );
+}
+
+/** Throws unless every Skills Folder path on the Targets screen shows in full. */
+export async function assertFullTargetPaths(page: Page): Promise<void> {
+  const truncated = await truncatedTargetPaths(page);
+  if (truncated.length > 0) {
+    const rows = truncated.map(
+      ({ target, path, scrollWidth, clientWidth }) =>
+        `${target}: ${path} (${scrollWidth}px in ${clientWidth}px)`
+    );
+    throw new Error(
+      `Target paths are cut off. Use a shorter temp root or a wider window.\n${rows.join("\n")}`
+    );
+  }
+}
+
 /**
  * Disabling a Target that holds Managed Skills asks first, so use
  * `disableTarget` for one.
