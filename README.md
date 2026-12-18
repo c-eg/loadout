@@ -116,7 +116,7 @@ pnpm package:dir  # build a runnable desktop application under dist/
 pnpm package:linux # build the Linux x64 AppImage on Linux
 ```
 
-See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [AppImage checks](./docs/agents/build-and-ci.md#linux-appimage).
+Maintainers can [build and verify downloads in GitHub Actions](./docs/agents/build-and-ci.md#verify-downloads-on-demand) without a tag or release. See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [AppImage checks](./docs/agents/build-and-ci.md#linux-appimage).
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 
