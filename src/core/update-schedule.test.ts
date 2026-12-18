@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import type { CoreEngine } from "./api";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { delayBranchResponse, useCoreSandbox } from "./testing/core-sandbox";
 import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
@@ -11,17 +12,45 @@ const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
 const minute = 60_000;
 
-it.each(["manual", "scheduled"])(
+const triggers = ["manual", "scheduled"] as const;
+
+function startCheck(engine: CoreEngine, trigger: (typeof triggers)[number]) {
+  return trigger === "manual"
+    ? engine.checkForUpdates()
+    : engine.checkForUpdatesIfDue();
+}
+
+it.each([
+  { retry: true, cooldownUntil: 60_000 },
+  { retry: false, cooldownUntil: 100 * hour },
+])(
+  "ignores an invalid success cooldown in saved history (%j)",
+  async (record) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await writeFile(
+      join(sandbox.dataDir, "update-history.json"),
+      JSON.stringify({
+        lastCheckedAt: 0,
+        revisions: [],
+        ...record,
+      })
+    );
+    const reopened = sandbox.launchEngine(undefined, () => 30_000);
+    expect(await reopened.getUpdateCheckState()).toEqual({ kind: "idle" });
+    expect(await reopened.checkForUpdates()).toMatchObject({
+      kind: "completed",
+    });
+  }
+);
+
+it.each(triggers)(
   "waits a minute from %s completion across a restart without repeating requests",
   async (first) => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     let now = 0;
     const branch = delayBranchResponse(sandbox);
     const engine = sandbox.launchEngine(undefined, () => now);
-    const checking =
-      first === "manual"
-        ? engine.checkForUpdates()
-        : engine.checkForUpdatesIfDue();
+    const checking = startCheck(engine, first);
     await branch.started;
     now = 5_000;
     branch.release();
@@ -48,7 +77,7 @@ it.each(["manual", "scheduled"])(
   }
 );
 
-it.each(["manual", "scheduled"])(
+it.each(triggers)(
   "scans and auto-applies once when %s starts first and both triggers repeat",
   async (first) => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
@@ -58,10 +87,7 @@ it.each(["manual", "scheduled"])(
     let now = 0;
     const engine = sandbox.launchEngine(undefined, () => now);
     await engine.setUpdateSettings({ frequency: "6h", autoApplyUpdates: true });
-    const checking =
-      first === "manual"
-        ? engine.checkForUpdates()
-        : engine.checkForUpdatesIfDue();
+    const checking = startCheck(engine, first);
     await branch.started;
     const manual = engine.checkForUpdates();
     const duplicate = engine.checkForUpdates();

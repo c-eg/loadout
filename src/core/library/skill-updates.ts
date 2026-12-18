@@ -17,7 +17,7 @@ import { isSameSkillSource } from "./library-status";
 import type { LastCheck, UpdateHistoryFile } from "./update-history-file";
 
 const retryDelayMs = 15 * 60_000;
-const cooldownMs = 60_000;
+export const checkCooldownMs = 60_000;
 const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 
 type CheckTrigger = "manual" | "scheduled";
@@ -122,11 +122,10 @@ export async function createLibraryUpdates(
       }
     } finally {
       const at = now();
-      lastCheck = {
-        at,
-        outcome,
-        cooldownUntil: outcome === "completed" ? at + cooldownMs : undefined,
-      };
+      lastCheck =
+        outcome === "completed"
+          ? { at, outcome, cooldownUntil: at + checkCooldownMs }
+          : { at, outcome };
       await history.save(lastCheck, checked);
     }
     return due ? "scheduled" : "manual";
@@ -134,7 +133,8 @@ export async function createLibraryUpdates(
 
   function getCheckState(): UpdateCheckState {
     if (state.kind === "running") return { kind: "running" };
-    const retryAt = lastCheck?.cooldownUntil;
+    const retryAt =
+      lastCheck?.outcome === "completed" ? lastCheck.cooldownUntil : undefined;
     if (retryAt !== undefined && retryAt > now())
       return { kind: "waiting", reason: "cooldown", retryAt };
     return { kind: "idle" };

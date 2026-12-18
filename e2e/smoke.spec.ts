@@ -795,6 +795,7 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   await expect(row.getByText("Missing")).toBeVisible();
   const name = row.getByRole("link", { name: "pdf-tools" });
   const update = row.getByRole("button", { name: "Update", exact: true });
+  const countdown = window.getByRole("button", { name: /^Check again at / });
   for (const zoom of [1, 1.25, 1.5]) {
     await app.evaluate(({ BrowserWindow }, factor) => {
       BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
@@ -806,6 +807,11 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
         )
       )
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    await expect(countdown.locator("svg")).toBeVisible();
+    await expect(countdown).toBeInViewport({ ratio: 1 });
+    expect(
+      await countdown.evaluate((el) => el.scrollWidth - el.clientWidth)
+    ).toBeLessThanOrEqual(0);
     await expect(name).toBeInViewport({ ratio: 1 });
     await expect(update).toBeInViewport({ ratio: 1 });
     const text = row.getByText("pdf-tools", { exact: true });

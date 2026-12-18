@@ -117,6 +117,49 @@ describe("Library updates", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("keeps the button unavailable until the completed check's deadline arrives", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const held = gate();
+    renderLoadout({
+      ...engine,
+      async getUpdateCheckState() {
+        const state = await engine.getUpdateCheckState();
+        if (state.kind === "waiting") await held.waiting;
+        return state;
+      },
+    });
+    const button = await screen.findByRole("button", {
+      name: "Check for Updates",
+    });
+    await fireEvent.click(button);
+    await screen.findByRole("status");
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    await fireEvent.click(button);
+    held.release();
+    await screen.findByText(/^Check again in /);
+    expect(screen.getByRole("status")).toBeVisible();
+  });
+
+  it("recovers a missed deadline on focus without repeating the check", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await sandbox.launchEngine().checkForUpdates();
+    const requests = sandbox.github.branchRequests.length;
+    const engine = sandbox.launchEngine();
+    renderLoadout({
+      ...engine,
+      getUpdateCheckState: vi
+        .fn<typeof engine.getUpdateCheckState>(engine.getUpdateCheckState)
+        .mockRejectedValueOnce(new Error("Read failed.")),
+    });
+    await findManagedSkillRow("pdf-tools");
+    expect(screen.queryByText(/^Check again in /)).toBeNull();
+    await returnAfter(15_000);
+    expect(await screen.findByText("Check again in 0:45")).toBeVisible();
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+  });
+
   it("keeps a newer countdown when a delayed focus read returns idle", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const engine = sandbox.launchEngine();

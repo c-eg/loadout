@@ -30,7 +30,7 @@ import ManagedSkillRow from "./ManagedSkillRow.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
-import { useUpdateCheckWait } from "./update-check-wait";
+import { countdownLabel, useUpdateCheckWait } from "./update-check-wait";
 
 interface LibraryOverview {
   skills: LibrarySkill[];
@@ -85,13 +85,16 @@ const bridge = useLoadoutBridge();
 const { notify, dismiss } = useToasts();
 const checkToastId = "skill-update-check";
 const checkLabel = "Check for Updates";
-const { countdown, announcement, refreshWait, tick } = useUpdateCheckWait();
+const { wait, refreshWait, afterCheck, tick } = useUpdateCheckWait();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
+const checkUnavailable = computed(
+  () => checking.value || wait.value.kind !== "ready"
+);
 const showProgress = computed(
   () => updateCheck.value.kind === "checking" && updateCheck.value.showProgress
 );
@@ -258,8 +261,7 @@ async function runChange(
 }
 
 async function checkForUpdates() {
-  if (checking.value || countdown.value || state.value.view !== "loaded")
-    return;
+  if (checkUnavailable.value || state.value.view !== "loaded") return;
   const sources = new Map(
     state.value.overview.skills.map((skill) => [skill.name, skill.source])
   );
@@ -281,7 +283,7 @@ async function checkForUpdates() {
     };
   } finally {
     window.clearTimeout(progressTimer);
-    void refreshWait();
+    afterCheck();
   }
 }
 
@@ -290,7 +292,7 @@ const unsubscribe = bridge.onScheduledCheck((result) => {
   // snapshot, but report only the latest outcome when the dialog closes.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
-  void refreshWait();
+  afterCheck();
   updateCheck.value = {
     kind: "finished",
     manualSources:
@@ -717,22 +719,34 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <!-- Native disabled blurs the control on keyboard activation. -->
           <button
             type="button"
-            class="secondary-button"
+            class="secondary-button check-button"
             :disabled="working || !state.overview.skills.length"
-            :aria-disabled="checking || !!countdown || undefined"
+            :aria-disabled="checkUnavailable || undefined"
             @click="checkForUpdates"
           >
             <OutlineIcon
-              :name="countdown ? 'clock' : 'refresh'"
+              :name="wait.kind === 'waiting' ? 'clock' : 'refresh'"
               :class="{ spinning: showProgress }"
             />
-            <span class="check-label" :data-label="checkLabel">
-              <span v-if="countdown" aria-hidden="true">{{ countdown }}</span>
+            <span
+              class="check-label"
+              :data-label="checkLabel"
+              :data-countdown="countdownLabel(0)"
+            >
+              <span v-if="wait.kind === 'waiting'" aria-hidden="true">{{
+                wait.countdown
+              }}</span>
               <span
-                :class="{ 'visually-hidden': countdown }"
+                :class="{ 'visually-hidden': wait.kind === 'waiting' }"
                 aria-live="polite"
               >
-                {{ announcement ?? (showProgress ? "Checking…" : checkLabel) }}
+                {{
+                  wait.kind === "waiting"
+                    ? wait.announcement
+                    : showProgress
+                      ? "Checking…"
+                      : checkLabel
+                }}
               </span>
             </span>
           </button>
