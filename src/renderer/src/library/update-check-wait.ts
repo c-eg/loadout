@@ -2,7 +2,7 @@ import { onMounted, onUnmounted, shallowRef } from "vue";
 import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
-type GitHubWait = "anonymous" | "account";
+type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
 type CheckWait =
   | { kind: "pending" }
   | { kind: "ready" }
@@ -63,10 +63,8 @@ export function useUpdateCheckWait() {
           if (state.kind === "waiting")
             displayWait(
               state.retryAt,
-              state.reason === "github"
-                ? state.anonymous
-                  ? "anonymous"
-                  : "account"
+              state.reason === "github" || state.reason === "reserve"
+                ? { reason: state.reason, anonymous: state.anonymous }
                 : undefined
             );
           else displayWait(undefined);

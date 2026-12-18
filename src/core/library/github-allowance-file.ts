@@ -6,13 +6,29 @@ interface Allowance {
   limit?: number;
   remaining?: number;
   resetAt?: number;
+  estimateUntil?: number;
   retryAt?: number;
+  reserveUntil?: number;
   backoffMs?: number;
 }
 
 const minute = 60_000;
 const maxBackoff = 60 * minute;
 const lastDate = 8.64e15;
+const reserve = 5;
+
+function needsBatches(branches: number, key: string, limit?: number) {
+  return branches + reserve > (limit ?? (key ? 5000 : 60));
+}
+
+export class GitHubReserveError extends Error {
+  constructor(
+    readonly key: string,
+    readonly retryAt: number
+  ) {
+    super("Check paused to reserve five GitHub requests for other operations.");
+  }
+}
 
 export class GitHubRateLimitError extends Error {
   constructor(
@@ -54,7 +70,8 @@ async function limitMessage(response: Response) {
 
 function unexpired(entry: Allowance | undefined, time: number): Allowance {
   if (!entry) return {};
-  if (entry.resetAt !== undefined && entry.resetAt <= time)
+  const end = entry.resetAt ?? entry.estimateUntil;
+  if (end !== undefined && end <= time)
     return {
       limit: entry.limit,
       retryAt: entry.retryAt,
@@ -71,6 +88,7 @@ export function openGitHubAllowance(
 ) {
   // An empty key represents anonymous requests. Account keys never contain tokens.
   const entries = new Map<string, Allowance>();
+  const inFlight = new Map<string, number>();
   const loaded = readJsonFile<[string, Allowance][]>(path, [])
     .then((saved) => {
       for (const [key, value] of saved) {
@@ -79,7 +97,9 @@ export function openGitHubAllowance(
             limit: count(value.limit),
             remaining: count(value.remaining),
             resetAt: count(value.resetAt, lastDate),
+            estimateUntil: count(value.estimateUntil, lastDate),
             retryAt: count(value.retryAt, lastDate),
+            reserveUntil: count(value.reserveUntil, lastDate),
             backoffMs: count(value.backoffMs, maxBackoff),
           });
       }
@@ -88,16 +108,56 @@ export function openGitHubAllowance(
       /* A damaged cache must not prevent checking. */
     });
 
+  async function current() {
+    await loaded;
+    const status = await account.getGitHubStatus();
+    const key = status.kind === "signed-in" ? status.login.toLowerCase() : "";
+    return { ...unexpired(entries.get(key), now()), key, anonymous: !key };
+  }
+
   return {
-    async current() {
-      await loaded;
-      const status = await account.getGitHubStatus();
-      const key = status.kind === "signed-in" ? status.login.toLowerCase() : "";
-      return { ...unexpired(entries.get(key), now()), anonymous: !key };
+    current,
+    async preflight(branches: number) {
+      const { key, remaining, resetAt, estimateUntil, limit } = await current();
+      const end = resetAt ?? estimateUntil;
+      if (
+        !needsBatches(branches, key, limit) &&
+        remaining !== undefined &&
+        end &&
+        remaining < branches + reserve + (inFlight.get(key) ?? 0)
+      )
+        throw new GitHubReserveError(key, end);
     },
-    beforeRequest(login?: string) {
-      const retryAt = entries.get(login?.toLowerCase() ?? "")?.retryAt;
-      if (retryAt && retryAt > now()) throw new GitHubRateLimitError(retryAt);
+    async defer({ key, retryAt }: GitHubReserveError, branches: number) {
+      const entry = entries.get(key);
+      entries.set(key, { ...entry, reserveUntil: retryAt });
+      await guardWrite(() => writeJsonFileAtomically(path, [...entries]));
+      return needsBatches(branches, key, entry?.limit)
+        ? "oversized"
+        : "reserve";
+    },
+    beforeRequest(login: string | undefined, mode: "check" | "manual") {
+      const key = login?.toLowerCase() ?? "";
+      const time = now();
+      const { retryAt, remaining, resetAt, estimateUntil } = unexpired(
+        entries.get(key),
+        time
+      );
+      const end = resetAt ?? estimateUntil;
+      const pending = inFlight.get(key) ?? 0;
+      if (mode === "check") {
+        if (retryAt && retryAt > time) throw new GitHubRateLimitError(retryAt);
+        if (remaining !== undefined && end && remaining <= reserve + pending)
+          throw new GitHubReserveError(key, end);
+      }
+      // Count parallel downloads before dispatch. Only GitHub can tell us
+      // whether a conditional request actually used the allowance.
+      inFlight.set(key, pending + 1);
+      return () => {
+        const left = (inFlight.get(key) ?? 1) - 1;
+        if (left) inFlight.set(key, left);
+        else inFlight.delete(key);
+      };
     },
     async observe(
       response: Response,
@@ -130,6 +190,12 @@ export function openGitHubAllowance(
         resetAt !== undefined &&
         resetAt < previous.resetAt;
       const sameWindow = resetAt !== undefined && previous.resetAt === resetAt;
+      // Without a reported count, budget the GET unless it was a free
+      // authenticated revalidation. Never charge a raw file to REST.
+      const estimated =
+        previous.remaining === undefined || (login && status === 304)
+          ? previous.remaining
+          : Math.max(0, previous.remaining - 1);
       const next: Allowance =
         resource === "raw" || stale
           ? { ...previous }
@@ -140,12 +206,17 @@ export function openGitHubAllowance(
                 remaining !== undefined &&
                 previous.remaining !== undefined
                   ? Math.min(remaining, previous.remaining)
-                  : (remaining ?? previous.remaining),
-              resetAt: resetAt ?? previous.resetAt,
+                  : (remaining ?? estimated),
+              resetAt: resetAt && resetAt > time ? resetAt : previous.resetAt,
               retryAt: previous.retryAt,
+              reserveUntil: previous.reserveUntil,
               backoffMs: previous.backoffMs,
             };
       const reset = exhausted && resetAt && resetAt > time ? resetAt : 0;
+      // A count without a usable reset expires after a minute. Don't treat
+      // that estimate as a real window when the next response gives a reset.
+      if (next.remaining !== undefined && !next.resetAt)
+        next.estimateUntil = previous.estimateUntil ?? time + minute;
       if (limited) {
         const delay = count(
           (header(headers.get("retry-after")) ?? 0) * 1000,
@@ -168,6 +239,7 @@ export function openGitHubAllowance(
         if (reset) next.retryAt = Math.max(next.retryAt ?? 0, reset);
         if (
           remaining === undefined &&
+          next.remaining === previous.remaining &&
           limit === undefined &&
           resetAt === undefined &&
           !previous.backoffMs

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
+import { withAllowance } from "./testing/fake-github-account";
 import { filesIn } from "./testing/folder-files";
 import type { CoreEngine } from "./api";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
@@ -28,6 +29,41 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("reserves requests across simultaneous automatic blob downloads and leaves manual Update available", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    const files = { ...pdfToolsFiles, guide: "new" };
+    const { commitSha } = sandbox.github.publish("acme/tools", { files });
+    const { request } = sandbox.account;
+    let blobs = 0;
+    let remaining = 9;
+    sandbox.account.request = async (url, init) => {
+      if (url.includes("/git/blobs/")) blobs++;
+      const response = await request(url, init);
+      if (!url.includes("/repos/")) return response;
+      if (response.status === 304) return response;
+      return withAllowance(
+        response,
+        --remaining,
+        Math.floor(Date.now() / 1000) + 3600,
+        5000
+      );
+    };
+    const engine = await signIn();
+    await engine.setUpdateSettings({
+      frequency: "manual",
+      autoApplyUpdates: true,
+    });
+    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    expect(sandbox.github.branchRequests.at(-1)?.status).toBe(304);
+    expect(blobs).toBe(1);
+    expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe(
+      "available"
+    );
+    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    expect((await engine.listLibrarySkills())[0]?.source.commitSha).toBe(
+      commitSha
+    );
+  });
   it("restores each account's wait and the anonymous reset learned from a 304", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     vi.useFakeTimers({ toFake: ["Date"] });

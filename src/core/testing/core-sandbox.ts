@@ -15,6 +15,7 @@ import { createGitHubConnection } from "../sources/github-source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import { createFakeGitHubAccount } from "./fake-github-account";
+import { skillMarkdown } from "./skill-fixtures";
 import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 
 const aiToolConfigFolders = {
@@ -73,6 +74,31 @@ export async function previewOnlySkill(
     );
   }
   return skill;
+}
+
+export async function installTwoBranches(
+  sandbox: CoreSandbox,
+  engine: CoreEngine,
+  repository: string
+) {
+  for (const [defaultBranch, names] of [
+    ["main", ["alpha", "beta"]],
+    ["next", ["gamma"]],
+  ] as const) {
+    sandbox.github.publish(repository, {
+      defaultBranch,
+      files: Object.fromEntries(
+        names.map((name) => [
+          `${name}/SKILL.md`,
+          skillMarkdown(`name: ${name}\ndescription: Test Skill.`),
+        ])
+      ),
+    });
+    const { skills } = await engine.previewSource(repository);
+    await engine.installSkills(
+      skills.map(({ source }) => ({ source, targetIds: [] }))
+    );
+  }
 }
 
 export function delayBranchResponse(sandbox: CoreSandbox) {

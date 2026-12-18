@@ -23,7 +23,10 @@ interface UpdateHistoryJson {
 
 function readInterruption(value?: UpdateCheckInterruption) {
   if (
-    (value?.reason === "network" || value?.reason === "github") &&
+    (value?.reason === "network" ||
+      value?.reason === "github" ||
+      value?.reason === "reserve" ||
+      value?.reason === "oversized") &&
     Number.isFinite(value.retryAt) &&
     typeof value.manual === "boolean" &&
     Number.isSafeInteger(value.checked) &&

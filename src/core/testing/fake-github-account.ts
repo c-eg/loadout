@@ -3,6 +3,19 @@ import type { GitHubFetch } from "../sources/github-device-flow";
 
 import type { FakeGitHub } from "./fake-github";
 
+export function withAllowance(
+  response: Response,
+  remaining: number,
+  reset = 900,
+  limit = 60
+): Response {
+  const headers = new Headers(response.headers);
+  headers.set("X-RateLimit-Limit", String(limit));
+  headers.set("X-RateLimit-Remaining", String(remaining));
+  headers.set("X-RateLimit-Reset", String(reset));
+  return new Response(response.body, { status: response.status, headers });
+}
+
 export function createFakeGitHubAccount(
   { apiBaseUrl, rawBaseUrl }: FakeGitHub,
   clientId = "test-app"

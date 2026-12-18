@@ -65,7 +65,7 @@ it("backs off repeated secondary limits across restart without treating a permis
         status: 429,
         headers: {
           "Retry-After": "bad",
-          "X-RateLimit-Remaining": "3",
+          "X-RateLimit-Remaining": "6",
           "X-RateLimit-Reset": "800",
         },
       });
