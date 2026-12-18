@@ -20,7 +20,7 @@ Non-obvious constraints not explained by config files.
 3. Wait for every selected job to pass. Each runs on a fresh hosted desktop with temporary profiles and a local GitHub fixture. Linux uses Xvfb. If Linux fails, the run fails even if Windows passes. Fix the failure or start a separate Windows-only run.
 4. Under **Artifacts** on the successful run, download and extract **Loadout-Windows-x64** and, if selected, **Loadout-Linux-x64**. Each ZIP contains one download and its matching `.sha256` file. The workflow downloads each ZIP again and checks the extracted files against the tested build. Compare the extracted file's SHA-256 with the run summary before opening it.
 
-From a checkout with GitHub CLI, substitute the reviewed branch for `main`. Add `-f include_linux=true` to request both platforms. Use the run ID from the Actions URL in the download command.
+From a checkout with GitHub CLI, substitute the reviewed branch for `main`. Change `include_linux=false` to `include_linux=true` to request both platforms. Use the run ID from the Actions URL in the download command.
 
 ```sh
 gh workflow run package.yml --ref main -f include_linux=false

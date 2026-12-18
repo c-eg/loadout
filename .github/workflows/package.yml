@@ -18,12 +18,12 @@ permissions:
 
 jobs:
   package:
-    name: Verify ${{ matrix.platform }} x64
+    name: Verify x64 (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
-        platform: ${{ fromJSON(inputs.include_linux && '["Windows","Linux"]' || '["Windows"]') }}
-    runs-on: ${{ matrix.platform == 'Windows' && 'windows-latest' || 'ubuntu-24.04' }}
+        os: ${{ fromJSON(inputs.include_linux && '["windows-latest","ubuntu-24.04"]' || '["windows-latest"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -58,17 +58,18 @@ jobs:
         working-directory: dist
         run: |
           version=$(node -p "require('../package.json').version")
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            file="Loadout-$version-Windows-x64.exe"
-          else
-            file="Loadout-$version-linux-x86_64.AppImage"
-          fi
+          case "$RUNNER_OS" in
+            Windows) file="Loadout-$version-Windows-x64.exe" ;;
+            Linux) file="Loadout-$version-linux-x86_64.AppImage" ;;
+            *) exit 1 ;;
+          esac
           sha256sum --binary "$file" > "$file.sha256"
           echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "artifact=Loadout-$RUNNER_OS-x64" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: Loadout-${{ matrix.platform }}-x64
+          name: ${{ steps.download.outputs.artifact }}
           path: |
             dist/${{ steps.download.outputs.file }}
             dist/${{ steps.download.outputs.file }}.sha256
@@ -76,7 +77,7 @@ jobs:
           compression-level: 0
       - uses: actions/download-artifact@v8
         with:
-          name: Loadout-${{ matrix.platform }}-x64
+          name: ${{ steps.download.outputs.artifact }}
           path: downloaded
       - name: Verify the downloaded files against the tested build
         shell: bash
