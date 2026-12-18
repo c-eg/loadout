@@ -775,7 +775,9 @@ export function createCoreEngine({
     },
 
     async previewSource(sourceInput) {
-      const discovery = await sourceAdapter.discoverSkills(sourceInput);
+      const discovery = await sourceAdapter
+        .discoverSkills(sourceInput)
+        .finally(allowance.flush);
       return previewDiscoveredSkills(discovery, await libraryManifest.read());
     },
 
@@ -783,11 +785,15 @@ export function createCoreEngine({
       // Downloads can take minutes. Let Target choices and other Library
       // changes finish while waiting, then plan against the latest state.
       const downloads: DownloadedSkill[] = [];
-      for (const request of requests) {
-        downloads.push({
-          ...request,
-          ...(await downloadSkill(sourceAdapter, request.source)),
-        });
+      try {
+        for (const request of requests) {
+          downloads.push({
+            ...request,
+            ...(await downloadSkill(sourceAdapter, request.source)),
+          });
+        }
+      } finally {
+        await allowance.flush();
       }
       return runChangesSerially(async () => {
         const snapshot = await writableLibrarySnapshot();
@@ -851,17 +857,23 @@ export function createCoreEngine({
 
     async checkSkillForUpdate(skillName) {
       const { source } = await requireLibrarySkill(skillName);
-      return !!(await sourceAdapter.createUpdateCheck()(source));
+      return !!(await sourceAdapter
+        .createUpdateCheck()(source)
+        .finally(allowance.flush));
     },
 
     async getUpdateCheckState() {
       return (await libraryUpdates).getCheckState();
     },
     async checkForUpdates() {
-      return (await libraryUpdates).check("manual", applyUpdates);
+      return (await libraryUpdates)
+        .check("manual", applyUpdates)
+        .finally(allowance.flush);
     },
     async checkForUpdatesIfDue() {
-      return (await libraryUpdates).check("scheduled", applyUpdates);
+      return (await libraryUpdates)
+        .check("scheduled", applyUpdates)
+        .finally(allowance.flush);
     },
 
     async openSkillSource(skillName) {
@@ -880,7 +892,7 @@ export function createCoreEngine({
     },
 
     async updateSkills(requests) {
-      await applyUpdates(requests, "manual");
+      await applyUpdates(requests, "manual").finally(allowance.flush);
     },
 
     listLibrarySkills() {

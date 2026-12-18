@@ -13,14 +13,19 @@ export type SkillProgress = {
   source: SkillSource;
 } & (
   | { kind: "unchanged" | "applied" }
-  | { kind: "unavailable"; reason: string }
+  | { kind: "unavailable"; reason: string; account?: string }
   | { kind: "available" | "pending"; commitSha: string; treeSha: string }
 );
 
 function validProgress(entry: SkillProgress) {
   if (!entry) return false;
   const { name, source, kind } = entry;
-  if (kind === "unavailable" && typeof entry.reason !== "string") return false;
+  if (
+    kind === "unavailable" &&
+    (typeof entry.reason !== "string" ||
+      (entry.account !== undefined && typeof entry.account !== "string"))
+  )
+    return false;
   if (
     (kind === "available" || kind === "pending") &&
     (typeof entry.commitSha !== "string" || typeof entry.treeSha !== "string")

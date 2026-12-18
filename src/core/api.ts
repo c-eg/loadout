@@ -107,6 +107,7 @@ interface UpdateCheckOutcomes {
 
 export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
   kind: "completed";
+  resumed?: boolean;
 }
 
 export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };

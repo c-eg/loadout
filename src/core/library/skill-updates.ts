@@ -186,16 +186,24 @@ export async function createLibraryUpdates(
       skills,
       independent ? previous.scheduledProgress : previous?.progress
     );
-    const outstanding = skills.filter((skill) => !progress.has(skill.name));
+    // An earlier account may have lacked access to a private Source. Keep
+    // successful results and revisit access failures only on an actual check.
+    const budget = await allowance.current();
+    for (const [name, entry] of progress) {
+      if (entry.kind === "unavailable" && entry.account !== budget.key)
+        progress.delete(name);
+    }
+    const carried = new Set(progress.keys());
+    const outstanding = skills.filter((skill) => !carried.has(skill.name));
     let interruption: LastCheck["interruption"];
     const branches = new Set(
       outstanding.map(({ source }) => `${source.repository}/${source.branch}`)
     );
     try {
-      await allowance.preflight(branches.size);
-      async function lookup(skill: ManagedSkill, lookupSource: typeof check) {
+      allowance.preflight(budget, branches.size);
+      async function lookup(skill: ManagedSkill) {
         const { name, source } = skill;
-        const result = await lookupSource(source);
+        const result = await check(source);
         if (result) checked.set(name, { installed: source, result });
         else checked.delete(name);
         progress.set(
@@ -219,11 +227,12 @@ export async function createLibraryUpdates(
           source: skill.source,
           kind: "unavailable",
           reason: error.message,
+          account: budget.key,
         });
       }
       for (const skill of outstanding) {
         try {
-          await lookup(skill, check);
+          await lookup(skill);
         } catch (error) {
           recordFailure(skill, error);
         }
@@ -231,16 +240,16 @@ export async function createLibraryUpdates(
       // Commit one automatic update at a time so a later interruption can't
       // discard a window's work. Revalidate pending revisions across retries.
       if (autoApplyUpdates) {
-        const verify = checkAdapter.createUpdateCheck();
         for (const skill of skills) {
           const { name, source } = skill;
+          const pending = progress.get(name);
           if (
-            progress.get(name)?.kind !== "pending" ||
+            pending?.kind !== "pending" ||
             resultFor(skill)?.kind !== "available"
           )
             continue;
           try {
-            const update = await lookup(skill, verify);
+            const update = carried.has(name) ? await lookup(skill) : pending;
             if (!update) continue;
             const { commitSha, treeSha } = update;
             const applied = await autoApply(
@@ -260,6 +269,7 @@ export async function createLibraryUpdates(
       }
       const result: CompletedUpdateCheck = {
         kind: "completed",
+        ...(carried.size > 0 && { resumed: true }),
         ...outcomes(skills, progress),
       };
       completed = result.checked > 0;
@@ -269,7 +279,7 @@ export async function createLibraryUpdates(
       // but must not erase a previous batch or a committed automatic update.
       const reason =
         error instanceof GitHubReserveError
-          ? await allowance.defer(error, branches.size)
+          ? allowance.defer(error, branches.size)
           : error instanceof GitHubRateLimitError
             ? "github"
             : error instanceof SourceNetworkError

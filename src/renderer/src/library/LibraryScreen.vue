@@ -318,7 +318,7 @@ watch(
   () => {
     if (
       visibleFailure &&
-      visibleFailure.interruption.reason !== "network" &&
+      !checking.value &&
       visibleFailure.toast === getToast(checkToastId) &&
       wait.value.kind !== "pending"
     )
@@ -603,7 +603,13 @@ function showCheckResult(
     // A Skill may have been added or replaced while this check was running.
     notify({ id, kind: "info", message: "Update check finished." });
   } else {
-    notify({ id, kind: "success", message: "All Skills are up to date." });
+    notify({
+      id,
+      kind: "success",
+      message: result.resumed
+        ? "No updates found across all batches."
+        : "All Skills are up to date.",
+    });
   }
 }
 

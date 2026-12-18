@@ -14,6 +14,7 @@ import { useToasts, type Toast } from "./toasts";
 const { toast } = defineProps<{ toast: Toast }>();
 const { dismiss } = useToasts();
 function act(action: NonNullable<Toast["action"]>) {
+  if (action.disabled?.()) return;
   if (action.dismissOnRun !== false) dismiss(toast.id);
   action.run();
 }
@@ -103,7 +104,8 @@ watch(
           v-if="action"
           type="button"
           class="toast-action"
-          :disabled="action.disabled?.()"
+          :aria-disabled="action.disabled?.() || undefined"
+          :tabindex="action.disabled?.() ? -1 : undefined"
           @click="act(action)"
         >
           {{ action.label }}

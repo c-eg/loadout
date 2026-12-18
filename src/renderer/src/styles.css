@@ -1038,7 +1038,7 @@ h2 {
   text-decoration: underline;
 }
 
-.toast .toast-action:disabled {
+.toast .toast-action[aria-disabled="true"] {
   opacity: 0.65;
   cursor: default;
   text-decoration: none;

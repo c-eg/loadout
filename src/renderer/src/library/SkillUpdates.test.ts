@@ -83,7 +83,9 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
 async function verifyRetryRecovery() {
   const requests = sandbox.github.branchRequests.length;
   await returnAfter(10_000);
-  expect(await screen.findByRole("button", { name: "Retry" })).toBeEnabled();
+  expect(
+    await screen.findByRole("button", { name: "Retry" })
+  ).not.toHaveAttribute("aria-disabled", "true");
   await fireEvent.click(
     screen.getByRole("button", { name: "Dismiss notification" })
   );
@@ -175,8 +177,43 @@ describe("Library updates", () => {
     expect(
       screen.queryByRole("button", { name: "View affected Skills" })
     ).toBeNull();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Retry" })).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
   });
+  it("describes combined results when a week-old interrupted check finishes", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { request } = sandbox.account;
+    let offline = true;
+    sandbox.account.request = async (url, init) => {
+      if (offline && url.includes("/slides/branches/"))
+        throw new Error("Offline");
+      return request(url, init);
+    };
+    const engine = sandbox.launchEngine();
+    await engine.setUpdateSettings({
+      frequency: "manual",
+      autoApplyUpdates: false,
+    });
+    renderLoadout(engine);
+    await check(userEvent.setup());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Checked 1 of 2"
+    );
+    const before = sandbox.github.branchRequests.length;
+    offline = false;
+    sandbox.github.publish(repository, { files: revised });
+    await returnAfter(7 * 86_400_000);
+    await check(userEvent.setup());
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "No updates found across all batches."
+    );
+    expect(sandbox.github.branchRequests).toHaveLength(before + 1);
+  });
+
   it("keeps inspection and Retry together when an interrupted check has mixed results", async () => {
     const { reconnect } = await interruptMixedCheck();
     const first = renderLoadout(sandbox.launchEngine());
@@ -543,7 +580,7 @@ describe("Library updates", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect(await screen.findByText("Signed in as @octocat")).toBeVisible();
     const retry = await screen.findByRole("button", { name: "Retry" });
-    expect(retry).toBeEnabled();
+    expect(retry).not.toHaveAttribute("aria-disabled", "true");
     expect(
       screen.queryByRole("button", { name: "Sign in with GitHub" })
     ).toBeNull();
@@ -579,14 +616,17 @@ describe("Library updates", () => {
     );
     const retry = await screen.findByRole("button", { name: "Retry" });
     await returnAfter(9999);
-    expect(retry).toBeDisabled();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
     await returnAfter(1);
-    expect(retry).toBeEnabled();
+    expect(retry).not.toHaveAttribute("aria-disabled", "true");
+    expect(alert).toHaveTextContent(/you can retry now/i);
     expect(attempts).toBe(1);
-    await fireEvent.click(retry);
+    retry.focus();
+    await userEvent.setup().keyboard("{Enter}");
     expect(alert).toBeVisible();
     await waitFor(() => expect(alert).toHaveTextContent(/retry at 11:30:10/i));
-    expect(retry).toBeDisabled();
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
     await returnAfter(10_000);
     expect(attempts).toBe(2);
     await Promise.all([fireEvent.click(retry), fireEvent.click(retry)]);
@@ -597,6 +637,9 @@ describe("Library updates", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     expect(await screen.findByText("Check again in 1:00")).toBeVisible();
     expect(attempts).toBe(3);
+    expect(
+      screen.getByRole("button", { name: "Dismiss notification" })
+    ).toHaveFocus();
   });
 
   it("restores a manual interruption across restart without retrying on expiry, dismissal or focus", async () => {
@@ -635,9 +678,9 @@ describe("Library updates", () => {
     expect(await screen.findByText("Check again in 0:05")).toBeVisible();
     held.release();
     const retry = await screen.findByRole("button", { name: "Retry" });
-    expect(retry).toBeDisabled();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
     await returnAfter(5000);
-    expect(retry).toBeEnabled();
+    expect(retry).not.toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(
       screen.getByRole("button", { name: "Dismiss notification" })
     );

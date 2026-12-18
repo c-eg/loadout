@@ -615,6 +615,26 @@ test("explains a long GitHub wait on hover and focus without widening the check 
   }
 });
 
+test("keeps keyboard focus on Retry while a repeated check runs", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  github.simulateRateLimit(1);
+  await checkForUpdates(window);
+  const retry = window.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeEnabled();
+  const responses = gate();
+  github.pauseResponsesUntil(responses.waiting);
+  try {
+    await retry.press("Enter");
+    await expect(retry).toBeDisabled();
+    await waitForFontsAndFrame(window);
+    await expect(retry).toBeFocused();
+  } finally {
+    responses.release();
+  }
+});
+
 test("keeps a narrow Library steady throughout a delayed Skill Update Check", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   await expect(row.getByText("Missing")).toBeVisible();

@@ -377,8 +377,8 @@ it.each(triggers)(
       first === "scheduled" ? result : { kind: "skipped" }
     );
     expect(repeated).toEqual(result);
-    // One scan and one verification of the Source before download.
-    expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
+    // A fresh scan already resolved the revision for automatic download.
+    expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
     expect(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
     ).toEqual(revised);
@@ -386,7 +386,7 @@ it.each(triggers)(
     expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     now++;
     expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
-    expect(sandbox.github.branchRequests).toHaveLength(initial + 3);
+    expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
   }
 );
 

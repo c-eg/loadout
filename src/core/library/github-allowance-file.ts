@@ -100,8 +100,22 @@ export function openGitHubAllowance(
     return status.kind === "signed-in" ? status.login.toLowerCase() : "";
   }
 
-  function save() {
-    return guardWrite(() => writeJsonFileAtomically(path, [...entries]));
+  // Enforce each response immediately in memory. Coalesce the disk writes at
+  // the end of a check, discovery or download, including interrupted work.
+  let dirty = false;
+  let writing = Promise.resolve();
+  function flush() {
+    if (!dirty) return writing;
+    dirty = false;
+    writing = guardWrite(() =>
+      writeJsonFileAtomically(path, [...entries], {
+        retryDelaysMs: [20, 50, 100],
+      })
+    ).catch(() => {
+      // An unwritable cache must not fail Add Skill or Update. Try again later.
+      dirty = true;
+    });
+    return writing;
   }
 
   async function current() {
@@ -129,15 +143,15 @@ export function openGitHubAllowance(
 
   return {
     current,
-    async preflight(branches: number) {
-      const entry = await current();
+    flush,
+    preflight(entry: Awaited<ReturnType<typeof current>>, branches: number) {
       if (branches && !needsBatches(branches, entry.key, entry.limit))
         requireBudget(entry.key, entry, branches);
     },
-    async defer({ key }: GitHubReserveError, branches: number) {
+    defer({ key }: GitHubReserveError, branches: number) {
       const entry = entries.get(key);
       entries.set(key, { ...entry, deferred: true });
-      await save();
+      dirty = true;
       return needsBatches(branches, key, entry?.limit)
         ? "oversized"
         : "reserve";
@@ -149,7 +163,7 @@ export function openGitHubAllowance(
       const previous = entries.get(key);
       if (!previous?.backoffMs || (previous.retryAt ?? 0) > now()) return;
       entries.set(key, { ...previous, backoffMs: undefined });
-      await save();
+      dirty = true;
     },
     beforeRequest(login: string | undefined, mode: "check" | "manual") {
       const key = login?.toLowerCase() ?? "";
@@ -240,7 +254,7 @@ export function openGitHubAllowance(
       if (next.remaining !== undefined && !next.resetAt)
         next.estimateUntil = limited ? next.retryAt : time + minute;
       entries.set(key, next);
-      await save();
+      dirty = true;
       return limited ? next.retryAt : undefined;
     },
   };

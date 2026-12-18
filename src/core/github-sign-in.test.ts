@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { pdfToolsFiles } from "./testing/skill-fixtures";
+import { pdfToolsFiles, slidesFiles } from "./testing/skill-fixtures";
 import { withAllowance } from "./testing/fake-github-account";
 import { filesIn } from "./testing/folder-files";
 import type { CoreEngine } from "./api";
@@ -34,6 +34,33 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("rechecks a previously private Source on explicit retry after signing in", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish("acme/tools", {
+      files: pdfToolsFiles,
+      private: true,
+    });
+    const { request } = sandbox.account;
+    sandbox.account.request = (url, init) =>
+      url.includes("/slides/branches/")
+        ? Promise.resolve(new Response(null, { status: 429 }))
+        : request(url, init);
+    const engine = sandbox.launchEngine();
+    await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      interruption: { unavailable: 1 },
+    });
+    sandbox.account.request = request;
+    const before = sandbox.github.branchRequests.length;
+    const signedIn = await signIn();
+    expect(sandbox.github.branchRequests).toHaveLength(before);
+    expect(await signedIn.checkForUpdates()).toMatchObject({
+      checked: 2,
+      unavailable: 0,
+    });
+  });
+
   it("keeps a reserve wait with anonymous access and never retries on account changes", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const { request } = sandbox.account;
@@ -88,12 +115,13 @@ describe("GitHub Device Flow", () => {
       autoApplyUpdates: true,
     });
     await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
-    expect(sandbox.github.branchRequests.at(-1)?.status).toBe(304);
+    expect(sandbox.github.branchRequests.at(-1)?.status).toBe(200);
     expect(blobs).toBe(1);
     expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe(
       "available"
     );
     await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    expect(sandbox.github.branchRequests.at(-1)?.status).toBe(304);
     expect((await engine.listLibrarySkills())[0]?.source.commitSha).toBe(
       commitSha
     );
@@ -378,6 +406,33 @@ describe("GitHub Device Flow", () => {
       /GitHub couldn't find/
     );
   });
+  it("keeps Add Skill and manual Update working when the allowance cache cannot be written", async () => {
+    await mkdir(join(sandbox.dataDir, "github-allowance.json"), {
+      recursive: true,
+    });
+    const { request } = sandbox.account;
+    const reset = Math.floor(Date.now() / 1000) + 900;
+    sandbox.account.request = async (url, init) =>
+      withAllowance(await request(url, init), 5, reset);
+    const repository = "acme/tools";
+    sandbox.github.publish(repository, { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    await installPdfTools(engine, repository);
+    // The in-memory reserve must still apply even if the cache is unwritable.
+    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    const { commitSha } = sandbox.github.publish(repository, {
+      files: { ...pdfToolsFiles, guide: "new" },
+    });
+    sandbox.account.request = async (url, init) =>
+      withAllowance(await request(url, init), 40, reset);
+    const signedIn = await signIn();
+    expect(await signedIn.checkForUpdates()).toMatchObject({ available: 1 });
+    await signedIn.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    expect((await signedIn.listLibrarySkills())[0]?.source.commitSha).toBe(
+      commitSha
+    );
+  });
+
   it("invalidates a rejected credential even when the allowance cache cannot be written", async () => {
     await mkdir(join(sandbox.dataDir, "github-allowance.json"), {
       recursive: true,
