@@ -4,6 +4,7 @@
 // file directly from the screenshot script, so keep imports type-only and
 // avoid Playwright Test's `expect`, which needs the test runner.
 import type { Locator, Page } from "@playwright/test";
+import type { Appearance } from "../src/shared/loadout-bridge";
 
 /**
  * Tells the page its window regained focus, as when the user comes back from
@@ -59,6 +60,20 @@ export function openTargets(page: Page): Promise<void> {
 
 export function openSettings(page: Page): Promise<void> {
   return openScreen(page, "Settings", "Checking sign-in…");
+}
+
+/** Wait for the other choices to become available again after saving. */
+export async function setAppearance(
+  page: Page,
+  choice: Appearance
+): Promise<void> {
+  const group = page.getByRole("radiogroup", { name: "Appearance" });
+  await group.getByRole("radio", { name: choice }).check();
+  await group
+    .getByRole("radio", { disabled: true })
+    .first()
+    .waitFor({ state: "detached" });
+  await group.getByRole("radio", { name: choice, checked: true }).waitFor();
 }
 
 async function withPageStyle<T>(

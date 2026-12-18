@@ -6,6 +6,7 @@
   },
   "include": [
     "e2e/**/*.ts",
+    "src/renderer/src/env.d.ts",
     "src/core/**/*.ts",
     "src/shared/**/*.ts",
     "src/main/headless-mode.ts",

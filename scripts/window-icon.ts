@@ -12,7 +12,7 @@ export const windowIcon: Plugin = {
     const glyph = resolve("src/renderer/src/fold.svg");
     this.addWatchFile(glyph);
     const fold = await readFile(glyph, "utf8");
-    const tile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="512" height="512">
+    const tile = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="1024" height="1024">
       <defs>
         <linearGradient id="midnight" x2="0.35" y2="1">
           <stop stop-color="#253047"/>
