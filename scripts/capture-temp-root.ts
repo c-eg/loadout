@@ -18,14 +18,18 @@ async function makeFolder(folder: string) {
 /**
  * Creates `root` one folder at a time and lists the folders this call
  * created, innermost first. Parents are created only when missing, so walking
- * up never goes past an existing folder such as a share root.
+ * up never goes past an existing folder such as a share root. A filesystem
+ * root is never created here; mkdtemp reports one that is missing.
  */
 async function createRoot(root: string): Promise<string[]> {
+  const parent = dirname(root);
+  if (parent === root) {
+    return [];
+  }
   try {
     return (await makeFolder(root)) ? [root] : [];
   } catch (error) {
-    const parent = dirname(root);
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === root) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       throw error;
     }
     const created = await createRoot(parent);

@@ -79,9 +79,11 @@ describe("capture temp folders", () => {
       if (drive === undefined) {
         return;
       }
-      await expect(
-        createTempFolder("capture-", `${drive}:\\lt`)
-      ).rejects.toMatchObject({ code: "ENOENT" });
+      for (const root of [`${drive}:\\lt`, `${drive}:\\`]) {
+        await expect(createTempFolder("capture-", root)).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      }
     }
   );
 
