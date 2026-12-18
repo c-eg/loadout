@@ -1,0 +1,14 @@
+// Exercise the packaged startup branch in the regular Electron smoke suite.
+// Keep the fixture out of the app bundle and the native window off the desktop.
+const { app } = require("electron");
+
+app.setPath("appData", app.getPath("userData"));
+Object.defineProperty(app, "isPackaged", { value: true });
+app.once("ready", () => app.dock?.hide());
+app.on("browser-window-created", (_event, window) => {
+  window.webContents.setBackgroundThrottling(false);
+  window.show = () => {};
+});
+globalThis.fetch = async () => {
+  throw new Error("Unexpected network request in the packaged profile test.");
+};

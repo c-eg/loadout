@@ -52,11 +52,15 @@ interface SkillSourceJson {
   treeSha: string;
 }
 
+type PlacementKey = "targets" | "sandboxTargets";
+type PlacementsJson = Partial<Record<BuiltInTargetId, { contentHash: string }>>;
+
 interface ManagedSkillJson {
   description: string;
   source: SkillSourceJson;
   contentHash: string;
-  targets: Partial<Record<BuiltInTargetId, { contentHash: string }>>;
+  targets: PlacementsJson;
+  sandboxTargets?: PlacementsJson;
 }
 
 interface LibraryManifestJson {
@@ -75,12 +79,18 @@ function toSkillSource(json: SkillSourceJson): SkillSource {
   return { repository, url, path, branch, commitSha, treeSha };
 }
 
-function toManagedSkillJson(skill: ManagedSkill): ManagedSkillJson {
+function toManagedSkillJson(
+  skill: ManagedSkill,
+  key: PlacementKey,
+  previous: ManagedSkillJson | undefined
+): ManagedSkillJson {
   return {
+    targets: {},
+    ...previous,
     description: skill.description,
     source: toSkillSourceJson(skill.source),
     contentHash: skill.contentHash,
-    targets: Object.fromEntries(
+    [key]: Object.fromEntries(
       skill.placements.map(({ targetId, contentHash }) => [
         targetId,
         { contentHash },
@@ -89,8 +99,12 @@ function toManagedSkillJson(skill: ManagedSkill): ManagedSkillJson {
   };
 }
 
-function toManagedSkill(name: string, json: ManagedSkillJson): ManagedSkill {
-  const placements = Object.entries(json.targets).flatMap(
+function toManagedSkill(
+  name: string,
+  json: ManagedSkillJson,
+  key: PlacementKey
+): ManagedSkill {
+  const placements = Object.entries(json[key] ?? {}).flatMap(
     ([targetId, placed]) =>
       placed
         ? [
@@ -110,9 +124,12 @@ function toManagedSkill(name: string, json: ManagedSkillJson): ManagedSkill {
   };
 }
 
-function toLibraryManifest(json: LibraryManifestJson): LibraryManifest {
+function toLibraryManifest(
+  json: LibraryManifestJson,
+  key: PlacementKey
+): LibraryManifest {
   const skills = Object.entries(json.skills)
-    .map(([name, skill]) => toManagedSkill(name, skill))
+    .map(([name, skill]) => toManagedSkill(name, skill, key))
     .toSorted((a, b) => (a.name < b.name ? -1 : 1));
   return {
     listSkills: () => skills,
@@ -120,7 +137,12 @@ function toLibraryManifest(json: LibraryManifestJson): LibraryManifest {
   };
 }
 
-export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
+export function openLibraryManifestFile(
+  filePath: string,
+  scope: "sandbox" | "real"
+): LibraryManifestFile {
+  // A sandbox placement never grants permission to change a real copy (or vice versa).
+  const key = scope === "sandbox" ? "sandboxTargets" : "targets";
   const runSerially = createSerialQueue();
 
   const readManifestJson = () =>
@@ -141,13 +163,16 @@ export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
 
   return {
     async read() {
-      return toLibraryManifest(await readManifestJson());
+      return toLibraryManifest(await readManifestJson(), key);
     },
     saveSkills(saved) {
       return updateSkills((skills) => ({
         ...skills,
         ...Object.fromEntries(
-          saved.map((skill) => [skill.name, toManagedSkillJson(skill)])
+          saved.map((skill) => [
+            skill.name,
+            toManagedSkillJson(skill, key, skills[skill.name]),
+          ])
         ),
       }));
     },
@@ -157,8 +182,8 @@ export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
         if (!skill) {
           return skills;
         }
-        const targets = { ...skill.targets, [targetId]: { contentHash } };
-        return { ...skills, [skillName]: { ...skill, targets } };
+        const targets = { ...skill[key], [targetId]: { contentHash } };
+        return { ...skills, [skillName]: { ...skill, [key]: targets } };
       });
     },
     removePlacement(skillName, targetId) {
@@ -167,8 +192,8 @@ export function openLibraryManifestFile(filePath: string): LibraryManifestFile {
         if (!skill) {
           return skills;
         }
-        const { [targetId]: _removed, ...targets } = skill.targets;
-        return { ...skills, [skillName]: { ...skill, targets } };
+        const { [targetId]: _removed, ...targets } = skill[key] ?? {};
+        return { ...skills, [skillName]: { ...skill, [key]: targets } };
       });
     },
     removeSkill(skillName) {

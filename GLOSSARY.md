@@ -14,6 +14,16 @@ _Avoid_: Update (when ambiguous), self-update
 A downloaded **App Update** awaiting the user's explicit approval to restart Loadout and install it.
 _Avoid_: Scheduled update, queued update
 
+### Profiles
+
+**Development profile**
+
+The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile.
+
+**Sandboxed Skills Folder**
+
+A **Skills Folder** in the development sandbox where Loadout places copies for a detected **AI Tool** by default. Developers can opt in to that tool's real folder for a launch.
+
 ### Skills
 
 **Skill**:

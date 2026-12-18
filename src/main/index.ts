@@ -1,3 +1,4 @@
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { app, BrowserWindow, clipboard, Menu, shell } from "electron";
@@ -24,6 +25,20 @@ import { withWindowAppearance } from "./window-appearance";
 import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
 import { windowIconFileName } from "./window-icon";
 import { registerWindowUpdateChecks } from "./window-update-checks";
+
+// Select the profile before Electron starts its session. The old source
+// profile was "loadout", including on case-insensitive filesystems.
+const profileRoot =
+  !app.isPackaged && app.commandLine.hasSwitch("user-data-dir")
+    ? app.getPath("userData")
+    : app.getPath("appData");
+const dataDir = join(
+  profileRoot,
+  app.isPackaged ? "Loadout Desktop" : "Loadout Development"
+);
+mkdirSync(dataDir, { recursive: true });
+app.setPath("userData", dataDir);
+app.setPath("sessionData", dataDir);
 
 const osFileManager: FileManager = {
   async openFolder(folder) {
@@ -179,10 +194,13 @@ void app.whenReady().then(async () => {
       applicationMenuTemplate(platform, { developerTools: !app.isPackaged })
     )
   );
-  const dataDir = app.getPath("userData");
+  const host = currentHostEnvironment();
+  if (!app.isPackaged && process.env.LOADOUT_REAL_TARGETS !== "1") {
+    host.sandboxTargetsDir = join(profileRoot, "Loadout Development Targets");
+  }
   const core = createCoreEngine({
     dataDir,
-    host: currentHostEnvironment(),
+    host,
     ...createGitHubConnection({
       ...gitHubEndpointOverrides(),
       signIn: {

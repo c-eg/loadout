@@ -5,6 +5,7 @@ export interface HostEnvironment {
   platform: NodeJS.Platform;
   homeDir: string;
   env: Readonly<Record<string, string | undefined>>;
+  sandboxTargetsDir?: string;
 }
 
 export function currentHostEnvironment(): HostEnvironment {

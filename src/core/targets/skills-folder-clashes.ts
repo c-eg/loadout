@@ -28,6 +28,7 @@ interface ResolvedTargetFolder {
   id: BuiltInTargetId;
   name: string;
   location: FolderLocation;
+  realSkillsFolder?: FolderLocation;
   activeEnvVar?: SkillsFolderEnvVar;
 }
 
@@ -194,6 +195,51 @@ function sharedDisplayFolderByLocation(
     target.location.displayPath;
 }
 
+async function sandboxClashCheck(
+  sandboxDir: string,
+  targets: readonly ResolvedTargetFolder[],
+  resolver: FolderLocationResolver
+) {
+  const { paths } = resolver;
+  // A link replacing the sandbox itself must not move the boundary.
+  const parent = await resolver.resolve(paths.dirname(sandboxDir));
+  const root = resolver.toLexicalKey(
+    paths.join(parent.realKey, paths.basename(sandboxDir))
+  );
+  const realFolders = targets.flatMap(
+    (target) => target.realSkillsFolder ?? []
+  );
+
+  return ({
+    name,
+    location,
+  }: ResolvedTargetFolder): TargetPause | undefined => {
+    const outside = !isKeyInside(
+      root,
+      resolver.toLexicalKey(location.realKey),
+      paths
+    );
+    const overlap = realFolders.find((folder) =>
+      keysOverlap(folder.realKey, location.realKey, paths)
+    );
+    if (!outside && !overlap) return;
+
+    const folder = overlap?.displayPath ?? location.displayPath;
+    return {
+      kind: "sandbox-folder-clash",
+      otherTargets: [],
+      sharedFolder: folder,
+      ...pauseExplanation(
+        overlap
+          ? `${name}'s sandbox folder overlaps a real Skills Folder (`
+          : `${name}'s Skills Folder points outside the development sandbox (`,
+        { path: folder },
+        "). Check folder links and AI tool settings before using this Target."
+      ),
+    };
+  };
+}
+
 export async function detectSkillsFolderClashes(
   targets: readonly ResolvedBuiltInTarget[],
   host: HostEnvironment,
@@ -203,22 +249,41 @@ export async function detectSkillsFolderClashes(
   const dataFolder = await resolver.resolve(dataDir);
   const resolvedTargets: ResolvedTargetFolder[] = await Promise.all(
     targets.map(async (target) => {
-      const location = await resolver.resolve(target.paths.skillsFolder);
+      const [location, realSkillsFolder] = await Promise.all([
+        resolver.resolve(target.paths.skillsFolder),
+        target.paths.realSkillsFolder
+          ? resolver.resolve(target.paths.realSkillsFolder)
+          : undefined,
+      ]);
       const activeEnvVar = resolveActiveEnvVar(target, location, resolver);
       return {
         id: target.preset.id,
         name: target.preset.name,
         location,
+        realSkillsFolder,
         ...(activeEnvVar ? { activeEnvVar } : {}),
       };
     })
   );
 
+  const sandboxClash = host.sandboxTargetsDir
+    ? await sandboxClashCheck(host.sandboxTargetsDir, resolvedTargets, resolver)
+    : undefined;
   const sharedDisplayFolderFor = sharedDisplayFolderByLocation(resolvedTargets);
   const clashes = new Map<BuiltInTargetId, TargetPause>();
 
   for (const target of resolvedTargets) {
+    // A Library-only install also writes to a real Skills Folder if it
+    // points into the profile, even when all Target copies are sandboxed.
+    const realDataClash =
+      target.realSkillsFolder &&
+      keysOverlap(
+        target.realSkillsFolder.realKey,
+        dataFolder.realKey,
+        resolver.paths
+      );
     if (
+      realDataClash ||
       keysOverlap(target.location.realKey, dataFolder.realKey, resolver.paths)
     ) {
       clashes.set(target.id, {
@@ -226,7 +291,7 @@ export async function detectSkillsFolderClashes(
         otherTargets: [],
         sharedFolder: dataFolder.displayPath,
         ...pauseExplanation(
-          `${target.name}'s Skills Folder overlaps Loadout's data folder (`,
+          `${target.name}'s ${realDataClash ? "real " : ""}Skills Folder overlaps Loadout's data folder (`,
           { path: dataFolder.displayPath },
           "). Point the Skills Folder elsewhere before changing the Library."
         ),
@@ -262,6 +327,8 @@ export async function detectSkillsFolderClashes(
     }
 
     if (overlaps.length === 0) {
+      const pause = sandboxClash?.(target);
+      if (pause) clashes.set(target.id, pause);
       continue;
     }
 
