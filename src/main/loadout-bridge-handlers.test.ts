@@ -115,7 +115,7 @@ describe("Loadout bridge over IPC", () => {
     expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const response = delayBranchResponse(sandbox);
-    const reopened = sandbox.launchEngine();
+    const reopened = sandbox.launchEngine(undefined, () => 1_000);
     openWindow({ ...echoingEngine(), ...reopened });
     const scheduled = reopened.checkForUpdatesIfDue();
     await response.started;
@@ -124,8 +124,20 @@ describe("Loadout bridge over IPC", () => {
     response.release();
     await scheduled;
     expect(state).toEqual({ kind: "running" });
-    expect(await manual).toEqual({ kind: "completed" });
-    expect(await renderer.getUpdateCheckState()).toEqual({ kind: "idle" });
+    expect(await manual).toMatchObject({
+      kind: "completed",
+      checked: 1,
+      applied: 0,
+      available: 0,
+      unavailable: 0,
+      skills: [{ name: "pdf-tools", source: { repository: "acme/tools" } }],
+    });
+    expect(await renderer.getUpdateCheckState()).toEqual({
+      kind: "waiting",
+      reason: "cooldown",
+      retryAt: 61_000,
+    });
+    expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
   });
 
   it("opens only the Managed Skill's GitHub Source through the preload", async () => {
@@ -237,10 +249,7 @@ describe("Loadout bridge over IPC", () => {
     const failure = { kind: "error", message: "Offline" } as const;
     preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
     unsubscribe();
-    preload.events.get(scheduledCheckFinished)?.(
-      { sender: "main" },
-      { kind: "checked" }
-    );
+    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
     expect(feedback.mock.calls).toEqual([[failure]]);
   });
 

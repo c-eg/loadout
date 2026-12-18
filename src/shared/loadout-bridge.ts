@@ -1,11 +1,11 @@
-import type { CoreEngine } from "../core/api";
+import type { CompletedUpdateCheck, CoreEngine } from "../core/api";
 import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
 
 export const scheduledCheckFinished = "loadout:scheduled-check-finished";
 export type ScheduledCheckResult =
-  { kind: "checked" } | { kind: "error"; message: string };
+  CompletedUpdateCheck | { kind: "error"; message: string };
 
 export interface LoadoutOperations extends Omit<
   CoreEngine,

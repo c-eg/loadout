@@ -6,6 +6,7 @@ import { hasAvailableUpdate, hasDrift } from "./skill-status";
 
 const props = defineProps<{
   skills: LibrarySkill[];
+  affectedSkills?: LibrarySkill[];
   enabledTargets: Target[];
   busy: boolean;
 }>();
@@ -45,7 +46,25 @@ const groups = computed(() => {
     ),
   };
 });
-const visibleSkills = computed(() => groups.value[status.value]);
+const visibleSkills = computed(
+  () => props.affectedSkills ?? groups.value[status.value]
+);
+// Keep original rows mounted so the control that led to the toast can
+// receive focus again. Put hidden rows last to preserve the list dividers.
+const affected = computed(() => new Set(props.affectedSkills));
+const renderedSkills = computed(() => {
+  const filtered = groups.value[status.value];
+  if (!props.affectedSkills) return filtered;
+  return [
+    ...props.affectedSkills,
+    ...filtered.filter((skill) => !affected.value.has(skill)),
+  ];
+});
+const expandedDuringInspection = reactive(new Set<string>());
+function expandAffected(skills: LibrarySkill[]) {
+  expandedDuringInspection.clear();
+  for (const skill of skills) expandedDuringInspection.add(skill.name);
+}
 const rows = useTemplateRef("rows");
 const clearButton = useTemplateRef("clearButton");
 // Disabling a row action while it runs can blur it before its row disappears.
@@ -63,6 +82,9 @@ watch(
 );
 
 const expanded = reactive(new Set<string>());
+const activeExpansion = computed(() =>
+  props.affectedSkills ? expandedDuringInspection : expanded
+);
 watch(
   () => props.skills,
   (skills) => {
@@ -75,12 +97,12 @@ watch(
 const allExpanded = computed(
   () =>
     visibleSkills.value.length > 0 &&
-    visibleSkills.value.every((skill) => expanded.has(skill.name))
+    visibleSkills.value.every((skill) => activeExpansion.value.has(skill.name))
 );
 
 function setExpanded(name: string, open: boolean) {
-  if (open) expanded.add(name);
-  else expanded.delete(name);
+  if (open) activeExpansion.value.add(name);
+  else activeExpansion.value.delete(name);
 }
 
 function toggleAll() {
@@ -104,12 +126,20 @@ function clearFilters() {
   search.value?.focus();
 }
 
-defineExpose({ resetFilters });
+function focusSearch() {
+  search.value?.focus({ preventScroll: true });
+}
+defineExpose({ resetFilters, focusSearch, expandAffected });
 </script>
 
 <template>
   <div class="managed-skill-list">
-    <div class="library-filters" role="group" aria-label="Library filters">
+    <div
+      v-show="!affectedSkills"
+      class="library-filters"
+      role="group"
+      aria-label="Library filters"
+    >
       <div class="library-filter-row">
         <div class="library-search">
           <OutlineIcon name="search" />
@@ -167,11 +197,16 @@ defineExpose({ resetFilters });
       class="skill-list"
       aria-label="Skills"
     >
-      <template v-for="skill in visibleSkills" :key="skill.name">
+      <template v-for="skill in renderedSkills" :key="skill.name">
         <slot
           :skill="skill"
+          :shown="!affectedSkills || affected.has(skill)"
           :enabled-targets="enabledTargets"
-          :expanded="expanded.has(skill.name)"
+          :expanded="
+            affected.has(skill)
+              ? expandedDuringInspection.has(skill.name)
+              : expanded.has(skill.name)
+          "
           :set-expanded="setExpanded"
         />
       </template>

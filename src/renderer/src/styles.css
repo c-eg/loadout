@@ -370,6 +370,10 @@ h2 {
   scrollbar-gutter: stable;
 }
 
+.app-content[data-screen="library"] {
+  padding-bottom: var(--library-scroll-room);
+}
+
 /* Reserve room for the stack only while a warning or error persists. */
 .app-shell:has(.toast:is([data-kind="warning"], [data-kind="error"]))
   .app-content {
@@ -975,6 +979,8 @@ h2 {
 
 .toasts {
   position: fixed;
+  /* Keep actions clickable even when a tooltip cannot fit at high zoom. */
+  z-index: 3;
   bottom: var(--toast-inset);
   right: var(--toast-inset);
   width: min(360px, 100% - 32px);
@@ -1026,15 +1032,82 @@ h2 {
 }
 
 .toast .toast-action {
-  margin: 6px 0 0;
+  margin: 6px 12px 0 0;
   padding: 0;
   font-weight: 600;
   text-decoration: underline;
 }
 
+.toast .toast-action[aria-disabled="true"] {
+  opacity: 0.65;
+  cursor: default;
+  text-decoration: none;
+}
+
+.check-control {
+  anchor-name: --check-control;
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.check-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+#github-wait {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  inset: 100% 0 auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 8px rgb(0 0 0 / 12%);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.check-control:is(:hover, :focus-within) #github-wait {
+  display: block;
+}
+
+/* While the interruption is visible, try above the button if the explanation
+   would overlap the notification below it. */
+.app-shell:has(.toast[data-kind="error"]) #github-wait {
+  position: fixed;
+  position-anchor: --check-control;
+  position-area: bottom;
+  inset: auto;
+  width: anchor-size(width);
+  margin-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+  position-try-fallbacks: --above-check;
+  position-visibility: anchors-visible;
+}
+
+@position-try --above-check {
+  position-area: top;
+  margin: var(--top-bar-height) 0 0;
+}
+
+@media (max-width: 300px) {
+  .app-content[data-screen="library"] .app-main {
+    padding-inline: 8px;
+  }
+
+  .library-actions button {
+    max-width: 100%;
+    padding-inline: 4px;
+    overflow-wrap: anywhere;
+  }
+}
+
 .check-label {
   display: grid;
   place-items: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .check-label::before {
@@ -1042,7 +1115,13 @@ h2 {
   visibility: hidden;
 }
 
+.check-label::after {
+  content: attr(data-countdown);
+  visibility: hidden;
+}
+
 .check-label::before,
+.check-label::after,
 .check-label > span {
   grid-area: 1 / 1;
 }
@@ -1634,7 +1713,11 @@ h2 {
 }
 
 @media (max-width: 520px) {
-  .library-actions .icon {
+  .library-actions button {
+    padding-inline: min(2.5vw, 12px);
+  }
+
+  .library-actions button:not(.check-button) .icon {
     display: none;
   }
 }

@@ -1,21 +1,97 @@
-import type { SkillSource } from "../api";
+import type { SkillSource, UpdateCheckInterruption } from "../api";
 import type { SourceUpdate } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import { checkCooldownMs } from "./skill-updates";
 
 interface CheckedRevision {
   installed: SkillSource;
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
-export interface LastCheck {
-  at: number;
-  outcome: "completed" | "retry";
+export type SkillProgress = {
+  name: string;
+  source: SkillSource;
+} & (
+  | { kind: "unchanged" | "applied" }
+  | { kind: "unavailable"; reason: string; account?: string }
+  | { kind: "available" | "pending"; commitSha: string; treeSha: string }
+);
+
+function validProgress(entry: SkillProgress) {
+  if (!entry) return false;
+  const { name, source, kind } = entry;
+  if (
+    kind === "unavailable" &&
+    (typeof entry.reason !== "string" ||
+      (entry.account !== undefined && typeof entry.account !== "string"))
+  )
+    return false;
+  if (
+    (kind === "available" || kind === "pending") &&
+    (typeof entry.commitSha !== "string" || typeof entry.treeSha !== "string")
+  )
+    return false;
+  return (
+    typeof name === "string" &&
+    ["unchanged", "available", "pending", "applied", "unavailable"].includes(
+      kind
+    ) &&
+    typeof source?.repository === "string" &&
+    typeof source.path === "string" &&
+    typeof source.branch === "string" &&
+    typeof source.commitSha === "string" &&
+    typeof source.treeSha === "string"
+  );
 }
+
+type SavedInterruption = Pick<
+  UpdateCheckInterruption,
+  "reason" | "retryAt" | "manual" | "checked" | "total"
+> & { progress: SkillProgress[]; scheduledProgress?: SkillProgress[] };
+
+export type LastCheck = {
+  at: number;
+  interruption?: SavedInterruption;
+} & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
   retry?: boolean;
+  cooldownUntil?: number;
+  interruption?: SavedInterruption;
   revisions: [string, CheckedRevision][];
+}
+
+function readProgress(entries?: SkillProgress[]) {
+  return Array.isArray(entries) && entries.every(validProgress) ? entries : [];
+}
+
+function readInterruption(value?: SavedInterruption) {
+  if (
+    (value?.reason === "network" ||
+      value?.reason === "failed" ||
+      value?.reason === "github" ||
+      value?.reason === "reserve" ||
+      value?.reason === "oversized") &&
+    Number.isFinite(value.retryAt) &&
+    typeof value.manual === "boolean" &&
+    Number.isSafeInteger(value.checked) &&
+    Number.isSafeInteger(value.total) &&
+    value.checked >= 0 &&
+    value.checked <= value.total
+  ) {
+    const { reason, retryAt, manual, checked, total } = value;
+    return {
+      reason,
+      retryAt,
+      manual,
+      checked,
+      total,
+      progress: readProgress(value.progress),
+      scheduledProgress:
+        value.scheduledProgress && readProgress(value.scheduledProgress),
+    };
+  }
 }
 
 function validRevision([name, { installed, result }]: [
@@ -50,10 +126,17 @@ export function openUpdateHistoryFile(path: string) {
           Number.isFinite(saved.lastCheckedAt) &&
           saved.revisions.every(validRevision)
         ) {
-          const lastCheck: LastCheck = {
-            at: saved.lastCheckedAt,
-            outcome: saved.retry === true ? "retry" : "completed",
-          };
+          const at = saved.lastCheckedAt;
+          // Keep revisions from older histories or a damaged deadline.
+          const cooldownUntil =
+            saved.cooldownUntil === at + checkCooldownMs
+              ? saved.cooldownUntil
+              : undefined;
+          const interruption = readInterruption(saved.interruption);
+          const lastCheck: LastCheck =
+            saved.retry === true
+              ? { at, outcome: "retry", interruption }
+              : { at, outcome: "completed", cooldownUntil, interruption };
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -74,6 +157,11 @@ export function openUpdateHistoryFile(path: string) {
       await writeJsonFileAtomically(path, {
         lastCheckedAt: lastCheck.at,
         retry: lastCheck.outcome === "retry",
+        cooldownUntil:
+          lastCheck.outcome === "completed"
+            ? lastCheck.cooldownUntil
+            : undefined,
+        interruption: lastCheck.interruption,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },

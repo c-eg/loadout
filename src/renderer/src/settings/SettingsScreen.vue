@@ -11,9 +11,12 @@ import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { focusScreenHeading } from "../screen-heading";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
+const emit = defineEmits<{ accountChanged: [] }>();
+const gitHubHeading = useTemplateRef("gitHubHeading");
 const bridge = useLoadoutBridge();
 const appearancePanel = useTemplateRef("appearancePanel");
 const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
@@ -33,7 +36,11 @@ async function update(operation: () => Promise<State>) {
   try {
     const status = await operation();
     if (current !== revision) return;
+    const changed =
+      state.value.kind === "signing-out" ||
+      (state.value.kind === "signed-in") !== (status.kind === "signed-in");
     state.value = status;
+    if (changed) emit("accountChanged");
     if (status.kind === "pending") {
       timer = window.setTimeout(
         () => void update(bridge.pollGitHubSignIn),
@@ -47,6 +54,7 @@ async function update(operation: () => Promise<State>) {
     }
   } catch (error) {
     if (current !== revision) return;
+    if (state.value.kind === "signing-out") emit("accountChanged");
     state.value = {
       kind:
         state.value.kind === "signing-out" ? "storage-error" : "unavailable",
@@ -65,7 +73,16 @@ function revisit() {
   appearancePanel.value?.reload();
   updateSettingsPanel.value?.reload();
 }
-defineExpose({ revisit });
+function signInFromLibrary() {
+  focusScreenHeading(gitHubHeading.value);
+  if (
+    ["signed-out", "reauthorize", "cancelled", "denied", "expired"].includes(
+      state.value.kind
+    )
+  )
+    start();
+}
+defineExpose({ revisit, signInFromLibrary });
 
 onMounted(() => {
   window.addEventListener("focus", refreshAccount);
@@ -140,7 +157,7 @@ function openGitHub() {
     <AppearancePanel ref="appearancePanel" />
     <UpdateSettingsPanel ref="updateSettingsPanel" />
     <section class="settings-panel" aria-labelledby="github-heading">
-      <h2 id="github-heading">GitHub</h2>
+      <h2 ref="gitHubHeading" id="github-heading">GitHub</h2>
       <LoadingSkeleton v-if="state.kind === 'loading'" shape="github"
         >Checking sign-in…</LoadingSkeleton
       >

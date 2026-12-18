@@ -323,8 +323,8 @@ export async function signInWithGitHub(page: Page): Promise<void> {
 }
 
 /**
- * Checks every Library Skill for updates and waits until the Library has
- * reloaded with the results.
+ * Wait for a fresh visible result. A successful check leaves the button
+ * unavailable until the cooldown expires.
  */
 export async function checkForUpdates(page: Page): Promise<void> {
   const notifications = page.getByRole("region", { name: "Notifications" });
@@ -333,5 +333,8 @@ export async function checkForUpdates(page: Page): Promise<void> {
   });
   if (await dismiss.isVisible()) await dismiss.click();
   await page.getByRole("button", { name: "Check for Updates" }).click();
-  await notifications.getByRole("status").waitFor();
+  await notifications
+    .getByRole("status")
+    .or(notifications.getByRole("alert"))
+    .waitFor();
 }

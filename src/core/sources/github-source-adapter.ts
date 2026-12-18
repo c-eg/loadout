@@ -1,3 +1,8 @@
+import {
+  GitHubRateLimitError,
+  type GitHubAllowance,
+} from "../library/github-allowance-file";
+import { readGitHubObservation } from "./github-rate-limit";
 import { messageOf } from "../../shared/error-message";
 import { describeSourceLocation } from "../../shared/source-location";
 import type { LinkedSource, SkillSource } from "../api";
@@ -11,7 +16,7 @@ import { inspectSkill } from "../skills/skill-inspector";
 import { parseGitHubSourceLink } from "./github-source-link";
 import type { GitHubFetch } from "./github-device-flow";
 import type { Credential } from "./github-credentials";
-import { SourceUnavailableError } from "./source-adapter";
+import { SourceNetworkError, SourceUnavailableError } from "./source-adapter";
 import {
   createGitHubSession,
   GitHubAuthorizationError,
@@ -127,22 +132,23 @@ async function send(
         { cause: error }
       );
     }
-    throw new Error(
-      "GitHub couldn't be reached. Check your internet connection and try again.",
-      { cause: error }
-    );
+    return unreachable(error);
   }
 }
 
-function isRateLimited(response: Response): boolean {
-  return (
-    response.status === 429 ||
-    (response.status === 403 &&
-      (response.headers.get("x-ratelimit-remaining") === "0" ||
-        response.headers.has("retry-after")))
+function unreachable(cause: unknown): never {
+  throw new SourceNetworkError(
+    "GitHub couldn't be reached. Check your internet connection and try again.",
+    { cause }
   );
 }
 
+async function readJson<T>(response: Response): Promise<T> {
+  // The connection can still fail after headers arrive. Keep malformed JSON
+  // separate from a transport interruption.
+  const body = await response.text().catch(unreachable);
+  return JSON.parse(body) as T;
+}
 function unexpectedResponseError(
   response: Response,
   unavailableMessage?: string
@@ -181,14 +187,35 @@ const maxConcurrentDownloads = 6;
 
 async function downloadInBatches<T, R>(
   queue: T[],
-  download: (item: T) => Promise<R>
+  download: (item: T) => Promise<R>,
+  mode: "check" | "manual" = "manual"
 ) {
   const results: R[] = [];
   // Discovery may enqueue more folders while the current batch is running.
   for (let start = 0; start < queue.length;) {
     const batch = queue.slice(start, start + maxConcurrentDownloads);
     start += batch.length;
-    results.push(...(await Promise.all(batch.map(download))));
+    const pending = batch.map(download);
+    try {
+      results.push(...(await Promise.all(pending)));
+    } catch (error) {
+      if (mode === "check") {
+        // A missing file must not hide a later limit or interruption from
+        // another request already in flight.
+        const failures = (await Promise.allSettled(pending)).filter(
+          (item) => item.status === "rejected"
+        );
+        const interruption =
+          failures.find(
+            ({ reason }) => reason instanceof GitHubRateLimitError
+          ) ??
+          failures.find(
+            ({ reason }) => !(reason instanceof SourceUnavailableError)
+          );
+        if (interruption) throw interruption.reason;
+      }
+      throw error;
+    }
   }
   return results;
 }
@@ -266,9 +293,25 @@ export function createGitHubConnection(
   const signIn =
     options.apiBaseUrl || options.rawBaseUrl ? undefined : options.signIn;
   const session = createGitHubSession(signIn, options.request);
+  // Never reuse private branch data across sign-ins. Immutable tree listings
+  // live only as long as the branch snapshot they describe.
+  const anonymous = {};
+  const branchCaches = new WeakMap<object, Map<string, BranchSnapshot>>();
+
   return {
     gitHub: session.account,
-    sourceAdapter: createGitHubSourceAdapter(options, session),
+    createSourceAdapter: (
+      allowance: GitHubAllowance,
+      mode: "check" | "manual"
+    ) =>
+      createGitHubSourceAdapter(
+        options,
+        session,
+        allowance,
+        mode,
+        anonymous,
+        branchCaches
+      ),
   };
 }
 
@@ -280,7 +323,11 @@ function createGitHubSourceAdapter(
     // harness that replaces it in the main process routes every request.
     request = (url, init) => fetch(url, init),
   }: GitHubSourceAdapterOptions,
-  session: ReturnType<typeof createGitHubSession>
+  session: ReturnType<typeof createGitHubSession>,
+  allowance: GitHubAllowance,
+  mode: "check" | "manual",
+  anonymous: object,
+  branchCaches: WeakMap<object, Map<string, BranchSnapshot>>
 ): SourceAdapter {
   async function get(path: string, publicFileUrl?: string) {
     return getWithCredential(path, await session.currentCredential(), {
@@ -293,8 +340,13 @@ function createGitHubSourceAdapter(
     credential: Credential | undefined,
     { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
   ) {
-    const response =
-      !credential && publicFileUrl
+    const raw = !credential && publicFileUrl;
+    const release = raw
+      ? undefined
+      : allowance.beforeRequest(credential?.login, mode);
+    let response: Response;
+    try {
+      response = raw
         ? await send(request, publicFileUrl, userAgentHeaders)
         : await send(request, `${apiBaseUrl}${path}`, {
             ...apiHeaders,
@@ -304,19 +356,25 @@ function createGitHubSourceAdapter(
             }),
             ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
           });
-    if (isRateLimited(response)) {
-      const { kind } = await session.account.getGitHubStatus();
-      const hint =
-        kind === "signed-out" || kind === "reauthorize"
-          ? " Sign in with GitHub in Settings for higher rate limits."
-          : "";
-      throw new Error(
-        `GitHub's rate limit has been reached. Wait a while and try again.${hint}`
+      if (credential && response.status === 401) {
+        await session.invalidate(credential);
+        throw new GitHubAuthorizationError();
+      }
+      const observation = await readGitHubObservation(
+        response,
+        raw ? "raw" : "rest"
       );
-    }
-    if (credential && response.status === 401) {
-      await session.invalidate(credential);
-      throw new GitHubAuthorizationError();
+      const retryAt = await allowance.observe(observation, credential?.login);
+      if (retryAt !== undefined) {
+        const { kind } = await session.account.getGitHubStatus();
+        const hint =
+          !credential && (kind === "signed-out" || kind === "reauthorize")
+            ? " Sign in with GitHub in Settings for higher rate limits."
+            : "";
+        throw new GitHubRateLimitError(retryAt, hint);
+      }
+    } finally {
+      release?.();
     }
     if (
       credential &&
@@ -338,13 +396,8 @@ function createGitHubSourceAdapter(
     if (!response.ok) {
       throw unexpectedResponseError(response);
     }
-    return (await response.json()) as T;
+    return readJson<T>(response);
   }
-
-  // Never reuse private branch data across sign-ins. Immutable tree listings
-  // live only as long as the branch snapshot they describe.
-  const anonymous = {};
-  const branchCaches = new WeakMap<object, Map<string, BranchSnapshot>>();
 
   async function getBranch(
     repository: string,
@@ -371,7 +424,7 @@ function createGitHubSourceAdapter(
         response,
         `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or sign in through Settings.`
       );
-    const { commit } = (await response.json()) as BranchJson;
+    const { commit } = await readJson<BranchJson>(response);
     const snapshot = {
       commit,
       etag: response.headers.get("etag"),
@@ -403,7 +456,7 @@ function createGitHubSourceAdapter(
     if (!response.ok) {
       throw unexpectedResponseError(response);
     }
-    return new Uint8Array(await response.arrayBuffer());
+    return new Uint8Array(await response.arrayBuffer().catch(unreachable));
   }
 
   async function listTree(
@@ -461,11 +514,15 @@ function createGitHubSourceAdapter(
       }
       assertSafeSkillFilePath(entry.path);
     }
-    return downloadInBatches(blobs, async (entry) => ({
-      path: entry.path,
-      content: await downloadFile(source, entry),
-      executable: entry.mode === executableFileMode,
-    }));
+    return downloadInBatches(
+      blobs,
+      async (entry) => ({
+        path: entry.path,
+        content: await downloadFile(source, entry),
+        executable: entry.mode === executableFileMode,
+      }),
+      mode
+    );
   }
 
   return {

@@ -565,12 +565,82 @@ async function openLibraryWithMixedDrift() {
   return { app, window, row };
 }
 
+test("explains a long GitHub wait on hover and focus without widening the check button", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  const button = window.getByRole("button", {
+    name: /Check for Updates|Check again at/,
+  });
+  const tip = window.getByRole("tooltip");
+  const before = await button.boundingBox();
+  github.simulateRateLimit(3600);
+  await button.press("Enter");
+  await expect(button).toContainText(/Check again in (60:00|59:\d\d)/);
+  await expect(tip).toBeVisible();
+  expect(await button.boundingBox()).toEqual(before);
+  await window.getByRole("searchbox").focus();
+  await window.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+  await button.hover();
+  await expect(tip).toBeVisible();
+  await button.focus();
+  for (const zoom of [1.5, 2, 3, 5]) {
+    await app.evaluate(
+      ({ BrowserWindow }, factor) =>
+        BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor),
+      zoom
+    );
+    await expect
+      .poll(() => window.evaluate(() => innerWidth))
+      .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    for (const element of [button, tip, window.locator(".library-actions")]) {
+      expect(
+        await element.evaluate((el) => el.scrollWidth - el.clientWidth),
+        `Overflow at ${zoom}`
+      ).toBeLessThanOrEqual(1);
+    }
+    if (zoom === 1.5) {
+      // The focused check keeps its explanation open beside the notification.
+      await waitForFontsAndFrame(window);
+      const toast = window.getByRole("region", { name: "Notifications" });
+      const explanation = (await tip.boundingBox())!;
+      expect(explanation.y + explanation.height).toBeLessThanOrEqual(
+        (await toast.boundingBox())!.y
+      );
+      await toast
+        .getByRole("button", { name: "Sign in with GitHub" })
+        .click({ trial: true });
+    }
+  }
+});
+
+test("keeps keyboard focus on Retry while a repeated check runs", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  github.simulateRateLimit(1);
+  await checkForUpdates(window);
+  const retry = window.getByRole("button", { name: "Retry" });
+  await expect(retry).toBeEnabled();
+  const responses = gate();
+  github.pauseResponsesUntil(responses.waiting);
+  try {
+    await retry.press("Enter");
+    await expect(retry).toBeDisabled();
+    await waitForFontsAndFrame(window);
+    await expect(retry).toBeFocused();
+  } finally {
+    responses.release();
+  }
+});
+
 test("keeps a narrow Library steady throughout a delayed Skill Update Check", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   await expect(row.getByText("Missing")).toBeVisible();
   await expandSkillRow(row);
   const button = window.getByRole("button", {
-    name: /Check for Updates|Checking…/,
+    name: /Check for Updates|Checking…|Check again at/,
   });
   const main = window.getByRole("main");
   async function bounds() {
@@ -605,7 +675,9 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
     responses.release();
   }
   await expect(window.getByText("All Skills are up to date.")).toBeVisible();
-  await expect(button).toHaveAccessibleName("Check for Updates");
+  await expect(button).toHaveAccessibleName(/^Check again at /);
+  await expect(button).toContainText(/Check again in (1:00|0:\d{2})/);
+  await expect(button).toBeDisabled();
   await expect(window.getByRole("searchbox")).toBeFocused();
   expect(await bounds()).toEqual(before);
 });
@@ -675,10 +747,59 @@ test("keeps the last Library action reachable below a persistent notification", 
   );
   await remove.focus();
   await window.keyboard.press("Tab");
+  await expect(
+    toast.getByRole("button", { name: "Sign in with GitHub" })
+  ).toBeFocused();
+  await window.keyboard.press("Tab");
   await expect(dismiss).toBeFocused();
   await window.keyboard.press("Escape");
   await expect(dismiss).toBeHidden();
   await expect(remove).toBeFocused();
+});
+
+test("returns to the same Library position after inspecting a hidden Source failure", async () => {
+  const { window, row: pdf } = await openLibraryWithMixedDrift();
+  github.publish("acme/slides", { files: slidesFiles });
+  const slides = await installSkill(window, "acme/slides", "slides");
+  await expandSkillRow(pdf);
+  const search = window.getByRole("searchbox");
+  await search.fill("pdf");
+  await expect(slides).toBeHidden();
+  const main = window.getByRole("main");
+  await waitForFontsAndFrame(window);
+  const originalHeight = await main.evaluate((el) => el.scrollHeight);
+  github.publish("acme/slides", { files: slidesFiles, private: true });
+  await checkForUpdates(window);
+  const inspect = window.getByRole("button", { name: "View affected Skills" });
+  await expect(inspect).toBeInViewport({ ratio: 1 });
+  const remove = pdf.getByRole("button", { name: "Remove from Library" });
+  await remove.focus();
+  await window.keyboard.press("Tab");
+  await expect(inspect).toBeFocused();
+  await waitForFontsAndFrame(window);
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const position = await main.evaluate((el) => el.scrollTop);
+  expect(position).toBeGreaterThan(0);
+  await window.keyboard.press("Enter");
+  await expect(pdf).toBeHidden();
+  await expect(
+    slides.getByText(/couldn't find the main branch of acme\/slides/)
+  ).toBeVisible();
+  await expect(
+    window.getByRole("button", { name: "Show all Skills" })
+  ).toBeFocused();
+  await window.keyboard.press("Enter");
+  await expect(search).toHaveValue("pdf");
+  await expect(slides).toBeHidden();
+  await expect(pdf.getByText("Fill in and merge PDF forms.")).toBeVisible();
+  await waitForFontsAndFrame(window);
+  expect(await main.evaluate((el) => el.scrollTop)).toBe(position);
+  await expect(remove).toBeFocused();
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  await main.evaluate((el) => el.scrollTo(0, 0));
+  await expect
+    .poll(() => main.evaluate((el) => el.scrollHeight))
+    .toBe(originalHeight);
 });
 
 test("filters the Library, toggles matching rows and clears an empty result", async () => {
@@ -754,6 +875,7 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   await expect(row.getByText("Missing")).toBeVisible();
   const name = row.getByRole("link", { name: "pdf-tools" });
   const update = row.getByRole("button", { name: "Update", exact: true });
+  const countdown = window.getByRole("button", { name: /^Check again at / });
   for (const zoom of [1, 1.25, 1.5]) {
     await app.evaluate(({ BrowserWindow }, factor) => {
       BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
@@ -765,6 +887,11 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
         )
       )
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    await expect(countdown.locator("svg")).toBeVisible();
+    await expect(countdown).toBeInViewport({ ratio: 1 });
+    expect(
+      await countdown.evaluate((el) => el.scrollWidth - el.clientWidth)
+    ).toBeLessThanOrEqual(0);
     await expect(name).toBeInViewport({ ratio: 1 });
     await expect(update).toBeInViewport({ ratio: 1 });
     const text = row.getByText("pdf-tools", { exact: true });
@@ -985,6 +1112,24 @@ test("keeps a Target enabled after the app restarts", async () => {
   ).toBeChecked();
 });
 
+// Advance both clocks together, including the engine's eligibility check.
+async function finishCooldown(app: ElectronApplication) {
+  const window = await app.firstWindow();
+  await expect(
+    window.getByRole("button", { name: /^Check again at / })
+  ).toBeDisabled();
+  const time = await app.evaluate(() => {
+    const next = Date.now() + 60_000;
+    Date.now = () => next;
+    return next;
+  });
+  await window.clock.setFixedTime(time);
+  await regainFocus(window);
+  await expect(
+    window.getByRole("button", { name: "Check for Updates" })
+  ).toBeEnabled();
+}
+
 test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
   await sandbox.installClaudeCode();
   const skillContent = skillMarkdown(
@@ -1037,12 +1182,15 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   );
 
   await firstRun.close();
-  const secondWindow = await (await launchLoadout()).firstWindow();
+  const secondRun = await launchLoadout();
+  const secondWindow = await secondRun.firstWindow();
   const installed = libraryRow(secondWindow, "pdf-tools");
   await expect(installed).toBeVisible();
   await expandSkillRow(installed);
   await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
   await expect(installed.getByText("Claude Code")).toBeVisible();
+  // The scheduled check on launch covered the original revision.
+  await finishCooldown(secondRun);
   const updated = skillMarkdown(
     "name: pdf-tools\ndescription: Updated PDF instructions."
   );
@@ -1060,6 +1208,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
     "name: pdf-tools\ndescription: New PDF instructions."
   );
   github.publish("acme/pdf-tools", { files: { "SKILL.md": latest } });
+  await finishCooldown(secondRun);
   await checkForUpdates(secondWindow);
   await secondWindow.getByRole("button", { name: "Update All" }).click();
   await expect(installed.getByText("New PDF instructions.")).toBeVisible();
@@ -1105,7 +1254,8 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
       "name: pdf-tools\ndescription: Fill in and merge PDF forms."
     );
     github.publish("acme/pdf-tools", { files: { "SKILL.md": original } });
-    const window = await (await launchLoadout()).firstWindow();
+    const app = await launchLoadout();
+    const window = await app.firstWindow();
     await setTargetEnabled(window, "Claude Code", true);
     const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
 
@@ -1130,6 +1280,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     const copy = join(claudeFolder(), "skills", "pdf-tools", "SKILL.md");
     expect(await readFile(copy, "utf8")).toBe(updated);
     await openLibrary(window);
+    await finishCooldown(app);
     await checkForUpdates(window);
     await expect(window.getByText("All Skills are up to date.")).toBeVisible();
     await expect(

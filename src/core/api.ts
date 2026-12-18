@@ -95,7 +95,51 @@ export function isAppearance(value: unknown): value is Appearance {
   return value === "system" || value === "light" || value === "dark";
 }
 
-export type UpdateCheckResult = { kind: "completed" } | { kind: "skipped" };
+interface UpdateCheckOutcomes {
+  // Successfully checked Managed Skills, excluding unavailable Sources.
+  checked: number;
+  applied: number;
+  available: number;
+  unavailable: number;
+  // Revisions at the start of this check, including unsuccessful attempts.
+  skills: { name: string; source: SkillSource; unavailableReason?: string }[];
+}
+
+export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
+  kind: "completed";
+  resumed?: boolean;
+}
+
+export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
+
+export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
+  reason: "network" | "github" | "reserve" | "oversized" | "failed";
+  retryAt: number;
+  total: number;
+  manual: boolean;
+}
+
+export type UpdateCheckState =
+  | { kind: "idle" | "running"; interruption?: UpdateCheckInterruption }
+  | {
+      kind: "waiting";
+      reason: "github" | "reserve";
+      retryAt: number;
+      anonymous: boolean;
+      interruption?: UpdateCheckInterruption;
+    }
+  | {
+      kind: "waiting";
+      reason: "cooldown";
+      retryAt: number;
+      interruption?: UpdateCheckInterruption;
+    }
+  | {
+      kind: "waiting";
+      reason: "network";
+      retryAt: number;
+      interruption: UpdateCheckInterruption;
+    };
 
 export interface UpdateSettings {
   frequency: "manual" | "6h" | "daily";
@@ -217,9 +261,9 @@ export interface CoreEngine extends GitHubAccount {
   setAppearance(appearance: Appearance): Promise<void>;
   getUpdateSettings(): Promise<UpdateSettings>;
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
-  getUpdateCheckState(): Promise<{ kind: "idle" } | { kind: "running" }>;
+  getUpdateCheckState(): Promise<UpdateCheckState>;
   checkForUpdates(): Promise<UpdateCheckResult>;
-  checkForUpdatesIfDue(): Promise<boolean>;
+  checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
   openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   updateSkills(requests: SkillUpdateRequest[]): Promise<void>;

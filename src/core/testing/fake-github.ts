@@ -28,7 +28,7 @@ export interface FakeGitHub {
   readonly apiBaseUrl: string;
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
-  simulateRateLimit(): void;
+  simulateRateLimit(retryAfterSeconds?: number): void;
   pauseResponsesUntil(resume: Promise<void>): void;
   revokeAccess(): void;
   close(): Promise<void>;
@@ -151,6 +151,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const trees = new Map<string, StoredTree>();
   let commitCount = 0;
   let rateLimited = false;
+  let retryAfter: number | undefined;
   let paused: Promise<void> | undefined;
   let revoked = false;
 
@@ -200,6 +201,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       return;
     }
     if (rateLimited) {
+      if (retryAfter !== undefined)
+        response.setHeader("Retry-After", retryAfter);
       response.writeHead(403, {
         "content-type": "application/json",
         "x-ratelimit-remaining": "0",
@@ -315,7 +318,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       fullName,
       {
         files,
-        defaultBranch = "main",
+        defaultBranch,
         branch,
         truncated = false,
         private: isPrivate = false,
@@ -340,10 +343,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       const repository = repositories.get(key) ?? {
         private: isPrivate,
         fullName,
-        defaultBranch,
+        defaultBranch: defaultBranch ?? "main",
         branches: new Map<string, string>(),
       };
       repository.private = isPrivate;
+      if (defaultBranch) repository.defaultBranch = defaultBranch;
       repository.branches.set(branch ?? repository.defaultBranch, commitSha);
       repositories.set(key, repository);
       return {
@@ -362,7 +366,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     pauseResponsesUntil(resume) {
       paused = resume;
     },
-    simulateRateLimit() {
+    simulateRateLimit(retryAfterSeconds) {
+      retryAfter = retryAfterSeconds;
       rateLimited = true;
     },
     revokeAccess() {

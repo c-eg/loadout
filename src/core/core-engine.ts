@@ -44,6 +44,10 @@ import {
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
 import { isValidSkillName } from "./skills/skill-inspector";
+import {
+  openGitHubAllowance,
+  type GitHubAllowance,
+} from "./library/github-allowance-file";
 import { downloadSkill } from "./sources/download-skill";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
@@ -67,7 +71,10 @@ export interface CoreEngineOptions {
   now?: () => number;
   dataDir: string;
   host: HostEnvironment;
-  sourceAdapter: SourceAdapter;
+  createSourceAdapter(
+    allowance: GitHubAllowance,
+    mode: "check" | "manual"
+  ): SourceAdapter;
   gitHub: GitHubAccount;
   fileManager: FileManager;
   openExternal(url: string): Promise<void>;
@@ -333,7 +340,7 @@ export function createCoreEngine({
   now = () => Date.now(),
   dataDir,
   host,
-  sourceAdapter,
+  createSourceAdapter,
   gitHub,
   fileManager,
   openExternal,
@@ -356,16 +363,28 @@ export function createCoreEngine({
     join(dataDir, "update-settings.json")
   );
   const history = openUpdateHistoryFile(join(dataDir, "update-history.json"));
+  function saveCheckData(save: () => Promise<void>) {
+    return runChangesSerially(async () => {
+      if (findDataFolderClash(await loadTargetSnapshot())) return;
+      await save();
+    });
+  }
+  const allowance = openGitHubAllowance(
+    join(dataDir, "github-allowance.json"),
+    gitHub,
+    now,
+    saveCheckData
+  );
+  const sourceAdapter = createSourceAdapter(allowance, "manual");
   const libraryUpdates = createLibraryUpdates(
     sourceAdapter,
+    createSourceAdapter(allowance, "check"),
+    allowance,
     libraryManifest,
     {
       read: history.read,
       save(lastCheck, checked) {
-        return runChangesSerially(async () => {
-          if (findDataFolderClash(await loadTargetSnapshot())) return;
-          await history.save(lastCheck, checked);
-        });
+        return saveCheckData(() => history.save(lastCheck, checked));
       },
     },
     updateSettings.getUpdateSettings,
@@ -574,13 +593,13 @@ export function createCoreEngine({
   ) {
     const updates = await libraryUpdates;
     const downloads = await updates.download(requests, mode);
-    if (!downloads.length) return;
-    await runChangesSerially(async () => {
+    if (!downloads.length) return 0;
+    return runChangesSerially(async () => {
       if (
         mode === "automatic" &&
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
-        return;
+        return 0;
       const snapshot = await writableLibrarySnapshot();
       const current = snapshot.manifest;
       const targets = await listEnabledTargets(snapshot);
@@ -629,11 +648,8 @@ export function createCoreEngine({
       }
       await placeCopies(copies, () => libraryManifest.saveSkills(skills));
       for (const skill of skills) updates.forget(skill.name);
+      return skills.length;
     });
-  }
-
-  function autoApply(requests: SkillUpdateRequest[]) {
-    return applyUpdates(requests, "automatic");
   }
 
   return {
@@ -759,7 +775,9 @@ export function createCoreEngine({
     },
 
     async previewSource(sourceInput) {
-      const discovery = await sourceAdapter.discoverSkills(sourceInput);
+      const discovery = await sourceAdapter
+        .discoverSkills(sourceInput)
+        .finally(allowance.flush);
       return previewDiscoveredSkills(discovery, await libraryManifest.read());
     },
 
@@ -767,11 +785,15 @@ export function createCoreEngine({
       // Downloads can take minutes. Let Target choices and other Library
       // changes finish while waiting, then plan against the latest state.
       const downloads: DownloadedSkill[] = [];
-      for (const request of requests) {
-        downloads.push({
-          ...request,
-          ...(await downloadSkill(sourceAdapter, request.source)),
-        });
+      try {
+        for (const request of requests) {
+          downloads.push({
+            ...request,
+            ...(await downloadSkill(sourceAdapter, request.source)),
+          });
+        }
+      } finally {
+        await allowance.flush();
       }
       return runChangesSerially(async () => {
         const snapshot = await writableLibrarySnapshot();
@@ -835,20 +857,23 @@ export function createCoreEngine({
 
     async checkSkillForUpdate(skillName) {
       const { source } = await requireLibrarySkill(skillName);
-      return !!(await sourceAdapter.createUpdateCheck()(source));
+      return !!(await sourceAdapter
+        .createUpdateCheck()(source)
+        .finally(allowance.flush));
     },
 
     async getUpdateCheckState() {
-      return (await libraryUpdates).isChecking()
-        ? { kind: "running" }
-        : { kind: "idle" };
+      return (await libraryUpdates).getCheckState();
     },
     async checkForUpdates() {
-      const checked = await (await libraryUpdates).check("manual", autoApply);
-      return checked ? { kind: "completed" } : { kind: "skipped" };
+      return (await libraryUpdates)
+        .check("manual", applyUpdates)
+        .finally(allowance.flush);
     },
     async checkForUpdatesIfDue() {
-      return (await libraryUpdates).check("scheduled", autoApply);
+      return (await libraryUpdates)
+        .check("scheduled", applyUpdates)
+        .finally(allowance.flush);
     },
 
     async openSkillSource(skillName) {
@@ -866,7 +891,9 @@ export function createCoreEngine({
       await openExternal(compareUrl);
     },
 
-    updateSkills: (requests) => applyUpdates(requests, "manual"),
+    async updateSkills(requests) {
+      await applyUpdates(requests, "manual").finally(allowance.flush);
+    },
 
     listLibrarySkills() {
       return runChangesSerially(async () => {

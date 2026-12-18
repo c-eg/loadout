@@ -693,7 +693,7 @@ describe("icons", () => {
 
     const marked = [
       ...["Library", "Targets", "Settings"].map(tab),
-      ...["Add Skill", "Check for Updates", "Update All"].map((name) =>
+      ...["Add Skill", /^Check again at /, "Update All"].map((name) =>
         screen.getByRole("button", { name })
       ),
       ...["Update", "Remove from Library"].map((name) =>
