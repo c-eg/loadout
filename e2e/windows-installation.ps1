@@ -1,5 +1,5 @@
 param(
-  [Parameter(Mandatory)][ValidateSet('Clean', 'Installed', 'Remove')][string]$Action,
+  [Parameter(Mandatory)][ValidateSet('AssertClean', 'Installed', 'Remove', 'Cleanup')][string]$Action,
   [string]$Version
 )
 
@@ -31,10 +31,11 @@ function Assert-Clean {
   }
 }
 
+if ($Action -eq 'Cleanup' -and !(Test-Path -LiteralPath $uninstaller)) { return }
 if (Get-Process -Name Loadout -ErrorAction SilentlyContinue) {
   throw 'Quit Loadout before running the installer checks.'
 }
-if ($Action -eq 'Clean') {
+if ($Action -eq 'AssertClean') {
   Assert-Clean
   return
 }
@@ -43,7 +44,7 @@ $entry = Get-ItemProperty -LiteralPath "HKCU:\$windows\Uninstall\$guid"
 if ($entry.UninstallString -ne ('"' + $uninstaller + '" /currentuser')) {
   throw 'Unexpected Windows Settings uninstall command.'
 }
-if ($Action -eq 'Remove') {
+if ($Action -in 'Remove', 'Cleanup') {
   $process = Start-Process -FilePath $uninstaller -ArgumentList '/currentuser', '/S' -Wait -PassThru -WindowStyle Hidden
   if ($process.ExitCode -ne 0) { throw "Uninstall failed with exit code $($process.ExitCode)." }
   Assert-Clean

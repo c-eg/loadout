@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { access, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test } from "@playwright/test";
@@ -16,14 +15,16 @@ import {
 } from "./loadout-ui";
 import { checkPackagedApp } from "./packaged-smoke";
 import {
+  expectEarlierCopyUnmanaged,
   expectFreshProfile,
   profileEngine,
   seedEarlierProfile,
 } from "./profile-fixtures";
 
-async function windows(
-  action: "Clean" | "Remove" | "Installed",
-  version?: string
+async function runPowerShell(
+  script: string,
+  args: string[],
+  env?: NodeJS.ProcessEnv
 ) {
   const { stdout } = await runHidden(
     "powershell.exe",
@@ -31,26 +32,32 @@ async function windows(
       "-NoProfile",
       "-NonInteractive",
       "-File",
-      join(import.meta.dirname, "windows-installation.ps1"),
-      action,
-      ...(version ? [version] : []),
+      join(import.meta.dirname, script),
+      ...args,
     ],
-    60_000
+    60_000,
+    env
   );
   return stdout.trim();
+}
+
+function installation(
+  ...args: ["AssertClean" | "Remove" | "Cleanup"] | ["Installed", string]
+) {
+  return runPowerShell("windows-installation.ps1", args);
 }
 
 async function installed(
   version: string
 ): Promise<{ executable: string; shortcut: string }> {
-  return JSON.parse(await windows("Installed", version));
+  return JSON.parse(await installation("Installed", version));
 }
 
 test("Windows upgrades and reinstalls Loadout without disturbing profiles or Target copies", async () => {
   const baseline = resolve("dist/baseline/Loadout-0.0.0-Windows-x64.exe");
   const installer = resolve(`dist/Loadout-${pkg.version}-Windows-x64.exe`);
   await Promise.all([access(baseline), access(installer)]);
-  await windows("Clean");
+  await installation("AssertClean");
   const sandbox = await createElectronSandbox();
   const github = await startFakeGitHub();
   try {
@@ -61,32 +68,17 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       sandbox.launch({ executablePath, env });
     await runHidden(baseline, [], 60_000);
     const { executable, shortcut } = await installed("0.0.0");
-    await runHidden(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-File",
-        join(import.meta.dirname, "start-loadout.ps1"),
-        shortcut,
-        join(sandbox.root, "start"),
-      ],
-      45_000,
-      sandbox.env
-    );
-    await access(join(sandbox.root, "start", "Loadout Desktop"));
     const first = await launch(executable);
     expect(await first.evaluate(({ app }) => app.getVersion())).toBe("0.0.0");
     const page = await expectFreshProfile(first, profile);
     await setTargetEnabled(page, "Claude Code", true);
     await openLibrary(page);
-    await expect(
-      page.getByRole("listitem", { name: "pdf-tools in Claude Code" })
-    ).toBeVisible();
+    await expectEarlierCopyUnmanaged(page);
     await openSettings(page);
     await setAppearance(page, "light");
     await first.close();
     expect(await filesIn(realSkills)).toEqual(before);
+    expect(await filesIn(oldProfile)).toEqual(original);
 
     // Packaged Loadout ignores test endpoints. Seed via the Core Engine while
     // the app is closed, then verify through the installed preload and UI.
@@ -119,12 +111,13 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       ).toEqual([pkg.version, "x64"]);
       const reopened = await instance.firstWindow();
       await openLibrary(reopened);
-      await expect(
-        reopened.getByRole("listitem", { name: "pdf-tools in Claude Code" })
-      ).toBeVisible();
+      await expectEarlierCopyUnmanaged(reopened);
       expect(
         await reopened.evaluate(() => window.loadout.getAppearance())
       ).toBe("light");
+      expect(
+        await reopened.evaluate(() => window.loadout.getUpdateSettings())
+      ).toEqual({ frequency: "manual", autoApplyUpdates: false });
       expect(
         await reopened.evaluate(() => window.loadout.listLibrarySkills())
       ).toMatchObject([
@@ -139,25 +132,23 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     }
 
     await test.step("Upgrade in place", installCurrent);
+    await runPowerShell(
+      "start-loadout.ps1",
+      [shortcut, join(sandbox.root, "start")],
+      sandbox.env
+    );
+    await access(join(sandbox.root, "start", "Loadout Desktop"));
     await checkPackagedApp(executable);
-    await windows("Remove");
+    await installation("Remove");
     await expectPreserved();
     await test.step("Reinstall", installCurrent);
-    await windows("Remove");
+    await installation("Remove");
     await expectPreserved();
   } finally {
-    await Promise.all([sandbox.close(), github.close()]);
-    if (
-      existsSync(
-        join(
-          process.env.LOCALAPPDATA!,
-          "Programs",
-          "loadout",
-          "Uninstall Loadout.exe"
-        )
-      )
-    ) {
-      await windows("Remove");
+    try {
+      await Promise.all([sandbox.close(), github.close()]);
+    } finally {
+      await installation("Cleanup");
     }
   }
 });

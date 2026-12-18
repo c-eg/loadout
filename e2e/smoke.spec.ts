@@ -1,7 +1,6 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { expectFreshProfile, seedEarlierProfile } from "./profile-fixtures";
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import {
@@ -43,6 +42,12 @@ import {
   setTargetEnabled,
   showScreen,
 } from "./loadout-ui";
+import {
+  environmentWithFakeGitHub,
+  expectEarlierCopyUnmanaged,
+  expectFreshProfile,
+  seedEarlierProfile,
+} from "./profile-fixtures";
 
 let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
 let homeDir: string;
@@ -61,11 +66,7 @@ test.afterEach(async () => {
 });
 
 function isolatedEnvironment(): Record<string, string> {
-  return {
-    ...sandbox.env,
-    LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
-    LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-  };
+  return environmentWithFakeGitHub(sandbox, github);
 }
 
 async function launchLoadout(
@@ -138,9 +139,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await expect(window.getByText(realSkills, { exact: true })).toBeVisible();
   await setTargetEnabled(window, "Claude Code", true);
   await openLibrary(window);
-  await expect(
-    window.getByRole("listitem", { name: "pdf-tools in Claude Code" })
-  ).toBeVisible();
+  await expectEarlierCopyUnmanaged(window);
   await openSettings(window);
   await window.getByRole("radio", { name: "Light" }).check();
   await expect(window.getByRole("radio", { name: "System" })).toBeEnabled();

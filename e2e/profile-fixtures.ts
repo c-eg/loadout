@@ -1,6 +1,6 @@
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, type ElectronApplication } from "@playwright/test";
+import { expect, type ElectronApplication, type Page } from "@playwright/test";
 import { createCoreEngine, createGitHubConnection } from "../src/core";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
 import { filesIn } from "../src/core/testing/folder-files";
@@ -10,6 +10,25 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import type { createElectronSandbox } from "./electron";
 import { openSettings, openTargets } from "./loadout-ui";
+
+export function environmentWithFakeGitHub(
+  sandbox: Awaited<ReturnType<typeof createElectronSandbox>>,
+  github: FakeGitHub
+): Record<string, string> {
+  return {
+    ...sandbox.env,
+    LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
+    LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
+  };
+}
+
+export async function expectEarlierCopyUnmanaged(page: Page) {
+  await expect(
+    page
+      .getByRole("region", { name: "Unmanaged Skills" })
+      .getByRole("listitem", { name: "pdf-tools in Claude Code" })
+  ).toBeVisible();
+}
 
 export function profileEngine(
   dataDir: string,
@@ -59,9 +78,7 @@ export async function seedEarlierProfile(
   );
   await writeFile(join(oldProfile, "github.enc"), "older encrypted credential");
   const env: Record<string, string> = {
-    ...sandbox.env,
-    LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
-    LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
+    ...environmentWithFakeGitHub(sandbox, github),
     CLAUDE_CONFIG_DIR: realConfig,
   };
   delete env.LOADOUT_REAL_TARGETS;
