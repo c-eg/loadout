@@ -1,5 +1,5 @@
 param(
-  [Parameter(Mandatory)][ValidateSet('AssertClean', 'Installed', 'Remove', 'Cleanup')][string]$Action,
+  [Parameter(Mandatory)][ValidateSet('AssertClean', 'WaitForExit', 'Installed', 'Remove', 'Cleanup')][string]$Action,
   [string]$Version
 )
 
@@ -9,18 +9,23 @@ $ErrorActionPreference = 'Stop'
 # The per-user NSIS GUID derived from the permanent app ID (ADR-0011).
 $guid = 'e6fd123d-fe26-526f-8330-318808c2d519'
 $windows = 'Software\Microsoft\Windows\CurrentVersion'
-$programs = [Environment]::GetFolderPath('Programs')
+$programs = [Environment]::GetFolderPath('Programs', 'DoNotVerify')
 $shortcut = Join-Path $programs 'Loadout.lnk'
 $directory = Join-Path $env:LOCALAPPDATA 'Programs\loadout'
 $exe = Join-Path $directory 'Loadout.exe'
 $uninstaller = Join-Path $directory 'Uninstall Loadout.exe'
 
 function Get-LoadoutEntries {
-  Get-ItemProperty "HKCU:\$windows\Uninstall\*", "HKLM:\$windows\Uninstall\*" |
-    Where-Object { $_.PSChildName -eq $guid -or $_.DisplayName -match '^Loadout(\s|$)' }
+  foreach ($root in "HKCU:\$windows\Uninstall", "HKLM:\$windows\Uninstall") {
+    if (Test-Path -LiteralPath $root) {
+      Get-ItemProperty "$root\*" |
+        Where-Object { $_.PSChildName -eq $guid -or $_.DisplayName -match '^Loadout(\s|$)' }
+    }
+  }
 }
 
 function Get-LoadoutLinks {
+  if (!(Test-Path -LiteralPath $programs)) { return }
   Get-ChildItem -LiteralPath $programs -Filter 'Loadout*.lnk' -Recurse
 }
 
@@ -31,22 +36,40 @@ function Assert-Clean {
   }
 }
 
-if ($Action -eq 'Cleanup' -and !(Test-Path -LiteralPath $uninstaller)) { return }
-if (Get-Process -Name Loadout -ErrorAction SilentlyContinue) {
-  throw 'Quit Loadout before running the installer checks.'
+function Wait-LoadoutExit {
+  $deadline = [DateTime]::UtcNow.AddSeconds(10)
+  while (Get-Process -Name Loadout -ErrorAction SilentlyContinue) {
+    if ([DateTime]::UtcNow -ge $deadline) {
+      throw 'Quit Loadout before running the installer checks.'
+    }
+    Start-Sleep -Milliseconds 200
+  }
+}
+
+if ($Action -eq 'WaitForExit') {
+  Wait-LoadoutExit
+  return
 }
 if ($Action -eq 'AssertClean') {
   Assert-Clean
+  Wait-LoadoutExit
   return
 }
 
+if ($Action -eq 'Cleanup' -and !(Test-Path -LiteralPath $uninstaller)) { return }
 $entry = Get-ItemProperty -LiteralPath "HKCU:\$windows\Uninstall\$guid"
 if ($entry.UninstallString -ne ('"' + $uninstaller + '" /currentuser')) {
   throw 'Unexpected Windows Settings uninstall command.'
 }
+if ($Action -eq 'Cleanup') {
+  # Only the failed test's installation can be stopped during teardown.
+  Get-Process -Name Loadout -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq $exe } | Stop-Process -Force
+}
+Wait-LoadoutExit
 if ($Action -in 'Remove', 'Cleanup') {
-  $process = Start-Process -FilePath $uninstaller -ArgumentList '/currentuser', '/S' -Wait -PassThru -WindowStyle Hidden
-  if ($process.ExitCode -ne 0) { throw "Uninstall failed with exit code $($process.ExitCode)." }
+  # NSIS relaunches from Temp. Wait for descendants and check the actual result.
+  Start-Process -FilePath $uninstaller -ArgumentList '/currentuser', '/S' -Wait -WindowStyle Hidden
   Assert-Clean
   return
 }
@@ -58,7 +81,8 @@ if (@(Get-LoadoutLinks).Count -ne 1 -or !(Test-Path -LiteralPath $shortcut)) {
   throw 'Expected a single Loadout Start menu shortcut.'
 }
 foreach ($folder in 'DesktopDirectory', 'CommonDesktopDirectory', 'Startup', 'CommonStartup') {
-  if (Get-ChildItem -LiteralPath ([Environment]::GetFolderPath($folder)) -Filter 'Loadout*.lnk') {
+  $path = [Environment]::GetFolderPath($folder, 'DoNotVerify')
+  if ((Test-Path -LiteralPath $path) -and (Get-ChildItem -LiteralPath $path -Filter 'Loadout*.lnk')) {
     throw "Unexpected Loadout shortcut in $folder."
   }
 }

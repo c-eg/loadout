@@ -28,6 +28,7 @@ export default {
     createStartMenuShortcut: true,
     createDesktopShortcut: false,
     runAfterFinish: false,
+    // NSIS targets %APPDATA%\loadout, the earlier source-run profile (ADR-0010).
     deleteAppDataOnUninstall: false,
   },
   mac: {

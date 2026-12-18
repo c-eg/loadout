@@ -10,14 +10,18 @@ Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 public static class LoadoutWindow {
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className, string title);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
-  public static bool Close(uint appId) {
-    var window = FindWindow(null, "Loadout");
-    uint pid;
-    return window != IntPtr.Zero && GetWindowThreadProcessId(window, out pid) != 0 && pid == appId
-      && PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+  public static bool Close(uint processId) {
+    // Other windows (including Explorer) can have the same title.
+    var window = IntPtr.Zero;
+    while ((window = FindWindowEx(IntPtr.Zero, window, null, "Loadout")) != IntPtr.Zero) {
+      uint pid;
+      if (GetWindowThreadProcessId(window, out pid) != 0 && pid == processId)
+        return PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+    }
+    return false;
   }
 }
 '@

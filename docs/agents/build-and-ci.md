@@ -44,12 +44,9 @@ To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environmen
 
 Use a disposable Windows x64 desktop with a signed-in user, the default per-user Programs folder and Windows PowerShell. The checks open real windows, install into the current account and write its Start menu, registry and installer cache. A temporary Electron profile alone does not isolate those changes. Use an account without an existing Loadout installation and keep it free of other Loadout processes.
 
-After the dependency setup above, run the following on demand. Keep both commands out of routine CI.
+After the dependency setup above, run `pnpm.cmd test:win` on demand. It runs `pnpm package:win` first. Use `pnpm.cmd package:win` on its own for a build without installation or verification. Keep both commands out of routine CI.
 
-```powershell
-pnpm package:win
-pnpm test:win
-```
+The runner invokes the two checked-in PowerShell helpers with a process-scoped execution policy so they can run on a fresh desktop. This leaves the account and machine policies unchanged. Group Policy still applies. If it blocks the scripts, use a permitted test desktop.
 
 Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The version comes from `package.json`. Neither command publishes anything. The test uses the same application output to build a local 0.0.0 installer under `dist/baseline`. It installs that version, upgrades in place to the download, opens the Start shortcut, runs the shared packaged smoke, uninstalls, reinstalls and uninstalls again. It checks for a single per-user Settings entry, the shortcut target, desktop and startup entries, and removal of the install directory.
 
@@ -58,6 +55,8 @@ The test redirects the home and profile root. A Modified copy from the earlier s
 #### Manual checks for the installation guide
 
 Use a disposable **standard user** account with no developer tools. Record the Windows version, artifact versions, warnings and results. The automated check invokes the registered uninstaller silently and uses temporary profiles. Check the actual Settings flow and default profile by hand.
+
+Quit Loadout before upgrading or uninstalling so the installer can replace or remove its files without interrupting work in progress.
 
 1. Before installing, put a disposable earlier source-run profile in `%APPDATA%\loadout` with a recognizable Library, no credentials and a matching Skill in a detected Target. Keep a copy of the earlier profile and the Target files outside AppData for comparison.
 2. Open the baseline installer in File Explorer. Expect the Loadout icon, no administrator prompt and no setup choices. Open **Start → Loadout** and check for an empty Library. Check the Midnight Blue Fold on the launcher and taskbar, and try the window controls. Check that Loadout adds no desktop shortcut or startup app.
