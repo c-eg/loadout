@@ -1,4 +1,4 @@
-import type { SkillSource } from "../api";
+import type { SkillSource, UpdateCheckInterruption } from "../api";
 import type { SourceUpdate } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { checkCooldownMs } from "./skill-updates";
@@ -8,15 +8,32 @@ interface CheckedRevision {
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
-export type LastCheck =
-  | { at: number; outcome: "retry" }
-  | { at: number; outcome: "completed"; cooldownUntil?: number };
+export type LastCheck = {
+  at: number;
+  interruption?: UpdateCheckInterruption;
+} & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
   retry?: boolean;
   cooldownUntil?: number;
+  interruption?: UpdateCheckInterruption;
   revisions: [string, CheckedRevision][];
+}
+
+function readInterruption(value?: UpdateCheckInterruption) {
+  if (
+    value?.reason === "network" &&
+    Number.isFinite(value.retryAt) &&
+    typeof value.manual === "boolean" &&
+    Number.isSafeInteger(value.checked) &&
+    Number.isSafeInteger(value.total) &&
+    value.checked >= 0 &&
+    value.checked <= value.total
+  ) {
+    const { reason, retryAt, manual, checked, total } = value;
+    return { reason, retryAt, manual, checked, total };
+  }
 }
 
 function validRevision([name, { installed, result }]: [
@@ -57,10 +74,11 @@ export function openUpdateHistoryFile(path: string) {
             saved.cooldownUntil === at + checkCooldownMs
               ? saved.cooldownUntil
               : undefined;
+          const interruption = readInterruption(saved.interruption);
           const lastCheck: LastCheck =
             saved.retry === true
-              ? { at, outcome: "retry" }
-              : { at, outcome: "completed", cooldownUntil };
+              ? { at, outcome: "retry", interruption }
+              : { at, outcome: "completed", cooldownUntil, interruption };
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -85,6 +103,7 @@ export function openUpdateHistoryFile(path: string) {
           lastCheck.outcome === "completed"
             ? lastCheck.cooldownUntil
             : undefined,
+        interruption: lastCheck.interruption,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },

@@ -51,6 +51,7 @@ export function useUpdateCheckWait() {
       const state = await bridge.getUpdateCheckState();
       if (disposed || read !== revision) return;
       displayWait(state.kind === "waiting" ? state.retryAt : undefined);
+      return state.interruption;
     } catch {
       // Keep the last deadline. The engine still enforces eligibility.
       if (read === revision && wait.value.kind === "pending")
@@ -64,7 +65,6 @@ export function useUpdateCheckWait() {
   }
 
   onMounted(() => {
-    void refreshWait();
     document.addEventListener("visibilitychange", tick);
   });
   onUnmounted(() => {

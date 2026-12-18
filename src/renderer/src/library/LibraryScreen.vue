@@ -19,6 +19,7 @@ import type {
   SkillUpdateRequest,
   Target,
   UnmanagedSkill,
+  UpdateCheckInterruption,
   UpdateCheckResult,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
@@ -53,7 +54,13 @@ type UpdateCheck =
       kind: "finished";
       manual: true;
       manualApplied: number;
-      result: UpdateCheckResult | ScheduledCheckResult;
+      result:
+        | UpdateCheckResult
+        | {
+            kind: "error";
+            message: string;
+            interruption?: UpdateCheckInterruption;
+          };
     }
   | { kind: "finished"; manual: false; result: ScheduledCheckResult };
 
@@ -274,6 +281,28 @@ async function runChange(
   emit("changed");
 }
 
+function showInterruption({
+  checked,
+  total,
+  retryAt,
+}: UpdateCheckInterruption) {
+  const time = new Date(retryAt).toLocaleTimeString();
+  notify({
+    id: checkToastId,
+    kind: "error",
+    message: `GitHub couldn't be reached. Check your internet connection. Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}. You can retry at ${time}.`,
+    action: {
+      label: "Retry",
+      disabled: () =>
+        checkUnavailable.value ||
+        state.value.view !== "loaded" ||
+        state.value.activity.kind !== "idle" ||
+        !state.value.overview.skills.length,
+      run: checkForUpdates,
+    },
+  });
+}
+
 async function checkForUpdates() {
   if (checkUnavailable.value || state.value.view !== "loaded") return;
   updateCheck.value = { kind: "checking", showProgress: false };
@@ -288,19 +317,22 @@ async function checkForUpdates() {
       manualApplied: result.kind === "completed" ? result.applied : 0,
       result,
     };
+    afterCheck();
   } catch (error) {
+    window.clearTimeout(progressTimer);
+    const interruption = await refreshWait();
     updateCheck.value = {
       kind: "finished",
       manual: true,
       manualApplied: 0,
       result: {
         kind: "error",
+        interruption,
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
       },
     };
   } finally {
     window.clearTimeout(progressTimer);
-    afterCheck();
   }
 }
 
@@ -498,6 +530,8 @@ watchEffect(async (onCleanup) => {
       settle(noFeedback);
     if (result.kind === "error") {
       if (!manual) settle({ kind: "scheduled-error", message: result.message });
+      else if ("interruption" in result && result.interruption)
+        showInterruption(result.interruption);
       else {
         const message = check.manualApplied
           ? `${appliedMessage(check.manualApplied)} ${result.message}`
@@ -827,6 +861,9 @@ async function onSkillsAdded() {
 
 onMounted(() => {
   window.addEventListener("focus", refresh);
+  void refreshWait().then((interruption) => {
+    if (interruption?.manual) showInterruption(interruption);
+  });
   void loadLibrary();
 });
 onUnmounted(() => window.removeEventListener("focus", refresh));

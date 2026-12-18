@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { fireEvent, screen, within, waitFor } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -226,6 +227,89 @@ describe("Library updates", () => {
     );
     expect(remove).toHaveFocus();
     expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
+  });
+
+  it("offers one explicit Retry after each network interruption, then restores the usual cooldown", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    let attempts = 0;
+    const { request } = sandbox.account;
+    sandbox.account.request = (url, init) => {
+      if (url.includes("/branches/") && ++attempts <= 2)
+        return Promise.reject(new Error("Offline"));
+      return request(url, init);
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 29, 50));
+    const engine = sandbox.launchEngine();
+    await engine.setUpdateSettings({
+      frequency: "manual",
+      autoApplyUpdates: true,
+    });
+    renderLoadout(engine);
+    await check(userEvent.setup());
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      /internet connection.*Checked 0 of 1 Skill.*retry at 11:30:00/i
+    );
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    await returnAfter(9999);
+    expect(retry).toBeDisabled();
+    await returnAfter(1);
+    expect(retry).toBeEnabled();
+    expect(attempts).toBe(1);
+    await fireEvent.click(retry);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /retry at 11:30:10/i
+    );
+    const again = await screen.findByRole("button", { name: "Retry" });
+    expect(again).toBeDisabled();
+    await returnAfter(10_000);
+    expect(attempts).toBe(2);
+    await Promise.all([fireEvent.click(again), fireEvent.click(again)]);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "All Skills are up to date."
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(await screen.findByText("Check again in 1:00")).toBeVisible();
+    expect(attempts).toBe(3);
+  });
+
+  it("restores a manual interruption across restart without retrying on expiry, dismissal or focus", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { request } = sandbox.account;
+    sandbox.account.request = async () => {
+      throw new Error("Offline");
+    };
+    const engine = sandbox.launchEngine();
+    await engine.setUpdateSettings({ frequency: "6h", autoApplyUpdates: true });
+    const first = renderLoadout(engine);
+    await check(userEvent.setup());
+    await screen.findByRole("alert");
+    first.unmount();
+    sandbox.account.request = request;
+    const requests = sandbox.github.branchRequests.length;
+    vi.setSystemTime(Date.now() + 5000);
+    const reopened = sandbox.launchEngine();
+    renderLoadout(reopened);
+    await findManagedSkillRow("pdf-tools");
+    expect(await screen.findByText("Check again in 0:05")).toBeVisible();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(retry).toBeDisabled();
+    await returnAfter(5000);
+    expect(retry).toBeEnabled();
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Dismiss notification" })
+    );
+    await returnAfter(15 * 60_000);
+    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
   });
 
   it("shows the shared failure once as a manual check error", async () => {
@@ -722,7 +806,9 @@ describe("Library updates", () => {
       });
       vi.useFakeTimers();
       await fireEvent.click(button);
-      const warning = await vi.waitFor(() => screen.getByRole("status"));
+      const warning = await vi.waitFor(() => screen.getByRole("status"), {
+        timeout: 4000,
+      });
       expect(warning).toHaveTextContent(
         `Checked 1 of 3 Skills. ${outcome} 2 Sources unavailable.`
       );

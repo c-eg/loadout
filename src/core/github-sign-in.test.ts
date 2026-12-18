@@ -28,6 +28,26 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("keeps a failed manual check pending when signing in after its retry time", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    const { request } = sandbox.account;
+    sandbox.account.request = async () => {
+      throw new Error("Offline");
+    };
+    const engine = sandbox.launchEngine(undefined, () => 0);
+    await expect(engine.checkForUpdates()).rejects.toThrow(
+      /internet connection/
+    );
+    sandbox.account.request = request;
+    const requests = sandbox.github.branchRequests.length;
+    const signedIn = await signIn();
+    expect(await signedIn.getUpdateCheckState()).toMatchObject({
+      kind: "idle",
+      interruption: { reason: "network", manual: true },
+    });
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+  });
+
   it("keeps the same check cooldown when signing in and out", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     await sandbox.launchEngine().checkForUpdates();
