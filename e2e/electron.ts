@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -13,8 +13,11 @@ import { isolatedElectronEnvironment } from "./isolated-environment";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
 
+export type ElectronSandbox = Awaited<ReturnType<typeof createElectronSandbox>>;
+
 export async function createElectronSandbox() {
-  const root = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
+  // Electron resolves --user-data-dir through aliases such as /var on macOS.
+  const root = await realpath(await mkdtemp(join(tmpdir(), "loadout-e2e-")));
   const homeDir = join(root, "home");
   await mkdir(homeDir);
   const apps: ElectronApplication[] = [];
