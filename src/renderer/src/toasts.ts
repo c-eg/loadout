@@ -11,6 +11,9 @@ export function createToasts() {
   const messages = shallowReactive(new Map<string, Toast>());
   return {
     visible: computed(() => [...messages.values()].slice(0, 3)),
+    get(id: string) {
+      return messages.get(id);
+    },
     notify(toast: Toast) {
       messages.set(toast.id, { ...toast });
     },

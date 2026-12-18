@@ -32,6 +32,20 @@ async function check(user: UserEvent) {
   );
 }
 
+function renderWithDelayedCheckResult() {
+  const pending = gate();
+  const engine = sandbox.launchEngine();
+  renderLoadout({
+    ...engine,
+    async checkForUpdates() {
+      const result = await engine.checkForUpdates();
+      await pending.waiting;
+      return result;
+    },
+  });
+  return pending;
+}
+
 async function scheduledResult(engine: CoreEngine) {
   const result = await engine.checkForUpdatesIfDue();
   if (result.kind === "skipped") throw new Error("Expected a scheduled check.");
@@ -106,6 +120,27 @@ describe("Library updates", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Update check finished."
     );
+  });
+
+  it("keeps the joined check's automatic changes through another scheduled check behind a confirmation", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    await sandbox
+      .launchEngine()
+      .setUpdateSettings({ frequency: "daily", autoApplyUpdates: true });
+    let now = 0;
+    const { user, engine, scheduled, finishScheduledCheck, dialog, remove } =
+      await joinCheckAndOpenConfirmation(() => now);
+    await scheduled;
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "1 Skill updated automatically."
+    );
+    expect(screen.getByText("Updated instructions.")).toBeVisible();
+    expect(remove).toHaveFocus();
   });
 
   it("replaces a queued all-clear when the next scheduled check fails", async () => {
@@ -260,17 +295,8 @@ describe("Library updates", () => {
 
   it("announces a manual result in Notifications after an open confirmation closes", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
-    const pending = gate();
+    const pending = renderWithDelayedCheckResult();
     const user = userEvent.setup();
-    const engine = sandbox.launchEngine();
-    renderLoadout({
-      ...engine,
-      async checkForUpdates() {
-        const result = await engine.checkForUpdates();
-        await pending.waiting;
-        return result;
-      },
-    });
     await check(user);
     const row = await expandManagedSkillRow("pdf-tools");
     const trigger = within(row).getByRole("button", {
@@ -392,17 +418,8 @@ describe("Library updates", () => {
   it("avoids an all-clear for a Skill added while a manual check runs", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     sandbox.github.publish("acme/slides", { files: slidesFiles });
-    const pending = gate();
+    const pending = renderWithDelayedCheckResult();
     const user = userEvent.setup();
-    const engine = sandbox.launchEngine();
-    renderLoadout({
-      ...engine,
-      async checkForUpdates() {
-        const result = await engine.checkForUpdates();
-        await pending.waiting;
-        return result;
-      },
-    });
     await check(user);
     await findSkill(user, "acme/slides");
     await user.click(
@@ -584,6 +601,44 @@ describe("Library updates", () => {
       );
     }
   );
+
+  it("updates a warning after partial scheduled recovery and clears it after removal behind a dialog", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+    sandbox.github.publish("acme/slides", {
+      files: slidesFiles,
+      private: true,
+    });
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const user = userEvent.setup();
+    await check(user);
+    await screen.findByText("Checked 0 of 2 Skills. 2 Sources unavailable.");
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Checked 1 of 2 Skills. 1 Source unavailable."
+      )
+    );
+    const recovered = within(await expandManagedSkillRow("slides"));
+    expect(recovered.queryByText("Source unavailable")).toBeNull();
+    const row = within(await expandManagedSkillRow("pdf-tools"));
+    expect(row.getByText("Source unavailable")).toBeVisible();
+    await user.click(row.getByRole("button", { name: "Remove from Library" }));
+    const dialog = await screen.findByRole("alertdialog");
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove from Library" })
+    );
+    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    expect(screen.queryByText("Source unavailable")).toBeNull();
+    expect(await findManagedSkillRow("slides")).toBeVisible();
+  });
 
   it("explains a missing Source folder, then clears the warning on recovery", async () => {
     await sandbox.installSkill(

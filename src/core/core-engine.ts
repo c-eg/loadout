@@ -573,14 +573,14 @@ export function createCoreEngine({
     mode: "manual" | "automatic"
   ) {
     const updates = await libraryUpdates;
-    const downloads = await updates.download(requests, mode);
-    if (!downloads.length) return 0;
+    const { downloads, failures } = await updates.download(requests, mode);
+    if (!downloads.length) return { applied: 0, failures };
     return runChangesSerially(async () => {
       if (
         mode === "automatic" &&
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
-        return 0;
+        return { applied: 0, failures };
       const snapshot = await writableLibrarySnapshot();
       const current = snapshot.manifest;
       const targets = await listEnabledTargets(snapshot);
@@ -629,7 +629,7 @@ export function createCoreEngine({
       }
       await placeCopies(copies, () => libraryManifest.saveSkills(skills));
       for (const skill of skills) updates.forget(skill.name);
-      return skills.length;
+      return { applied: skills.length, failures };
     });
   }
 

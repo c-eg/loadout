@@ -21,7 +21,10 @@ const retryDelayMs = 15 * 60_000;
 const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 
 type CheckTrigger = "manual" | "scheduled";
-type AutoApply = (requests: SkillUpdateRequest[]) => Promise<number>;
+type AutoApply = (requests: SkillUpdateRequest[]) => Promise<{
+  applied: number;
+  failures: Map<string, string>;
+}>;
 type CheckRun = { trigger: CheckTrigger; result: CompletedUpdateCheck };
 type CheckState =
   | { kind: "idle" }
@@ -98,6 +101,9 @@ export async function createLibraryUpdates(
     const skills = (await manifest.read()).listSkills();
     if (!skills.length) return;
     const available: SkillUpdateRequest[] = [];
+    // A removal or manual update can evict a cached result during the next
+    // lookup. Keep this run's attempts independent of that cache.
+    const failures = new Map<string, string>();
     for (const skill of skills) {
       try {
         const result = await check(skill.source);
@@ -114,37 +120,31 @@ export async function createLibraryUpdates(
           throw error;
         }
         unavailable(skill, error);
+        failures.set(skill.name, error.message);
       }
     }
     let outcome: LastCheck["outcome"] = "retry";
     try {
-      const applied =
-        autoApplyUpdates && available.length ? await autoApply(available) : 0;
       // Verification during automatic download can also uncover a lost Source.
+      const automatic =
+        autoApplyUpdates && available.length
+          ? await autoApply(available)
+          : undefined;
+      for (const [name, reason] of automatic?.failures ?? [])
+        failures.set(name, reason);
+      const applied = automatic?.applied ?? 0;
       const result: CompletedUpdateCheck = {
         kind: "completed",
         applied,
-        checked: 0,
-        available: 0,
-        unavailable: 0,
-        skills: [],
+        checked: skills.length - failures.size,
+        available: available.length - applied - (automatic?.failures.size ?? 0),
+        unavailable: failures.size,
+        skills: skills.map(({ name, source }) => ({
+          name,
+          source,
+          unavailableReason: failures.get(name),
+        })),
       };
-      for (const skill of skills) {
-        const { name, source } = skill;
-        const update = resultFor(skill);
-        if (update?.kind === "unavailable") {
-          result.unavailable++;
-          result.skills.push({
-            name,
-            source,
-            unavailableReason: update.reason,
-          });
-        } else {
-          result.checked++;
-          if (update?.kind === "available") result.available++;
-          result.skills.push({ name, source });
-        }
-      }
       if (result.checked) outcome = "completed";
       return { trigger: due ? "scheduled" : "manual", result };
     } finally {
@@ -196,6 +196,7 @@ export async function createLibraryUpdates(
       const check = adapter.createUpdateCheck();
       const seen = new Set<string>();
       const downloads = [];
+      const failures = new Map<string, string>();
       for (const request of requests) {
         const { skillName, commitSha } = request;
         const skill = installed.findSkill(skillName);
@@ -224,13 +225,16 @@ export async function createLibraryUpdates(
             resultFor(skill) === update
           ) {
             unavailable(skill, error);
-            if (mode === "automatic") continue;
+            if (mode === "automatic") {
+              failures.set(skillName, error.message);
+              continue;
+            }
             if (lastCheck) await history.save(lastCheck, checked);
           }
           throw error;
         }
       }
-      return downloads;
+      return { downloads, failures };
     },
   };
 }
