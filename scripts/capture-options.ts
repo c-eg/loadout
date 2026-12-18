@@ -9,6 +9,8 @@ import {
 
 export const usage = `node scripts/capture-screenshots.mjs [options]
   --out <dir>                Output directory (default: temporary directory)
+  --temp-root <dir>          Parent for the sample home and profile, kept
+                              short to show full paths (example: C:\\lt)
   --width <integer>          Window width (default ${defaultWindowWidth}, minimum ${minWindowWidth})
   --height <integer>         Window height (default ${defaultWindowHeight}, minimum ${minWindowHeight})
   --zoom <percent>           Page zoom from 25 to 500 (example: 150)
@@ -17,6 +19,7 @@ export const usage = `node scripts/capture-screenshots.mjs [options]
   --github-account unavailable|signed-out|signed-in
                               Include Settings with a local fake account
   --native-window            Capture Windows controls, viewport only
+  --full-target-paths        Fail if a Target's Skills Folder path is cut off
   --help                     Show usage`;
 
 interface CaptureOptions {
@@ -98,14 +101,20 @@ export function parseCliArgs(args: string[]) {
       theme: { type: "string" },
       "github-account": { type: "string" },
       "native-window": { type: "boolean", default: false },
+      "temp-root": { type: "string" },
+      "full-target-paths": { type: "boolean", default: false },
     },
   });
   if (values.out?.trim() === "")
     throw new Error("Supply a directory for --out.");
+  if (values["temp-root"]?.trim() === "")
+    throw new Error("Supply a directory for --temp-root.");
   return {
     help: false as const,
     outDir: values.out && resolve(values.out),
+    tempRoot: values["temp-root"] && resolve(values["temp-root"]),
     nativeWindow: values["native-window"],
+    fullTargetPaths: values["full-target-paths"],
     ...captureOptions({
       width: numeric("width", values.width, true),
       height: numeric("height", values.height, true),

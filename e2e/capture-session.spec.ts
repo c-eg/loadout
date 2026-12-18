@@ -14,7 +14,13 @@ import {
   skillMarkdown,
 } from "../src/core/testing/skill-fixtures";
 import { isolatedElectronEnvironment } from "./isolated-environment";
-import { installSkill, openTargets, setTargetEnabled } from "./loadout-ui";
+import {
+  assertFullTargetPaths,
+  installSkill,
+  openTargets,
+  setTargetEnabled,
+  truncatedTargetPaths,
+} from "./loadout-ui";
 
 // Screenshot sessions launch the current build and, through withBuiltRef,
 // older ones. Each must use the session's temporary profile and leave the
@@ -169,6 +175,43 @@ test("the legacy fixture pauses its Target under the earlier screenshot layout",
   } finally {
     await app.close();
     await removePath(sandboxDir);
+  }
+});
+
+test("measures which Target paths a long temp root cuts off", async () => {
+  const outer = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
+  try {
+    await withCaptureSession(
+      {
+        width: 640,
+        tempRoot: join(outer, "long-temporary-root-".repeat(3)),
+        setupSandbox: seedSampleHome,
+      },
+      async ({ page, homeDir }) => {
+        await openTargets(page);
+        const truncated = await truncatedTargetPaths(page);
+        expect(truncated).toContainEqual(
+          expect.objectContaining({
+            target: "Claude Code",
+            path: skillsFolderIn(homeDir),
+          })
+        );
+        for (const { scrollWidth, clientWidth } of truncated) {
+          expect(scrollWidth).toBeGreaterThan(clientWidth);
+        }
+        await expect(assertFullTargetPaths(page)).rejects.toThrow(
+          /Claude Code/
+        );
+
+        // Measured from layout, so the check passes once the paths fit.
+        await page.addStyleTag({ content: ".target-path { font-size: 2px }" });
+        expect(await truncatedTargetPaths(page)).toEqual([]);
+        await assertFullTargetPaths(page);
+      }
+    );
+    expect(await readdir(outer)).toEqual([]);
+  } finally {
+    await removePath(outer);
   }
 });
 

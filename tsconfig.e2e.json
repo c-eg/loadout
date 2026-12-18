@@ -11,6 +11,7 @@
     "src/renderer/src/env.d.ts",
     "scripts/capture-screenshots.mjs",
     "scripts/capture-options.ts",
+    "scripts/capture-temp-root.ts",
     "scripts/hidden-process.ts",
     "src/core/**/*.ts",
     "src/shared/**/*.ts",
