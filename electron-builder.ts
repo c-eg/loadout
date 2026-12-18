@@ -16,7 +16,24 @@ export default {
     enableNodeOptionsEnvironmentVariable: false,
     onlyLoadAppFromAsar: true,
   },
-  win: { signExecutable: false },
+  win: {
+    target: "nsis",
+    signExecutable: false,
+  },
+  nsis: {
+    artifactName: "${productName}-${version}-Windows-${arch}.${ext}",
+    oneClick: false,
+    allowElevation: false,
+    // The custom directory page validates the exact folder the user chose.
+    include: "scripts/installer.nsh",
+    perMachine: false,
+    packElevateHelper: false,
+    createStartMenuShortcut: true,
+    createDesktopShortcut: false,
+    runAfterFinish: false,
+    // NSIS targets %APPDATA%\loadout, the earlier source-run profile (ADR-0010).
+    deleteAppDataOnUninstall: false,
+  },
   toolsets: { appimage: "1.0.3" },
   mac: {
     category: "public.app-category.developer-tools",
