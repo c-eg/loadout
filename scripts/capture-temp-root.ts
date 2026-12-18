@@ -1,15 +1,30 @@
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-/** Lists the folders mkdir would create for `folder`, innermost first. */
-function missingFolders(folder: string) {
-  const missing = [];
-  for (let current = folder; !existsSync(current); current = dirname(current)) {
-    missing.push(current);
+/**
+ * Creates `root` and lists the folders this call created, innermost first.
+ * Folders that already existed, or that another process created first, are
+ * left out.
+ */
+async function createRoot(root: string) {
+  const created = await mkdir(root, { recursive: true });
+  if (created === undefined) {
+    return [];
   }
-  return missing;
+  // Windows reports the folder with a \\?\ long-path prefix.
+  const first = resolve(
+    created.replace(/^\\\\\?\\UNC\\/, "\\\\").replace(/^\\\\\?\\/, "")
+  );
+  const nested = relative(first, root);
+  if (nested.startsWith("..") || isAbsolute(nested)) {
+    return [];
+  }
+  const segments = nested.split(sep).filter(Boolean);
+  return [
+    first,
+    ...segments.map((_, index) => join(first, ...segments.slice(0, index + 1))),
+  ].toReversed();
 }
 
 /**
@@ -22,8 +37,7 @@ function missingFolders(folder: string) {
  */
 export async function createTempFolder(prefix: string, tempRoot?: string) {
   const root = tempRoot === undefined ? tmpdir() : resolve(tempRoot);
-  const createdRoots = missingFolders(root);
-  await mkdir(root, { recursive: true });
+  const createdRoots = tempRoot === undefined ? [] : await createRoot(root);
   const path = await mkdtemp(join(root, prefix));
   return {
     path,

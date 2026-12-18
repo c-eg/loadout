@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -48,6 +49,21 @@ describe("capture temp folders", () => {
 
     expect(await readdir(outer)).toEqual([]);
   });
+
+  it.runIf(process.platform === "win32")(
+    "fails on a root whose drive is missing",
+    async () => {
+      const drive = [..."ZYXWVUTSRQPONMLKJIHGFED"].find(
+        (letter) => !existsSync(`${letter}:\\`)
+      );
+      if (drive === undefined) {
+        return;
+      }
+      await expect(
+        createTempFolder("capture-", `${drive}:\\lt`)
+      ).rejects.toMatchObject({ code: "ENOENT" });
+    }
+  );
 
   it("keeps a created root once something else is added to it", async () => {
     const root = join(outer, "a", "b");
