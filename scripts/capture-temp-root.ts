@@ -1,30 +1,33 @@
 import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 /**
- * Creates `root` and lists the folders this call created, innermost first.
- * Folders that already existed, or that another process created first, are
- * left out.
+ * Creates `root` one folder at a time and lists the folders this call
+ * created, innermost first. Folders that already existed, or that another
+ * process created first, are left out.
  */
 async function createRoot(root: string) {
-  const created = await mkdir(root, { recursive: true });
-  if (created === undefined) {
-    return [];
+  const folders = [];
+  for (
+    let folder = root;
+    dirname(folder) !== folder;
+    folder = dirname(folder)
+  ) {
+    folders.unshift(folder);
   }
-  // Windows reports the folder with a \\?\ long-path prefix.
-  const first = resolve(
-    created.replace(/^\\\\\?\\UNC\\/, "\\\\").replace(/^\\\\\?\\/, "")
-  );
-  const nested = relative(first, root);
-  if (nested.startsWith("..") || isAbsolute(nested)) {
-    return [];
+  const created = [];
+  for (const folder of folders) {
+    try {
+      await mkdir(folder);
+      created.unshift(folder);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+        throw error;
+      }
+    }
   }
-  const segments = nested.split(sep).filter(Boolean);
-  return [
-    first,
-    ...segments.map((_, index) => join(first, ...segments.slice(0, index + 1))),
-  ].toReversed();
+  return created;
 }
 
 /**

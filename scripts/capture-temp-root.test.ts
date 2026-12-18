@@ -50,6 +50,26 @@ describe("capture temp folders", () => {
     expect(await readdir(outer)).toEqual([]);
   });
 
+  it("keeps a folder on the way to the root that another process made", async () => {
+    await mkdir(join(outer, "a"));
+
+    const folder = await createTempFolder("capture-", join(outer, "a", "b"));
+    await folder.remove();
+
+    expect(await readdir(outer)).toEqual(["a"]);
+    expect(await readdir(join(outer, "a"))).toEqual([]);
+  });
+
+  it("removes created folders whose names start with two dots", async () => {
+    const folder = await createTempFolder(
+      "capture-",
+      join(outer, "a", "..cache")
+    );
+    await folder.remove();
+
+    expect(await readdir(outer)).toEqual([]);
+  });
+
   it.runIf(process.platform === "win32")(
     "fails on a root whose drive is missing",
     async () => {
