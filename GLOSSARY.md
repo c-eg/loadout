@@ -14,6 +14,10 @@ _Avoid_: Update (when ambiguous), self-update
 A downloaded **App Update** awaiting the user's explicit approval to restart Loadout and install it.
 _Avoid_: Scheduled update, queued update
 
+**Skill Update Check**:
+A manual or scheduled check of the **Managed Skills** in the **Library** for changes at their **Sources**.
+_Avoid_: Update check (when ambiguous), Library refresh
+
 ### Profiles
 
 **Development profile**
