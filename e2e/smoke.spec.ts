@@ -722,6 +722,42 @@ test("keeps the last Library action reachable below a persistent notification", 
   await expect(remove).toBeFocused();
 });
 
+test("returns to the same Library position after inspecting a hidden Source failure", async () => {
+  const { window, row: pdf } = await openLibraryWithMixedDrift();
+  github.publish("acme/slides", { files: slidesFiles });
+  const slides = await installSkill(window, "acme/slides", "slides");
+  await expandSkillRow(pdf);
+  const search = window.getByRole("searchbox");
+  await search.fill("pdf");
+  await expect(slides).toBeHidden();
+  github.publish("acme/slides", { files: slidesFiles, private: true });
+  await checkForUpdates(window);
+  const inspect = window.getByRole("button", { name: "View affected Skills" });
+  await expect(inspect).toBeInViewport({ ratio: 1 });
+  await search.focus();
+  await inspect.focus();
+  const main = window.getByRole("main");
+  await waitForFontsAndFrame(window);
+  await main.evaluate((el) => el.scrollTo(0, 30));
+  const position = await main.evaluate((el) => el.scrollTop);
+  expect(position).toBeGreaterThan(0);
+  await window.keyboard.press("Enter");
+  await expect(pdf).toBeHidden();
+  await expect(
+    slides.getByText(/couldn't find the main branch of acme\/slides/)
+  ).toBeVisible();
+  await expect(
+    window.getByRole("button", { name: "Show all Skills" })
+  ).toBeFocused();
+  await window.keyboard.press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("pdf");
+  await expect(slides).toBeHidden();
+  await expect(pdf.getByText("Fill in and merge PDF forms.")).toBeVisible();
+  await waitForFontsAndFrame(window);
+  expect(await main.evaluate((el) => el.scrollTop)).toBe(position);
+});
+
 test("filters the Library, toggles matching rows and clears an empty result", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   github.publish("acme/slides", { files: slidesFiles });

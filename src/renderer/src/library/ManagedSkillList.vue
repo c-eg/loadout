@@ -6,6 +6,7 @@ import { hasAvailableUpdate, hasDrift } from "./skill-status";
 
 const props = defineProps<{
   skills: LibrarySkill[];
+  affectedSkills?: LibrarySkill[];
   enabledTargets: Target[];
   busy: boolean;
 }>();
@@ -45,7 +46,13 @@ const groups = computed(() => {
     ),
   };
 });
-const visibleSkills = computed(() => groups.value[status.value]);
+const visibleSkills = computed(
+  () => props.affectedSkills ?? groups.value[status.value]
+);
+const collapsed = reactive(new Set<string>());
+function expandAffected() {
+  collapsed.clear();
+}
 const rows = useTemplateRef("rows");
 const clearButton = useTemplateRef("clearButton");
 // Disabling a row action while it runs can blur it before its row disappears.
@@ -79,6 +86,11 @@ const allExpanded = computed(
 );
 
 function setExpanded(name: string, open: boolean) {
+  if (props.affectedSkills) {
+    if (open) collapsed.delete(name);
+    else collapsed.add(name);
+    return;
+  }
   if (open) expanded.add(name);
   else expanded.delete(name);
 }
@@ -104,12 +116,20 @@ function clearFilters() {
   search.value?.focus();
 }
 
-defineExpose({ resetFilters });
+function focusSearch() {
+  search.value?.focus({ preventScroll: true });
+}
+defineExpose({ resetFilters, focusSearch, expandAffected });
 </script>
 
 <template>
   <div class="managed-skill-list">
-    <div class="library-filters" role="group" aria-label="Library filters">
+    <div
+      v-show="!affectedSkills"
+      class="library-filters"
+      role="group"
+      aria-label="Library filters"
+    >
       <div class="library-filter-row">
         <div class="library-search">
           <OutlineIcon name="search" />
@@ -171,7 +191,11 @@ defineExpose({ resetFilters });
         <slot
           :skill="skill"
           :enabled-targets="enabledTargets"
-          :expanded="expanded.has(skill.name)"
+          :expanded="
+            affectedSkills
+              ? !collapsed.has(skill.name)
+              : expanded.has(skill.name)
+          "
           :set-expanded="setExpanded"
         />
       </template>
