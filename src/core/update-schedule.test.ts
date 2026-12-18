@@ -2,7 +2,11 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
-import { delayBranchResponse, useCoreSandbox } from "./testing/core-sandbox";
+import {
+  delayBranchResponse,
+  disconnectGitHub,
+  useCoreSandbox,
+} from "./testing/core-sandbox";
 import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
@@ -194,15 +198,50 @@ it("saves partial progress without changing the six-hour schedule after a manual
   });
 });
 
+it.each(["branch", "file"])(
+  "offers Retry when the %s response stream breaks after the headers",
+  async (body) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      if (
+        body === "branch"
+          ? url.includes("/branches/")
+          : url.startsWith("https://raw.githubusercontent.com/")
+      ) {
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.error(new TypeError("terminated"));
+            },
+          })
+        );
+      }
+      return request(url, init);
+    };
+    const engine = sandbox.launchEngine(undefined, () => 0);
+    await engine.setUpdateSettings({
+      frequency: "manual",
+      autoApplyUpdates: true,
+    });
+    await expect(engine.checkForUpdates()).rejects.toThrow(
+      /internet connection/
+    );
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      kind: "waiting",
+      reason: "network",
+      retryAt: 10_000,
+    });
+  }
+);
+
 it("keeps an explicit retry visible while checking whether a schedule is due at startup", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
-  const { request } = sandbox.account;
-  sandbox.account.request = async () => {
-    throw new Error("Offline");
-  };
+  const reconnect = disconnectGitHub(sandbox);
   const engine = sandbox.launchEngine(undefined, () => 0);
   await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
-  sandbox.account.request = request;
+  reconnect();
   const reopened = sandbox.launchEngine(undefined, () => 10_000);
   const checking = reopened.checkForUpdatesIfDue();
   expect(await reopened.getUpdateCheckState()).toMatchObject({

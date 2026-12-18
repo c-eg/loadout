@@ -6,6 +6,7 @@ import { nextTick } from "vue";
 import type { CoreEngine } from "../../../core/api";
 import {
   delayBranchResponse,
+  disconnectGitHub,
   useCoreSandbox,
 } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
@@ -201,14 +202,12 @@ describe("Library updates", () => {
     expect(retry).toBeEnabled();
     expect(attempts).toBe(1);
     await fireEvent.click(retry);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /retry at 11:30:10/i
-    );
-    const again = await screen.findByRole("button", { name: "Retry" });
-    expect(again).toBeDisabled();
+    expect(alert).toBeVisible();
+    await waitFor(() => expect(alert).toHaveTextContent(/retry at 11:30:10/i));
+    expect(retry).toBeDisabled();
     await returnAfter(10_000);
     expect(attempts).toBe(2);
-    await Promise.all([fireEvent.click(again), fireEvent.click(again)]);
+    await Promise.all([fireEvent.click(retry), fireEvent.click(retry)]);
     expect(await screen.findByRole("status")).toHaveTextContent(
       "All Skills are up to date."
     );
@@ -222,23 +221,37 @@ describe("Library updates", () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     sandbox.github.publish(repository, { files: revised });
     vi.useFakeTimers({ toFake: ["Date"] });
-    const { request } = sandbox.account;
-    sandbox.account.request = async () => {
-      throw new Error("Offline");
-    };
+    const reconnect = disconnectGitHub(sandbox);
     const engine = sandbox.launchEngine();
     await engine.setUpdateSettings({ frequency: "6h", autoApplyUpdates: true });
     const first = renderLoadout(engine);
     await check(userEvent.setup());
     await screen.findByRole("alert");
     first.unmount();
-    sandbox.account.request = request;
+    reconnect();
     const requests = sandbox.github.branchRequests.length;
     vi.setSystemTime(Date.now() + 5000);
     const reopened = sandbox.launchEngine();
-    renderLoadout(reopened);
+    const held = gate();
+    const captured = gate();
+    let delay = true;
+    renderLoadout({
+      ...reopened,
+      async getUpdateCheckState() {
+        const state = await reopened.getUpdateCheckState();
+        if (delay) {
+          delay = false;
+          captured.release();
+          await held.waiting;
+        }
+        return state;
+      },
+    });
+    await captured.waiting;
     await findManagedSkillRow("pdf-tools");
+    await fireEvent(window, new Event("focus"));
     expect(await screen.findByText("Check again in 0:05")).toBeVisible();
+    held.release();
     const retry = await screen.findByRole("button", { name: "Retry" });
     expect(retry).toBeDisabled();
     await returnAfter(5000);
@@ -493,6 +506,46 @@ describe("Library updates", () => {
     expect(trigger).toHaveFocus();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("updates an outstanding Retry after a scheduled failure and clears it on partial recovery", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 29, 50));
+    const reconnect = disconnectGitHub(sandbox);
+    const engine = sandbox.launchEngine();
+    await engine.setUpdateSettings({
+      frequency: "6h",
+      autoApplyUpdates: false,
+    });
+    const { finishScheduledCheck } = renderLoadout(engine);
+    await check(userEvent.setup());
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/retry at 11:30:00/i);
+    vi.setSystemTime(Date.now() + 6 * 3_600_000);
+    await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(
+      /internet connection/
+    );
+    finishScheduledCheck({
+      kind: "error",
+      message: "GitHub couldn't be reached.",
+    });
+    await waitFor(() =>
+      expect(alert).toHaveTextContent(/retry at (5|17):30:00/i)
+    );
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    reconnect();
+    await expandManagedSkillRow("slides");
+    sandbox.github.publish("acme/slides", {
+      files: slidesFiles,
+      private: true,
+    });
+    vi.setSystemTime(Date.now() + 15 * 60_000);
+    finishScheduledCheck(await scheduledResult(engine));
+    await screen.findByText("Source unavailable");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
   });
 
   it("shows a scheduled check error and replaces it with results after recovery", async () => {

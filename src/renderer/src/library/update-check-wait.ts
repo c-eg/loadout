@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, shallowRef } from "vue";
+import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 export function useUpdateCheckWait() {
@@ -7,7 +8,7 @@ export function useUpdateCheckWait() {
   const announcement = shallowRef<string>();
   let retryAt: number | undefined;
   let timer: number | undefined;
-  let revision = 0;
+  let latest: Promise<UpdateCheckInterruption | undefined>;
   let disposed = false;
 
   // Align each tick to the deadline, including after sleep or a hidden tab.
@@ -24,20 +25,28 @@ export function useUpdateCheckWait() {
     timer = window.setTimeout(tick, remaining % 1000 || 1000);
   }
 
-  async function refreshWait() {
-    if (disposed) return;
-    const read = ++revision;
-    try {
-      const state = await bridge.getUpdateCheckState();
-      if (disposed || read !== revision) return;
-      retryAt = state.kind === "waiting" ? state.retryAt : undefined;
-      if (retryAt !== undefined)
-        announcement.value = `Check again at ${new Date(retryAt).toLocaleTimeString()}`;
-      tick();
-      return state.interruption;
-    } catch {
-      // Keep the last deadline. The engine still enforces eligibility.
-    }
+  function refreshWait() {
+    // A focus refresh can overtake the read restoring a failure. Give both
+    // callers the latest interruption, even if the older read arrives last.
+    const read: Promise<UpdateCheckInterruption | undefined> = bridge
+      .getUpdateCheckState()
+      .then(
+        (state) => {
+          if (disposed) return;
+          if (read !== latest) return latest;
+          retryAt = state.kind === "waiting" ? state.retryAt : undefined;
+          if (retryAt !== undefined)
+            announcement.value = `Check again at ${new Date(retryAt).toLocaleTimeString()}`;
+          tick();
+          return state.interruption;
+        },
+        () => {
+          // Keep the last deadline. The engine still enforces eligibility.
+          if (!disposed && read !== latest) return latest;
+        }
+      );
+    latest = read;
+    return read;
   }
 
   onMounted(() => {

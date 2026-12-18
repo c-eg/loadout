@@ -116,11 +116,20 @@ export interface UpdateCheckInterruption {
   manual: boolean;
 }
 
-export type UpdateCheckState = (
-  | { kind: "idle" }
-  | { kind: "running" }
-  | { kind: "waiting"; reason: "cooldown" | "network"; retryAt: number }
-) & { interruption?: UpdateCheckInterruption };
+export type UpdateCheckState =
+  | { kind: "idle" | "running"; interruption?: UpdateCheckInterruption }
+  | {
+      kind: "waiting";
+      reason: "cooldown";
+      retryAt: number;
+      interruption?: UpdateCheckInterruption;
+    }
+  | {
+      kind: "waiting";
+      reason: "network";
+      retryAt: number;
+      interruption: UpdateCheckInterruption;
+    };
 
 export interface UpdateSettings {
   frequency: "manual" | "6h" | "daily";

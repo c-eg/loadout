@@ -55,7 +55,7 @@ type UpdateCheck =
         | {
             kind: "error";
             message: string;
-            interruption?: UpdateCheckInterruption;
+            interruption: Promise<UpdateCheckInterruption | undefined>;
           };
     };
 
@@ -268,6 +268,10 @@ async function runChange(
   emit("changed");
 }
 
+function coverage(checked: number, total: number) {
+  return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
+}
+
 function showInterruption({
   checked,
   total,
@@ -277,9 +281,10 @@ function showInterruption({
   notify({
     id: checkToastId,
     kind: "error",
-    message: `GitHub couldn't be reached. Check your internet connection. Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}. You can retry at ${time}.`,
+    message: `GitHub couldn't be reached. Check your internet connection. ${coverage(checked, total)} You can retry at ${time}.`,
     action: {
       label: "Retry",
+      dismissOnRun: false,
       disabled: () =>
         checking.value ||
         !!countdown.value ||
@@ -303,14 +308,12 @@ async function checkForUpdates() {
     updateCheck.value = { kind: "finished", manual: true, result };
     void refreshWait();
   } catch (error) {
-    window.clearTimeout(progressTimer);
-    const interruption = await refreshWait();
     updateCheck.value = {
       kind: "finished",
       manual: true,
       result: {
         kind: "error",
-        interruption,
+        interruption: refreshWait(),
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
       },
     };
@@ -324,7 +327,7 @@ const unsubscribe = bridge.onScheduledCheck((result) => {
   // when the dialog closes, preserving the manual caller's notification.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
-  void refreshWait();
+  const interruption = refreshWait();
   updateCheck.value = {
     kind: "finished",
     manual:
@@ -335,6 +338,7 @@ const unsubscribe = bridge.onScheduledCheck((result) => {
       result.kind === "error"
         ? {
             kind: "error",
+            interruption,
             message: `Automatic update check failed: ${result.message}`,
           }
         : result,
@@ -372,12 +376,7 @@ function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
     current.filter(sourceUnavailable).length
   );
   const messages = [];
-  if (unavailable) {
-    const total = result.skills.length;
-    messages.push(
-      `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`
-    );
-  }
+  if (unavailable) messages.push(coverage(checked, result.skills.length));
   if (applied)
     messages.push(
       `${applied} ${applied === 1 ? "Skill" : "Skills"} updated automatically.`
@@ -429,19 +428,22 @@ watchEffect(async (onCleanup) => {
     stale = true;
   });
   try {
-    const overview = await readOverview();
+    const { result, manual } = check;
+    const [overview, interruption] = await Promise.all([
+      readOverview(),
+      result.kind === "error" ? result.interruption : undefined,
+    ]);
     if (stale) return;
     state.value = { ...shown, overview };
-    const { result, manual } = check;
-    if (result.kind === "error" && !manual) {
+    if (result.kind === "error" && !manual && !interruption) {
+      dismiss(checkToastId, "error");
       settle({ kind: "scheduled-error", message: result.message });
     } else if (result.kind !== "skipped") {
-      if (result.kind === "error" && result.interruption)
-        showInterruption(result.interruption);
+      if (interruption) showInterruption(interruption);
       else if (result.kind === "error")
         notify({ id: checkToastId, kind: "error", message: result.message });
       else if (manual) showCheckResult(overview.skills, result);
-      else if (!result.unavailable) dismiss(checkToastId);
+      else dismiss(checkToastId, result.unavailable ? "error" : undefined);
       if (shown.activity.feedback.kind === "scheduled-error")
         settle(noFeedback);
     }

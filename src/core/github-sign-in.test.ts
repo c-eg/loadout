@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 import { filesIn } from "./testing/folder-files";
 import type { CoreEngine } from "./api";
-import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
+import {
+  disconnectGitHub,
+  previewOnlySkill,
+  useCoreSandbox,
+} from "./testing/core-sandbox";
 
 const sandbox = useCoreSandbox();
 
@@ -30,15 +34,12 @@ afterEach(() => {
 describe("GitHub Device Flow", () => {
   it("keeps a failed manual check pending when signing in after its retry time", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
-    const { request } = sandbox.account;
-    sandbox.account.request = async () => {
-      throw new Error("Offline");
-    };
+    const reconnect = disconnectGitHub(sandbox);
     const engine = sandbox.launchEngine(undefined, () => 0);
     await expect(engine.checkForUpdates()).rejects.toThrow(
       /internet connection/
     );
-    sandbox.account.request = request;
+    reconnect();
     const requests = sandbox.github.branchRequests.length;
     const signedIn = await signIn();
     expect(await signedIn.getUpdateCheckState()).toMatchObject({

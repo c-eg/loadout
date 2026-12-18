@@ -127,11 +127,22 @@ async function send(
         { cause: error }
       );
     }
-    throw new SourceNetworkError(
-      "GitHub couldn't be reached. Check your internet connection and try again.",
-      { cause: error }
-    );
+    return unreachable(error);
   }
+}
+
+function unreachable(cause: unknown): never {
+  throw new SourceNetworkError(
+    "GitHub couldn't be reached. Check your internet connection and try again.",
+    { cause }
+  );
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  // The connection can still fail after headers arrive. Keep malformed JSON
+  // separate from a transport interruption.
+  const body = await response.text().catch(unreachable);
+  return JSON.parse(body) as T;
 }
 
 function isRateLimited(response: Response): boolean {
@@ -338,7 +349,7 @@ function createGitHubSourceAdapter(
     if (!response.ok) {
       throw unexpectedResponseError(response);
     }
-    return (await response.json()) as T;
+    return readJson<T>(response);
   }
 
   // Never reuse private branch data across sign-ins. Immutable tree listings
@@ -371,7 +382,7 @@ function createGitHubSourceAdapter(
         response,
         `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or sign in through Settings.`
       );
-    const { commit } = (await response.json()) as BranchJson;
+    const { commit } = await readJson<BranchJson>(response);
     const snapshot = {
       commit,
       etag: response.headers.get("etag"),
@@ -403,7 +414,7 @@ function createGitHubSourceAdapter(
     if (!response.ok) {
       throw unexpectedResponseError(response);
     }
-    return new Uint8Array(await response.arrayBuffer());
+    return new Uint8Array(await response.arrayBuffer().catch(unreachable));
   }
 
   async function listTree(
