@@ -1,0 +1,95 @@
+name: Verify downloads
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_linux:
+        description: Also build and verify the Linux x64 AppImage
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      include_linux:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Verify ${{ matrix.platform }} x64
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.include_linux && '["Windows","Linux"]' || '["Windows"]') }}
+    runs-on: ${{ matrix.platform == 'Windows' && 'windows-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build and test the Windows installer
+        if: runner.os == 'Windows'
+        run: pnpm test:win
+
+      - name: Prepare the virtual desktop and allow Chromium's sandbox
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y desktop-file-utils fuse3 xauth xvfb
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build and test the Linux AppImage
+        if: runner.os == 'Linux'
+        run: |
+          pnpm package:linux
+          xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:appimage
+
+      - name: Checksum the tested download
+        id: download
+        shell: bash
+        working-directory: dist
+        run: |
+          version=$(node -p "require('../package.json').version")
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            file="Loadout-$version-Windows-x64.exe"
+          else
+            file="Loadout-$version-linux-x86_64.AppImage"
+          fi
+          sha256sum --binary "$file" > "$file.sha256"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Loadout-${{ matrix.platform }}-x64
+          path: |
+            dist/${{ steps.download.outputs.file }}
+            dist/${{ steps.download.outputs.file }}.sha256
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: Loadout-${{ matrix.platform }}-x64
+          path: downloaded
+      - name: Verify the downloaded files against the tested build
+        shell: bash
+        working-directory: downloaded
+        env:
+          FILE: ${{ steps.download.outputs.file }}
+        run: |
+          cmp "../dist/$FILE.sha256" "$FILE.sha256"
+          sha256sum --check --strict "$FILE.sha256"
+          {
+            echo "### $RUNNER_OS x64 verified at $GITHUB_SHA"
+            echo
+            echo "    $(cat "$FILE.sha256")"
+            echo
+            echo "[Manual checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/agents/build-and-ci.md#verification-record) still pending, including GitHub sign-in and sign-out."
+          } >> "$GITHUB_STEP_SUMMARY"

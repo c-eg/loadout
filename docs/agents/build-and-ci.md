@@ -13,6 +13,34 @@ Non-obvious constraints not explained by config files.
 - **Worktree diff base for `/code-review`**: Anchor `/code-review` on `origin/main` (after fetching) because local `main` in git worktrees can lag behind `origin/main`.
 - **Profile isolation** — Smoke tests pass `--user-data-dir` as a temporary root. Development uses `Loadout Development` and packaged builds use `Loadout Desktop` under that root. The unpackaged suite also redirects Electron's `appData` in a test-only preload to exercise default packaged startup. Screenshot captures redirect both `appData` and `userData` for compatibility with earlier builds. `e2e/capture-session.spec.ts` covers both conventions, with `e2e/legacy-capture-main.cjs` standing in for earlier builds. An explicit profile root alone does not isolate real Targets.
 
+## Verify downloads on demand
+
+1. Open **Actions → Verify downloads → Run workflow**. Select the reviewed branch containing [the workflow](../../.github/workflows/package.yml). GitHub fixes the run to that revision. Confirm its commit SHA in the run summary.
+2. Leave **Also build and verify the Linux x64 AppImage** unchecked for Windows only, or select it to test both platforms. Choose **Run workflow**. No tag is required. This creates no tag, draft or release.
+3. Wait for every selected job to pass. Each runs on a fresh hosted desktop with temporary profiles and a local GitHub fixture. Linux uses Xvfb. If Linux fails, the run fails even if Windows passes. Fix the failure or start a separate Windows-only run.
+4. Under **Artifacts** on the successful run, download and extract **Loadout-Windows-x64** and, if selected, **Loadout-Linux-x64**. Each ZIP contains one download and its matching `.sha256` file. The workflow downloads each ZIP again and checks the extracted files against the tested build. Compare the extracted file's SHA-256 with the run summary before opening it.
+
+From a checkout with GitHub CLI, substitute the reviewed branch for `main`. Add `-f include_linux=true` to request both platforms. Use the run ID from the Actions URL in the download command.
+
+```sh
+gh workflow run package.yml --ref main -f include_linux=false
+gh run download RUN_ID --dir downloads
+```
+
+On Windows, run `Get-FileHash .\Loadout-<version>-Windows-x64.exe -Algorithm SHA256` in the extracted folder, substituting the actual version. On Linux, run `sha256sum --check Loadout-*-linux-x86_64.AppImage.sha256` in its folder. A matching checksum confirms the file contents. These unsigned artifacts are for testing and can be downloaded by [signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+
+Routine pushes and pull requests run no packaging jobs. A tagged release workflow can call `uses: ./.github/workflows/package.yml` after validating the tag, pass the boolean `include_linux` and depend on the entire call succeeding before using those artifacts. Checkout uses the caller's commit. The packaging jobs need only read access to repository contents.
+
+### Verification record
+
+Record the run URL and attempt, commit SHA, version, OS, filenames, SHA-256 values and results in the candidate's issue. For each manual check record the desktop, warnings and outcome, including anything still pending. Keep account details, credentials and device codes out of CI and evidence.
+
+- **Windows** — Follow the [standard-user installation guide checks](#manual-checks-for-the-installation-guide), including the folder picker, elevation, Start, Settings removal and data after reinstall.
+- **Linux, when selected** — Record the [graphical AppImage check](#linux-appimage) and passing install, launch, upgrade, reinstall and data-preservation results for that candidate before including it in a release.
+- **Each selected platform** — [Sign in and out of GitHub](#manual-github-check) by hand with strong storage, using the installed executable or downloaded AppImage.
+
+For [#74](https://github.com/c-eg/loadout/issues/74), record the [first Windows-only run after merge](../research/manual-workflow-validation.md) before closing the issue.
+
 ## Packaged desktop checks
 
 On the target OS, use Node.js 24 and the pinned pnpm version. Run `pnpm install --frozen-lockfile` and `pnpm package:dir`. The first build needs network access for Electron and builder tools. This runs electron-vite and electron-builder with publishing disabled. It needs no tag, publisher identity or release. Windows keeps executable metadata without signing. macOS uses a local ad hoc signature without notarization.
