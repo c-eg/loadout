@@ -12,6 +12,7 @@ import type {
   ActiveTarget,
   CompletedUpdateCheck,
   LibrarySkill,
+  ScheduledCheckResult,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
@@ -48,9 +49,11 @@ type UpdateCheck =
   | { kind: "checking"; showProgress: boolean }
   | {
       kind: "finished";
-      manual: boolean;
-      result: UpdateCheckResult | { kind: "error"; message: string };
-    };
+      manual: true;
+      manualApplied: number;
+      result: UpdateCheckResult | ScheduledCheckResult;
+    }
+  | { kind: "finished"; manual: false; result: ScheduledCheckResult };
 
 type PendingChoice =
   | {
@@ -86,7 +89,7 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
-const { notify, dismiss } = useToasts();
+const { notify, dismiss, get: getToast } = useToasts();
 const checkToastId = "skill-update-check";
 const checkLabel = "Check for Updates";
 const { wait, refreshWait, afterCheck, tick } = useUpdateCheckWait();
@@ -272,11 +275,17 @@ async function checkForUpdates() {
   }, 200);
   try {
     const result = await bridge.checkForUpdates();
-    updateCheck.value = { kind: "finished", manual: true, result };
+    updateCheck.value = {
+      kind: "finished",
+      manual: true,
+      manualApplied: result.kind === "completed" ? result.applied : 0,
+      result,
+    };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
       manual: true,
+      manualApplied: 0,
       result: {
         kind: "error",
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
@@ -288,26 +297,25 @@ async function checkForUpdates() {
   }
 }
 
-const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A confirmation can span several retries. Report only the latest outcome
-  // when the dialog closes, preserving the manual caller's notification.
+const unsubscribe = bridge.onScheduledCheck((event) => {
+  // The latest check can resolve earlier failures or pending updates, but
+  // cannot undo changes already made by the manual check behind a dialog.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
   afterCheck();
-  updateCheck.value = {
-    kind: "finished",
-    manual:
-      pending.kind === "finished" &&
-      pending.manual &&
-      pending.result.kind !== "skipped",
-    result:
-      result.kind === "error"
-        ? {
-            kind: "error",
-            message: `Automatic update check failed: ${result.message}`,
-          }
-        : result,
-  };
+  const result: ScheduledCheckResult =
+    event.kind === "error"
+      ? {
+          kind: "error",
+          message: `Automatic update check failed: ${event.message}`,
+        }
+      : event;
+  updateCheck.value =
+    pending.kind === "finished" &&
+    pending.manual &&
+    pending.result.kind !== "skipped"
+      ? { ...pending, result }
+      : { kind: "finished", manual: false, result };
 });
 onUnmounted(unsubscribe);
 
@@ -315,9 +323,17 @@ function sourceUnavailable(skill: LibrarySkill) {
   return skill.update?.kind === "unavailable";
 }
 
-function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
+function appliedMessage(count: number) {
+  return `${count} ${count === 1 ? "Skill" : "Skills"} updated automatically.`;
+}
+
+function showCheckResult(
+  skills: LibrarySkill[],
+  result: CompletedUpdateCheck,
+  applied = result.applied
+) {
   const id = checkToastId;
-  const { checked, applied } = result;
+  const { checked } = result;
   // A user can remove, replace or update a Skill before closing a dialog.
   // Keep automatic changes, but only advertise updates and failures that remain.
   const sources = new Map(
@@ -347,10 +363,7 @@ function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
       `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`
     );
   }
-  if (applied)
-    messages.push(
-      `${applied} ${applied === 1 ? "Skill" : "Skills"} updated automatically.`
-    );
+  if (applied) messages.push(appliedMessage(applied));
   if (available)
     messages.push(
       `${available} ${available === 1 ? "update" : "updates"} available.`
@@ -402,15 +415,29 @@ watchEffect(async (onCleanup) => {
     if (stale) return;
     state.value = { ...shown, overview };
     const { result, manual } = check;
-    if (result.kind === "error" && !manual) {
-      settle({ kind: "scheduled-error", message: result.message });
-    } else if (result.kind !== "skipped") {
-      if (result.kind === "error")
-        notify({ id: checkToastId, kind: "error", message: result.message });
-      else if (manual) showCheckResult(overview.skills, result);
-      else if (!result.unavailable) dismiss(checkToastId);
-      if (shown.activity.feedback.kind === "scheduled-error")
-        settle(noFeedback);
+    if (
+      result.kind !== "skipped" &&
+      shown.activity.feedback.kind === "scheduled-error"
+    )
+      settle(noFeedback);
+    if (result.kind === "error") {
+      if (!manual) settle({ kind: "scheduled-error", message: result.message });
+      else {
+        const message = check.manualApplied
+          ? `${appliedMessage(check.manualApplied)} ${result.message}`
+          : result.message;
+        notify({ id: checkToastId, kind: "error", message });
+      }
+    } else if (result.kind === "completed") {
+      if (manual)
+        showCheckResult(
+          overview.skills,
+          result,
+          check.manualApplied || result.applied
+        );
+      else if (!overview.skills.some(sourceUnavailable)) dismiss(checkToastId);
+      else if (getToast(checkToastId)?.kind === "warning")
+        showCheckResult(overview.skills, result);
     }
   } catch (error) {
     if (stale) return;

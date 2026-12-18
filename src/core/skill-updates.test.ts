@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SourceNetworkError, type CoreEngine } from "./index";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
+import { gate } from "./testing/gate";
 import { useCoreSandbox, type HiddenAiTool } from "./testing/core-sandbox";
 import {
   pdfToolsFiles,
@@ -423,6 +424,45 @@ describe("applying updates", () => {
 });
 
 describe("manual update checks", () => {
+  it("retains a failed attempt when the Skill is removed during the next lookup", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill(
+      "z/last",
+      {
+        "SKILL.md": skillMarkdown("name: zed\ndescription: Last."),
+      },
+      []
+    );
+    sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+    const { request } = sandbox.account;
+    const started = gate();
+    const pending = gate();
+    sandbox.account.request = async (url, init) => {
+      if (url.includes("/z/last/branches/")) {
+        started.release();
+        await pending.waiting;
+      }
+      return request(url, init);
+    };
+    const engine = sandbox.launchEngine();
+    const checking = engine.checkForUpdates();
+    await started.waiting;
+    await engine.removeSkillFromLibrary("pdf-tools");
+    pending.release();
+    expect(await checking).toMatchObject({
+      kind: "completed",
+      checked: 1,
+      unavailable: 1,
+      skills: [
+        {
+          name: "pdf-tools",
+          unavailableReason: expect.stringMatching(/repository/i),
+        },
+        { name: "zed" },
+      ],
+    });
+    expect(await engine.listLibrarySkills()).toMatchObject([{ name: "zed" }]);
+  });
   it("keeps completed results when GitHub rate limits a later check", async () => {
     await sandbox.installSkill(
       repository,
