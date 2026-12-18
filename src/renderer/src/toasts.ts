@@ -1,15 +1,18 @@
 import { computed, inject, shallowReactive, type InjectionKey } from "vue";
 
+interface ToastAction {
+  label: string;
+  run: () => void;
+  disabled?: () => boolean;
+  dismissOnRun?: boolean;
+}
+
 export interface Toast {
   id: string;
   kind: "success" | "info" | "warning" | "error";
   message: string;
-  action?: {
-    label: string;
-    run: () => void;
-    disabled?: () => boolean;
-    dismissOnRun?: boolean;
-  };
+  action?: ToastAction;
+  secondaryAction?: ToastAction;
 }
 
 export function createToasts() {

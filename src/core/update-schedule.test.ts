@@ -238,7 +238,8 @@ it("waits ten seconds after a manual network interruption and only retries expli
   ]);
   expect(results[0]).toMatchObject({ kind: "completed", applied: 1 });
   expect(results[1]).toEqual(results[0]);
-  expect(sandbox.github.branchRequests).toHaveLength(requests + 2);
+  // Only revalidate the pending download, without a second scan.
+  expect(sandbox.github.branchRequests).toHaveLength(requests + 1);
   expect(await filesIn(folder)).toEqual(revised);
   expect(await reopened.getUpdateCheckState()).toEqual({
     kind: "waiting",

@@ -8,20 +8,55 @@ interface CheckedRevision {
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
+export type SkillProgress = {
+  name: string;
+  source: SkillSource;
+} & (
+  | { kind: "unchanged" | "applied" | "unavailable" }
+  | { kind: "available" | "pending"; commitSha: string; treeSha: string }
+);
+
+function validProgress(entry: SkillProgress) {
+  const { name, source, kind } = entry;
+  if (
+    (kind === "available" || kind === "pending") &&
+    (typeof entry.commitSha !== "string" || typeof entry.treeSha !== "string")
+  )
+    return false;
+  return (
+    typeof name === "string" &&
+    ["unchanged", "available", "pending", "applied", "unavailable"].includes(
+      kind
+    ) &&
+    typeof source?.repository === "string" &&
+    typeof source.path === "string" &&
+    typeof source.branch === "string" &&
+    typeof source.commitSha === "string" &&
+    typeof source.treeSha === "string"
+  );
+}
+
+type SavedInterruption = Pick<
+  UpdateCheckInterruption,
+  "reason" | "retryAt" | "manual" | "checked" | "total"
+>;
+
 export type LastCheck = {
   at: number;
-  interruption?: UpdateCheckInterruption;
+  progress?: SkillProgress[];
+  interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
 interface UpdateHistoryJson {
+  progress?: SkillProgress[];
   lastCheckedAt: number;
   retry?: boolean;
   cooldownUntil?: number;
-  interruption?: UpdateCheckInterruption;
+  interruption?: SavedInterruption;
   revisions: [string, CheckedRevision][];
 }
 
-function readInterruption(value?: UpdateCheckInterruption) {
+function readInterruption(value?: SavedInterruption) {
   if (
     (value?.reason === "network" ||
       value?.reason === "github" ||
@@ -82,6 +117,12 @@ export function openUpdateHistoryFile(path: string) {
             saved.retry === true
               ? { at, outcome: "retry", interruption }
               : { at, outcome: "completed", cooldownUntil, interruption };
+          if (
+            interruption &&
+            Array.isArray(saved.progress) &&
+            saved.progress.every(validProgress)
+          )
+            lastCheck.progress = saved.progress;
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -107,6 +148,7 @@ export function openUpdateHistoryFile(path: string) {
             ? lastCheck.cooldownUntil
             : undefined,
         interruption: lastCheck.interruption,
+        progress: lastCheck.progress,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },

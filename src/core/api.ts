@@ -109,6 +109,10 @@ export interface CompletedUpdateCheck {
 export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
 
 export interface UpdateCheckInterruption {
+  available: number;
+  applied: number;
+  unavailable: number;
+  skills: CompletedUpdateCheck["skills"];
   reason: "network" | "github" | "reserve" | "oversized";
   retryAt: number;
   checked: number;
