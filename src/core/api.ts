@@ -95,6 +95,8 @@ export function isAppearance(value: unknown): value is Appearance {
   return value === "system" || value === "light" || value === "dark";
 }
 
+export type UpdateCheckResult = { kind: "completed" } | { kind: "skipped" };
+
 export interface UpdateSettings {
   frequency: "manual" | "6h" | "daily";
   autoApplyUpdates: boolean;
@@ -215,7 +217,8 @@ export interface CoreEngine extends GitHubAccount {
   setAppearance(appearance: Appearance): Promise<void>;
   getUpdateSettings(): Promise<UpdateSettings>;
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
-  checkForUpdates(): Promise<void>;
+  getUpdateCheckState(): Promise<{ kind: "idle" } | { kind: "running" }>;
+  checkForUpdates(): Promise<UpdateCheckResult>;
   checkForUpdatesIfDue(): Promise<boolean>;
   openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;

@@ -1,6 +1,10 @@
 import { nativeTheme, type WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
-import { previewOnlySkill, useCoreSandbox } from "../core/testing/core-sandbox";
+import {
+  delayBranchResponse,
+  previewOnlySkill,
+  useCoreSandbox,
+} from "../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../core/testing/skill-fixtures";
 import {
   loadoutBridgeChannels,
@@ -104,6 +108,25 @@ function rendererBridge(): LoadoutBridge {
 
 describe("Loadout bridge over IPC", () => {
   const sandbox = useCoreSandbox();
+
+  it("distinguishes a skipped check from joining and completing a running check", async () => {
+    openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
+    const renderer = rendererBridge();
+    expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    const response = delayBranchResponse(sandbox);
+    const reopened = sandbox.launchEngine();
+    openWindow({ ...echoingEngine(), ...reopened });
+    const scheduled = reopened.checkForUpdatesIfDue();
+    await response.started;
+    const state = await renderer.getUpdateCheckState();
+    const manual = renderer.checkForUpdates();
+    response.release();
+    await scheduled;
+    expect(state).toEqual({ kind: "running" });
+    expect(await manual).toEqual({ kind: "completed" });
+    expect(await renderer.getUpdateCheckState()).toEqual({ kind: "idle" });
+  });
 
   it("opens only the Managed Skill's GitHub Source through the preload", async () => {
     await sandbox.installSkill(

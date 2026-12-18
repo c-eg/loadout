@@ -42,7 +42,7 @@ type Feedback =
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "finished"; feedback: Feedback };
+  | { kind: "finished"; manualPending: boolean; error?: string };
 
 type PendingChoice =
   | {
@@ -246,32 +246,32 @@ async function checkForUpdates() {
   settle(noFeedback);
   updateCheck.value = { kind: "checking" };
   try {
-    await bridge.checkForUpdates();
-    updateCheck.value = { kind: "finished", feedback: { kind: "checked" } };
+    const result = await bridge.checkForUpdates();
+    updateCheck.value = {
+      kind: "finished",
+      manualPending: result.kind === "completed",
+    };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
-      feedback: {
-        kind: "error",
-        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
-      },
+      manualPending: true,
+      error: `Loadout couldn't check for updates: ${messageOf(error)}`,
     };
   }
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A dialog may stay open through a retry. Replace any queued feedback
-  // with the latest result, but let an active manual check finish.
-  if (updateCheck.value.kind === "checking") return;
+  // A confirmation can span several retries. Show the latest result once,
+  // keeping a success visible only if a manual caller is still waiting.
+  const pending = updateCheck.value;
+  if (pending.kind === "checking") return;
   updateCheck.value = {
     kind: "finished",
-    feedback:
+    manualPending: pending.kind === "finished" && pending.manualPending,
+    error:
       result.kind === "error"
-        ? {
-            kind: "error",
-            message: `Automatic update check failed: ${result.message}`,
-          }
-        : noFeedback,
+        ? `Automatic update check failed: ${result.message}`
+        : undefined,
   };
 });
 onUnmounted(unsubscribe);
@@ -287,7 +287,10 @@ watchEffect(() => {
     return;
   updateCheck.value = { kind: "idle" };
   state.value = { ...state.value, activity: { kind: "working" } };
-  void loadLibrary(check.feedback);
+  let feedback: Feedback = noFeedback;
+  if (check.error) feedback = { kind: "error", message: check.error };
+  else if (check.manualPending) feedback = { kind: "checked" };
+  void loadLibrary(feedback);
 });
 
 async function openSkillLink(
@@ -665,7 +668,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         >Opening your Library…</LoadingSkeleton
       >
       <template v-else-if="state.view === 'loaded'">
-        <p v-if="checking" role="status" class="progress-message">
+        <p
+          v-if="updateCheck.kind === 'checking'"
+          role="status"
+          class="progress-message"
+        >
           Checking for updates…
         </p>
         <p
