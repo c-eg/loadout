@@ -266,6 +266,30 @@ describe("Library updates", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("clears a scheduled refresh error when a later check reloads the Library", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    let fail = false;
+    const { finishScheduledCheck } = renderLoadout({
+      ...engine,
+      async listLibrarySkills() {
+        if (fail) throw new Error("Read failed.");
+        return engine.listLibrarySkills();
+      },
+    });
+    const row = await findManagedSkillRow("pdf-tools");
+    fail = true;
+    finishScheduledCheck({ kind: "checked" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't refresh your Library: Read failed."
+    );
+    fail = false;
+    await check(userEvent.setup());
+    await screen.findByText("All Skills are up to date.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(row).toBeVisible();
+  });
+
   it("clears resolved check errors across manual and scheduled checks", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     let now = Date.now();

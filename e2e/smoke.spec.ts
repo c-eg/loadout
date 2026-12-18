@@ -646,6 +646,45 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   expect(await bounds()).toEqual(before);
 });
 
+test("keeps the last Library action reachable below a persistent notification", async () => {
+  await sandbox.installClaudeCode();
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const app = await launchLoadout(
+    {
+      ...isolatedEnvironment(),
+      LOADOUT_WINDOW_WIDTH: "640",
+      LOADOUT_WINDOW_HEIGHT: "480",
+    },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await expandSkillRow(row);
+  const remove = row.getByRole("button", { name: "Remove from Library" });
+  const check = window.getByRole("button", { name: "Check for Updates" });
+  await check.focus();
+  const before = await row.boundingBox();
+  github.simulateRateLimit();
+  await check.press("Enter");
+  const dismiss = window.getByRole("button", { name: "Dismiss notification" });
+  await expect(dismiss).toBeVisible();
+  expect(await row.boundingBox()).toEqual(before);
+  const main = window.getByRole("main");
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const removeBounds = (await remove.boundingBox())!;
+  const toast = window.getByRole("region", { name: "Notifications" });
+  expect(removeBounds.y + removeBounds.height).toBeLessThanOrEqual(
+    (await toast.boundingBox())!.y
+  );
+  await remove.focus();
+  await window.keyboard.press("Tab");
+  await expect(dismiss).toBeFocused();
+  await window.keyboard.press("Escape");
+  await expect(dismiss).toBeHidden();
+  await expect(remove).toBeFocused();
+});
+
 test("filters the Library, toggles matching rows and clears an empty result", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   github.publish("acme/slides", { files: slidesFiles });

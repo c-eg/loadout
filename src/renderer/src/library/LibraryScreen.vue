@@ -366,7 +366,7 @@ watchEffect(async (onCleanup) => {
     const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
     if (check.manualSources)
       notify({ id: checkToastId, kind: "error", message });
-    else settle({ kind: "error", message });
+    else settle({ kind: "scheduled-error", message });
   }
   updateCheck.value = { kind: "idle" };
 });

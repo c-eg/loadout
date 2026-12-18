@@ -33,6 +33,7 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
   retry.focus();
   await user.keyboard("{Enter}");
   expect(run).toHaveBeenCalledOnce();
+  expect(add).toHaveFocus();
   vi.useFakeTimers();
   notify({ id: "sync", kind: "info", message: "Connected" });
   await nextTick();
@@ -43,6 +44,32 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
   expect(screen.getByText("Synced")).toBeVisible();
   await vi.advanceTimersByTimeAsync(1);
   expect(screen.queryByText("Synced")).toBeNull();
+});
+
+it("keeps focus in a replacement without an action and expires it after focus leaves", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  const add = await screen.findByRole("button", {
+    name: "Add your first Skill",
+  });
+  vi.useFakeTimers();
+  add.focus();
+  notify({
+    id: "sync",
+    kind: "error",
+    message: "Offline",
+    action: { label: "Retry", run: vi.fn<() => void>() },
+  });
+  await nextTick();
+  screen.getByRole("button", { name: "Retry" }).focus();
+  notify({ id: "sync", kind: "success", message: "Synced" });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(
+    screen.getByRole("button", { name: "Dismiss notification" })
+  ).toHaveFocus();
+  add.focus();
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(screen.queryByText("Synced")).toBeNull();
+  expect(add).toHaveFocus();
 });
 
 it("announces an identical repeat without moving focus or adding another toast", async () => {
@@ -109,7 +136,9 @@ it("only counts displayed time, pausing while hovered, focused or hidden", async
 
 it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Your Library is empty");
+  const add = await screen.findByRole("button", {
+    name: "Add your first Skill",
+  });
   const region = within(screen.getByRole("region", { name: "Notifications" }));
   for (const id of ["A", "B", "C", "D"])
     notify({ id, kind: "warning", message: id });
@@ -123,11 +152,18 @@ it("limits visible notifications, replaces duplicates in place and promotes queu
     name: "Dismiss notification",
   });
   expect(dismiss).toHaveLength(3);
+  add.focus();
   dismiss[0]!.focus();
   await fireEvent.keyDown(dismiss[0]!, { key: "Escape" });
   expect(region.queryByText("A")).toBeNull();
   expect(region.getByText("New D")).toBeVisible();
   expect(region.queryByText("D")).toBeNull();
+  expect(dismiss[1]).toHaveFocus();
   await fireEvent.click(dismiss[1]!);
   expect(region.queryByRole("alert")).toBeNull();
+  expect(dismiss[2]).toHaveFocus();
+  const user = userEvent.setup();
+  await user.keyboard("{Enter}{Escape}");
+  expect(region.queryByRole("button")).toBeNull();
+  expect(add).toHaveFocus();
 });

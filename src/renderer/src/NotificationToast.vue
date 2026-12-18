@@ -77,6 +77,7 @@ watch(
     </div>
     <button
       type="button"
+      class="toast-dismiss"
       aria-label="Dismiss notification"
       @click="dismiss(toast.id)"
     >

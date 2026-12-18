@@ -3,6 +3,7 @@ import {
   computed,
   nextTick,
   onBeforeUnmount,
+  onMounted,
   ref,
   useId,
   useTemplateRef,
@@ -30,6 +31,54 @@ const { platform } = useLoadoutBridge();
 const { visible: notifications } = useToasts();
 const currentScreen = ref<ScreenId>("library");
 const content = useTemplateRef("content");
+const home = useTemplateRef("home");
+const toastRegion = useTemplateRef("toastRegion");
+
+// Add scroll room below the last control without moving the existing rows.
+onMounted(() => {
+  if (!window.ResizeObserver || !toastRegion.value) return;
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry)
+      content.value?.style.setProperty(
+        "--toast-height",
+        `${entry.contentRect.height}px`
+      );
+  });
+  observer.observe(toastRegion.value);
+  onBeforeUnmount(() => observer.disconnect());
+});
+
+let returnFocus: HTMLElement | null = null;
+
+function rememberFocus({ relatedTarget }: FocusEvent) {
+  if (
+    relatedTarget instanceof HTMLElement &&
+    !toastRegion.value?.contains(relatedTarget)
+  )
+    returnFocus = relatedTarget;
+}
+
+// Dismissal, resolution or replacement can remove the focused button.
+// Keep the same position in the stack, unless an action moved focus itself.
+watch(notifications, async () => {
+  const region = toastRegion.value;
+  const focused = document.activeElement;
+  if (!region || !focused || !region.contains(focused)) return;
+  const index = [...region.children].findIndex((child) =>
+    child.contains(focused)
+  );
+  await nextTick();
+  if (focused.isConnected || document.activeElement !== document.body) return;
+  const buttons = region.querySelectorAll<HTMLButtonElement>(".toast-dismiss");
+  if (buttons.length) {
+    buttons[Math.min(index, buttons.length - 1)]?.focus();
+    return;
+  }
+  returnFocus?.focus();
+  returnFocus = null;
+  if (document.activeElement === document.body) home.value?.focus();
+});
+
 const views = {
   library: useTemplateRef<InstanceType<typeof LibraryScreen>>("library"),
   targets: useTemplateRef<InstanceType<typeof TargetsScreen>>("targets"),
@@ -104,6 +153,7 @@ function refreshOther(changed: "library" | "targets") {
   >
     <header class="app-header">
       <button
+        ref="home"
         type="button"
         class="app-name"
         aria-label="Loadout"
@@ -202,7 +252,12 @@ function refreshOther(changed: "library" | "targets") {
         <SettingsScreen v-show="currentScreen === 'settings'" ref="settings" />
       </div>
     </main>
-    <section aria-label="Notifications" class="toasts">
+    <section
+      ref="toastRegion"
+      aria-label="Notifications"
+      class="toasts"
+      @focusin="rememberFocus"
+    >
       <NotificationToast
         v-for="toast in notifications"
         :key="toast.id"
