@@ -2,32 +2,35 @@ import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+/** Returns false when the folder already exists, such as from another process. */
+async function makeFolder(folder: string) {
+  try {
+    await mkdir(folder);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+      return false;
+    }
+    throw error;
+  }
+}
+
 /**
  * Creates `root` one folder at a time and lists the folders this call
- * created, innermost first. Folders that already existed, or that another
- * process created first, are left out.
+ * created, innermost first. Parents are created only when missing, so walking
+ * up never goes past an existing folder such as a share root.
  */
-async function createRoot(root: string) {
-  const folders = [];
-  for (
-    let folder = root;
-    dirname(folder) !== folder;
-    folder = dirname(folder)
-  ) {
-    folders.unshift(folder);
-  }
-  const created = [];
-  for (const folder of folders) {
-    try {
-      await mkdir(folder);
-      created.unshift(folder);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
-        throw error;
-      }
+async function createRoot(root: string): Promise<string[]> {
+  try {
+    return (await makeFolder(root)) ? [root] : [];
+  } catch (error) {
+    const parent = dirname(root);
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === root) {
+      throw error;
     }
+    const created = await createRoot(parent);
+    return (await makeFolder(root)) ? [root, ...created] : created;
   }
-  return created;
 }
 
 /**
