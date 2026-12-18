@@ -5,7 +5,7 @@ Non-obvious constraints not explained by config files.
 - **TypeScript pinned to `~6.0.3`**: `vue-tsc` breaks on TypeScript 7; keep TypeScript on the 6.0 line until `vue-tsc` supports 7.
 - **Preload must emit CommonJS (`.cjs`)**: Electron's sandboxed preload script cannot load ESM; keep `preload` configured for CJS `.cjs` output.
 - **Electron 45 lazy binary download & `ELECTRON_RUN_AS_NODE`**: `electron@45` has no `postinstall` script and downloads its binary lazily on `require('electron')`, while `electron-vite@6` reads `node_modules/electron/path.txt` directly (`Error: Electron uninstall`) and inherits `ELECTRON_RUN_AS_NODE` from Electron-hosted terminals. Keep `dev`/`start` routed through `scripts/run-electron-vite.mjs` and `node --eval "require('electron')"` ahead of `test:e2e` in `package.json`.
-- **Temporarily Windows-only CI**: While the repository is private, `.github/workflows/ci.yml` runs only `windows-latest` (`ubuntu-latest` and `macos-latest` are paused to avoid private-repo Actions cost and macOS runner queue delays). Keep the Linux-conditional steps in `ci.yml` intact so re-enabling both runners once the repo is public stays a one-line matrix change. When those runners return, restore the draft PR handoff rule in `AGENTS.md` for Electron and OS-specific changes so macOS and Linux checks run before handoff.
+- **Temporarily Windows-only CI**: `.github/workflows/ci.yml` runs only `windows-latest`. Keep the Linux-conditional steps intact so re-enabling Ubuntu and macOS stays a one-line matrix change. When those runners return, restore the draft PR handoff rule in `AGENTS.md` for Electron and OS-specific changes so macOS and Linux checks run before handoff.
 - **Ubuntu Electron sandbox**: GitHub's Ubuntu runners restrict unprivileged user namespaces via AppArmor, so CI disables `kernel.apparmor_restrict_unprivileged_userns` before launching Electron under `xvfb-run`.
 - **macOS runner-acquisition timeouts**: A `Test (macos-latest)` job that ends `cancelled` after ~15 minutes with 0 steps and a `"The job was not acquired by Runner of type hosted even after multiple attempts"` annotation is a GitHub `macos-arm64` capacity shortage, not an Electron hang; retry only the failed job with `gh run rerun <id> --failed`.
 - **Windows file-lock retries**: Windows Defender and Search Indexer transiently lock freshly written files and folders, causing `rename` and `rm` to throw `EPERM`, `EACCES`, `EBUSY` (and `ENOTEMPTY` on recursive delete). Route renames in `src/core`, `src/main` and their tests through `renameWithTransientLockRetry` in `src/core/storage/atomic-rename.ts` (`overwrite: "replace"` for files, `overwrite: "forbid"` for create-only folders) and deletions through `removeWithTransientLockRetry` in `src/core/storage/remove-with-retry.ts` (enforced by `.oxlintrc.json`).
@@ -24,10 +24,12 @@ From a checkout with GitHub CLI, substitute the reviewed branch for `main`. Chan
 
 ```sh
 gh workflow run package.yml --ref main -f include_linux=false
-gh run download RUN_ID --dir downloads
+gh run download RUN_ID --pattern 'Loadout-*' --dir downloads
 ```
 
-On Windows, run `Get-FileHash .\Loadout-<version>-Windows-x64.exe -Algorithm SHA256` in the extracted folder, substituting the actual version. On Linux, run `sha256sum --check Loadout-*-linux-x86_64.AppImage.sha256` in its folder. A matching checksum confirms the file contents. These unsigned artifacts are for testing and can be downloaded by [signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts).
+On Windows, run `Get-FileHash .\Loadout-<version>-Windows-x64.exe -Algorithm SHA256` in the extracted folder, substituting the actual version. On Linux, run `sha256sum --check Loadout-*-linux-x86_64.AppImage.sha256` in its folder. A matching checksum confirms the file contents. These unsigned test downloads expire after 14 days.
+
+If a job fails, start with its step log. For a failed Playwright check, look for `Playwright-<OS>-attempt-<number>` under **Artifacts**. The workflow keeps available error reports and traces for three days. Extract the ZIP and open a trace locally with `pnpm exec playwright show-trace path/to/trace.zip`. Failures before Playwright starts have only the job log. [Signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) can download both test builds and diagnostics.
 
 Routine pushes and pull requests run no packaging jobs. A tagged release workflow can call `uses: ./.github/workflows/package.yml` after validating the tag, pass the boolean `include_linux` and depend on the entire call succeeding before using those artifacts. Checkout uses the caller's commit. The packaging jobs need only read access to repository contents.
 
@@ -102,7 +104,7 @@ The test redirects the home and profile root. A Modified copy from the earlier s
 
 #### Manual checks for the installation guide
 
-Use a disposable **standard user** account with no developer tools. Record the Windows version, artifact versions, warnings and results. The automated check invokes the registered uninstaller silently and uses temporary profiles. Check the actual Settings flow and default profile by hand.
+Use a disposable **standard user** account with no developer tools. A hosted Windows run cannot establish that setup works without elevation. Record the Windows version, artifact versions, warnings and results. The automated check invokes the registered uninstaller silently and uses temporary profiles. Check the actual Settings flow and default profile by hand.
 
 Quit Loadout before upgrading or uninstalling so the installer can replace or remove its files without interrupting work in progress.
 
@@ -115,11 +117,11 @@ The installer is unsigned. A browser download can trigger a [Microsoft Defender 
 
 ### Manual GitHub check
 
-Use a disposable OS account with strong storage available. Launch the executable above directly with `--user-data-dir=<absolute path to a new temporary directory>`. For example, in PowerShell:
+Use a disposable OS account with strong storage available. Quit Loadout, then launch the installed Windows executable or the downloaded AppImage with `--user-data-dir=<absolute path to a new temporary directory>`. On Windows, adjust the default installation path below if you chose another folder.
 
 ```powershell
 $profileDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP (New-Guid))
-& .\dist\win-unpacked\Loadout.exe "--user-data-dir=$($profileDir.FullName)"
+& "$env:LOCALAPPDATA\Programs\Loadout\Loadout.exe" "--user-data-dir=$($profileDir.FullName)"
 ```
 
 1. In Settings choose **Sign in with GitHub**. Enter the code at [GitHub's device page](https://github.com/login/device) and review the app and permissions. Keep credentials and codes out of logs, screenshots and CI.
