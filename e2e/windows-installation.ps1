@@ -1,6 +1,8 @@
 param(
-  [Parameter(Mandatory)][ValidateSet('AssertClean', 'WaitForExit', 'Installed', 'Remove', 'Cleanup')][string]$Action,
-  [string]$Version
+  [Parameter(Mandatory)][ValidateSet('AssertClean', 'Install', 'Remove', 'Cleanup')][string]$Action,
+  [string]$Installer,
+  [string]$Version,
+  [ValidateSet('Custom', 'Remembered', 'Default')][string]$Location
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,9 +13,8 @@ $guid = 'e6fd123d-fe26-526f-8330-318808c2d519'
 $windows = 'Software\Microsoft\Windows\CurrentVersion'
 $programs = [Environment]::GetFolderPath('Programs', 'DoNotVerify')
 $shortcut = Join-Path $programs 'Loadout.lnk'
-$directory = Join-Path $env:LOCALAPPDATA 'Programs\loadout'
-$exe = Join-Path $directory 'Loadout.exe'
-$uninstaller = Join-Path $directory 'Uninstall Loadout.exe'
+$defaultDirectory = Join-Path $env:LOCALAPPDATA 'Programs\loadout'
+$customDirectory = Join-Path $env:LOCALAPPDATA 'Programs\Loadout installer test'
 
 function Get-LoadoutEntries {
   foreach ($root in "HKCU:\$windows\Uninstall", "HKLM:\$windows\Uninstall") {
@@ -30,7 +31,8 @@ function Get-LoadoutLinks {
 }
 
 function Assert-Clean {
-  if ((Get-LoadoutEntries) -or (Get-LoadoutLinks) -or (Test-Path -LiteralPath $directory) -or
+  if ((Get-LoadoutEntries) -or (Get-LoadoutLinks) -or
+      (Test-Path -LiteralPath $defaultDirectory) -or (Test-Path -LiteralPath $customDirectory) -or
       (Test-Path "HKCU:\Software\$guid") -or (Test-Path "HKLM:\Software\$guid")) {
     throw 'Expected a clean test account without a Loadout installation.'
   }
@@ -46,16 +48,25 @@ function Wait-LoadoutExit {
   }
 }
 
-if ($Action -eq 'WaitForExit') {
-  Wait-LoadoutExit
-  return
-}
 if ($Action -eq 'AssertClean') {
   Assert-Clean
   Wait-LoadoutExit
   return
 }
 
+if ($Action -eq 'Install') {
+  Wait-LoadoutExit
+  $arguments = @('/S', '/currentuser')
+  # NSIS requires /D last and unquoted, including paths containing spaces.
+  if ($Location -eq 'Custom') { $arguments += "/D=$customDirectory" }
+  $process = Start-Process -FilePath $Installer -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
+  if ($process.ExitCode -ne 0) { throw "Setup exited with code $($process.ExitCode)." }
+  $directory = if ($Location -eq 'Default') { $defaultDirectory } else { $customDirectory }
+} else {
+  $directory = if (Test-Path -LiteralPath $customDirectory) { $customDirectory } else { $defaultDirectory }
+}
+$exe = Join-Path $directory 'Loadout.exe'
+$uninstaller = Join-Path $directory 'Uninstall Loadout.exe'
 if ($Action -eq 'Cleanup' -and !(Test-Path -LiteralPath $uninstaller)) { return }
 $entry = Get-ItemProperty -LiteralPath "HKCU:\$windows\Uninstall\$guid"
 if ($entry.UninstallString -ne ('"' + $uninstaller + '" /currentuser')) {

@@ -41,28 +41,28 @@ async function runPowerShell(
       join(import.meta.dirname, script),
       ...args,
     ],
-    120_000,
+    180_000,
     env
   );
   return stdout.trim();
 }
 
-function installation(
-  ...args:
-    | ["AssertClean" | "WaitForExit" | "Remove" | "Cleanup"]
-    | ["Installed", string]
-) {
-  return runPowerShell("windows-installation.ps1", args);
+function installation(action: "AssertClean" | "Remove" | "Cleanup") {
+  return runPowerShell("windows-installation.ps1", [action]);
 }
 
 async function install(
   installer: string,
-  version: string
+  version: string,
+  location: "Custom" | "Remembered" | "Default"
 ): Promise<{ executable: string; shortcut: string }> {
-  // Exercise one-click setup without /S. A lingering process would open a dialog.
-  await installation("WaitForExit");
-  await runHidden(installer, [], 150_000);
-  return JSON.parse(await installation("Installed", version));
+  const result = await runPowerShell("windows-installation.ps1", [
+    "Install",
+    installer,
+    version,
+    location,
+  ]);
+  return JSON.parse(result);
 }
 
 // Playwright reports teardown failures separately from the original failure.
@@ -99,7 +99,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   const profile = join(sandbox.root, "Loadout Desktop");
   const launch = (executablePath: string) =>
     sandbox.launch({ executablePath, env });
-  const { executable, shortcut } = await install(baseline, "0.0.0");
+  const { executable, shortcut } = await install(baseline, "0.0.0", "Custom");
   const first = await launch(executable);
   expect(await first.evaluate(({ app }) => app.getVersion())).toBe("0.0.0");
   const page = await expectFreshProfile(first, profile);
@@ -137,12 +137,11 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     );
   }
 
-  async function installCurrent() {
-    expect(await install(installer, pkg.version)).toEqual({
-      executable,
-      shortcut,
-    });
-    const instance = await launch(executable);
+  async function installCurrent(location: "Remembered" | "Default") {
+    const current = await install(installer, pkg.version, location);
+    expect(current.shortcut).toBe(shortcut);
+    if (location === "Remembered") expect(current.executable).toBe(executable);
+    const instance = await launch(current.executable);
     expect(
       await instance.evaluate(({ app }) => [app.getVersion(), process.arch])
     ).toEqual([pkg.version, "x64"]);
@@ -168,7 +167,8 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     await expectPreserved();
   }
 
-  await test.step("Upgrade in place", installCurrent);
+  await test.step("Upgrade in the chosen folder", () =>
+    installCurrent("Remembered"));
   await runPowerShell(
     "start-loadout.ps1",
     [shortcut, join(sandbox.root, "start")],
@@ -178,7 +178,8 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   await checkPackagedApp(executable);
   await installation("Remove");
   await expectPreserved();
-  await test.step("Reinstall", installCurrent);
+  await test.step("Reinstall in the default folder", () =>
+    installCurrent("Default"));
   await installation("Remove");
   await expectPreserved();
 });

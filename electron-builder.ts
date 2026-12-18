@@ -22,7 +22,10 @@ export default {
   },
   nsis: {
     artifactName: "${productName}-${version}-Windows-${arch}.${ext}",
-    oneClick: true,
+    oneClick: false,
+    allowElevation: false,
+    // The custom directory page validates the exact folder the user chose.
+    include: "scripts/installer.nsh",
     perMachine: false,
     packElevateHelper: false,
     createStartMenuShortcut: true,
