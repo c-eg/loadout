@@ -13,6 +13,8 @@ import { isolatedElectronEnvironment } from "./isolated-environment";
 
 const mainEntry = join(import.meta.dirname, "..", "out", "main", "index.js");
 
+export type ElectronSandbox = Awaited<ReturnType<typeof createElectronSandbox>>;
+
 export async function createElectronSandbox() {
   const root = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
   const homeDir = join(root, "home");

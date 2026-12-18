@@ -40,6 +40,31 @@ xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:packaged
 
 To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environment to the absolute path of the installed Windows executable, the binary inside a copied Mac app, or the executable from an extracted AppImage. Run the same test without rebuilding. Verify the installation or copy step separately. The runner supplies a temporary home and `--user-data-dir`, checks the profile before changing Appearance, restarts against that profile, then removes it. It needs no GitHub account.
 
+### Universal macOS disk image
+
+Use a clean checkout on a disposable Mac desktop with Xcode Command Line Tools and a logged-in graphical session. The tests open visible windows. Keep this sequence out of routine CI.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm package:mac
+pnpm test:mac
+```
+
+The only download is `dist/Loadout-<version>-macOS-universal.dmg`. Collect the top-level DMG only. The test builds a second local version (`0.0.0` from the same checkout) under `dist/upgrade-from/`. Neither command publishes anything.
+
+The test mounts each image read-only, checks the Applications shortcut, copies Loadout into a temporary home's Applications folder and ejects the image before launch. It checks the bundle ID, version, icon, signature integrity and both `arm64` and `x86_64` slices of the launcher and Electron framework. Playwright runs the [shared smoke](#automated-smoke) on the installed candidate. Only the host architecture runs.
+
+The older build starts with a separate source-run profile and an existing Claude Code copy. The test checks that the new Library starts empty and shows that copy as Unmanaged when the Target is enabled. With the app closed, the Core Engine adds a Managed Skill from a local fake GitHub and the test edits its Target copy. The test checks the Library files, Source metadata, Modified and Unmanaged copies, preferences, Target configuration and earlier profile before replacement, after replacement and after removal and reinstallation.
+
+#### Finder and Gatekeeper check
+
+Record this separately from Playwright. Local builds and direct executable launches do not establish how Gatekeeper handles an internet download.
+
+1. Use a fresh test account on a Mac with a graphical desktop. The pinned Electron 45.7.0 bundles declare macOS 13.0 or later for both processors. Record the OS version, processor, revision, DMG name and checksum. Download the candidate with Safari from a trusted workflow artifact and extract the archive if needed. Leave quarantine intact.
+2. Open the DMG in Finder. Check the Midnight Blue Fold icon and drag Loadout to **Applications**. Eject the volume. Open **Applications → Loadout** without Terminal, Git or developer tools. Record the exact first-launch alert and outcome, including any organization policy that blocks launch.
+3. The app is signed locally (ad hoc), without a Developer ID or Apple notarization. macOS may block it. A matching checksum alone cannot authenticate the publisher. Only if you trust the source and have verified the download, follow [Apple's app-specific guidance](https://support.apple.com/en-us/102445) under **System Settings → Privacy & Security → Open Anyway** if offered. Stop for a damaged-app or malware warning. Never disable Gatekeeper or remove quarantine.
+4. Confirm the Dock icon and window controls, open Library, Targets and Settings, change Appearance, quit with Command-Q and reopen. Record which steps passed. For a manual upgrade, quit and choose **Replace** when dragging the next version into Applications. To remove it, trash only Loadout.app. Reinstall the same way. Check that the Library, settings and Target files survived. Leave `~/Library/Application Support/Loadout Desktop` and all Skills Folders in place.
+
 ### Manual GitHub check
 
 Use a disposable OS account with strong storage available. Launch the executable above directly with `--user-data-dir=<absolute path to a new temporary directory>`. For example, in PowerShell:

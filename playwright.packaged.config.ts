@@ -1,4 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import config from "./playwright.config";
 
-export default defineConfig(config, { testMatch: "**/packaged.ts" });
+export default defineConfig(config, {
+  testMatch: ["**/packaged.ts", "**/macos.ts"],
+});

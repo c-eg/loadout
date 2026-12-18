@@ -33,6 +33,11 @@ export default {
       });
     },
   },
+  dmg: {
+    artifactName: "${productName}-${version}-macOS-${arch}.${ext}",
+    sign: false,
+    writeUpdateInfo: false,
+  },
   linux: {
     executableName: "loadout",
     category: "Development",
