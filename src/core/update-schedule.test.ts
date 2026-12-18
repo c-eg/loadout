@@ -11,6 +11,57 @@ const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
 const minute = 60_000;
 
+it("waits ten seconds after a manual network interruption and only retries explicitly after restart", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  sandbox.github.publish(repository, { files: revised });
+  let now = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) => {
+    if (url.startsWith("https://raw.githubusercontent.com/")) {
+      now = 5000;
+      return Promise.reject(new Error("Offline"));
+    }
+    return request(url, init);
+  };
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  sandbox.account.request = request;
+  const requests = sandbox.github.branchRequests.length;
+  now = 14_999;
+  const reopened = sandbox.launchEngine(undefined, () => now);
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    kind: "waiting",
+    reason: "network",
+    retryAt: 15_000,
+  });
+  expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
+    "available"
+  );
+  now++;
+  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(sandbox.github.branchRequests).toHaveLength(requests);
+  const folder = join(sandbox.dataDir, "library", "pdf-tools");
+  expect(await filesIn(folder)).toEqual(pdfToolsFiles);
+  const results = await Promise.all([
+    reopened.checkForUpdates(),
+    reopened.checkForUpdates(),
+  ]);
+  expect(results[0]).toMatchObject({ kind: "completed", applied: 1 });
+  expect(results[1]).toEqual(results[0]);
+  expect(sandbox.github.branchRequests).toHaveLength(requests + 2);
+  expect(await filesIn(folder)).toEqual(revised);
+  expect(await reopened.getUpdateCheckState()).toEqual({
+    kind: "waiting",
+    reason: "cooldown",
+    retryAt: 75_000,
+  });
+});
+
 it.each(["manual", "scheduled"])(
   "waits a minute from %s completion across a restart without repeating requests",
   async (first) => {
@@ -98,6 +149,99 @@ it.each(["manual", "scheduled"])(
     expect(sandbox.github.branchRequests).toHaveLength(initial + 3);
   }
 );
+
+it("saves partial progress without changing the six-hour schedule after a manual failure", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  await sandbox.installSkill(
+    "acme/second",
+    { "SKILL.md": skillMarkdown("name: slides\ndescription: Slides.") },
+    []
+  );
+  let now = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) => {
+    if (now === minute && url.includes("acme/second/branches/"))
+      return Promise.reject(new Error("Offline"));
+    return request(url, init);
+  };
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await engine.setUpdateSettings({ frequency: "6h", autoApplyUpdates: true });
+  await engine.checkForUpdates();
+  sandbox.github.publish(repository, { files: revised });
+  now = minute;
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  const requests = sandbox.github.branchRequests.length;
+  now += 15 * minute;
+  const reopened = sandbox.launchEngine(undefined, () => now);
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    kind: "idle",
+    interruption: { reason: "network", checked: 1, total: 2, retryAt: 70_000 },
+  });
+  expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
+    "available"
+  );
+  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  now = 6 * hour - 1;
+  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(sandbox.github.branchRequests).toHaveLength(requests);
+  expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
+    pdfToolsFiles
+  );
+  now++;
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "completed",
+    applied: 1,
+  });
+});
+
+it("keeps an explicit retry visible while checking whether a schedule is due at startup", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  const { request } = sandbox.account;
+  sandbox.account.request = async () => {
+    throw new Error("Offline");
+  };
+  const engine = sandbox.launchEngine(undefined, () => 0);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  sandbox.account.request = request;
+  const reopened = sandbox.launchEngine(undefined, () => 10_000);
+  const checking = reopened.checkForUpdatesIfDue();
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    interruption: { manual: true, reason: "network" },
+  });
+  expect(await checking).toEqual({ kind: "skipped" });
+});
+
+it("keeps the scheduled retry independent when a manual retry also fails", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 0;
+  const { request } = sandbox.account;
+  let attempts = 0;
+  sandbox.account.request = (url, init) => {
+    attempts++;
+    if (now < 15 * minute) return Promise.reject(new Error("Offline"));
+    return request(url, init);
+  };
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(
+    /internet connection/
+  );
+  now = 9999;
+  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  now++;
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  const reopened = sandbox.launchEngine(undefined, () => now);
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    reason: "network",
+    retryAt: 20_000,
+  });
+  now = 15 * minute - 1;
+  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(attempts).toBe(2);
+  now++;
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "completed",
+  });
+});
 
 it("shares a scheduled failure with manual callers and releases the check for the next retry", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);

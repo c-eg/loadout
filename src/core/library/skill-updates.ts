@@ -8,6 +8,7 @@ import type {
 } from "../api";
 import { downloadSkill } from "../sources/download-skill";
 import {
+  SourceNetworkError,
   SourceUnavailableError,
   type SourceAdapter,
 } from "../sources/source-adapter";
@@ -100,26 +101,26 @@ export async function createLibraryUpdates(
     const skills = (await manifest.read()).listSkills();
     if (!skills.length) return;
     const available: SkillUpdateRequest[] = [];
-    for (const skill of skills) {
-      try {
-        const result = await check(skill.source);
-        if (result) {
-          checked.set(skill.name, { installed: skill.source, result });
-          available.push({
-            skillName: skill.name,
-            commitSha: result.commitSha,
-          });
-        } else checked.delete(skill.name);
-      } catch (error) {
-        if (!(error instanceof SourceUnavailableError)) {
-          lastCheck = { at: now(), outcome: "retry" };
-          throw error;
-        }
-        unavailable(skill, error);
-      }
-    }
-    let outcome: LastCheck["outcome"] = "retry";
+    let completed = false;
+    let progress = 0;
+    let interruption: LastCheck["interruption"];
     try {
+      for (const skill of skills) {
+        try {
+          const result = await check(skill.source);
+          if (result) {
+            checked.set(skill.name, { installed: skill.source, result });
+            available.push({
+              skillName: skill.name,
+              commitSha: result.commitSha,
+            });
+          } else checked.delete(skill.name);
+          progress++;
+        } catch (error) {
+          if (!(error instanceof SourceUnavailableError)) throw error;
+          unavailable(skill, error);
+        }
+      }
       const applied =
         autoApplyUpdates && available.length ? await autoApply(available) : 0;
       // Verification during automatic download can also uncover a lost Source.
@@ -147,25 +148,63 @@ export async function createLibraryUpdates(
           result.skills.push({ name, source });
         }
       }
-      if (result.checked) outcome = "completed";
+      completed = result.checked > 0;
       return { trigger: due ? "scheduled" : "manual", result };
+    } catch (error) {
+      if (error instanceof SourceNetworkError) {
+        interruption = {
+          reason: "network",
+          retryAt: now() + 10_000,
+          checked: progress,
+          total: skills.length,
+          manual: state.kind === "running" && state.hasManualCaller,
+        };
+      }
+      throw error;
     } finally {
       const at = now();
-      lastCheck = {
-        at,
-        outcome,
-        cooldownUntil: outcome === "completed" ? at + cooldownMs : undefined,
-      };
+      if (completed) {
+        lastCheck = {
+          at,
+          outcome: "completed",
+          cooldownUntil: at + cooldownMs,
+        };
+      } else {
+        // A manual failure leaves an existing schedule intact. Without a
+        // previous check, start the normal interval instead of retrying on focus.
+        const schedule = due
+          ? { at, outcome: "retry" as const }
+          : (lastCheck ?? { at, outcome: "completed" as const });
+        lastCheck = { ...schedule, interruption };
+      }
       await history.save(lastCheck, checked);
     }
   }
 
   function getCheckState(): UpdateCheckState {
-    if (state.kind === "running") return { kind: "running" };
-    const retryAt = lastCheck?.cooldownUntil;
-    if (retryAt !== undefined && retryAt > now())
-      return { kind: "waiting", reason: "cooldown", retryAt };
-    return { kind: "idle" };
+    const interruption = lastCheck?.interruption;
+    if (state.kind === "running") return { kind: "running", interruption };
+    const cooldown = lastCheck?.cooldownUntil;
+    const time = now();
+    if (
+      interruption &&
+      interruption.retryAt > time &&
+      (cooldown === undefined || interruption.retryAt > cooldown)
+    )
+      return {
+        kind: "waiting",
+        reason: interruption.reason,
+        retryAt: interruption.retryAt,
+        interruption,
+      };
+    if (cooldown !== undefined && cooldown > time)
+      return {
+        kind: "waiting",
+        reason: "cooldown",
+        retryAt: cooldown,
+        interruption,
+      };
+    return { kind: "idle", interruption };
   }
 
   return {

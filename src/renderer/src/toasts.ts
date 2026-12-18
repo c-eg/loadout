@@ -4,7 +4,7 @@ export interface Toast {
   id: string;
   kind: "success" | "info" | "warning" | "error";
   message: string;
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; disabled?: () => boolean };
 }
 
 export function createToasts() {

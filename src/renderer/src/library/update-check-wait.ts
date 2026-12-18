@@ -34,13 +34,13 @@ export function useUpdateCheckWait() {
       if (retryAt !== undefined)
         announcement.value = `Check again at ${new Date(retryAt).toLocaleTimeString()}`;
       tick();
+      return state.interruption;
     } catch {
       // Keep the last deadline. The engine still enforces eligibility.
     }
   }
 
   onMounted(() => {
-    void refreshWait();
     document.addEventListener("visibilitychange", tick);
   });
   onUnmounted(() => {

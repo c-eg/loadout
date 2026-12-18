@@ -99,6 +99,7 @@ watch(
         v-if="toast.action"
         type="button"
         class="toast-action"
+        :disabled="toast.action.disabled?.()"
         @click="act"
       >
         {{ toast.action.label }}

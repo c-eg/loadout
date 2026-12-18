@@ -16,6 +16,7 @@ import type {
   SkillUpdateRequest,
   Target,
   UnmanagedSkill,
+  UpdateCheckInterruption,
   UpdateCheckResult,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
@@ -49,7 +50,13 @@ type UpdateCheck =
   | {
       kind: "finished";
       manual: boolean;
-      result: UpdateCheckResult | { kind: "error"; message: string };
+      result:
+        | UpdateCheckResult
+        | {
+            kind: "error";
+            message: string;
+            interruption?: UpdateCheckInterruption;
+          };
     };
 
 type PendingChoice =
@@ -261,6 +268,29 @@ async function runChange(
   emit("changed");
 }
 
+function showInterruption({
+  checked,
+  total,
+  retryAt,
+}: UpdateCheckInterruption) {
+  const time = new Date(retryAt).toLocaleTimeString();
+  notify({
+    id: checkToastId,
+    kind: "error",
+    message: `GitHub couldn't be reached. Check your internet connection. Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}. You can retry at ${time}.`,
+    action: {
+      label: "Retry",
+      disabled: () =>
+        checking.value ||
+        !!countdown.value ||
+        state.value.view !== "loaded" ||
+        state.value.activity.kind !== "idle" ||
+        !state.value.overview.skills.length,
+      run: checkForUpdates,
+    },
+  });
+}
+
 async function checkForUpdates() {
   if (checking.value || countdown.value || state.value.view !== "loaded")
     return;
@@ -271,18 +301,21 @@ async function checkForUpdates() {
   try {
     const result = await bridge.checkForUpdates();
     updateCheck.value = { kind: "finished", manual: true, result };
+    void refreshWait();
   } catch (error) {
+    window.clearTimeout(progressTimer);
+    const interruption = await refreshWait();
     updateCheck.value = {
       kind: "finished",
       manual: true,
       result: {
         kind: "error",
+        interruption,
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
       },
     };
   } finally {
     window.clearTimeout(progressTimer);
-    void refreshWait();
   }
 }
 
@@ -403,7 +436,9 @@ watchEffect(async (onCleanup) => {
     if (result.kind === "error" && !manual) {
       settle({ kind: "scheduled-error", message: result.message });
     } else if (result.kind !== "skipped") {
-      if (result.kind === "error")
+      if (result.kind === "error" && result.interruption)
+        showInterruption(result.interruption);
+      else if (result.kind === "error")
         notify({ id: checkToastId, kind: "error", message: result.message });
       else if (manual) showCheckResult(overview.skills, result);
       else if (!result.unavailable) dismiss(checkToastId);
@@ -722,6 +757,9 @@ async function onSkillsAdded() {
 
 onMounted(() => {
   window.addEventListener("focus", refresh);
+  void refreshWait().then((interruption) => {
+    if (interruption?.manual) showInterruption(interruption);
+  });
   void loadLibrary();
 });
 onUnmounted(() => window.removeEventListener("focus", refresh));

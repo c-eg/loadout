@@ -1,4 +1,4 @@
-import type { SkillSource } from "../api";
+import type { SkillSource, UpdateCheckInterruption } from "../api";
 import type { SourceUpdate } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
@@ -11,13 +11,30 @@ export interface LastCheck {
   at: number;
   outcome: "completed" | "retry";
   cooldownUntil?: number;
+  interruption?: UpdateCheckInterruption;
 }
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
   retry?: boolean;
   cooldownUntil?: number;
+  interruption?: UpdateCheckInterruption;
   revisions: [string, CheckedRevision][];
+}
+
+function readInterruption(value?: UpdateCheckInterruption) {
+  if (
+    value?.reason === "network" &&
+    Number.isFinite(value.retryAt) &&
+    typeof value.manual === "boolean" &&
+    Number.isSafeInteger(value.checked) &&
+    Number.isSafeInteger(value.total) &&
+    value.checked >= 0 &&
+    value.checked <= value.total
+  ) {
+    const { reason, retryAt, manual, checked, total } = value;
+    return { reason, retryAt, manual, checked, total };
+  }
 }
 
 function validRevision([name, { installed, result }]: [
@@ -55,6 +72,7 @@ export function openUpdateHistoryFile(path: string) {
           const lastCheck: LastCheck = {
             at: saved.lastCheckedAt,
             outcome: saved.retry === true ? "retry" : "completed",
+            interruption: readInterruption(saved.interruption),
             cooldownUntil: Number.isFinite(saved.cooldownUntil)
               ? saved.cooldownUntil
               : undefined,
@@ -80,6 +98,7 @@ export function openUpdateHistoryFile(path: string) {
         lastCheckedAt: lastCheck.at,
         retry: lastCheck.outcome === "retry",
         cooldownUntil: lastCheck.cooldownUntil,
+        interruption: lastCheck.interruption,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },
