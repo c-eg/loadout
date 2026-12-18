@@ -7,28 +7,23 @@ import {
   useCoreSandbox,
 } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
+import { gate } from "../../../core/testing/gate";
 import {
   pdfToolsFiles,
   revisedPdfToolsFiles,
   skillMarkdown,
+  slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
 import {
   expandManagedSkillRow,
+  findSkill,
   findManagedSkillRow,
 } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
 const revised = revisedPdfToolsFiles;
-
-function gate() {
-  let release!: () => void;
-  const waiting = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  return { waiting, release };
-}
 
 async function check(user: UserEvent) {
   await user.click(
@@ -271,6 +266,64 @@ describe("Library updates", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("clears resolved check errors across manual and scheduled checks", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    let now = Date.now();
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const user = userEvent.setup();
+    let offline = false;
+    const { finishScheduledCheck } = renderLoadout({
+      ...engine,
+      async checkForUpdates() {
+        if (offline) throw new Error("Offline.");
+        return engine.checkForUpdates();
+      },
+    });
+    await findManagedSkillRow("pdf-tools");
+    finishScheduledCheck({ kind: "error", message: "Offline." });
+    await screen.findByRole("alert");
+    await check(user);
+    await screen.findByText("All Skills are up to date.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    offline = true;
+    await check(user);
+    await screen.findByRole("alert");
+    sandbox.github.publish(repository, { files: revised });
+    now += 24 * 3_600_000;
+    await engine.checkForUpdatesIfDue();
+    finishScheduledCheck({ kind: "checked" });
+    await screen.findByText("Update available");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText("All Skills are up to date.")).toBeNull();
+  });
+
+  it("avoids an all-clear for a Skill added while a manual check runs", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    const pending = gate();
+    const user = userEvent.setup();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async checkForUpdates() {
+        await pending.waiting;
+        return { kind: "completed" };
+      },
+    });
+    await check(user);
+    await findSkill(user, "acme/slides");
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    await findManagedSkillRow("slides");
+    pending.release();
+    const notifications = within(
+      screen.getByRole("region", { name: "Notifications" })
+    );
+    expect(await notifications.findByRole("status")).toHaveTextContent(
+      "Update check finished."
+    );
+  });
+
   it("keeps a fast check quiet through a slow refresh and preserves edits made during the read", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, []);
@@ -304,7 +357,7 @@ describe("Library updates", () => {
     await captured.waiting;
     await vi.advanceTimersByTimeAsync(500);
     expect(button).toHaveAccessibleName("Check for Updates");
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     vi.useRealTimers();
     expect(screen.getByRole("button", { name: "Add Skill" })).toBeEnabled();
     const toggle = within(row).getByRole("switch", { name: "Cursor" });
@@ -318,7 +371,7 @@ describe("Library updates", () => {
     expect(search).toHaveValue("pdf");
     expect(toggle).toBeVisible();
     expect(toggle).toBeChecked();
-    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute("aria-disabled");
   });
 
   it("keeps the last good rows if a result refresh fails and replaces the error on recovery", async () => {
@@ -357,14 +410,16 @@ describe("Library updates", () => {
     const branch = delayBranchResponse(sandbox);
     const engine = sandbox.launchEngine();
     const user = userEvent.setup();
-    const request = vi.fn<typeof engine.checkForUpdates>(engine.checkForUpdates);
+    const request = vi.fn<typeof engine.checkForUpdates>(
+      engine.checkForUpdates
+    );
     renderLoadout({ ...engine, checkForUpdates: request });
     const button = await screen.findByRole("button", {
       name: "Check for Updates",
     });
     vi.useFakeTimers();
     await fireEvent.click(button);
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     button.click();
     expect(request).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(199);

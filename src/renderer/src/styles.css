@@ -1022,7 +1022,7 @@ h2 {
 }
 
 .check-label::before {
-  content: "Check for Updates";
+  content: attr(data-label);
   visibility: hidden;
 }
 
@@ -1104,7 +1104,7 @@ h2 {
   background: var(--accent-hover);
 }
 
-.secondary-button:hover:not(:disabled) {
+.secondary-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--surface-hover);
 }
 
@@ -1114,6 +1114,7 @@ h2 {
 
 .primary-button:disabled,
 .secondary-button:disabled,
+.secondary-button[aria-disabled="true"],
 .danger-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;

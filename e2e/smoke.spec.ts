@@ -626,9 +626,10 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   expect(before.button!.height).toBe((await add.boundingBox())!.height);
   const resume = github.pauseResponses();
   try {
-    await button.click();
+    await button.press("Enter");
     await expect(button).toHaveAccessibleName("Checking…");
     await expect(button).toBeDisabled();
+    await expect(button).toBeFocused();
     await window.getByRole("searchbox").focus();
     const icon = button.locator("svg");
     await expect(icon).toHaveCSS("animation-name", "spin");

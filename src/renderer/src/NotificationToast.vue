@@ -11,6 +11,7 @@ function act() {
 }
 // Establish the live region before inserting its message.
 const mounted = ref(false);
+const announcement = ref(0);
 onMounted(() => {
   mounted.value = true;
 });
@@ -29,6 +30,8 @@ onUnmounted(() =>
 watch(
   () => toast,
   (current, _, onCleanup) => {
+    // Repeat even identical messages without replacing the focused controls.
+    announcement.value++;
     if (current.kind === "warning" || current.kind === "error") return;
     let remaining = 4000;
     const stop = watchEffect((pause) => {
@@ -57,9 +60,12 @@ watch(
     @focusout="focused = false"
   >
     <div>
-      <span :role="toast.kind === 'error' ? 'alert' : 'status'">{{
-        mounted ? toast.message : ""
-      }}</span>
+      <span
+        :role="toast.kind === 'error' ? 'alert' : 'status'"
+        aria-atomic="true"
+      >
+        <span v-if="mounted" :key="announcement">{{ toast.message }}</span>
+      </span>
       <button
         v-if="toast.action"
         type="button"

@@ -45,6 +45,30 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
   expect(screen.queryByText("Synced")).toBeNull();
 });
 
+it("announces an identical repeat without moving focus or adding another toast", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  await screen.findByText("Your Library is empty");
+  const notice = { id: "sync", kind: "success", message: "Synced" } as const;
+  notify(notice);
+  const region = within(screen.getByRole("region", { name: "Notifications" }));
+  await region.findByText("Synced");
+  const dismiss = region.getByRole("button");
+  dismiss.focus();
+  const announced = vi.fn<MutationCallback>();
+  const changes = new MutationObserver(announced);
+  changes.observe(region.getByRole("status"), {
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+  notify(notice);
+  await nextTick();
+  changes.disconnect();
+  expect(announced).toHaveBeenCalled();
+  expect(region.getByRole("status")).toHaveTextContent("Synced");
+  expect(dismiss).toHaveFocus();
+});
+
 it("only counts displayed time, pausing while hovered, focused or hidden", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   await screen.findByText("Your Library is empty");

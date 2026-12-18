@@ -5,6 +5,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
+import { gate } from "./gate";
 
 export type FakeFile =
   string | { content: string; executable?: boolean; symlink?: boolean };
@@ -360,13 +361,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     },
 
     pauseResponses() {
-      let resume!: () => void;
-      paused = new Promise<void>((resolve) => {
-        resume = resolve;
-      });
+      const { waiting, release } = gate();
+      paused = waiting;
       return () => {
         paused = undefined;
-        resume();
+        release();
       };
     },
     simulateRateLimit() {

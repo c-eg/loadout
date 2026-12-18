@@ -37,12 +37,15 @@ interface LibraryOverview {
   unmanagedSkills: UnmanagedSkill[];
 }
 
-type Feedback = { kind: "none" } | { kind: "error"; message: string };
+type Feedback =
+  { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
+
+type SourceSnapshot = Map<string, LibrarySkill["source"]>;
 
 type UpdateCheck =
   | { kind: "idle" }
-  | { kind: "checking" }
-  | { kind: "finished"; manual: boolean; feedback: Feedback };
+  | { kind: "checking"; showProgress: boolean }
+  | { kind: "finished"; manualSources?: SourceSnapshot; error?: string };
 
 type PendingChoice =
   | {
@@ -78,14 +81,18 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
-const { notify } = useToasts();
+const { notify, dismiss } = useToasts();
+const checkToastId = "skill-update-check";
+const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
-const showProgress = shallowRef(false);
+const showProgress = computed(
+  () => updateCheck.value.kind === "checking" && updateCheck.value.showProgress
+);
 let progressTimer: number | undefined;
 onUnmounted(() => window.clearTimeout(progressTimer));
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
@@ -118,9 +125,7 @@ const errorMessage = computed(() => {
   if (state.value.view === "failed") {
     return state.value.message;
   }
-  return shownFeedback.value.kind === "error"
-    ? shownFeedback.value.message
-    : "";
+  return shownFeedback.value.kind !== "none" ? shownFeedback.value.message : "";
 });
 const working = computed(
   () => state.value.view === "loaded" && state.value.activity.kind === "working"
@@ -248,57 +253,61 @@ async function runChange(
 }
 
 async function checkForUpdates() {
-  if (checking.value) return;
-  updateCheck.value = { kind: "checking" };
+  if (checking.value || state.value.view !== "loaded") return;
+  const sources = new Map(
+    state.value.overview.skills.map((skill) => [skill.name, skill.source])
+  );
+  updateCheck.value = { kind: "checking", showProgress: false };
   progressTimer = window.setTimeout(() => {
-    showProgress.value = true;
+    updateCheck.value = { kind: "checking", showProgress: true };
   }, 200);
   try {
     const result = await bridge.checkForUpdates();
     updateCheck.value = {
       kind: "finished",
-      manual: result.kind === "completed",
-      feedback: noFeedback,
+      manualSources: result.kind === "completed" ? sources : undefined,
     };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
-      manual: true,
-      feedback: {
-        kind: "error",
-        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
-      },
+      manualSources: sources,
+      error: `Loadout couldn't check for updates: ${messageOf(error)}`,
     };
   } finally {
     window.clearTimeout(progressTimer);
-    showProgress.value = false;
   }
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A dialog may stay open through a retry. Replace any queued feedback
-  // with the latest result, but let an active manual check finish.
+  // A confirmation can span several retries. Keep the manual caller's
+  // snapshot, but report only the latest outcome when the dialog closes.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
   updateCheck.value = {
     kind: "finished",
-    manual: pending.kind === "finished" && pending.manual,
-    feedback:
+    manualSources:
+      pending.kind === "finished" ? pending.manualSources : undefined,
+    error:
       result.kind === "error"
-        ? {
-            kind: "error",
-            message: `Automatic update check failed: ${result.message}`,
-          }
-        : noFeedback,
+        ? `Automatic update check failed: ${result.message}`
+        : undefined,
   };
 });
 onUnmounted(unsubscribe);
 
-function showCheckResult(skills: LibrarySkill[], feedback: Feedback) {
-  const id = "skill-update-check";
-  if (feedback.kind === "error") {
-    notify({ id, kind: "error", message: feedback.message });
-  } else if (skills.some((skill) => skill.update?.kind === "unavailable")) {
+function sourceUnavailable(skill: LibrarySkill) {
+  return skill.update?.kind === "unavailable";
+}
+
+function showCheckResult(
+  skills: LibrarySkill[],
+  sources: SourceSnapshot,
+  error?: string
+) {
+  const id = checkToastId;
+  if (error) {
+    notify({ id, kind: "error", message: error });
+  } else if (skills.some(sourceUnavailable)) {
     notify({
       id,
       kind: "warning",
@@ -306,6 +315,19 @@ function showCheckResult(skills: LibrarySkill[], feedback: Feedback) {
     });
   } else if (skills.some(hasAvailableUpdate)) {
     notify({ id, kind: "info", message: "Skill updates are available." });
+  } else if (
+    !skills.length ||
+    skills.some(({ name, source }) => {
+      const previous = sources.get(name);
+      return (
+        previous?.repository !== source.repository ||
+        previous.path !== source.path ||
+        previous.commitSha !== source.commitSha
+      );
+    })
+  ) {
+    // The bridge doesn't report coverage for Skills added during a check.
+    notify({ id, kind: "info", message: "Update check finished." });
   } else {
     notify({ id, kind: "success", message: "All Skills are up to date." });
   }
@@ -330,13 +352,20 @@ watchEffect(async (onCleanup) => {
     const overview = await readOverview();
     if (stale) return;
     state.value = { ...shown, overview };
-    if (check.manual) showCheckResult(overview.skills, check.feedback);
-    else settle(check.feedback);
+    if (check.manualSources) {
+      showCheckResult(overview.skills, check.manualSources, check.error);
+    } else if (!check.error && !overview.skills.some(sourceUnavailable)) {
+      dismiss(checkToastId);
+    }
+    if (!check.manualSources && check.error)
+      settle({ kind: "scheduled-error", message: check.error });
+    else if (shown.activity.feedback.kind === "scheduled-error")
+      settle(noFeedback);
   } catch (error) {
     if (stale) return;
     const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
-    if (check.manual)
-      showCheckResult(shown.overview.skills, { kind: "error", message });
+    if (check.manualSources)
+      notify({ id: checkToastId, kind: "error", message });
     else settle({ kind: "error", message });
   }
   updateCheck.value = { kind: "idle" };
@@ -677,17 +706,21 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <div class="skeleton-control" />
         </div>
         <div v-else-if="state.view === 'loaded'" class="library-actions">
+          <!-- Native disabled blurs the control on keyboard activation. -->
           <button
             type="button"
             class="secondary-button"
-            :disabled="working || checking || !state.overview.skills.length"
+            :disabled="working || !state.overview.skills.length"
+            :aria-disabled="checking || undefined"
             @click="checkForUpdates"
           >
             <OutlineIcon name="refresh" :class="{ spinning: showProgress }" />
-            <span class="check-label" aria-live="polite">
-              <span>{{
-                showProgress ? "Checking…" : "Check for Updates"
-              }}</span>
+            <span
+              class="check-label"
+              :data-label="checkLabel"
+              aria-live="polite"
+            >
+              <span>{{ showProgress ? "Checking…" : checkLabel }}</span>
             </span>
           </button>
           <button

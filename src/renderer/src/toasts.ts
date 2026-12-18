@@ -12,7 +12,7 @@ export function createToasts() {
   return {
     visible: computed(() => [...messages.values()].slice(0, 3)),
     notify(toast: Toast) {
-      messages.set(toast.id, toast);
+      messages.set(toast.id, { ...toast });
     },
     dismiss(id: string) {
       messages.delete(id);
