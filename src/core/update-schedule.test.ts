@@ -31,12 +31,14 @@ it.each(["manual", "scheduled"])(
     const scheduled = engine.checkForUpdatesIfDue();
     now = minute;
     branch.release();
-    const [, result, repeated] = await Promise.all([
+    const [original, result, repeated, scheduledResult] = await Promise.all([
       checking,
       manual,
       duplicate,
       scheduled,
     ]);
+    expect(original).toEqual(first === "manual" ? { kind: "completed" } : true);
+    expect(scheduledResult).toBe(first === "scheduled");
     expect(result).toEqual({ kind: "completed" });
     expect(repeated).toEqual({ kind: "completed" });
     // One scan and one verification of the Source before download.
