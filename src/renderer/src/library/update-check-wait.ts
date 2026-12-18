@@ -2,17 +2,21 @@ import { onMounted, onUnmounted, shallowRef } from "vue";
 import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
+type GitHubWait = "anonymous" | "account";
 type CheckWait =
   | { kind: "pending" }
   | { kind: "ready" }
   | {
       kind: "waiting";
       retryAt: number;
+      github?: GitHubWait;
       countdown: string;
       announcement: string;
     };
 
 export function countdownLabel(seconds: number) {
+  if (seconds >= 100 * 60)
+    return `Check again in ${Math.ceil(seconds / 3600)}h`;
   return `Check again in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
@@ -24,7 +28,7 @@ export function useUpdateCheckWait() {
   let disposed = false;
 
   // Align each tick to the deadline, including after sleep or a hidden tab.
-  function displayWait(retryAt: number | undefined) {
+  function displayWait(retryAt: number | undefined, github?: GitHubWait) {
     window.clearTimeout(timer);
     const now = Date.now();
     if (retryAt === undefined || retryAt <= now) {
@@ -35,6 +39,7 @@ export function useUpdateCheckWait() {
     wait.value = {
       kind: "waiting",
       retryAt,
+      github,
       countdown: countdownLabel(Math.ceil(remaining / 1000)),
       announcement: `Check again at ${new Date(retryAt).toLocaleTimeString()}`,
     };
@@ -42,7 +47,8 @@ export function useUpdateCheckWait() {
   }
 
   function tick() {
-    if (wait.value.kind === "waiting") displayWait(wait.value.retryAt);
+    if (wait.value.kind === "waiting")
+      displayWait(wait.value.retryAt, wait.value.github);
   }
 
   function refreshWait() {
@@ -54,7 +60,16 @@ export function useUpdateCheckWait() {
         (state) => {
           if (disposed) return;
           if (read !== latest) return latest;
-          displayWait(state.kind === "waiting" ? state.retryAt : undefined);
+          if (state.kind === "waiting")
+            displayWait(
+              state.retryAt,
+              state.reason === "github"
+                ? state.anonymous
+                  ? "anonymous"
+                  : "account"
+                : undefined
+            );
+          else displayWait(undefined);
           return state.interruption;
         },
         () => {

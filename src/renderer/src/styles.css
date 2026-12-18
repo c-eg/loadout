@@ -1042,6 +1042,47 @@ h2 {
   text-decoration: none;
 }
 
+.check-control {
+  position: relative;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.check-button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+#github-wait {
+  display: none;
+  position: absolute;
+  z-index: 2;
+  inset: 100% 0 auto;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 4px 8px rgb(0 0 0 / 12%);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.check-control:is(:hover, :focus-within) #github-wait {
+  display: block;
+}
+
+@media (max-width: 300px) {
+  .app-content[data-screen="library"] .app-main {
+    padding-inline: 8px;
+  }
+
+  .library-actions button {
+    max-width: 100%;
+    padding-inline: 4px;
+    overflow-wrap: anywhere;
+  }
+}
+
 .check-label {
   display: grid;
   place-items: center;

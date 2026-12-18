@@ -99,6 +99,7 @@ const emit = defineEmits<{
   changed: [];
   inspectionChanged: [active: boolean];
   showTargets: [];
+  signIn: [];
 }>();
 
 const bridge = useLoadoutBridge();
@@ -237,7 +238,7 @@ function focusFilters() {
   if (managedList.value) managedList.value.focusSearch();
   else focusScreenHeading(heading.value);
 }
-defineExpose({ attentionNote, refresh, revisit, focusFilters });
+defineExpose({ attentionNote, refresh, revisit, focusFilters, refreshWait });
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -288,27 +289,65 @@ function coverage(checked: number, total: number) {
   return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
 }
 
-function showInterruption({
-  checked,
-  total,
-  retryAt,
-}: UpdateCheckInterruption) {
-  const time = new Date(retryAt).toLocaleTimeString();
+let visibleFailure:
+  | {
+      toast: ReturnType<typeof getToast>;
+      interruption: UpdateCheckInterruption;
+    }
+  | undefined;
+
+// Account changes and deadline expiry can change the action on an existing
+// notification. Never restore a dismissed notification or announce each tick.
+watch(
+  [
+    () => wait.value.kind === "waiting" && wait.value.retryAt,
+    () => wait.value.kind === "waiting" && wait.value.github,
+  ],
+  () => {
+    if (
+      visibleFailure &&
+      visibleFailure.toast === getToast(checkToastId) &&
+      wait.value.kind !== "pending"
+    )
+      showInterruption(visibleFailure.interruption);
+  }
+);
+
+function showInterruption(interruption: UpdateCheckInterruption) {
+  const { checked, total, reason, retryAt } = interruption;
+  const waiting = wait.value.kind === "waiting" ? wait.value : undefined;
+  const github = reason === "github" || waiting?.github;
+  const explanation = github
+    ? "GitHub's rate limit interrupted this check."
+    : "GitHub couldn't be reached. Check your internet connection.";
+  const time = new Date(waiting?.retryAt ?? retryAt).toLocaleTimeString();
+  const recovery =
+    github && !waiting ? "You can retry now." : `You can retry at ${time}.`;
   notify({
     id: checkToastId,
     kind: "error",
-    message: `GitHub couldn't be reached. Check your internet connection. ${coverage(checked, total)} You can retry at ${time}.`,
-    action: {
-      label: "Retry",
-      dismissOnRun: false,
-      disabled: () =>
-        checkUnavailable.value ||
-        state.value.view !== "loaded" ||
-        state.value.activity.kind !== "idle" ||
-        !state.value.overview.skills.length,
-      run: checkForUpdates,
-    },
+    message: `${explanation} ${coverage(checked, total)} ${recovery}`,
+    action:
+      waiting?.github === "anonymous"
+        ? {
+            label: "Sign in with GitHub",
+            dismissOnRun: false,
+            run: () => emit("signIn"),
+          }
+        : {
+            label: "Retry",
+            dismissOnRun: false,
+            disabled: () =>
+              checkUnavailable.value ||
+              state.value.view !== "loaded" ||
+              state.value.activity.kind !== "idle" ||
+              !state.value.overview.skills.length,
+            run: checkForUpdates,
+          },
   });
+  visibleFailure = github
+    ? { toast: getToast(checkToastId), interruption }
+    : undefined;
 }
 
 async function checkForUpdates() {
@@ -904,40 +943,55 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <div class="skeleton-control" />
         </div>
         <div v-else-if="state.view === 'loaded'" class="library-actions">
-          <!-- Native disabled blurs the control on keyboard activation. -->
-          <button
-            type="button"
-            class="secondary-button check-button"
-            :disabled="working || !state.overview.skills.length"
-            :aria-disabled="checkUnavailable || undefined"
-            @click="checkForUpdates"
-          >
-            <OutlineIcon
-              :name="wait.kind === 'waiting' ? 'clock' : 'refresh'"
-              :class="{ spinning: showProgress }"
-            />
-            <span
-              class="check-label"
-              :data-label="checkLabel"
-              :data-countdown="countdownLabel(0)"
+          <div class="check-control">
+            <!-- Native disabled blurs the control on keyboard activation. -->
+            <button
+              type="button"
+              class="secondary-button check-button"
+              :disabled="working || !state.overview.skills.length"
+              :aria-disabled="checkUnavailable || undefined"
+              :aria-describedby="
+                wait.kind === 'waiting' && wait.github
+                  ? 'github-wait'
+                  : undefined
+              "
+              @click="checkForUpdates"
             >
-              <span v-if="wait.kind === 'waiting'" aria-hidden="true">{{
-                wait.countdown
-              }}</span>
+              <OutlineIcon
+                :name="wait.kind === 'waiting' ? 'clock' : 'refresh'"
+                :class="{ spinning: showProgress }"
+              />
               <span
-                :class="{ 'visually-hidden': wait.kind === 'waiting' }"
-                aria-live="polite"
+                class="check-label"
+                :data-label="checkLabel"
+                :data-countdown="countdownLabel(3599)"
               >
-                {{
-                  wait.kind === "waiting"
-                    ? wait.announcement
-                    : showProgress
-                      ? "Checking…"
-                      : checkLabel
-                }}
+                <span v-if="wait.kind === 'waiting'" aria-hidden="true">{{
+                  wait.countdown
+                }}</span>
+                <span
+                  :class="{ 'visually-hidden': wait.kind === 'waiting' }"
+                  aria-live="polite"
+                >
+                  {{
+                    wait.kind === "waiting"
+                      ? wait.announcement
+                      : showProgress
+                        ? "Checking…"
+                        : checkLabel
+                  }}
+                </span>
               </span>
+            </button>
+            <span
+              v-if="wait.kind === 'waiting' && wait.github"
+              role="tooltip"
+              id="github-wait"
+            >
+              GitHub's rate limit is preventing more checks.
+              {{ wait.announcement }}.
             </span>
-          </button>
+          </div>
           <button
             v-if="availableUpdates.length"
             type="button"

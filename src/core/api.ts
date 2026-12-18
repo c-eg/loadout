@@ -109,7 +109,7 @@ export interface CompletedUpdateCheck {
 export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
 
 export interface UpdateCheckInterruption {
-  reason: "network";
+  reason: "network" | "github";
   retryAt: number;
   checked: number;
   total: number;
@@ -118,6 +118,13 @@ export interface UpdateCheckInterruption {
 
 export type UpdateCheckState =
   | { kind: "idle" | "running"; interruption?: UpdateCheckInterruption }
+  | {
+      kind: "waiting";
+      reason: "github";
+      retryAt: number;
+      anonymous: boolean;
+      interruption?: UpdateCheckInterruption;
+    }
   | {
       kind: "waiting";
       reason: "cooldown";

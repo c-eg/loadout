@@ -134,6 +134,11 @@ async function show(id: ScreenId) {
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
 }
 
+async function signInFromLibrary() {
+  await show("settings");
+  views.settings.value?.signInFromLibrary();
+}
+
 async function showTargetsFromLibrary() {
   await show("targets");
   views.targets.value?.focusHeading();
@@ -298,6 +303,7 @@ function refreshOther(changed: "library" | "targets") {
           ref="library"
           @changed="refreshOther('library')"
           @show-targets="showTargetsFromLibrary"
+          @sign-in="signInFromLibrary"
           @inspection-changed="inspectionChanged"
         />
         <TargetsScreen
@@ -305,7 +311,11 @@ function refreshOther(changed: "library" | "targets") {
           ref="targets"
           @changed="refreshOther('targets')"
         />
-        <SettingsScreen v-show="currentScreen === 'settings'" ref="settings" />
+        <SettingsScreen
+          v-show="currentScreen === 'settings'"
+          ref="settings"
+          @account-changed="views.library.value?.refreshWait()"
+        />
       </div>
     </main>
     <section

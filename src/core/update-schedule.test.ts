@@ -16,6 +16,127 @@ const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
 const minute = 60_000;
 
+it("stops at an exhausted 403 and honours the later reset across restart", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 1000;
+  let attempts = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    if (++attempts > 1) return request(url, init);
+    return new Response(null, {
+      status: 403,
+      headers: {
+        "Retry-After": "30",
+        "X-RateLimit-Remaining": "0",
+        "X-RateLimit-Reset": "90",
+      },
+    });
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
+  now = 89_999;
+  const reopened = launch();
+  const startup = reopened.checkForUpdatesIfDue();
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    kind: "waiting",
+    reason: "github",
+    retryAt: 90_000,
+    anonymous: true,
+    interruption: { checked: 0, total: 1, manual: true, reason: "github" },
+  });
+  expect(await startup).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+  now++;
+  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(attempts).toBe(1);
+  expect(await reopened.checkForUpdates()).toMatchObject({ kind: "completed" });
+  expect(attempts).toBe(2);
+});
+
+it("backs off repeated secondary limits across restart without treating a permission denial as a limit", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 0;
+  let attempts = 0;
+  sandbox.account.request = async () => {
+    attempts++;
+    if (attempts === 1)
+      return Response.json(
+        { message: "You have exceeded a secondary rate limit." },
+        { status: 403 }
+      );
+    if (attempts === 2)
+      return new Response(null, {
+        status: 429,
+        headers: {
+          "Retry-After": "bad",
+          "X-RateLimit-Remaining": "3",
+          "X-RateLimit-Reset": "800",
+        },
+      });
+    return Response.json(
+      { message: "Resource not accessible by integration" },
+      {
+        status: 403,
+        headers: { "X-RateLimit-Remaining": "3", "X-RateLimit-Reset": "800" },
+      }
+    );
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
+  now = 59_999;
+  const engine = launch();
+  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  now++;
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 180_000,
+  });
+  now = 179_999;
+  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(attempts).toBe(2);
+  now++;
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "completed",
+    unavailable: 1,
+  });
+  expect(await engine.getUpdateCheckState()).toEqual({ kind: "idle" });
+  expect(attempts).toBe(3);
+});
+
+it("guards automatic revalidation after the last request but permits applying the known update and adding Skills", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  const { commitSha } = sandbox.github.publish(repository, { files: revised });
+  const { request } = sandbox.account;
+  let attempts = 0;
+  sandbox.account.request = async (url, init) => {
+    attempts++;
+    const response = await request(url, init);
+    if (!url.includes("/git/trees/")) return response;
+    const headers = new Headers(response.headers);
+    headers.set("x-ratelimit-remaining", "0");
+    headers.set("x-ratelimit-reset", "600");
+    return new Response(response.body, { headers });
+  };
+  const engine = sandbox.launchEngine(undefined, () => 0);
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  expect(attempts).toBe(2);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 600_000,
+  });
+  await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  expect((await engine.listLibrarySkills())[0]?.source.commitSha).toBe(
+    commitSha
+  );
+  expect(await engine.previewSource(repository)).toMatchObject({ repository });
+  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+});
+
 it("waits ten seconds after a manual network interruption and only retries explicitly after restart", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   sandbox.github.publish(repository, { files: revised });

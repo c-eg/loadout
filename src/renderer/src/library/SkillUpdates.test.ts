@@ -230,6 +230,52 @@ describe("Library updates", () => {
     expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
   });
 
+  it("explains a long anonymous wait and offers explicit Retry after signing in through Settings", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const { request } = sandbox.account;
+    let attempts = 0;
+    sandbox.account.request = async (url, init) => {
+      if (url.includes("/branches/") && ++attempts === 1)
+        return new Response(null, {
+          status: 429,
+          headers: { "Retry-After": "3600" },
+        });
+      return request(url, init);
+    };
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 30));
+    const engine = sandbox.launchEngine();
+    renderLoadout(engine);
+    const button = await screen.findByRole("button", {
+      name: "Check for Updates",
+    });
+    await fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /rate limit.*Checked 0 of 1 Skill.*retry at 12:30:00/i
+    );
+    expect(button).toHaveTextContent("Check again in 60:00");
+    expect(button).toHaveAccessibleDescription(/GitHub.*rate limit/i);
+    const signIn = await screen.findByRole("button", {
+      name: "Sign in with GitHub",
+    });
+    await fireEvent.click(signIn);
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "GitHub" })).toHaveFocus();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await screen.findByText("Signed in as @octocat")).toBeVisible();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(retry).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Sign in with GitHub" })
+    ).toBeNull();
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30:00/);
+    expect(attempts).toBe(1);
+    await fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    await fireEvent.click(retry);
+    expect(await screen.findByText("All Skills are up to date.")).toBeVisible();
+    expect(attempts).toBe(2);
+  });
+
   it("offers one explicit Retry after each network interruption, then restores the usual cooldown", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     let attempts = 0;
@@ -337,7 +383,7 @@ describe("Library updates", () => {
     branch.release();
     await expect(scheduled).rejects.toThrow(/rate limit/);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /Loadout couldn't check for updates: .*rate limit/
+      /rate limit.*Checked 0 of 1 Skill.*retry at/i
     );
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -379,11 +425,11 @@ describe("Library updates", () => {
 
   it("replaces a queued all-clear when the next scheduled check fails", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
-    let now = 0;
+    vi.useFakeTimers({ toFake: ["Date"] });
     const { user, engine, scheduled, finishScheduledCheck, dialog, remove } =
-      await joinCheckAndOpenConfirmation(() => now);
+      await joinCheckAndOpenConfirmation();
     await scheduled;
-    now += 24 * 3_600_000;
+    vi.setSystemTime(Date.now() + 24 * 3_600_000);
     sandbox.github.simulateRateLimit();
     await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/rate limit/);
     finishScheduledCheck({
@@ -395,7 +441,7 @@ describe("Library updates", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Automatic update check failed: GitHub's rate limit has been reached."
+      /rate limit.*Checked 0 of 1 Skill.*retry at/i
     );
     expect(screen.queryByRole("status")).toBeNull();
     expect(remove).toHaveFocus();
@@ -963,7 +1009,9 @@ describe("Library updates", () => {
         problem === "offline"
           ? /internet connection/i
           : /rate limit.*sign in with GitHub in Settings for higher rate limits/i;
-      expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        problem === "offline" ? reason : /rate limit.*retry at/i
+      );
       expect(screen.queryByText("Source unavailable")).toBeNull();
       await expandManagedSkillRow("pdf-tools");
       await user.click(screen.getByRole("switch", { name: "Cursor" }));

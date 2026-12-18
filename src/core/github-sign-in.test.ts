@@ -32,6 +32,82 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("restores each account's wait and the anonymous reset learned from a 304", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(0);
+    let login = "octocat";
+    let attempts = 0;
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      if (url.endsWith("/user")) return Response.json({ login });
+      if (url.includes("/branches/")) {
+        attempts++;
+        if (new Headers(init.headers).has("Authorization"))
+          return new Response(null, {
+            status: 429,
+            headers: {
+              "Retry-After": "120",
+              "X-RateLimit-Remaining": "0",
+              "X-RateLimit-Reset": "200",
+            },
+          });
+        const response = await request(url, init);
+        if (response.status === 304)
+          return new Response(null, {
+            status: 304,
+            headers: {
+              "X-RateLimit-Limit": "60",
+              "X-RateLimit-Remaining": "0",
+              "X-RateLimit-Reset": "900",
+            },
+          });
+        return response;
+      }
+      return request(url, init);
+    };
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    vi.setSystemTime(60_000);
+    await engine.checkForUpdates();
+    const anonymous = {
+      kind: "waiting",
+      reason: "github",
+      anonymous: true,
+      retryAt: 900_000,
+    };
+    expect(await engine.getUpdateCheckState()).toMatchObject(anonymous);
+    vi.setSystemTime(120_000);
+    async function authorize() {
+      await engine.startGitHubSignIn();
+      vi.setSystemTime(Date.now() + 5000);
+      await engine.pollGitHubSignIn();
+    }
+    await authorize();
+    await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+    const signedIn = {
+      kind: "waiting",
+      reason: "github",
+      anonymous: false,
+      retryAt: 245_000,
+    };
+    expect(await engine.getUpdateCheckState()).toMatchObject(signedIn);
+    await engine.signOutOfGitHub();
+    expect(await engine.getUpdateCheckState()).toMatchObject(anonymous);
+    login = "other";
+    await authorize();
+    expect(await engine.getUpdateCheckState()).toMatchObject({ kind: "idle" });
+    await engine.signOutOfGitHub();
+    login = "Octocat";
+    await authorize();
+    const restarted = sandbox.launchEngine();
+    expect(await restarted.getUpdateCheckState()).toMatchObject(signedIn);
+    await restarted.signOutOfGitHub();
+    expect(await restarted.getUpdateCheckState()).toMatchObject(anonymous);
+    expect(await restarted.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(attempts).toBe(3);
+  });
+
   it("keeps a failed manual check pending when signing in after its retry time", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const reconnect = disconnectGitHub(sandbox);
