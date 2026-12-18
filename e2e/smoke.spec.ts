@@ -600,6 +600,18 @@ test("explains a long GitHub wait on hover and focus without widening the check 
         `Overflow at ${zoom}`
       ).toBeLessThanOrEqual(1);
     }
+    if (zoom === 1.5) {
+      // The focused check keeps its explanation open beside the notification.
+      await waitForFontsAndFrame(window);
+      const toast = window.getByRole("region", { name: "Notifications" });
+      const explanation = (await tip.boundingBox())!;
+      expect(explanation.y + explanation.height).toBeLessThanOrEqual(
+        (await toast.boundingBox())!.y
+      );
+      await toast
+        .getByRole("button", { name: "Sign in with GitHub" })
+        .click({ trial: true });
+    }
   }
 });
 

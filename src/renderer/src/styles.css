@@ -979,6 +979,8 @@ h2 {
 
 .toasts {
   position: fixed;
+  /* Keep actions clickable even when a tooltip cannot fit at high zoom. */
+  z-index: 3;
   bottom: var(--toast-inset);
   right: var(--toast-inset);
   width: min(360px, 100% - 32px);
@@ -1043,6 +1045,7 @@ h2 {
 }
 
 .check-control {
+  anchor-name: --check-control;
   position: relative;
   max-width: 100%;
   min-width: 0;
@@ -1069,6 +1072,24 @@ h2 {
 
 .check-control:is(:hover, :focus-within) #github-wait {
   display: block;
+}
+
+/* While the interruption is visible, try above the button if the explanation
+   would overlap the notification below it. */
+.app-shell:has(.toast[data-kind="error"]) #github-wait {
+  position: fixed;
+  position-anchor: --check-control;
+  position-area: bottom;
+  inset: auto;
+  width: anchor-size(width);
+  margin-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+  position-try-fallbacks: --above-check;
+  position-visibility: anchors-visible;
+}
+
+@position-try --above-check {
+  position-area: top;
+  margin: var(--top-bar-height) 0 0;
 }
 
 @media (max-width: 300px) {
