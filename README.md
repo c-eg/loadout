@@ -50,7 +50,19 @@ Loadout auto-detects these **Built-in Targets** and manages their **Skills Folde
 
 ## Get started
 
-Packaged installers are not published yet. For now, run Loadout from source on Windows, macOS, or Linux.
+Packaged installers are not published yet. You can [run Loadout from source](#run-from-source) on Windows, macOS or Linux.
+
+### Linux x64 AppImage
+
+If you have a test build, save `Loadout-<version>-linux-x86_64.AppImage` in a folder where you can run programs. You need a file manager that can launch executables, working [AppImage mounting via FUSE](https://github.com/AppImage/type2-runtime) and a desktop that allows [Electron's sandbox](https://docs.appimage.org/user-guide/troubleshooting/electron-sandboxing.html) to create unprivileged user namespaces. Some distributions, including Ubuntu 24.04 with standard AppArmor restrictions, may block launch. Keep system protections enabled.
+
+1. Check where the download came from. The build is unsigned. A matching checksum confirms the file matches the supplied digest but cannot authenticate the publisher. Stop if you don't trust the source.
+2. Right-click the file and open **Properties → Permissions**. In Thunar, select **Allow this file to run as a program**. Other file managers may use different wording or warn about running untrusted software.
+3. Close Properties and double-click the file. Loadout opens directly. You don't need a terminal, Git or developer tools.
+
+The first launch starts a fresh Library. Enable a Target to see existing copies as Unmanaged Skills. To upgrade, quit Loadout, replace the AppImage and allow the new file to run. To uninstall, quit and delete the AppImage. Your [profile](#development-profiles-and-targets) and Skills in Targets stay in place for a later reinstall.
+
+### Run from source
 
 Requires **Node.js 24** and **pnpm 10**.
 
@@ -63,11 +75,7 @@ pnpm dev
 
 Source builds use [sandboxed Skills Folders](#development-profiles-and-targets) by default. To install Skills where your AI tools can use them, opt in to real Targets.
 
-On Linux distributions that restrict unprivileged user namespaces (such as Ubuntu 24.04 and later), the unpackaged Electron binary in `node_modules` can fail to start its sandbox. Allow unprivileged user namespaces for local development:
-
-```sh
-sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-```
+On Linux, the unpackaged Electron binary in `node_modules` also needs permission to create unprivileged user namespaces. See the [sandbox setup notes](./docs/agents/build-and-ci.md#automated-smoke).
 
 ## GitHub access
 
@@ -105,9 +113,10 @@ pnpm typecheck    # type-check main, preload, Core Engine, and renderer
 pnpm test         # Core Engine, main process, and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
 pnpm package:dir  # build a runnable desktop application under dist/
+pnpm package:linux # build the Linux x64 AppImage on Linux
 ```
 
-See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in packaged smoke test.
+See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [AppImage checks](./docs/agents/build-and-ci.md#linux-appimage).
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 
