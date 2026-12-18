@@ -363,12 +363,17 @@ export function createCoreEngine({
     join(dataDir, "update-settings.json")
   );
   const history = openUpdateHistoryFile(join(dataDir, "update-history.json"));
-  const allowancePath = join(dataDir, "github-allowance.json");
-  const allowance = openGitHubAllowance(allowancePath, gitHub, now, (save) =>
-    runChangesSerially(async () => {
+  function saveCheckData(save: () => Promise<void>) {
+    return runChangesSerially(async () => {
       if (findDataFolderClash(await loadTargetSnapshot())) return;
       await save();
-    })
+    });
+  }
+  const allowance = openGitHubAllowance(
+    join(dataDir, "github-allowance.json"),
+    gitHub,
+    now,
+    saveCheckData
   );
   const sourceAdapter = createSourceAdapter(allowance, "manual");
   const libraryUpdates = createLibraryUpdates(
@@ -379,10 +384,7 @@ export function createCoreEngine({
     {
       read: history.read,
       save(lastCheck, checked) {
-        return runChangesSerially(async () => {
-          if (findDataFolderClash(await loadTargetSnapshot())) return;
-          await history.save(lastCheck, checked);
-        });
+        return saveCheckData(() => history.save(lastCheck, checked));
       },
     },
     updateSettings.getUpdateSettings,

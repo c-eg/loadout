@@ -104,6 +104,64 @@ it("backs off repeated secondary limits across restart without treating a permis
   expect(attempts).toBe(3);
 });
 
+it.each([
+  [200, "completed"],
+  [403, "rate limit"],
+] as const)(
+  "uses a previously observed reset when a %i spends the last request without repeating the deadline",
+  async (status, expected) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    const { request } = sandbox.account;
+    let attempts = 0;
+    sandbox.account.request = async (url, init) => {
+      attempts++;
+      const response = await request(url, init);
+      const headers = new Headers(response.headers);
+      if (url.includes("/branches/")) {
+        headers.set("x-ratelimit-remaining", "1");
+        headers.set("x-ratelimit-reset", "900");
+        return new Response(response.body, { headers });
+      }
+      headers.set("x-ratelimit-remaining", "0");
+      return new Response(response.body, { status, headers });
+    };
+    const engine = sandbox.launchEngine(undefined, () => 0);
+    const result = await engine.checkForUpdates().then(
+      (check) => check.kind,
+      (error: Error) => error.message
+    );
+    expect(result).toContain(expected);
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      reason: "github",
+      retryAt: 900_000,
+    });
+    expect(attempts).toBe(2);
+  }
+);
+
+it("increases backoff when consecutive checks are limited after a successful branch lookup", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  sandbox.github.publish(repository, { files: revised });
+  let now = 0;
+  let attempts = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    attempts++;
+    if (url.includes("/git/trees/")) return new Response(null, { status: 429 });
+    return request(url, init);
+  };
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  now = minute;
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 3 * minute,
+  });
+  expect(attempts).toBe(4);
+});
+
 it("guards automatic revalidation after the last request but permits applying the known update and adding Skills", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   const { commitSha } = sandbox.github.publish(repository, { files: revised });
@@ -541,6 +599,33 @@ it("retries a failed check after 15 minutes and resumes Daily after success", as
   now += 15 * minute;
   expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
 });
+
+it.each(["contains", "inside", "same"] as const)(
+  "protects the profile when a linked Skills Folder overlaps it (%s) during a rate limit",
+  async (relation) => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const folder = sandbox.skillsFolderOf("cursor");
+    const location = {
+      contains: sandbox.rootDir,
+      inside: join(sandbox.dataDir, "library"),
+      same: sandbox.dataDir,
+    };
+    await linkFolder(location[relation], folder);
+    try {
+      const before = await filesIn(sandbox.dataDir);
+      sandbox.github.simulateRateLimit();
+      const engine = sandbox.launchEngine();
+      await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+      expect(await engine.getUpdateCheckState()).toMatchObject({
+        reason: "github",
+      });
+      expect(await filesIn(sandbox.dataDir)).toEqual(before);
+    } finally {
+      await removePath(folder);
+    }
+  }
+);
 
 it("doesn't write settings or history into a Skills Folder linked to Loadout's data folder", async () => {
   await sandbox.enableTargets("cursor");

@@ -182,6 +182,35 @@ describe("Library updates", () => {
     expect(sandbox.github.branchRequests).toHaveLength(requests);
   });
 
+  it("does not replay a dismissed rate limit when the startup read arrives after a focus refresh", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.simulateRateLimit();
+    const engine = sandbox.launchEngine();
+    const held = gate();
+    let first = true;
+    renderLoadout({
+      ...engine,
+      async getUpdateCheckState() {
+        const delay = first;
+        first = false;
+        const result = await engine.getUpdateCheckState();
+        if (delay) await held.waiting;
+        return result;
+      },
+    });
+    await findManagedSkillRow("pdf-tools");
+    await fireEvent(window, new Event("focus"));
+    const user = userEvent.setup();
+    await check(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Dismiss notification" })
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    held.release();
+    await user.tab();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("keeps a newer countdown when a delayed focus read returns idle", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
@@ -995,6 +1024,25 @@ describe("Library updates", () => {
     expect(screen.queryByText(/1 Source unavailable/)).toBeNull();
   });
 
+  it("shows the limit learned while adding a Skill as soon as the Library returns", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findManagedSkillRow("pdf-tools");
+    sandbox.github.simulateRateLimit(3600);
+    await user.click(screen.getByRole("button", { name: "Add Skill" }));
+    await user.type(
+      screen.getByRole("textbox", { name: "GitHub repository" }),
+      repository
+    );
+    await user.click(screen.getByRole("button", { name: "Find Skill" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      await screen.findByRole("button", { name: /^Check again at/ })
+    ).toHaveAccessibleDescription(/GitHub.*rate limit/i);
+  });
+
   it.each(["offline", "rate limit"])(
     "shows an actionable %s message for checks and Add Skill while local toggles work",
     async (problem) => {
@@ -1005,13 +1053,14 @@ describe("Library updates", () => {
       const user = userEvent.setup();
       renderLoadout(sandbox.launchEngine());
       await check(user);
-      const reason =
+      const [checkReason, addReason] =
         problem === "offline"
-          ? /internet connection/i
-          : /rate limit.*sign in with GitHub in Settings for higher rate limits/i;
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        problem === "offline" ? reason : /rate limit.*retry at/i
-      );
+          ? ([/internet connection/i, /internet connection/i] as const)
+          : ([
+              /rate limit.*retry at/i,
+              /rate limit.*sign in with GitHub in Settings for higher rate limits/i,
+            ] as const);
+      expect(await screen.findByRole("alert")).toHaveTextContent(checkReason);
       expect(screen.queryByText("Source unavailable")).toBeNull();
       await expandManagedSkillRow("pdf-tools");
       await user.click(screen.getByRole("switch", { name: "Cursor" }));
@@ -1026,7 +1075,7 @@ describe("Library updates", () => {
       await user.click(screen.getByRole("button", { name: "Find Skill" }));
       expect(
         await within(screen.getByRole("main")).findByRole("alert")
-      ).toHaveTextContent(reason);
+      ).toHaveTextContent(addReason);
     }
   );
   it("asks about each Modified copy before Update All, then skips or overwrites only that copy", async () => {
