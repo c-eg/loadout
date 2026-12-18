@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   onMounted,
   onUnmounted,
   shallowRef,
   useTemplateRef,
+  watch,
   watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
@@ -81,11 +83,12 @@ const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
   // Another screen may show what this change touched.
   changed: [];
+  inspectionChanged: [active: boolean];
   showTargets: [];
 }>();
 
 const bridge = useLoadoutBridge();
-const { notify, dismiss } = useToasts();
+const { notify, dismiss, getToast } = useToasts();
 const checkToastId = "skill-update-check";
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
@@ -209,7 +212,11 @@ function refresh() {
 function revisit() {
   if (state.value.view === "failed") retryLoading();
 }
-defineExpose({ attentionNote, refresh, revisit });
+function focusFilters() {
+  if (managedList.value) managedList.value.focusSearch();
+  else focusScreenHeading(heading.value);
+}
+defineExpose({ attentionNote, refresh, revisit, focusFilters });
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -301,19 +308,14 @@ const unsubscribe = bridge.onScheduledCheck((result) => {
 });
 onUnmounted(unsubscribe);
 
-function sourceUnavailable(skill: LibrarySkill) {
-  return skill.update?.kind === "unavailable";
-}
-
-function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
-  const id = checkToastId;
-  const { checked, applied } = result;
+function matchingSkills(
+  skills: LibrarySkill[],
+  snapshot: CompletedUpdateCheck["skills"]
+) {
   // A user can remove, replace or update a Skill before closing a dialog.
   // Keep automatic changes, but only advertise updates and failures that remain.
-  const sources = new Map(
-    result.skills.map(({ name, source }) => [name, source])
-  );
-  const current = skills.filter(({ name, source }) => {
+  const sources = new Map(snapshot.map(({ name, source }) => [name, source]));
+  return skills.filter(({ name, source }) => {
     const previous = sources.get(name);
     return (
       previous?.repository === source.repository &&
@@ -322,14 +324,84 @@ function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
       previous.commitSha === source.commitSha
     );
   });
+}
+
+function remainingFailures(
+  skills: LibrarySkill[],
+  failed: CompletedUpdateCheck["skills"]
+) {
+  return matchingSkills(skills, failed).filter(
+    (skill) => skill.update?.kind === "unavailable"
+  );
+}
+
+const inspection = shallowRef<LibrarySkill[]>();
+const showAll = useTemplateRef("showAll");
+
+async function inspect(failed: LibrarySkill[]) {
+  if (state.value.view !== "loaded") return;
+  const affected = remainingFailures(state.value.overview.skills, failed);
+  if (!affected.length) return;
+  inspection.value = affected;
+  managedList.value?.expandAffected();
+  emit("inspectionChanged", true);
+  await nextTick();
+  showAll.value?.focus({ preventScroll: true });
+}
+
+function showAllSkills() {
+  inspection.value = undefined;
+  emit("inspectionChanged", false);
+}
+
+let warning:
+  { result: CompletedUpdateCheck; affected: LibrarySkill[] } | undefined;
+watch(
+  () =>
+    state.value.view === "loaded" ? state.value.overview.skills : undefined,
+  (skills) => {
+    // Only a new warning action can add failures to an open inspection.
+    if (skills && inspection.value) {
+      const remaining = remainingFailures(skills, inspection.value);
+      if (remaining.length) inspection.value = remaining;
+      else showAllSkills();
+    }
+    // A dismissed, acted-on or replaced warning must never reappear on refresh.
+    const toast = getToast(checkToastId);
+    if (!warning || toast?.kind !== "warning") {
+      warning = undefined;
+      return;
+    }
+    if (!skills) {
+      if (toast.action) notify({ ...toast, action: undefined });
+      return;
+    }
+    const affected = remainingFailures(skills, warning.affected);
+    if (!affected.length) {
+      dismiss(checkToastId);
+      warning = undefined;
+    } else if (!toast.action || affected.length !== warning.affected.length) {
+      showCheckResult(skills, warning.result, affected);
+    }
+  }
+);
+
+function showCheckResult(
+  skills: LibrarySkill[],
+  result: CompletedUpdateCheck,
+  affected = remainingFailures(
+    skills,
+    result.skills.filter((skill) => skill.unavailableReason !== undefined)
+  )
+) {
+  const id = checkToastId;
+  const { checked, applied } = result;
+  const current = matchingSkills(skills, result.skills);
   const available = Math.min(
     result.available,
     current.filter(hasAvailableUpdate).length
   );
-  const unavailable = Math.min(
-    result.unavailable,
-    current.filter(sourceUnavailable).length
-  );
+  const unavailable = affected.length;
   const messages = [];
   if (unavailable) {
     const total = result.skills.length;
@@ -354,7 +426,11 @@ function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
       id,
       kind: unavailable ? "warning" : available ? "info" : "success",
       message: messages.join(" "),
+      action: unavailable
+        ? { label: "View affected Skills", run: () => inspect(affected) }
+        : undefined,
     });
+    if (unavailable) warning = { result, affected };
     return;
   }
 
@@ -799,6 +875,16 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         >
           {{ state.activity.progress }}
         </p>
+        <div v-if="inspection">
+          <button
+            ref="showAll"
+            type="button"
+            class="secondary-button"
+            @click="showAllSkills"
+          >
+            Show all Skills
+          </button>
+        </div>
       </template>
     </template>
     <section
@@ -833,6 +919,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         ref="managedList"
         :busy="working"
         :skills="state.overview.skills"
+        :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
         v-slot="{ skill, enabledTargets, expanded, setExpanded }"
       >
@@ -859,7 +946,9 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
     </KeepAlive>
     <UnmanagedSkillList
       v-if="
-        state.view === 'loaded' && state.overview.unmanagedSkills.length > 0
+        !inspection &&
+        state.view === 'loaded' &&
+        state.overview.unmanagedSkills.length > 0
       "
       :skills="state.overview.unmanagedSkills"
       :busy="working"

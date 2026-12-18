@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { screen } from "@testing-library/vue";
+import { screen, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import {
@@ -23,6 +23,175 @@ async function installPair() {
 }
 
 describe("Library filters", () => {
+  it("inspects only the failed folder by keyboard and returns to a filtered Library", async () => {
+    await installWithMixedDrift(sandbox);
+    const engine = sandbox.launchEngine();
+    const repository = "acme/decks";
+    const charts = {
+      "charts/SKILL.md": skillMarkdown(
+        "name: charts\ndescription: Make charts."
+      ),
+    };
+    sandbox.github.publish(repository, {
+      files: { ...charts, "slides/SKILL.md": slidesFiles["SKILL.md"] },
+    });
+    const { skills } = await engine.previewSource(repository);
+    await engine.installSkills(
+      skills.map(({ source }) => ({ source, targetIds: [] }))
+    );
+    sandbox.github.publish(repository, { files: charts });
+    const user = userEvent.setup();
+    renderLoadout(engine);
+    const search = await screen.findByRole("searchbox");
+    await user.type(search, "pdf");
+    const target = screen.getByRole("combobox", { name: "Filter by Target" });
+    await user.selectOptions(target, "Cursor");
+    await user.click(button("Needs attention 1"));
+    await user.click(button("Expand pdf-tools"));
+    await user.click(button("Check for Updates"));
+    const inspect = await screen.findByRole("button", {
+      name: "View affected Skills",
+    });
+    const main = screen.getByRole("main");
+    main.scrollTop = 120;
+    button("Remove from Library").focus();
+    await user.tab();
+    expect(inspect).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(button("Show all Skills")).toHaveFocus();
+    expect(main.scrollTop).toBe(0);
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByRole("listitem", { name: "slides" })).toBeVisible();
+    expect(screen.getByText(/no folder at slides/)).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(search).toHaveValue("pdf");
+    expect(target).toHaveDisplayValue("Cursor");
+    expect(button("Needs attention 1")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Collapse pdf-tools")).toBeVisible();
+    expect(main.scrollTop).toBe(120);
+    expect(search).toHaveFocus();
+  });
+
+  it("leaves inspection on recovery even when a different Source fails", async () => {
+    await installPair();
+    const slides = "studio/presentations";
+    sandbox.github.publish(slides, { files: slidesFiles, private: true });
+    let now = Date.now();
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine(undefined, () => now));
+    const search = await screen.findByRole("searchbox");
+    await user.type(search, "pdf");
+    await user.click(button("Check for Updates"));
+    await user.click(
+      await screen.findByRole("button", { name: "View affected Skills" })
+    );
+    expect(button("Collapse slides")).toBeVisible();
+    sandbox.github.publish(slides, { files: slidesFiles });
+    sandbox.github.publish("acme/documents", {
+      files: pdfToolsFiles,
+      private: true,
+    });
+    now += 60_000;
+    await user.click(button("Check for Updates"));
+    const inspect = await screen.findByRole("button", {
+      name: "View affected Skills",
+    });
+    expect(
+      screen.queryByRole("button", { name: "Show all Skills" })
+    ).toBeNull();
+    expect(search).toBeVisible();
+    expect(search).toHaveValue("pdf");
+    await user.click(inspect);
+    expect(button("Collapse pdf-tools")).toBeVisible();
+    expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull();
+  });
+
+  it("keeps a recovered Skill out of an open inspection until the next warning is followed", async () => {
+    await installPair();
+    const slides = "studio/presentations";
+    sandbox.github.publish(slides, { files: slidesFiles, private: true });
+    sandbox.github.publish("acme/documents", {
+      files: pdfToolsFiles,
+      private: true,
+    });
+    let now = Date.now();
+    renderLoadout(sandbox.launchEngine(undefined, () => now));
+    const user = userEvent.setup();
+    const search = await screen.findByRole("searchbox");
+    await user.click(button("Check for Updates"));
+    await screen.findByText(/2 Sources unavailable/);
+    await user.click(button("Settings"));
+    await user.click(button("View affected Skills"));
+    expect(button("Show all Skills")).toHaveFocus();
+    expect(screen.getAllByText("Source unavailable")).toHaveLength(2);
+    await user.click(button("Collapse pdf-tools"));
+    sandbox.github.publish(slides, { files: slidesFiles });
+    now += 60_000;
+    await user.click(button("Check for Updates"));
+    await screen.findByText(/1 Source unavailable/);
+    expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull();
+    sandbox.github.publish(slides, { files: slidesFiles, private: true });
+    now += 60_000;
+    await user.click(button("Check for Updates"));
+    await screen.findByText(/2 Sources unavailable/);
+    expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull();
+    await user.click(button("View affected Skills"));
+    expect(button("Collapse slides")).toBeVisible();
+    expect(button("Collapse pdf-tools")).toBeVisible();
+    await user.click(button("Show all Skills"));
+    expect(search).toHaveFocus();
+  });
+
+  it("retires the warning action when its last affected Skill is removed", async () => {
+    await installPair();
+    sandbox.github.publish("studio/presentations", {
+      files: slidesFiles,
+      private: true,
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await user.click(
+      await screen.findByRole("button", { name: "Check for Updates" })
+    );
+    const inspect = await screen.findByRole("button", {
+      name: "View affected Skills",
+    });
+    await user.click(button("Expand slides"));
+    await user.click(button("Remove from Library"));
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove from Library" })
+    );
+    expect(await screen.findByRole("button", { name: "All 1" })).toBeVisible();
+    expect(inspect).not.toBeInTheDocument();
+    expect(screen.queryByText(/Source unavailable/)).toBeNull();
+  });
+
+  it("keeps the warning without offering a dead action during Add Skill", async () => {
+    await installPair();
+    sandbox.github.publish("studio/presentations", {
+      files: slidesFiles,
+      private: true,
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await user.click(
+      await screen.findByRole("button", { name: "Check for Updates" })
+    );
+    await screen.findByRole("button", { name: "View affected Skills" });
+    await user.click(button("Add Skill"));
+    expect(
+      screen.queryByRole("button", { name: "View affected Skills" })
+    ).toBeNull();
+    expect(screen.getByText(/1 Source unavailable/)).toBeVisible();
+    await user.click(button("Cancel"));
+    expect(button("View affected Skills")).toBeVisible();
+    await user.click(button("Dismiss notification"));
+    await user.click(button("Add Skill"));
+    await user.click(button("Cancel"));
+    expect(screen.queryByText(/1 Source unavailable/)).toBeNull();
+  });
+
   it("counts Drift only in the selected Target", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [

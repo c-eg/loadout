@@ -139,6 +139,32 @@ async function showTargetsFromLibrary() {
   views.targets.value?.focusHeading();
 }
 
+let libraryPosition: { top: number; focus: HTMLElement | null } | undefined;
+async function inspectionChanged(active: boolean) {
+  const main = content.value;
+  if (!main) return;
+  const visible = currentScreen.value === "library";
+  if (active) {
+    libraryPosition ??= {
+      top: visible ? main.scrollTop : (scrollPositions.library ?? 0),
+      focus: visible ? returnFocus : null,
+    };
+    await show("library");
+    main.scrollTop = 0;
+  } else if (libraryPosition) {
+    const { top, focus } = libraryPosition;
+    libraryPosition = undefined;
+    scrollPositions.library = top;
+    await nextTick();
+    if (currentScreen.value !== "library") return;
+    main.scrollTop = top;
+    if (document.activeElement !== document.body) return;
+    focus?.focus({ preventScroll: true });
+    if (document.activeElement === document.body)
+      views.library.value?.focusFilters();
+  }
+}
+
 // A change on one of these screens can alter what the other shows.
 function refreshOther(changed: "library" | "targets") {
   views[changed === "library" ? "targets" : "library"].value?.refresh();
@@ -243,6 +269,7 @@ function refreshOther(changed: "library" | "targets") {
           ref="library"
           @changed="refreshOther('library')"
           @show-targets="showTargetsFromLibrary"
+          @inspection-changed="inspectionChanged"
         />
         <TargetsScreen
           :visible="currentScreen === 'targets'"
