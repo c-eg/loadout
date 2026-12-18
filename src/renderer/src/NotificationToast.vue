@@ -13,9 +13,9 @@ import { useToasts, type Toast } from "./toasts";
 
 const { toast } = defineProps<{ toast: Toast }>();
 const { dismiss } = useToasts();
-function act() {
-  if (toast.action?.dismissOnRun !== false) dismiss(toast.id);
-  toast.action?.run();
+function act(action: NonNullable<Toast["action"]>) {
+  if (action.dismissOnRun !== false) dismiss(toast.id);
+  action.run();
 }
 // Establish the live region before inserting its message.
 const mounted = ref(false);
@@ -95,15 +95,20 @@ watch(
       >
         <span v-if="mounted" :key="announcement">{{ toast.message }}</span>
       </span>
-      <button
-        v-if="toast.action"
-        type="button"
-        class="toast-action"
-        :disabled="toast.action.disabled?.()"
-        @click="act"
+      <template
+        v-for="(action, index) in [toast.action, toast.secondaryAction]"
+        :key="index"
       >
-        {{ toast.action.label }}
-      </button>
+        <button
+          v-if="action"
+          type="button"
+          class="toast-action"
+          :disabled="action.disabled?.()"
+          @click="act(action)"
+        >
+          {{ action.label }}
+        </button>
+      </template>
     </div>
     <button
       type="button"

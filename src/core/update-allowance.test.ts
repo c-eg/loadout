@@ -5,6 +5,192 @@ import { skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
+it("honours a manual Update and disabling automatic updates while a retry is waiting", async () => {
+  let now = 0;
+  for (const name of ["alpha", "beta"]) {
+    await sandbox.installSkill("acme/" + name, files(name), []);
+    sandbox.github.publish("acme/" + name, {
+      files: { ...files(name), guide: "new" },
+    });
+  }
+  const { request } = sandbox.account;
+  let offline = true;
+  sandbox.account.request = async (url, init) => {
+    if (offline && url.includes("raw.githubusercontent.com"))
+      throw new Error("Offline");
+    return request(url, init);
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  const engine = launch();
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  offline = false;
+  const update = (await engine.listLibrarySkills())[0]?.update;
+  if (update?.kind !== "available")
+    throw new Error("Expected an update for alpha");
+  await engine.updateSkills([
+    { skillName: "alpha", commitSha: update.commitSha },
+  ]);
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: false,
+  });
+  const before = sandbox.github.branchRequests.length;
+  now = 10_000;
+  expect(await launch().checkForUpdates()).toMatchObject({
+    kind: "completed",
+    checked: 2,
+    available: 1,
+    applied: 0,
+  });
+  expect(sandbox.github.branchRequests).toHaveLength(before);
+});
+
+it("makes progress when automatic downloads alone exceed a fresh window", async () => {
+  for (const name of ["alpha", "beta", "gamma"]) {
+    await sandbox.installSkill("acme/" + name, files(name), []);
+    sandbox.github.publish("acme/" + name, {
+      files: { ...files(name), guide: "new" },
+    });
+  }
+  const { request } = sandbox.account;
+  let now = 0;
+  let remaining = 11;
+  const branches: string[] = [];
+  sandbox.account.request = async (url, init) => {
+    const response = await request(url, init);
+    if (!url.includes("/repos/")) return response;
+    if (url.includes("/branches/")) branches.push(new URL(url).pathname);
+    return withAllowance(response, --remaining, now / 1000 + 900, 11);
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  const engine = launch();
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    interruption: { checked: 3, total: 3, applied: 0, available: 3 },
+  });
+  now += 900_000;
+  remaining = 11;
+  const retry = launch();
+  await expect(retry.checkForUpdates()).rejects.toThrow(/reserve/i);
+  expect(await retry.getUpdateCheckState()).toMatchObject({
+    interruption: { checked: 3, total: 3, applied: 2, available: 1 },
+  });
+  now += 900_000;
+  remaining = 11;
+  expect(await launch().checkForUpdates()).toMatchObject({
+    kind: "completed",
+    checked: 3,
+    applied: 3,
+    available: 0,
+  });
+  expect(branches).toEqual(
+    ["alpha", "beta", "gamma", "alpha", "beta", "gamma"].map(
+      (name) => "/repos/acme/" + name + "/branches/main"
+    )
+  );
+});
+
+it("finishes pending automatic updates without repeating an applied Skill or overwriting a Modified copy", async () => {
+  await sandbox.enableTargets("cursor");
+  for (const name of ["alpha", "beta"]) {
+    await sandbox.installSkill("acme/" + name, files(name), ["cursor"]);
+    sandbox.github.publish("acme/" + name, {
+      files: { ...files(name), guide: "new" },
+    });
+  }
+  const { request } = sandbox.account;
+  let now = 0;
+  const branches: string[] = [];
+  sandbox.account.request = async (url, init) => {
+    if (url.includes("/branches/")) branches.push(new URL(url).pathname);
+    if (!now && url.startsWith("https://raw.githubusercontent.com/acme/beta/"))
+      return new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "60" },
+      });
+    return request(url, init);
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  const engine = launch();
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: true,
+  });
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/i);
+  const restarted = launch();
+  expect(await restarted.getUpdateCheckState()).toMatchObject({
+    interruption: { checked: 2, total: 2, applied: 1, available: 1 },
+  });
+  await sandbox.seedTargetFolder("cursor", "beta", { local: "mine" });
+  now = 60_000;
+  branches.length = 0;
+  expect(await restarted.checkForUpdates()).toMatchObject({
+    kind: "completed",
+    checked: 2,
+    applied: 2,
+    available: 0,
+  });
+  expect(branches).toEqual(["/repos/acme/beta/branches/main"]);
+  expect(await restarted.listLibrarySkills()).toMatchObject([
+    { name: "alpha", activeTargets: [{ copy: "synced" }] },
+    { name: "beta", activeTargets: [{ copy: "modified" }] },
+  ]);
+});
+
+it("checks 55 of 56 branches, then only the last branch after restart and explicit retry", async () => {
+  const seed = sandbox.launchEngine();
+  const installs = [];
+  for (let i = 0; i < 56; i++) {
+    const name = "tool-" + String(i).padStart(2, "0");
+    const repository = "acme/" + name;
+    sandbox.github.publish(repository, { files: files(name) });
+    const { skills } = await seed.previewSource(repository);
+    for (const { source } of skills) installs.push({ source, targetIds: [] });
+  }
+  await seed.installSkills(installs);
+  let now = 0;
+  let remaining = 60;
+  const paths: string[] = [];
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    paths.push(new URL(url).pathname);
+    return withAllowance(
+      await request(url, init),
+      --remaining,
+      now ? 7200 : 3600
+    );
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  await expect(launch().checkForUpdates()).rejects.toThrow(/reserve/i);
+  expect(paths).toHaveLength(55);
+  const restarted = launch();
+  expect(await restarted.getUpdateCheckState()).toMatchObject({
+    retryAt: 3_600_000,
+    interruption: { reason: "oversized", checked: 55, total: 56 },
+  });
+  now = 3_600_000;
+  remaining = 60;
+  expect(await restarted.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(paths).toHaveLength(55);
+  expect(await restarted.checkForUpdates()).toMatchObject({
+    kind: "completed",
+    checked: 56,
+  });
+  expect(paths.slice(55)).toEqual(["/repos/acme/tool-55/branches/main"]);
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "cooldown",
+    retryAt: 3_660_000,
+  });
+}, 30_000);
+
 it("budgets an anonymous conditional request when the 304 omits allowance headers", async () => {
   const { request } = sandbox.account;
   let scanning = false;
@@ -143,6 +329,55 @@ function files(name: string) {
     "SKILL.md": skillMarkdown(`name: ${name}\ndescription: Test Skill.`),
   };
 }
+
+it("retains results across a broken tree lookup and reconciles removals and replacements before retry", async () => {
+  for (const name of ["alpha", "beta", "gamma", "gone", "last"]) {
+    await sandbox.installSkill("acme/" + name, files(name), []);
+    sandbox.github.publish("acme/" + name, {
+      files: { ...files(name), guide: "changed" },
+      private: name === "beta",
+    });
+  }
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    if (url.includes("/last/git/trees/")) throw new Error("Offline");
+    return request(url, init);
+  };
+  const engine = sandbox.launchEngine(undefined, () => 0);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    interruption: { checked: 3, total: 5, available: 3, unavailable: 1 },
+  });
+  await engine.removeSkillFromLibrary("gone");
+  await engine.removeSkillFromLibrary("gamma");
+  sandbox.account.request = request;
+  await sandbox.installSkill("other/gamma", files("gamma"), []);
+  const branches: string[] = [];
+  sandbox.account.request = (url, init) => {
+    if (url.includes("/branches/")) branches.push(new URL(url).pathname);
+    return request(url, init);
+  };
+  const restarted = sandbox.launchEngine(undefined, () => 10_000);
+  expect(await restarted.getUpdateCheckState()).toMatchObject({
+    interruption: { checked: 1, total: 4, available: 1, unavailable: 1 },
+  });
+  expect(await restarted.checkForUpdates()).toMatchObject({
+    kind: "completed",
+    checked: 3,
+    available: 2,
+    unavailable: 1,
+    skills: expect.arrayContaining([
+      expect.objectContaining({
+        name: "beta",
+        unavailableReason: expect.any(String),
+      }),
+    ]),
+  });
+  expect(branches).toEqual([
+    "/repos/other/gamma/branches/main",
+    "/repos/acme/last/branches/main",
+  ]);
+});
 
 it("defers ten branches at 14 requests and starts at 15 on explicit retry", async () => {
   for (let i = 0; i < 10; i++)

@@ -589,14 +589,14 @@ export function createCoreEngine({
 
   async function applyUpdates(
     requests: SkillUpdateRequest[],
-    mode: "manual" | "automatic"
+    mode: "manual" | ReturnType<SourceAdapter["createUpdateCheck"]>
   ) {
     const updates = await libraryUpdates;
     const { downloads, failures } = await updates.download(requests, mode);
     if (!downloads.length) return { applied: 0, failures };
     return runChangesSerially(async () => {
       if (
-        mode === "automatic" &&
+        mode !== "manual" &&
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
         return { applied: 0, failures };
@@ -627,7 +627,7 @@ export function createCoreEngine({
           const placement = placementIn(skill, target.id);
           if (!placement) continue;
           const copy = await checkPlacedCopy(skill, target);
-          if (mode === "automatic" && copy !== "synced") continue;
+          if (mode !== "manual" && copy !== "synced") continue;
           const decision = request.modifiedCopies?.[target.id];
           if (copy === "missing" || decision === "skip") continue;
           if (copy === "modified" && decision !== "overwrite")
@@ -650,10 +650,6 @@ export function createCoreEngine({
       for (const skill of skills) updates.forget(skill.name);
       return { applied: skills.length, failures };
     });
-  }
-
-  function autoApply(requests: SkillUpdateRequest[]) {
-    return applyUpdates(requests, "automatic");
   }
 
   return {
@@ -862,10 +858,10 @@ export function createCoreEngine({
       return (await libraryUpdates).getCheckState();
     },
     async checkForUpdates() {
-      return (await libraryUpdates).check("manual", autoApply);
+      return (await libraryUpdates).check("manual", applyUpdates);
     },
     async checkForUpdatesIfDue() {
-      return (await libraryUpdates).check("scheduled", autoApply);
+      return (await libraryUpdates).check("scheduled", applyUpdates);
     },
 
     async openSkillSource(skillName) {

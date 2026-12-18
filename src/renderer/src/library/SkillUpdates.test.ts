@@ -80,6 +80,51 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
 }
 
 describe("Library updates", () => {
+  it("keeps inspection and Retry together when an interrupted check has mixed results", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    await sandbox.installSkill(
+      "acme/zed",
+      { "SKILL.md": skillMarkdown("name: zed\ndescription: Last.") },
+      []
+    );
+    sandbox.github.publish(repository, { files: revised });
+    sandbox.github.publish("acme/slides", {
+      files: slidesFiles,
+      private: true,
+    });
+    const { request } = sandbox.account;
+    let offline = true;
+    sandbox.account.request = async (url, init) => {
+      if (offline && url.includes("/zed/branches/")) throw new Error("Offline");
+      return request(url, init);
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const first = renderLoadout(sandbox.launchEngine());
+    await check(userEvent.setup());
+    const message =
+      /Checked 1 of 3 Skills.*1 update available.*1 Source unavailable.*retry at/i;
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    first.unmount();
+    offline = false;
+    renderLoadout(sandbox.launchEngine());
+    await findManagedSkillRow("slides");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    await fireEvent.click(
+      screen.getByRole("button", { name: "View affected Skills" })
+    );
+    expect(await screen.findByText("Source unavailable")).toBeVisible();
+    expect(screen.queryByRole("listitem", { name: "pdf-tools" })).toBeNull();
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Show all Skills" })
+    );
+    await returnAfter(10_000);
+    await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /Checked 2 of 3 Skills.*1 update available.*1 Source unavailable/i
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
   it("shows an incomplete check when a changed folder needs another request", async () => {
     const files = { "docs/SKILL.md": pdfToolsFiles["SKILL.md"] };
     await sandbox.installSkill(repository, files, []);

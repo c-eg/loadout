@@ -336,7 +336,27 @@ function showInterruption(interruption: UpdateCheckInterruption) {
   notify({
     id: checkToastId,
     kind: "error",
-    message: `${explanation} ${coverage(checked, total)} ${recovery}`,
+    message: [
+      explanation,
+      coverage(checked, total),
+      ...outcomeMessages(interruption),
+      recovery,
+    ].join(" "),
+    secondaryAction: interruption.unavailable
+      ? {
+          label: "View affected Skills",
+          dismissOnRun: false,
+          disabled: () =>
+            state.value.view !== "loaded" ||
+            state.value.activity.kind !== "idle",
+          run: () =>
+            inspect(
+              interruption.skills.filter(
+                (skill) => skill.unavailableReason !== undefined
+              )
+            ),
+        }
+      : undefined,
     action: waiting?.github?.anonymous
       ? {
           label: "Sign in with GitHub",
@@ -451,7 +471,7 @@ function remainingFailures(
 const inspection = shallowRef<LibrarySkill[]>();
 const showAll = useTemplateRef("showAll");
 
-async function inspect(failed: LibrarySkill[]) {
+async function inspect(failed: CompletedUpdateCheck["skills"]) {
   if (state.value.view !== "loaded") return;
   const affected = remainingFailures(state.value.overview.skills, failed);
   if (!affected.length) return;
@@ -500,6 +520,24 @@ watch(
   }
 );
 
+function outcomeMessages({
+  applied,
+  available,
+  unavailable,
+}: Pick<CompletedUpdateCheck, "applied" | "available" | "unavailable">) {
+  const messages = [];
+  if (applied) messages.push(appliedMessage(applied));
+  if (available)
+    messages.push(
+      `${available} ${available === 1 ? "update" : "updates"} available.`
+    );
+  if (unavailable)
+    messages.push(
+      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
+    );
+  return messages;
+}
+
 function showCheckResult(
   skills: LibrarySkill[],
   result: CompletedUpdateCheck,
@@ -519,15 +557,7 @@ function showCheckResult(
   const unavailable = affected.length;
   const messages = [];
   if (unavailable) messages.push(coverage(checked, result.skills.length));
-  if (applied) messages.push(appliedMessage(applied));
-  if (available)
-    messages.push(
-      `${available} ${available === 1 ? "update" : "updates"} available.`
-    );
-  if (unavailable)
-    messages.push(
-      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
-    );
+  messages.push(...outcomeMessages({ applied, available, unavailable }));
   if (messages.length) {
     notify({
       id,
