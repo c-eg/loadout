@@ -177,6 +177,7 @@ export async function createLibraryUpdates(
     } finally {
       const at = now();
       if (completed) {
+        await allowance.checkSucceeded();
         lastCheck = {
           at,
           outcome: "completed",

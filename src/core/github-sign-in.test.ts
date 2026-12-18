@@ -1,10 +1,14 @@
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 import { filesIn } from "./testing/folder-files";
 import type { CoreEngine } from "./api";
-import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
+import {
+  delayBranchResponse,
+  previewOnlySkill,
+  useCoreSandbox,
+} from "./testing/core-sandbox";
 
 const sandbox = useCoreSandbox();
 
@@ -102,6 +106,31 @@ describe("GitHub Device Flow", () => {
     expect(await restarted.getUpdateCheckState()).toMatchObject(anonymous);
     expect(await restarted.checkForUpdates()).toEqual({ kind: "skipped" });
     expect(attempts).toBe(3);
+  });
+
+  it("attributes a late anonymous limit to the access that actually made the request", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    sandbox.github.simulateRateLimit(900);
+    const delayed = delayBranchResponse(sandbox);
+    const engine = sandbox.launchEngine();
+    const checking = engine.checkForUpdates();
+    await delayed.started;
+    await engine.startGitHubSignIn();
+    vi.setSystemTime(Date.now() + 5000);
+    await engine.pollGitHubSignIn();
+    delayed.release();
+    await expect(checking).rejects.toThrow(/rate limit/);
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      kind: "idle",
+      interruption: { reason: "github", manual: true },
+    });
+    await engine.signOutOfGitHub();
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      kind: "waiting",
+      reason: "github",
+      anonymous: true,
+    });
   });
 
   it("keeps a failed manual check pending when signing in after its retry time", async () => {
@@ -286,6 +315,26 @@ describe("GitHub Device Flow", () => {
       /GitHub couldn't find/
     );
   });
+  it("invalidates a rejected credential even when the allowance cache cannot be written", async () => {
+    await mkdir(join(sandbox.dataDir, "github-allowance.json"), {
+      recursive: true,
+    });
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) =>
+      url.includes("/repos/")
+        ? new Response(null, {
+            status: 401,
+            headers: { "X-RateLimit-Remaining": "40" },
+          })
+        : request(url, init);
+    const engine = await signIn();
+    await expect(engine.previewSource("acme/tools")).rejects.toThrow(
+      /sign in again/i
+    );
+    expect(await engine.getGitHubStatus()).toEqual({ kind: "reauthorize" });
+    expect(await sandbox.account.secretStore.read()).toBeUndefined();
+  });
+
   it.each(["expired", "revoked"])(
     "clears %s authorization and prompts for sign-in again",
     async (reason) => {

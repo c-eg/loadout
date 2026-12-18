@@ -111,6 +111,7 @@ const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
+let restoreOnStartup = true;
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
 const checkUnavailable = computed(
@@ -348,6 +349,7 @@ function showInterruption(interruption: UpdateCheckInterruption) {
 
 async function checkForUpdates() {
   if (checkUnavailable.value || state.value.view !== "loaded") return;
+  restoreOnStartup = false;
   updateCheck.value = { kind: "checking", showProgress: false };
   progressTimer = window.setTimeout(() => {
     updateCheck.value = { kind: "checking", showProgress: true };
@@ -380,6 +382,7 @@ async function checkForUpdates() {
 const unsubscribe = bridge.onScheduledCheck((event) => {
   // The latest check can resolve earlier failures or pending updates, but
   // cannot undo changes already made by the manual check behind a dialog.
+  restoreOnStartup = false;
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
   const interruption = afterCheck();
@@ -664,7 +667,11 @@ function continueUpdate(requests: SkillUpdateRequest[]) {
             },
           };
       }
-      await bridge.updateSkills(requests);
+      try {
+        await bridge.updateSkills(requests);
+      } finally {
+        void refreshWait();
+      }
       return idle;
     },
     (message) => `Loadout couldn't apply the update: ${message}`,
@@ -891,6 +898,7 @@ function cancelAdding() {
   if (state.value.view !== "adding") {
     return;
   }
+  void refreshWait();
   state.value = {
     view: "loaded",
     overview: state.value.overview,
@@ -899,6 +907,7 @@ function cancelAdding() {
 }
 
 async function onSkillsAdded() {
+  void refreshWait();
   // Reveal newly installed Skills even if they don't match the previous filters.
   managedList.value?.resetFilters();
   await loadLibrary();
@@ -908,7 +917,8 @@ async function onSkillsAdded() {
 onMounted(() => {
   window.addEventListener("focus", refresh);
   void refreshWait().then((interruption) => {
-    if (interruption?.manual) showInterruption(interruption);
+    if (restoreOnStartup && interruption?.manual)
+      showInterruption(interruption);
   });
   void loadLibrary();
 });

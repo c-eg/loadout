@@ -1,4 +1,8 @@
-import type { GitHubAllowance } from "../library/github-allowance-file";
+import {
+  GitHubRateLimitError,
+  type GitHubAllowance,
+} from "../library/github-allowance-file";
+import { readGitHubObservation } from "./github-rate-limit";
 import { messageOf } from "../../shared/error-message";
 import { describeSourceLocation } from "../../shared/source-location";
 import type { LinkedSource, SkillSource } from "../api";
@@ -317,10 +321,22 @@ function createGitHubSourceAdapter(
           }),
           ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
         });
-    await allowance.observe(response, credential?.login, raw ? "raw" : "rest");
     if (credential && response.status === 401) {
       await session.invalidate(credential);
       throw new GitHubAuthorizationError();
+    }
+    const observation = await readGitHubObservation(
+      response,
+      raw ? "raw" : "rest"
+    );
+    const retryAt = await allowance.observe(observation, credential?.login);
+    if (retryAt !== undefined) {
+      const { kind } = await session.account.getGitHubStatus();
+      const hint =
+        !credential && (kind === "signed-out" || kind === "reauthorize")
+          ? " Sign in with GitHub in Settings for higher rate limits."
+          : "";
+      throw new GitHubRateLimitError(retryAt, hint);
     }
     if (
       credential &&

@@ -754,6 +754,10 @@ test("keeps the last Library action reachable below a persistent notification", 
   );
   await remove.focus();
   await window.keyboard.press("Tab");
+  await expect(
+    toast.getByRole("button", { name: "Sign in with GitHub" })
+  ).toBeFocused();
+  await window.keyboard.press("Tab");
   await expect(dismiss).toBeFocused();
   await window.keyboard.press("Escape");
   await expect(dismiss).toBeHidden();

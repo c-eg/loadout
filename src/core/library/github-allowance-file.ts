@@ -1,4 +1,5 @@
-﻿import type { GitHubAccount } from "../api";
+import type { GitHubObservation } from "../sources/github-rate-limit";
+import type { GitHubAccount } from "../api";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { isLogin } from "../sources/github-credentials";
 
@@ -33,23 +34,6 @@ function count(value: unknown, max = Number.MAX_SAFE_INTEGER) {
     value <= max
   )
     return value;
-}
-
-function header(value: string | null) {
-  return value && /^\d+$/.test(value) ? count(Number(value)) : undefined;
-}
-
-async function limitMessage(response: Response) {
-  const body = await response.json().catch(() => undefined);
-  return (
-    body !== null &&
-    typeof body === "object" &&
-    "message" in body &&
-    typeof body.message === "string" &&
-    /\b(secondary rate limit|api rate limit exceeded|abuse detection mechanism)\b/i.test(
-      body.message
-    )
-  );
 }
 
 function unexpired(entry: Allowance | undefined, time: number): Allowance {
@@ -88,36 +72,38 @@ export function openGitHubAllowance(
       /* A damaged cache must not prevent checking. */
     });
 
+  async function currentKey() {
+    const status = await account.getGitHubStatus();
+    return status.kind === "signed-in" ? status.login.toLowerCase() : "";
+  }
+
+  function save() {
+    return guardWrite(() => writeJsonFileAtomically(path, [...entries]));
+  }
+
   return {
     async current() {
       await loaded;
-      const status = await account.getGitHubStatus();
-      const key = status.kind === "signed-in" ? status.login.toLowerCase() : "";
+      const key = await currentKey();
       return { ...unexpired(entries.get(key), now()), anonymous: !key };
+    },
+    async checkSucceeded() {
+      // A successful lookup can precede another secondary limit later in
+      // the same check. Only a completed check breaks the failure streak.
+      const key = await currentKey();
+      const previous = entries.get(key);
+      if (!previous?.backoffMs || (previous.retryAt ?? 0) > now()) return;
+      entries.set(key, { ...previous, backoffMs: undefined });
+      await save();
     },
     beforeRequest(login?: string) {
       const retryAt = entries.get(login?.toLowerCase() ?? "")?.retryAt;
       if (retryAt && retryAt > now()) throw new GitHubRateLimitError(retryAt);
     },
-    async observe(
-      response: Response,
-      login: string | undefined,
-      resource: "rest" | "raw"
-    ) {
-      const { headers, status } = response;
-      const remaining = header(headers.get("x-ratelimit-remaining"));
-      const limit = header(headers.get("x-ratelimit-limit"));
-      const resetAt = count(
-        (header(headers.get("x-ratelimit-reset")) ?? NaN) * 1000,
-        lastDate
-      );
+    async observe(observation: GitHubObservation, login?: string) {
+      const { remaining, limit, limited, resource } = observation;
+      const resetAt = count(observation.resetAt, lastDate);
       const exhausted = remaining === 0;
-      const limited =
-        status === 429 ||
-        (status === 403 &&
-          (exhausted ||
-            headers.has("retry-after") ||
-            (await limitMessage(response))));
       if (resource === "raw" && !limited) return;
       await loaded;
       // Attribute late responses to the account that actually sent the request.
@@ -145,12 +131,11 @@ export function openGitHubAllowance(
               retryAt: previous.retryAt,
               backoffMs: previous.backoffMs,
             };
-      const reset = exhausted && resetAt && resetAt > time ? resetAt : 0;
+      const deadline =
+        resetAt ?? (resource === "rest" ? previous.resetAt : undefined);
+      const reset = exhausted && deadline && deadline > time ? deadline : 0;
       if (limited) {
-        const delay = count(
-          (header(headers.get("retry-after")) ?? 0) * 1000,
-          lastDate - time
-        );
+        const delay = count(observation.retryAfterMs, lastDate - time);
         next.backoffMs = exhausted
           ? undefined
           : Math.min(maxBackoff, (previous.backoffMs || minute / 2) * 2);
@@ -162,28 +147,19 @@ export function openGitHubAllowance(
         );
       } else {
         if ((previous.retryAt ?? 0) <= time) {
-          next.backoffMs = undefined;
           next.retryAt = undefined;
         }
         if (reset) next.retryAt = Math.max(next.retryAt ?? 0, reset);
         if (
           remaining === undefined &&
           limit === undefined &&
-          resetAt === undefined &&
-          !previous.backoffMs
+          resetAt === undefined
         )
           return;
       }
       entries.set(key, next);
-      await guardWrite(() => writeJsonFileAtomically(path, [...entries]));
-      if (limited && next.retryAt !== undefined) {
-        const { kind } = await account.getGitHubStatus();
-        const hint =
-          !login && (kind === "signed-out" || kind === "reauthorize")
-            ? " Sign in with GitHub in Settings for higher rate limits."
-            : "";
-        throw new GitHubRateLimitError(next.retryAt, hint);
-      }
+      await save();
+      return limited ? next.retryAt : undefined;
     },
   };
 }
