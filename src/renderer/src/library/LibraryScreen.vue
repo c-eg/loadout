@@ -14,7 +14,6 @@ import type {
   ActiveTarget,
   CompletedUpdateCheck,
   LibrarySkill,
-  ScheduledCheckResult,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
@@ -47,6 +46,12 @@ interface LibraryOverview {
 type Feedback =
   { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
 
+interface CheckFailure {
+  kind: "error";
+  message: string;
+  interruption: Promise<UpdateCheckInterruption | undefined>;
+}
+
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking"; showProgress: boolean }
@@ -54,15 +59,13 @@ type UpdateCheck =
       kind: "finished";
       manual: true;
       manualApplied: number;
-      result:
-        | UpdateCheckResult
-        | {
-            kind: "error";
-            message: string;
-            interruption?: UpdateCheckInterruption;
-          };
+      result: UpdateCheckResult | CheckFailure;
     }
-  | { kind: "finished"; manual: false; result: ScheduledCheckResult };
+  | {
+      kind: "finished";
+      manual: false;
+      result: CompletedUpdateCheck | CheckFailure;
+    };
 
 type PendingChoice =
   | {
@@ -96,6 +99,7 @@ const emit = defineEmits<{
   changed: [];
   inspectionChanged: [active: boolean];
   showTargets: [];
+  signIn: [];
 }>();
 
 const bridge = useLoadoutBridge();
@@ -234,7 +238,7 @@ function focusFilters() {
   if (managedList.value) managedList.value.focusSearch();
   else focusScreenHeading(heading.value);
 }
-defineExpose({ attentionNote, refresh, revisit, focusFilters });
+defineExpose({ attentionNote, refresh, revisit, focusFilters, refreshWait });
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -281,26 +285,65 @@ async function runChange(
   emit("changed");
 }
 
-function showInterruption({
-  checked,
-  total,
-  retryAt,
-}: UpdateCheckInterruption) {
-  const time = new Date(retryAt).toLocaleTimeString();
+let visibleFailure:
+  | {
+      toast: ReturnType<typeof getToast>;
+      interruption: UpdateCheckInterruption;
+    }
+  | undefined;
+
+// Account changes and deadline expiry can change the action on an existing
+// notification. Never restore a dismissed notification or announce each tick.
+watch(
+  [
+    () => wait.value.kind === "waiting" && wait.value.retryAt,
+    () => wait.value.kind === "waiting" && wait.value.github,
+  ],
+  () => {
+    if (
+      visibleFailure &&
+      visibleFailure.toast === getToast(checkToastId) &&
+      wait.value.kind !== "pending"
+    )
+      showInterruption(visibleFailure.interruption);
+  }
+);
+
+function showInterruption(interruption: UpdateCheckInterruption) {
+  const { checked, total, reason, retryAt } = interruption;
+  const waiting = wait.value.kind === "waiting" ? wait.value : undefined;
+  const github = reason === "github" || waiting?.github;
+  const explanation = github
+    ? "GitHub's rate limit interrupted this check."
+    : "GitHub couldn't be reached. Check your internet connection.";
+  const time = new Date(waiting?.retryAt ?? retryAt).toLocaleTimeString();
+  const recovery =
+    github && !waiting ? "You can retry now." : `You can retry at ${time}.`;
   notify({
     id: checkToastId,
     kind: "error",
-    message: `GitHub couldn't be reached. Check your internet connection. Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}. You can retry at ${time}.`,
-    action: {
-      label: "Retry",
-      disabled: () =>
-        checkUnavailable.value ||
-        state.value.view !== "loaded" ||
-        state.value.activity.kind !== "idle" ||
-        !state.value.overview.skills.length,
-      run: checkForUpdates,
-    },
+    message: `${explanation} Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}. ${recovery}`,
+    action:
+      waiting?.github === "anonymous"
+        ? {
+            label: "Sign in with GitHub",
+            dismissOnRun: false,
+            run: () => emit("signIn"),
+          }
+        : {
+            label: "Retry",
+            dismissOnRun: false,
+            disabled: () =>
+              checkUnavailable.value ||
+              state.value.view !== "loaded" ||
+              state.value.activity.kind !== "idle" ||
+              !state.value.overview.skills.length,
+            run: checkForUpdates,
+          },
   });
+  visibleFailure = github
+    ? { toast: getToast(checkToastId), interruption }
+    : undefined;
 }
 
 async function checkForUpdates() {
@@ -319,15 +362,13 @@ async function checkForUpdates() {
     };
     afterCheck();
   } catch (error) {
-    window.clearTimeout(progressTimer);
-    const interruption = await refreshWait();
     updateCheck.value = {
       kind: "finished",
       manual: true,
       manualApplied: 0,
       result: {
         kind: "error",
-        interruption,
+        interruption: afterCheck(),
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
       },
     };
@@ -341,11 +382,12 @@ const unsubscribe = bridge.onScheduledCheck((event) => {
   // cannot undo changes already made by the manual check behind a dialog.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
-  afterCheck();
-  const result: ScheduledCheckResult =
+  const interruption = afterCheck();
+  const result: CompletedUpdateCheck | CheckFailure =
     event.kind === "error"
       ? {
           kind: "error",
+          interruption,
           message: `Automatic update check failed: ${event.message}`,
         }
       : event;
@@ -519,20 +561,24 @@ watchEffect(async (onCleanup) => {
     stale = true;
   });
   try {
-    const overview = await readOverview();
+    const { result, manual } = check;
+    const [overview, interruption] = await Promise.all([
+      readOverview(),
+      result.kind === "error" ? result.interruption : undefined,
+    ]);
     if (stale) return;
     state.value = { ...shown, overview };
-    const { result, manual } = check;
     if (
       result.kind !== "skipped" &&
       shown.activity.feedback.kind === "scheduled-error"
     )
       settle(noFeedback);
     if (result.kind === "error") {
-      if (!manual) settle({ kind: "scheduled-error", message: result.message });
-      else if ("interruption" in result && result.interruption)
-        showInterruption(result.interruption);
-      else {
+      if (interruption) showInterruption(interruption);
+      else if (!manual) {
+        dismiss(checkToastId, "error");
+        settle({ kind: "scheduled-error", message: result.message });
+      } else {
         const message = check.manualApplied
           ? `${appliedMessage(check.manualApplied)} ${result.message}`
           : result.message;
@@ -896,40 +942,55 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <div class="skeleton-control" />
         </div>
         <div v-else-if="state.view === 'loaded'" class="library-actions">
-          <!-- Native disabled blurs the control on keyboard activation. -->
-          <button
-            type="button"
-            class="secondary-button check-button"
-            :disabled="working || !state.overview.skills.length"
-            :aria-disabled="checkUnavailable || undefined"
-            @click="checkForUpdates"
-          >
-            <OutlineIcon
-              :name="wait.kind === 'waiting' ? 'clock' : 'refresh'"
-              :class="{ spinning: showProgress }"
-            />
-            <span
-              class="check-label"
-              :data-label="checkLabel"
-              :data-countdown="countdownLabel(0)"
+          <div class="check-control">
+            <!-- Native disabled blurs the control on keyboard activation. -->
+            <button
+              type="button"
+              class="secondary-button check-button"
+              :disabled="working || !state.overview.skills.length"
+              :aria-disabled="checkUnavailable || undefined"
+              :aria-describedby="
+                wait.kind === 'waiting' && wait.github
+                  ? 'github-wait'
+                  : undefined
+              "
+              @click="checkForUpdates"
             >
-              <span v-if="wait.kind === 'waiting'" aria-hidden="true">{{
-                wait.countdown
-              }}</span>
+              <OutlineIcon
+                :name="wait.kind === 'waiting' ? 'clock' : 'refresh'"
+                :class="{ spinning: showProgress }"
+              />
               <span
-                :class="{ 'visually-hidden': wait.kind === 'waiting' }"
-                aria-live="polite"
+                class="check-label"
+                :data-label="checkLabel"
+                :data-countdown="countdownLabel(3599)"
               >
-                {{
-                  wait.kind === "waiting"
-                    ? wait.announcement
-                    : showProgress
-                      ? "Checking…"
-                      : checkLabel
-                }}
+                <span v-if="wait.kind === 'waiting'" aria-hidden="true">{{
+                  wait.countdown
+                }}</span>
+                <span
+                  :class="{ 'visually-hidden': wait.kind === 'waiting' }"
+                  aria-live="polite"
+                >
+                  {{
+                    wait.kind === "waiting"
+                      ? wait.announcement
+                      : showProgress
+                        ? "Checking…"
+                        : checkLabel
+                  }}
+                </span>
               </span>
+            </button>
+            <span
+              v-if="wait.kind === 'waiting' && wait.github"
+              role="tooltip"
+              id="github-wait"
+            >
+              GitHub's rate limit is preventing more checks.
+              {{ wait.announcement }}.
             </span>
-          </button>
+          </div>
           <button
             v-if="availableUpdates.length"
             type="button"

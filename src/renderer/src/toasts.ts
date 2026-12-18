@@ -4,7 +4,12 @@ export interface Toast {
   id: string;
   kind: "success" | "info" | "warning" | "error";
   message: string;
-  action?: { label: string; run: () => void; disabled?: () => boolean };
+  action?: {
+    label: string;
+    run: () => void;
+    disabled?: () => boolean;
+    dismissOnRun?: boolean;
+  };
 }
 
 export function createToasts() {
@@ -17,7 +22,8 @@ export function createToasts() {
     notify(toast: Toast) {
       messages.set(toast.id, { ...toast });
     },
-    dismiss(id: string) {
+    dismiss(id: string, kind?: Toast["kind"]) {
+      if (kind && messages.get(id)?.kind !== kind) return;
       messages.delete(id);
     },
   };

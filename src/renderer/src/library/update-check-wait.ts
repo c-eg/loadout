@@ -1,17 +1,22 @@
 import { onMounted, onUnmounted, shallowRef } from "vue";
+import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
+type GitHubWait = "anonymous" | "account";
 type CheckWait =
   | { kind: "pending" }
   | { kind: "ready" }
   | {
       kind: "waiting";
       retryAt: number;
+      github?: GitHubWait;
       countdown: string;
       announcement: string;
     };
 
 export function countdownLabel(seconds: number) {
+  if (seconds >= 100 * 60)
+    return `Check again in ${Math.ceil(seconds / 3600)}h`;
   return `Check again in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
@@ -19,11 +24,11 @@ export function useUpdateCheckWait() {
   const bridge = useLoadoutBridge();
   const wait = shallowRef<CheckWait>({ kind: "pending" });
   let timer: number | undefined;
-  let revision = 0;
+  let latest: Promise<UpdateCheckInterruption | undefined>;
   let disposed = false;
 
   // Align each tick to the deadline, including after sleep or a hidden tab.
-  function displayWait(retryAt: number | undefined) {
+  function displayWait(retryAt: number | undefined, github?: GitHubWait) {
     window.clearTimeout(timer);
     const now = Date.now();
     if (retryAt === undefined || retryAt <= now) {
@@ -34,6 +39,7 @@ export function useUpdateCheckWait() {
     wait.value = {
       kind: "waiting",
       retryAt,
+      github,
       countdown: countdownLabel(Math.ceil(remaining / 1000)),
       announcement: `Check again at ${new Date(retryAt).toLocaleTimeString()}`,
     };
@@ -41,27 +47,45 @@ export function useUpdateCheckWait() {
   }
 
   function tick() {
-    if (wait.value.kind === "waiting") displayWait(wait.value.retryAt);
+    if (wait.value.kind === "waiting")
+      displayWait(wait.value.retryAt, wait.value.github);
   }
 
-  async function refreshWait() {
-    if (disposed) return;
-    const read = ++revision;
-    try {
-      const state = await bridge.getUpdateCheckState();
-      if (disposed || read !== revision) return;
-      displayWait(state.kind === "waiting" ? state.retryAt : undefined);
-      return state.interruption;
-    } catch {
-      // Keep the last deadline. The engine still enforces eligibility.
-      if (read === revision && wait.value.kind === "pending")
-        wait.value = { kind: "ready" };
-    }
+  function refreshWait() {
+    // A focus refresh can overtake the read restoring a failure. Give both
+    // callers the latest interruption, even if the older read arrives last.
+    const read: Promise<UpdateCheckInterruption | undefined> = bridge
+      .getUpdateCheckState()
+      .then(
+        (state) => {
+          if (disposed) return;
+          if (read !== latest) return latest;
+          if (state.kind === "waiting")
+            displayWait(
+              state.retryAt,
+              state.reason === "github"
+                ? state.anonymous
+                  ? "anonymous"
+                  : "account"
+                : undefined
+            );
+          else displayWait(undefined);
+          return state.interruption;
+        },
+        () => {
+          // Keep the last deadline. The engine still enforces eligibility.
+          if (disposed) return;
+          if (read !== latest) return latest;
+          if (wait.value.kind === "pending") wait.value = { kind: "ready" };
+        }
+      );
+    latest = read;
+    return read;
   }
 
   function afterCheck() {
     if (wait.value.kind === "ready") wait.value = { kind: "pending" };
-    void refreshWait();
+    return refreshWait();
   }
 
   onMounted(() => {

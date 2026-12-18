@@ -109,18 +109,34 @@ export interface CompletedUpdateCheck {
 export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
 
 export interface UpdateCheckInterruption {
-  reason: "network";
+  reason: "network" | "github";
   retryAt: number;
   checked: number;
   total: number;
   manual: boolean;
 }
 
-export type UpdateCheckState = (
-  | { kind: "idle" }
-  | { kind: "running" }
-  | { kind: "waiting"; reason: "cooldown" | "network"; retryAt: number }
-) & { interruption?: UpdateCheckInterruption };
+export type UpdateCheckState =
+  | { kind: "idle" | "running"; interruption?: UpdateCheckInterruption }
+  | {
+      kind: "waiting";
+      reason: "github";
+      retryAt: number;
+      anonymous: boolean;
+      interruption?: UpdateCheckInterruption;
+    }
+  | {
+      kind: "waiting";
+      reason: "cooldown";
+      retryAt: number;
+      interruption?: UpdateCheckInterruption;
+    }
+  | {
+      kind: "waiting";
+      reason: "network";
+      retryAt: number;
+      interruption: UpdateCheckInterruption;
+    };
 
 export interface UpdateSettings {
   frequency: "manual" | "6h" | "daily";

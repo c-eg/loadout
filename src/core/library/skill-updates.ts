@@ -6,6 +6,10 @@ import type {
   UpdateCheckState,
   UpdateSettings,
 } from "../api";
+import {
+  GitHubRateLimitError,
+  type GitHubAllowance,
+} from "./github-allowance-file";
 import { downloadSkill } from "../sources/download-skill";
 import {
   SourceNetworkError,
@@ -52,7 +56,9 @@ function checkIsDue(
 // Keep the timestamp and its results together so a fresh launch can show
 // pending updates offline. Only the adapter can supply an external URL.
 export async function createLibraryUpdates(
-  adapter: SourceAdapter,
+  manualAdapter: SourceAdapter,
+  checkAdapter: SourceAdapter,
+  allowance: GitHubAllowance,
   manifest: LibraryManifestFile,
   history: UpdateHistoryFile,
   getSettings: () => Promise<UpdateSettings>,
@@ -94,13 +100,14 @@ export async function createLibraryUpdates(
     trigger: CheckTrigger,
     autoApply: AutoApply
   ): Promise<CheckRun | undefined> {
+    if ((await eligibility()).kind === "waiting") return;
     const { frequency, autoApplyUpdates } = await getSettings();
     const due =
       trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
     // A click while reading preferences still counts when the timer isn't due.
     const requestedManually = state.kind === "running" && state.hasManualCaller;
     if (!due && !requestedManually) return;
-    const check = adapter.createUpdateCheck();
+    const check = checkAdapter.createUpdateCheck();
     const skills = (await manifest.read()).listSkills();
     if (!skills.length) return;
     const available: SkillUpdateRequest[] = [];
@@ -151,10 +158,16 @@ export async function createLibraryUpdates(
       completed = result.checked > 0;
       return { trigger: due ? "scheduled" : "manual", result };
     } catch (error) {
-      if (error instanceof SourceNetworkError) {
+      if (
+        error instanceof SourceNetworkError ||
+        error instanceof GitHubRateLimitError
+      ) {
         interruption = {
-          reason: "network",
-          retryAt: now() + 10_000,
+          reason: error instanceof GitHubRateLimitError ? "github" : "network",
+          retryAt:
+            error instanceof GitHubRateLimitError
+              ? error.retryAt
+              : now() + 10_000,
           checked: progress,
           total: skills.length,
           manual: state.kind === "running" && state.hasManualCaller,
@@ -181,14 +194,30 @@ export async function createLibraryUpdates(
     }
   }
 
-  function getCheckState(): UpdateCheckState {
+  async function eligibility(): Promise<UpdateCheckState> {
+    const { retryAt, anonymous } = await allowance.current();
     const interruption = lastCheck?.interruption;
-    if (state.kind === "running") return { kind: "running", interruption };
     const cooldown =
       lastCheck?.outcome === "completed" ? lastCheck.cooldownUntil : undefined;
     const time = now();
     if (
-      interruption &&
+      retryAt !== undefined &&
+      retryAt >
+        Math.max(
+          time,
+          cooldown ?? 0,
+          interruption?.reason === "network" ? interruption.retryAt : 0
+        )
+    )
+      return {
+        kind: "waiting",
+        reason: "github",
+        retryAt,
+        anonymous,
+        interruption,
+      };
+    if (
+      interruption?.reason === "network" &&
       interruption.retryAt > time &&
       (cooldown === undefined || interruption.retryAt > cooldown)
     )
@@ -209,13 +238,18 @@ export async function createLibraryUpdates(
   }
 
   return {
-    getCheckState,
+    async getCheckState(): Promise<UpdateCheckState> {
+      const current = await eligibility();
+      if (current.kind === "waiting") return current;
+      if (state.kind === "running")
+        return { kind: "running", interruption: lastCheck?.interruption };
+      return current;
+    },
     async check(
       trigger: CheckTrigger,
       autoApply: AutoApply
     ): Promise<UpdateCheckResult> {
       if (state.kind === "idle") {
-        if (getCheckState().kind === "waiting") return { kind: "skipped" };
         state = {
           kind: "running",
           hasManualCaller: trigger === "manual",
@@ -235,7 +269,7 @@ export async function createLibraryUpdates(
       const result = resultFor(skill);
       if (result?.kind !== "available") return result;
       const { kind, commitSha } = result;
-      const compareUrl = adapter.compareUrl?.(skill.source, commitSha);
+      const compareUrl = manualAdapter.compareUrl?.(skill.source, commitSha);
       return { kind, commitSha, compareUrl };
     },
     requireUpdate,
@@ -247,6 +281,7 @@ export async function createLibraryUpdates(
       mode: "manual" | "automatic"
     ) {
       const installed = await manifest.read();
+      const adapter = mode === "automatic" ? checkAdapter : manualAdapter;
       const check = adapter.createUpdateCheck();
       const seen = new Set<string>();
       const downloads = [];

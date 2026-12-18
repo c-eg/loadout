@@ -44,6 +44,10 @@ import {
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
 import { isValidSkillName } from "./skills/skill-inspector";
+import {
+  openGitHubAllowance,
+  type GitHubAllowance,
+} from "./library/github-allowance-file";
 import { downloadSkill } from "./sources/download-skill";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
@@ -67,7 +71,10 @@ export interface CoreEngineOptions {
   now?: () => number;
   dataDir: string;
   host: HostEnvironment;
-  sourceAdapter: SourceAdapter;
+  createSourceAdapter(
+    allowance: GitHubAllowance,
+    mode: "check" | "manual"
+  ): SourceAdapter;
   gitHub: GitHubAccount;
   fileManager: FileManager;
   openExternal(url: string): Promise<void>;
@@ -333,7 +340,7 @@ export function createCoreEngine({
   now = () => Date.now(),
   dataDir,
   host,
-  sourceAdapter,
+  createSourceAdapter,
   gitHub,
   fileManager,
   openExternal,
@@ -356,8 +363,18 @@ export function createCoreEngine({
     join(dataDir, "update-settings.json")
   );
   const history = openUpdateHistoryFile(join(dataDir, "update-history.json"));
+  const allowancePath = join(dataDir, "github-allowance.json");
+  const allowance = openGitHubAllowance(allowancePath, gitHub, now, (save) =>
+    runChangesSerially(async () => {
+      if (findDataFolderClash(await loadTargetSnapshot())) return;
+      await save();
+    })
+  );
+  const sourceAdapter = createSourceAdapter(allowance, "manual");
   const libraryUpdates = createLibraryUpdates(
     sourceAdapter,
+    createSourceAdapter(allowance, "check"),
+    allowance,
     libraryManifest,
     {
       read: history.read,

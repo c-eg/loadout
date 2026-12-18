@@ -1,3 +1,4 @@
+import type { GitHubAllowance } from "../library/github-allowance-file";
 import { messageOf } from "../../shared/error-message";
 import { describeSourceLocation } from "../../shared/source-location";
 import type { LinkedSource, SkillSource } from "../api";
@@ -134,15 +135,6 @@ async function send(
   }
 }
 
-function isRateLimited(response: Response): boolean {
-  return (
-    response.status === 429 ||
-    (response.status === 403 &&
-      (response.headers.get("x-ratelimit-remaining") === "0" ||
-        response.headers.has("retry-after")))
-  );
-}
-
 function unexpectedResponseError(
   response: Response,
   unavailableMessage?: string
@@ -266,9 +258,25 @@ export function createGitHubConnection(
   const signIn =
     options.apiBaseUrl || options.rawBaseUrl ? undefined : options.signIn;
   const session = createGitHubSession(signIn, options.request);
+  // Never reuse private branch data across sign-ins. Immutable tree listings
+  // live only as long as the branch snapshot they describe.
+  const anonymous = {};
+  const branchCaches = new WeakMap<object, Map<string, BranchSnapshot>>();
+
   return {
     gitHub: session.account,
-    sourceAdapter: createGitHubSourceAdapter(options, session),
+    createSourceAdapter: (
+      allowance: GitHubAllowance,
+      mode: "check" | "manual"
+    ) =>
+      createGitHubSourceAdapter(
+        options,
+        session,
+        allowance,
+        mode,
+        anonymous,
+        branchCaches
+      ),
   };
 }
 
@@ -280,7 +288,11 @@ function createGitHubSourceAdapter(
     // harness that replaces it in the main process routes every request.
     request = (url, init) => fetch(url, init),
   }: GitHubSourceAdapterOptions,
-  session: ReturnType<typeof createGitHubSession>
+  session: ReturnType<typeof createGitHubSession>,
+  allowance: GitHubAllowance,
+  mode: "check" | "manual",
+  anonymous: object,
+  branchCaches: WeakMap<object, Map<string, BranchSnapshot>>
 ): SourceAdapter {
   async function get(path: string, publicFileUrl?: string) {
     return getWithCredential(path, await session.currentCredential(), {
@@ -293,27 +305,19 @@ function createGitHubSourceAdapter(
     credential: Credential | undefined,
     { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
   ) {
-    const response =
-      !credential && publicFileUrl
-        ? await send(request, publicFileUrl, userAgentHeaders)
-        : await send(request, `${apiBaseUrl}${path}`, {
-            ...apiHeaders,
-            ...(etag && { "If-None-Match": etag }),
-            ...(credential && {
-              Authorization: `Bearer ${credential.accessToken}`,
-            }),
-            ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
-          });
-    if (isRateLimited(response)) {
-      const { kind } = await session.account.getGitHubStatus();
-      const hint =
-        kind === "signed-out" || kind === "reauthorize"
-          ? " Sign in with GitHub in Settings for higher rate limits."
-          : "";
-      throw new Error(
-        `GitHub's rate limit has been reached. Wait a while and try again.${hint}`
-      );
-    }
+    const raw = !credential && publicFileUrl;
+    if (!raw && mode === "check") allowance.beforeRequest(credential?.login);
+    const response = raw
+      ? await send(request, publicFileUrl, userAgentHeaders)
+      : await send(request, `${apiBaseUrl}${path}`, {
+          ...apiHeaders,
+          ...(etag && { "If-None-Match": etag }),
+          ...(credential && {
+            Authorization: `Bearer ${credential.accessToken}`,
+          }),
+          ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
+        });
+    await allowance.observe(response, credential?.login, raw ? "raw" : "rest");
     if (credential && response.status === 401) {
       await session.invalidate(credential);
       throw new GitHubAuthorizationError();
@@ -340,11 +344,6 @@ function createGitHubSourceAdapter(
     }
     return (await response.json()) as T;
   }
-
-  // Never reuse private branch data across sign-ins. Immutable tree listings
-  // live only as long as the branch snapshot they describe.
-  const anonymous = {};
-  const branchCaches = new WeakMap<object, Map<string, BranchSnapshot>>();
 
   async function getBranch(
     repository: string,

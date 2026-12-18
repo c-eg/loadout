@@ -604,6 +604,44 @@ async function openLibraryWithMixedDrift() {
   return { app, window, row };
 }
 
+test("explains a long GitHub wait on hover and focus without widening the check button", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  const button = window.getByRole("button", {
+    name: /Check for Updates|Check again at/,
+  });
+  const tip = window.getByRole("tooltip");
+  const before = await button.boundingBox();
+  github.simulateRateLimit(3600);
+  await button.press("Enter");
+  await expect(button).toContainText(/Check again in (60:00|59:\d\d)/);
+  await expect(tip).toBeVisible();
+  expect(await button.boundingBox()).toEqual(before);
+  await window.getByRole("searchbox").focus();
+  await window.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+  await button.hover();
+  await expect(tip).toBeVisible();
+  await button.focus();
+  for (const zoom of [1.5, 2, 3, 5]) {
+    await app.evaluate(
+      ({ BrowserWindow }, factor) =>
+        BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor),
+      zoom
+    );
+    await expect
+      .poll(() => window.evaluate(() => innerWidth))
+      .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    for (const element of [button, tip, window.locator(".library-actions")]) {
+      expect(
+        await element.evaluate((el) => el.scrollWidth - el.clientWidth),
+        `Overflow at ${zoom}`
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
 test("keeps a narrow Library steady throughout a delayed Skill Update Check", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   await expect(row.getByText("Missing")).toBeVisible();
