@@ -95,8 +95,7 @@ export function isAppearance(value: unknown): value is Appearance {
   return value === "system" || value === "light" || value === "dark";
 }
 
-export interface CompletedUpdateCheck {
-  kind: "completed";
+interface UpdateCheckOutcomes {
   // Successfully checked Managed Skills, excluding unavailable Sources.
   checked: number;
   applied: number;
@@ -106,16 +105,15 @@ export interface CompletedUpdateCheck {
   skills: { name: string; source: SkillSource; unavailableReason?: string }[];
 }
 
+export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
+  kind: "completed";
+}
+
 export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
 
-export interface UpdateCheckInterruption {
-  available: number;
-  applied: number;
-  unavailable: number;
-  skills: CompletedUpdateCheck["skills"];
-  reason: "network" | "github" | "reserve" | "oversized";
+export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
+  reason: "network" | "github" | "reserve" | "oversized" | "failed";
   retryAt: number;
-  checked: number;
   total: number;
   manual: boolean;
 }

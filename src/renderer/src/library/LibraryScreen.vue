@@ -318,6 +318,7 @@ watch(
   () => {
     if (
       visibleFailure &&
+      visibleFailure.interruption.reason !== "network" &&
       visibleFailure.toast === getToast(checkToastId) &&
       wait.value.kind !== "pending"
     )
@@ -331,18 +332,22 @@ const reserveMessage =
 function showInterruption(interruption: UpdateCheckInterruption) {
   const { checked, total, reason, retryAt } = interruption;
   const waiting = wait.value.kind === "waiting" ? wait.value : undefined;
-  const github = reason !== "network" || waiting?.github;
+  const github =
+    (reason !== "network" && reason !== "failed") || waiting?.github;
   const explanation =
-    reason === "oversized"
-      ? `This Library needs more than one GitHub allowance window. ${reserveMessage}`
-      : reason === "reserve"
-        ? reserveMessage
-        : github
-          ? "GitHub's rate limit interrupted this check."
-          : "GitHub couldn't be reached. Check your internet connection.";
+    reason === "failed"
+      ? "Loadout couldn't finish checking for updates."
+      : reason === "oversized"
+        ? `This Library needs more than one GitHub allowance window. ${reserveMessage}`
+        : reason === "reserve"
+          ? reserveMessage
+          : github
+            ? "GitHub's rate limit interrupted this check."
+            : "GitHub couldn't be reached. Check your internet connection.";
   const time = new Date(waiting?.retryAt ?? retryAt).toLocaleTimeString();
-  const recovery =
-    github && !waiting ? "You can retry now." : `You can retry at ${time}.`;
+  const recovery = !waiting
+    ? "You can retry now."
+    : `You can retry at ${time}.`;
   notify({
     id: checkToastId,
     kind: "error",
@@ -384,9 +389,7 @@ function showInterruption(interruption: UpdateCheckInterruption) {
           run: checkForUpdates,
         },
   });
-  visibleFailure = github
-    ? { toast: getToast(checkToastId), interruption }
-    : undefined;
+  visibleFailure = { toast: getToast(checkToastId), interruption };
 }
 
 async function checkForUpdates() {
@@ -507,6 +510,20 @@ watch(
     }
     // A dismissed, acted-on or replaced warning must never reappear on refresh.
     const toast = getToast(checkToastId);
+    if (skills && visibleFailure && visibleFailure.toast === toast) {
+      const snapshot = visibleFailure.interruption.skills;
+      if (
+        skills.length !== snapshot.length ||
+        matchingSkills(skills, snapshot).length !== skills.length
+      ) {
+        // A removal, replacement or manual Update can change coverage even
+        // while the deadline stays the same. Ignore superseded reads.
+        void refreshWait().then((current) => {
+          if (current && toast === getToast(checkToastId) && !checking.value)
+            showInterruption(current);
+        });
+      }
+    }
     if (!warning || toast?.kind !== "warning") {
       warning = undefined;
       return;

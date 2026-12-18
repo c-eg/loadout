@@ -12,12 +12,15 @@ export type SkillProgress = {
   name: string;
   source: SkillSource;
 } & (
-  | { kind: "unchanged" | "applied" | "unavailable" }
+  | { kind: "unchanged" | "applied" }
+  | { kind: "unavailable"; reason: string }
   | { kind: "available" | "pending"; commitSha: string; treeSha: string }
 );
 
 function validProgress(entry: SkillProgress) {
+  if (!entry) return false;
   const { name, source, kind } = entry;
+  if (kind === "unavailable" && typeof entry.reason !== "string") return false;
   if (
     (kind === "available" || kind === "pending") &&
     (typeof entry.commitSha !== "string" || typeof entry.treeSha !== "string")
@@ -39,16 +42,14 @@ function validProgress(entry: SkillProgress) {
 type SavedInterruption = Pick<
   UpdateCheckInterruption,
   "reason" | "retryAt" | "manual" | "checked" | "total"
->;
+> & { progress: SkillProgress[]; scheduledProgress?: SkillProgress[] };
 
 export type LastCheck = {
   at: number;
-  progress?: SkillProgress[];
   interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
 interface UpdateHistoryJson {
-  progress?: SkillProgress[];
   lastCheckedAt: number;
   retry?: boolean;
   cooldownUntil?: number;
@@ -56,9 +57,14 @@ interface UpdateHistoryJson {
   revisions: [string, CheckedRevision][];
 }
 
+function readProgress(entries?: SkillProgress[]) {
+  return Array.isArray(entries) && entries.every(validProgress) ? entries : [];
+}
+
 function readInterruption(value?: SavedInterruption) {
   if (
     (value?.reason === "network" ||
+      value?.reason === "failed" ||
       value?.reason === "github" ||
       value?.reason === "reserve" ||
       value?.reason === "oversized") &&
@@ -70,7 +76,16 @@ function readInterruption(value?: SavedInterruption) {
     value.checked <= value.total
   ) {
     const { reason, retryAt, manual, checked, total } = value;
-    return { reason, retryAt, manual, checked, total };
+    return {
+      reason,
+      retryAt,
+      manual,
+      checked,
+      total,
+      progress: readProgress(value.progress),
+      scheduledProgress:
+        value.scheduledProgress && readProgress(value.scheduledProgress),
+    };
   }
 }
 
@@ -117,12 +132,6 @@ export function openUpdateHistoryFile(path: string) {
             saved.retry === true
               ? { at, outcome: "retry", interruption }
               : { at, outcome: "completed", cooldownUntil, interruption };
-          if (
-            interruption &&
-            Array.isArray(saved.progress) &&
-            saved.progress.every(validProgress)
-          )
-            lastCheck.progress = saved.progress;
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -148,7 +157,6 @@ export function openUpdateHistoryFile(path: string) {
             ? lastCheck.cooldownUntil
             : undefined,
         interruption: lastCheck.interruption,
-        progress: lastCheck.progress,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },

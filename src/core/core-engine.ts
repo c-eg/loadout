@@ -589,17 +589,17 @@ export function createCoreEngine({
 
   async function applyUpdates(
     requests: SkillUpdateRequest[],
-    mode: "manual" | ReturnType<SourceAdapter["createUpdateCheck"]>
+    mode: "manual" | "automatic"
   ) {
     const updates = await libraryUpdates;
-    const { downloads, failures } = await updates.download(requests, mode);
-    if (!downloads.length) return { applied: 0, failures };
+    const downloads = await updates.download(requests, mode);
+    if (!downloads.length) return 0;
     return runChangesSerially(async () => {
       if (
-        mode !== "manual" &&
+        mode === "automatic" &&
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
-        return { applied: 0, failures };
+        return 0;
       const snapshot = await writableLibrarySnapshot();
       const current = snapshot.manifest;
       const targets = await listEnabledTargets(snapshot);
@@ -627,7 +627,7 @@ export function createCoreEngine({
           const placement = placementIn(skill, target.id);
           if (!placement) continue;
           const copy = await checkPlacedCopy(skill, target);
-          if (mode !== "manual" && copy !== "synced") continue;
+          if (mode === "automatic" && copy !== "synced") continue;
           const decision = request.modifiedCopies?.[target.id];
           if (copy === "missing" || decision === "skip") continue;
           if (copy === "modified" && decision !== "overwrite")
@@ -648,7 +648,7 @@ export function createCoreEngine({
       }
       await placeCopies(copies, () => libraryManifest.saveSkills(skills));
       for (const skill of skills) updates.forget(skill.name);
-      return { applied: skills.length, failures };
+      return skills.length;
     });
   }
 

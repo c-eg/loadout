@@ -35,11 +35,8 @@ const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 type CheckTrigger = "manual" | "scheduled";
 type AutoApply = (
   requests: SkillUpdateRequest[],
-  verify: ReturnType<SourceAdapter["createUpdateCheck"]>
-) => Promise<{
-  applied: number;
-  failures: Map<string, string>;
-}>;
+  mode: "automatic"
+) => Promise<number>;
 type CheckRun = { trigger: CheckTrigger; result: CompletedUpdateCheck };
 type CheckState =
   | { kind: "idle" }
@@ -48,6 +45,35 @@ type CheckState =
       hasManualCaller: boolean;
       result: Promise<CheckRun | undefined>;
     };
+
+function outcomes(
+  skills: ManagedSkill[],
+  progress: Map<string, SkillProgress>
+) {
+  let available = 0;
+  let applied = 0;
+  let unavailable = 0;
+  const attempts = skills.map((skill) => {
+    const { name, source } = skill;
+    const entry = progress.get(name);
+    if (entry?.kind === "available" || entry?.kind === "pending") available++;
+    if (entry?.kind === "applied") applied++;
+    if (entry?.kind === "unavailable") unavailable++;
+    return {
+      name,
+      source,
+      unavailableReason:
+        entry?.kind === "unavailable" ? entry.reason : undefined,
+    };
+  });
+  return {
+    checked: progress.size - unavailable,
+    available,
+    unavailable,
+    applied,
+    skills: attempts,
+  };
+}
 
 function checkIsDue(
   frequency: UpdateSettings["frequency"],
@@ -99,11 +125,9 @@ export async function createLibraryUpdates(
     return update;
   }
 
-  function reconcile(skills: ManagedSkill[]) {
+  function reconcile(skills: ManagedSkill[], entries: SkillProgress[] = []) {
     const progress = new Map<string, SkillProgress>();
-    const byName = new Map(
-      lastCheck?.progress?.map((entry) => [entry.name, entry])
-    );
+    const byName = new Map(entries.map((entry) => [entry.name, entry]));
     for (const skill of skills) {
       const previous = byName.get(skill.name);
       if (!previous) continue;
@@ -139,37 +163,6 @@ export async function createLibraryUpdates(
     return progress;
   }
 
-  function outcomes(
-    skills: ManagedSkill[],
-    progress: Map<string, SkillProgress>
-  ) {
-    let available = 0;
-    let applied = 0;
-    let unavailable = 0;
-    const attempts = skills.map((skill) => {
-      const { name, source } = skill;
-      const entry = progress.get(name);
-      const result = resultFor(skill);
-      if (entry?.kind === "available" || entry?.kind === "pending") available++;
-      if (entry?.kind === "applied") applied++;
-      if (entry?.kind === "unavailable") unavailable++;
-      return {
-        name,
-        source,
-        unavailableReason:
-          entry && result?.kind === "unavailable" ? result.reason : undefined,
-      };
-    });
-    return {
-      checked: progress.size - unavailable,
-      total: skills.length,
-      available,
-      unavailable,
-      applied,
-      skills: attempts,
-    };
-  }
-
   async function runCheck(
     trigger: CheckTrigger,
     autoApply: AutoApply
@@ -184,20 +177,15 @@ export async function createLibraryUpdates(
     const check = checkAdapter.createUpdateCheck();
     const skills = (await manifest.read()).listSkills();
     if (!skills.length) return;
-    // A removal or manual update can evict a cached result during the next
-    // lookup. Keep this run's attempts independent of that cache.
-    const failures = new Map<string, string>();
     let completed = false;
-    const progress =
-      due && lastCheck?.interruption?.manual
-        ? new Map<string, SkillProgress>()
-        : reconcile(skills);
-    for (const skill of skills) {
-      if (!progress.has(skill.name)) continue;
-      const result = resultFor(skill);
-      if (result?.kind === "unavailable")
-        failures.set(skill.name, result.reason);
-    }
+    const previous = lastCheck?.interruption;
+    // An independently due schedule must not start a pending manual download.
+    // Keep its own coverage so a failed schedule can't erase manual progress.
+    const independent = due && previous?.manual;
+    const progress = reconcile(
+      skills,
+      independent ? previous.scheduledProgress : previous?.progress
+    );
     const outstanding = skills.filter((skill) => !progress.has(skill.name));
     let interruption: LastCheck["interruption"];
     const branches = new Set(
@@ -205,100 +193,108 @@ export async function createLibraryUpdates(
     );
     try {
       await allowance.preflight(branches.size);
+      async function lookup(skill: ManagedSkill, lookupSource: typeof check) {
+        const { name, source } = skill;
+        const result = await lookupSource(source);
+        if (result) checked.set(name, { installed: source, result });
+        else checked.delete(name);
+        progress.set(
+          name,
+          result
+            ? {
+                ...result,
+                name,
+                source,
+                kind: autoApplyUpdates ? "pending" : "available",
+              }
+            : { name, source, kind: "unchanged" }
+        );
+        return result;
+      }
+      function recordFailure(skill: ManagedSkill, error: unknown) {
+        if (!(error instanceof SourceUnavailableError)) throw error;
+        markUnavailable(skill, error);
+        progress.set(skill.name, {
+          name: skill.name,
+          source: skill.source,
+          kind: "unavailable",
+          reason: error.message,
+        });
+      }
       for (const skill of outstanding) {
         try {
-          const result = await check(skill.source);
-          if (result) {
-            checked.set(skill.name, { installed: skill.source, result });
-          } else checked.delete(skill.name);
-          const { name, source } = skill;
-          progress.set(
-            name,
-            result
-              ? {
-                  name,
-                  source,
-                  kind: autoApplyUpdates ? "pending" : "available",
-                  commitSha: result.commitSha,
-                  treeSha: result.treeSha,
-                }
-              : { name, source, kind: "unchanged" }
-          );
+          await lookup(skill, check);
         } catch (error) {
-          if (!(error instanceof SourceUnavailableError)) throw error;
-          markUnavailable(skill, error);
-          failures.set(skill.name, error.message);
-          progress.set(skill.name, {
-            name: skill.name,
-            source: skill.source,
-            kind: "unavailable",
-          });
+          recordFailure(skill, error);
         }
       }
       // Commit one automatic update at a time so a later interruption can't
-      // discard a window's work. Share verification across sibling folders.
-      const verify = checkAdapter.createUpdateCheck();
-      if (autoApplyUpdates)
+      // discard a window's work. Revalidate pending revisions across retries.
+      if (autoApplyUpdates) {
+        const verify = checkAdapter.createUpdateCheck();
         for (const skill of skills) {
           const { name, source } = skill;
-          const update = resultFor(skill);
           if (
             progress.get(name)?.kind !== "pending" ||
-            update?.kind !== "available"
+            resultFor(skill)?.kind !== "available"
           )
             continue;
-          const { commitSha, treeSha } = update;
-          const automatic = await autoApply(
-            [{ skillName: name, commitSha }],
-            verify
-          );
-          const failure = automatic.failures.get(name);
-          if (failure) {
-            failures.set(name, failure);
-            progress.set(name, { name, source, kind: "unavailable" });
-          } else if (automatic.applied) {
+          try {
+            const update = await lookup(skill, verify);
+            if (!update) continue;
+            const { commitSha, treeSha } = update;
+            const applied = await autoApply(
+              [{ skillName: name, commitSha }],
+              "automatic"
+            );
+            if (!applied) break;
             progress.set(name, {
               name,
               source: { ...source, commitSha, treeSha },
               kind: "applied",
             });
-          } else break;
+          } catch (error) {
+            recordFailure(skill, error);
+          }
         }
-      const { applied, available } = outcomes(skills, progress);
+      }
       const result: CompletedUpdateCheck = {
         kind: "completed",
-        applied,
-        checked: skills.length - failures.size,
-        available,
-        unavailable: failures.size,
-        skills: skills.map(({ name, source }) => ({
-          name,
-          source,
-          unavailableReason: failures.get(name),
-        })),
+        ...outcomes(skills, progress),
       };
       completed = result.checked > 0;
       return { trigger: due ? "scheduled" : "manual", result };
     } catch (error) {
-      if (
-        error instanceof SourceNetworkError ||
-        error instanceof GitHubReserveError ||
-        error instanceof GitHubRateLimitError
-      ) {
+      // Other failures (for example HTTP 503) don't impose a new delay,
+      // but must not erase a previous batch or a committed automatic update.
+      const reason =
+        error instanceof GitHubReserveError
+          ? await allowance.defer(error, branches.size)
+          : error instanceof GitHubRateLimitError
+            ? "github"
+            : error instanceof SourceNetworkError
+              ? "network"
+              : "failed";
+      const recoverable = independent
+        ? new Map([...reconcile(skills, previous.progress), ...progress])
+        : progress;
+      if (reason !== "failed" || recoverable.size) {
         interruption = {
-          reason:
-            error instanceof GitHubReserveError
-              ? await allowance.defer(error, branches.size)
-              : error instanceof GitHubRateLimitError
-                ? "github"
-                : "network",
+          reason,
           retryAt:
-            error instanceof SourceNetworkError
-              ? now() + 10_000
-              : error.retryAt,
-          checked: progress.size - failures.size,
+            error instanceof GitHubReserveError ||
+            error instanceof GitHubRateLimitError
+              ? error.retryAt
+              : now() + (reason === "network" ? 10_000 : 0),
+          checked: outcomes(skills, recoverable).checked,
+          progress: [...recoverable.values()],
+          scheduledProgress: independent
+            ? [...progress.values()]
+            : previous?.scheduledProgress,
           total: skills.length,
-          manual: state.kind === "running" && state.hasManualCaller,
+          manual:
+            !!independent ||
+            (state.kind === "running" && state.hasManualCaller),
         };
       }
       throw error;
@@ -320,7 +316,6 @@ export async function createLibraryUpdates(
         lastCheck = {
           ...schedule,
           interruption,
-          progress: interruption ? [...progress.values()] : undefined,
         };
       }
       await history.save(lastCheck, checked);
@@ -339,8 +334,11 @@ export async function createLibraryUpdates(
     if (savedFailure) {
       const skills = (await manifest.read()).listSkills();
       interruption = {
-        ...savedFailure,
-        ...outcomes(skills, reconcile(skills)),
+        reason: savedFailure.reason,
+        retryAt: savedFailure.retryAt,
+        manual: savedFailure.manual,
+        total: skills.length,
+        ...outcomes(skills, reconcile(skills, savedFailure.progress)),
       };
     }
     const cooldown =
@@ -423,14 +421,13 @@ export async function createLibraryUpdates(
     },
     async download(
       requests: SkillUpdateRequest[],
-      mode: "manual" | ReturnType<SourceAdapter["createUpdateCheck"]>
+      mode: "manual" | "automatic"
     ) {
       const installed = await manifest.read();
       const adapter = mode === "manual" ? manualAdapter : checkAdapter;
-      const check = mode === "manual" ? adapter.createUpdateCheck() : mode;
+      const check = mode === "manual" ? adapter.createUpdateCheck() : undefined;
       const seen = new Set<string>();
       const downloads = [];
-      const failures = new Map<string, string>();
       for (const request of requests) {
         const { skillName, commitSha } = request;
         const skill = installed.findSkill(skillName);
@@ -441,7 +438,7 @@ export async function createLibraryUpdates(
         try {
           // The old commit can remain downloadable after its folder disappears.
           // Verify the tracked location, then fetch exactly the reviewed tree.
-          await check(skill.source);
+          await check?.(skill.source);
           const source = {
             ...skill.source,
             commitSha,
@@ -455,20 +452,17 @@ export async function createLibraryUpdates(
           downloads.push({ ...download, request, source });
         } catch (error) {
           if (
+            mode === "manual" &&
             error instanceof SourceUnavailableError &&
             resultFor(skill) === update
           ) {
             markUnavailable(skill, error);
-            if (mode !== "manual") {
-              failures.set(skillName, error.message);
-              continue;
-            }
             if (lastCheck) await history.save(lastCheck, checked);
           }
           throw error;
         }
       }
-      return { downloads, failures };
+      return downloads;
     },
   };
 }
