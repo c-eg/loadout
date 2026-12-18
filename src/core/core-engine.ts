@@ -839,9 +839,7 @@ export function createCoreEngine({
     },
 
     async getUpdateCheckState() {
-      return (await libraryUpdates).isChecking()
-        ? { kind: "running" }
-        : { kind: "idle" };
+      return (await libraryUpdates).getCheckState();
     },
     async checkForUpdates() {
       const checked = await (await libraryUpdates).check("manual", autoApply);

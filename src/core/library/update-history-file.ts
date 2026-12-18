@@ -10,11 +10,13 @@ interface CheckedRevision {
 export interface LastCheck {
   at: number;
   outcome: "completed" | "retry";
+  cooldownUntil?: number;
 }
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
   retry?: boolean;
+  cooldownUntil?: number;
   revisions: [string, CheckedRevision][];
 }
 
@@ -53,6 +55,9 @@ export function openUpdateHistoryFile(path: string) {
           const lastCheck: LastCheck = {
             at: saved.lastCheckedAt,
             outcome: saved.retry === true ? "retry" : "completed",
+            cooldownUntil: Number.isFinite(saved.cooldownUntil)
+              ? saved.cooldownUntil
+              : undefined,
           };
           return {
             lastCheck,
@@ -74,6 +79,7 @@ export function openUpdateHistoryFile(path: string) {
       await writeJsonFileAtomically(path, {
         lastCheckedAt: lastCheck.at,
         retry: lastCheck.outcome === "retry",
+        cooldownUntil: lastCheck.cooldownUntil,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },

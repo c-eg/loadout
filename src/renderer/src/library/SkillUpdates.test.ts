@@ -31,6 +31,11 @@ async function check(user: UserEvent) {
   );
 }
 
+async function returnAfter(ms: number) {
+  vi.setSystemTime(Date.now() + ms);
+  await fireEvent(window, new Event("focus"));
+}
+
 async function joinCheckAndOpenConfirmation(now?: () => number) {
   const branch = delayBranchResponse(sandbox);
   const engine = sandbox.launchEngine(undefined, now);
@@ -52,6 +57,96 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
 describe("Library updates", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("counts down to the first eligible moment without announcing each second or checking again", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    renderLoadout(sandbox.launchEngine());
+    const button = await screen.findByRole("button", {
+      name: "Check for Updates",
+    });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    await fireEvent.click(button);
+    await screen.findByRole("status");
+    expect(screen.getByText("Check again in 1:00")).toBeVisible();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAccessibleName(/^Check again at /);
+    const announcement = within(button).getByText(/^Check again at /);
+    expect(announcement).toHaveAttribute("aria-live", "polite");
+    const spoken = announcement.textContent!;
+    const requests = sandbox.github.branchRequests.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(button).toHaveTextContent("Check again in 0:59");
+    await vi.advanceTimersByTimeAsync(58_999);
+    expect(button).toHaveTextContent("Check again in 0:01");
+    expect(button).toHaveAccessibleName(spoken);
+    await fireEvent.click(button);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(button).toHaveAccessibleName("Check for Updates");
+    expect(button).not.toHaveAttribute("aria-disabled");
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+  });
+
+  it("restores a scheduled wait after restart and catches up on navigation, focus and wake", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = sandbox.launchEngine();
+    const first = renderLoadout(engine);
+    await findManagedSkillRow("pdf-tools");
+    await engine.checkForUpdatesIfDue();
+    first.finishScheduledCheck({ kind: "checked" });
+    expect(await screen.findByText("Check again in 1:00")).toBeVisible();
+    const requests = sandbox.github.branchRequests.length;
+    first.unmount();
+    vi.setSystemTime(Date.now() + 30_000);
+    renderLoadout(sandbox.launchEngine());
+    expect(await screen.findByText("Check again in 0:30")).toBeVisible();
+    const user = userEvent.setup();
+    const nav = within(screen.getByRole("navigation", { name: "Main" }));
+    await user.click(nav.getByRole("button", { name: "Settings" }));
+    vi.setSystemTime(Date.now() + 5_000);
+    await user.click(nav.getByRole("button", { name: "Library" }));
+    expect(screen.getByText("Check again in 0:25")).toBeVisible();
+    await returnAfter(10_000);
+    expect(screen.getByText("Check again in 0:15")).toBeVisible();
+    vi.setSystemTime(Date.now() + 90_000);
+    await fireEvent(document, new Event("visibilitychange"));
+    const button = screen.getByRole("button", { name: "Check for Updates" });
+    expect(button).not.toHaveAttribute("aria-disabled");
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps a newer countdown when a delayed focus read returns idle", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const held = gate();
+    const captured = gate();
+    let delay = false;
+    renderLoadout({
+      ...engine,
+      async getUpdateCheckState() {
+        const state = await engine.getUpdateCheckState();
+        if (delay) {
+          delay = false;
+          captured.release();
+          await held.waiting;
+        }
+        return state;
+      },
+    });
+    await findManagedSkillRow("pdf-tools");
+    delay = true;
+    await fireEvent(window, new Event("focus"));
+    await captured.waiting;
+    await check(userEvent.setup());
+    await screen.findByRole("status");
+    held.release();
+    await held.waiting;
+    await nextTick();
+    expect(
+      screen.getByRole("button", { name: /^Check again at / })
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {
@@ -292,8 +387,8 @@ describe("Library updates", () => {
 
   it("clears resolved check errors across manual and scheduled checks", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
-    let now = Date.now();
-    const engine = sandbox.launchEngine(undefined, () => now);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = sandbox.launchEngine();
     const user = userEvent.setup();
     let offline = false;
     const { finishScheduledCheck } = renderLoadout({
@@ -310,14 +405,15 @@ describe("Library updates", () => {
     await screen.findByText("All Skills are up to date.");
     expect(screen.queryByRole("alert")).toBeNull();
     offline = true;
+    await returnAfter(60_000);
     await check(user);
     await screen.findByRole("alert");
     sandbox.github.publish(repository, { files: revised });
-    now += 24 * 3_600_000;
+    vi.setSystemTime(Date.now() + 24 * 3_600_000);
     await engine.checkForUpdatesIfDue();
     finishScheduledCheck({ kind: "checked" });
     await screen.findByText("Update available");
-    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.queryByText("All Skills are up to date.")).toBeNull();
   });
 
@@ -400,6 +496,7 @@ describe("Library updates", () => {
 
   it("keeps the last good rows if a result refresh fails and replaces the error on recovery", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
     const engine = sandbox.launchEngine();
     let fail = false;
     const user = userEvent.setup();
@@ -423,6 +520,7 @@ describe("Library updates", () => {
       within(row).getByRole("button", { name: "Collapse pdf-tools" })
     ).toBeEnabled();
     fail = false;
+    await returnAfter(60_000);
     await check(user);
     await notifications.findByText("All Skills are up to date.");
     expect(notifications.queryByRole("alert")).toBeNull();

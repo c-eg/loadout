@@ -562,7 +562,8 @@ describe("manual update checks", () => {
     }
   );
   it("revalidates a shared branch once and keeps only the changed folder flagged on a 304", async () => {
-    const engine = sandbox.launchEngine();
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
     const installed = sandbox.github.publish(repository, { files });
     const { skills } = await engine.previewSource(repository);
     await engine.installSkills(
@@ -572,6 +573,7 @@ describe("manual update checks", () => {
       files: { ...files, "01/pdf/guide.txt": "new" },
     });
     await engine.checkForUpdates();
+    now += 60_000;
     await engine.checkForUpdates();
     expect(sandbox.github.branchRequests).toEqual([
       { status: 200 },

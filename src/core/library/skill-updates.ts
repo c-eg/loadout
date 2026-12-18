@@ -1,4 +1,9 @@
-import type { LibrarySkill, SkillUpdateRequest, UpdateSettings } from "../api";
+import type {
+  LibrarySkill,
+  SkillUpdateRequest,
+  UpdateCheckState,
+  UpdateSettings,
+} from "../api";
 import { downloadSkill } from "../sources/download-skill";
 import {
   SourceUnavailableError,
@@ -12,6 +17,7 @@ import { isSameSkillSource } from "./library-status";
 import type { LastCheck, UpdateHistoryFile } from "./update-history-file";
 
 const retryDelayMs = 15 * 60_000;
+const cooldownMs = 60_000;
 const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 
 type CheckTrigger = "manual" | "scheduled";
@@ -115,21 +121,33 @@ export async function createLibraryUpdates(
         outcome = "completed";
       }
     } finally {
-      lastCheck = { at: now(), outcome };
+      const at = now();
+      lastCheck = {
+        at,
+        outcome,
+        cooldownUntil: outcome === "completed" ? at + cooldownMs : undefined,
+      };
       await history.save(lastCheck, checked);
     }
     return due ? "scheduled" : "manual";
   }
 
+  function getCheckState(): UpdateCheckState {
+    if (state.kind === "running") return { kind: "running" };
+    const retryAt = lastCheck?.cooldownUntil;
+    if (retryAt !== undefined && retryAt > now())
+      return { kind: "waiting", reason: "cooldown", retryAt };
+    return { kind: "idle" };
+  }
+
   return {
-    isChecking() {
-      return state.kind === "running";
-    },
+    getCheckState,
     async check(
       trigger: CheckTrigger,
       autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
     ) {
       if (state.kind === "idle") {
+        if (getCheckState().kind === "waiting") return false;
         state = {
           kind: "running",
           hasManualCaller: trigger === "manual",

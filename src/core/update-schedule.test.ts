@@ -12,6 +12,43 @@ const hour = 3_600_000;
 const minute = 60_000;
 
 it.each(["manual", "scheduled"])(
+  "waits a minute from %s completion across a restart without repeating requests",
+  async (first) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    let now = 0;
+    const branch = delayBranchResponse(sandbox);
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const checking =
+      first === "manual"
+        ? engine.checkForUpdates()
+        : engine.checkForUpdatesIfDue();
+    await branch.started;
+    now = 5_000;
+    branch.release();
+    await checking;
+    const requests = sandbox.github.branchRequests.length;
+    const wait = { kind: "waiting", reason: "cooldown", retryAt: 65_000 };
+    expect(await engine.getUpdateCheckState()).toEqual(wait);
+
+    now = 35_000;
+    const reopened = sandbox.launchEngine(undefined, () => now);
+    expect(await reopened.getUpdateCheckState()).toEqual(wait);
+    now = 64_999;
+    expect(await reopened.checkForUpdatesIfDue()).toBe(false);
+    expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await reopened.getUpdateCheckState()).toEqual(wait);
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+    now = 65_000;
+    expect(await reopened.getUpdateCheckState()).toEqual({ kind: "idle" });
+    expect(await reopened.checkForUpdatesIfDue()).toBe(false);
+    expect(await reopened.checkForUpdates()).toMatchObject({
+      kind: "completed",
+    });
+    expect(sandbox.github.branchRequests).toHaveLength(requests + 1);
+  }
+);
+
+it.each(["manual", "scheduled"])(
   "scans and auto-applies once when %s starts first and both triggers repeat",
   async (first) => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
@@ -329,7 +366,7 @@ it("keeps a manual check fresh and its update actionable after a restart", async
   const { commitSha } = sandbox.github.publish(repository, { files: revised });
   await sandbox.launchEngine(undefined, () => 0).checkForUpdates();
   const requests = sandbox.github.branchRequests.length;
-  const reopened = sandbox.launchEngine(undefined, () => hour);
+  const reopened = sandbox.launchEngine(undefined, () => 30_000);
   await reopened.checkForUpdatesIfDue();
   expect(sandbox.github.branchRequests).toHaveLength(requests);
   expect((await reopened.listLibrarySkills())[0]?.update).toMatchObject({
@@ -341,6 +378,10 @@ it("keeps a manual check fresh and its update actionable after a restart", async
     `https://github.com/acme/tools/compare/${installed.source.commitSha}...${commitSha}`,
   ]);
   await reopened.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
+    revised
+  );
   expect(
     (await sandbox.launchEngine().listLibrarySkills())[0]?.update
   ).toBeUndefined();

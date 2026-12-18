@@ -30,6 +30,7 @@ import ManagedSkillRow from "./ManagedSkillRow.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
+import { useUpdateCheckWait } from "./update-check-wait";
 
 interface LibraryOverview {
   skills: LibrarySkill[];
@@ -84,6 +85,7 @@ const bridge = useLoadoutBridge();
 const { notify, dismiss } = useToasts();
 const checkToastId = "skill-update-check";
 const checkLabel = "Check for Updates";
+const { countdown, announcement, refreshWait, tick } = useUpdateCheckWait();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
@@ -193,6 +195,8 @@ function retryLoading() {
 }
 
 function refresh() {
+  tick();
+  void refreshWait();
   if (state.value.view === "failed") {
     retryLoading();
     return;
@@ -203,6 +207,7 @@ function refresh() {
 
 // Shown again. Only a Library that couldn't open needs another read.
 function revisit() {
+  tick();
   if (state.value.view === "failed") retryLoading();
 }
 defineExpose({ attentionNote, refresh, revisit });
@@ -253,7 +258,8 @@ async function runChange(
 }
 
 async function checkForUpdates() {
-  if (checking.value || state.value.view !== "loaded") return;
+  if (checking.value || countdown.value || state.value.view !== "loaded")
+    return;
   const sources = new Map(
     state.value.overview.skills.map((skill) => [skill.name, skill.source])
   );
@@ -275,6 +281,7 @@ async function checkForUpdates() {
     };
   } finally {
     window.clearTimeout(progressTimer);
+    void refreshWait();
   }
 }
 
@@ -283,6 +290,7 @@ const unsubscribe = bridge.onScheduledCheck((result) => {
   // snapshot, but report only the latest outcome when the dialog closes.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
+  void refreshWait();
   updateCheck.value = {
     kind: "finished",
     manualSources:
@@ -711,16 +719,21 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             type="button"
             class="secondary-button"
             :disabled="working || !state.overview.skills.length"
-            :aria-disabled="checking || undefined"
+            :aria-disabled="checking || !!countdown || undefined"
             @click="checkForUpdates"
           >
-            <OutlineIcon name="refresh" :class="{ spinning: showProgress }" />
-            <span
-              class="check-label"
-              :data-label="checkLabel"
-              aria-live="polite"
-            >
-              <span>{{ showProgress ? "Checking…" : checkLabel }}</span>
+            <OutlineIcon
+              :name="countdown ? 'clock' : 'refresh'"
+              :class="{ spinning: showProgress }"
+            />
+            <span class="check-label" :data-label="checkLabel">
+              <span v-if="countdown" aria-hidden="true">{{ countdown }}</span>
+              <span
+                :class="{ 'visually-hidden': countdown }"
+                aria-live="polite"
+              >
+                {{ announcement ?? (showProgress ? "Checking…" : checkLabel) }}
+              </span>
             </span>
           </button>
           <button

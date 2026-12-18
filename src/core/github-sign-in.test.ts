@@ -28,6 +28,17 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("keeps the same check cooldown when signing in and out", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    await sandbox.launchEngine().checkForUpdates();
+    const requests = sandbox.github.branchRequests.length;
+    const engine = await signIn();
+    expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+    await engine.signOutOfGitHub();
+    expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+  });
+
   it("suggests signing in for higher rate limits only after signing out", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const engine = await signIn();

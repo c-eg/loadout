@@ -115,7 +115,7 @@ describe("Loadout bridge over IPC", () => {
     expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const response = delayBranchResponse(sandbox);
-    const reopened = sandbox.launchEngine();
+    const reopened = sandbox.launchEngine(undefined, () => 1_000);
     openWindow({ ...echoingEngine(), ...reopened });
     const scheduled = reopened.checkForUpdatesIfDue();
     await response.started;
@@ -125,7 +125,12 @@ describe("Loadout bridge over IPC", () => {
     await scheduled;
     expect(state).toEqual({ kind: "running" });
     expect(await manual).toEqual({ kind: "completed" });
-    expect(await renderer.getUpdateCheckState()).toEqual({ kind: "idle" });
+    expect(await renderer.getUpdateCheckState()).toEqual({
+      kind: "waiting",
+      reason: "cooldown",
+      retryAt: 61_000,
+    });
+    expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
   });
 
   it("opens only the Managed Skill's GitHub Source through the preload", async () => {

@@ -609,7 +609,7 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   await expect(row.getByText("Missing")).toBeVisible();
   await expandSkillRow(row);
   const button = window.getByRole("button", {
-    name: /Check for Updates|Checking…/,
+    name: /Check for Updates|Checking…|Check again at/,
   });
   const main = window.getByRole("main");
   async function bounds() {
@@ -644,7 +644,9 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
     responses.release();
   }
   await expect(window.getByText("All Skills are up to date.")).toBeVisible();
-  await expect(button).toHaveAccessibleName("Check for Updates");
+  await expect(button).toHaveAccessibleName(/^Check again at /);
+  await expect(button).toContainText(/Check again in (1:00|0:\d{2})/);
+  await expect(button).toBeDisabled();
   await expect(window.getByRole("searchbox")).toBeFocused();
   expect(await bounds()).toEqual(before);
 });
@@ -1024,6 +1026,24 @@ test("keeps a Target enabled after the app restarts", async () => {
   ).toBeChecked();
 });
 
+// Advance both clocks together, including the engine's eligibility check.
+async function finishCooldown(app: ElectronApplication) {
+  const window = await app.firstWindow();
+  await expect(
+    window.getByRole("button", { name: /^Check again at / })
+  ).toBeDisabled();
+  const time = await app.evaluate(() => {
+    const next = Date.now() + 60_000;
+    Date.now = () => next;
+    return next;
+  });
+  await window.clock.setFixedTime(time);
+  await regainFocus(window);
+  await expect(
+    window.getByRole("button", { name: "Check for Updates" })
+  ).toBeEnabled();
+}
+
 test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
   await sandbox.installClaudeCode();
   const skillContent = skillMarkdown(
@@ -1076,12 +1096,15 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   );
 
   await firstRun.close();
-  const secondWindow = await (await launchLoadout()).firstWindow();
+  const secondRun = await launchLoadout();
+  const secondWindow = await secondRun.firstWindow();
   const installed = libraryRow(secondWindow, "pdf-tools");
   await expect(installed).toBeVisible();
   await expandSkillRow(installed);
   await expect(installed.getByText("acme/pdf-tools")).toBeVisible();
   await expect(installed.getByText("Claude Code")).toBeVisible();
+  // The scheduled check on launch covered the original revision.
+  await finishCooldown(secondRun);
   const updated = skillMarkdown(
     "name: pdf-tools\ndescription: Updated PDF instructions."
   );
@@ -1099,6 +1122,7 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
     "name: pdf-tools\ndescription: New PDF instructions."
   );
   github.publish("acme/pdf-tools", { files: { "SKILL.md": latest } });
+  await finishCooldown(secondRun);
   await checkForUpdates(secondWindow);
   await secondWindow.getByRole("button", { name: "Update All" }).click();
   await expect(installed.getByText("New PDF instructions.")).toBeVisible();
@@ -1144,7 +1168,8 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
       "name: pdf-tools\ndescription: Fill in and merge PDF forms."
     );
     github.publish("acme/pdf-tools", { files: { "SKILL.md": original } });
-    const window = await (await launchLoadout()).firstWindow();
+    const app = await launchLoadout();
+    const window = await app.firstWindow();
     await setTargetEnabled(window, "Claude Code", true);
     const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
 
@@ -1169,6 +1194,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     const copy = join(claudeFolder(), "skills", "pdf-tools", "SKILL.md");
     expect(await readFile(copy, "utf8")).toBe(updated);
     await openLibrary(window);
+    await finishCooldown(app);
     await checkForUpdates(window);
     await expect(window.getByText("All Skills are up to date.")).toBeVisible();
     await expect(

@@ -1035,6 +1035,7 @@ h2 {
 .check-label {
   display: grid;
   place-items: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .check-label::before {
@@ -1042,7 +1043,13 @@ h2 {
   visibility: hidden;
 }
 
+.check-label::after {
+  content: "Check again in 0:00";
+  visibility: hidden;
+}
+
 .check-label::before,
+.check-label::after,
 .check-label > span {
   grid-area: 1 / 1;
 }
