@@ -302,7 +302,8 @@ let visibleFailure:
 watch(
   [
     () => wait.value.kind === "waiting" && wait.value.retryAt,
-    () => wait.value.kind === "waiting" && wait.value.github,
+    () => wait.value.kind === "waiting" && wait.value.github?.anonymous,
+    () => wait.value.kind === "waiting" && wait.value.github?.reason,
   ],
   () => {
     if (
@@ -314,13 +315,21 @@ watch(
   }
 );
 
+const reserveMessage =
+  "Loadout paused this check to reserve five GitHub requests for other operations.";
+
 function showInterruption(interruption: UpdateCheckInterruption) {
   const { checked, total, reason, retryAt } = interruption;
   const waiting = wait.value.kind === "waiting" ? wait.value : undefined;
-  const github = reason === "github" || waiting?.github;
-  const explanation = github
-    ? "GitHub's rate limit interrupted this check."
-    : "GitHub couldn't be reached. Check your internet connection.";
+  const github = reason !== "network" || waiting?.github;
+  const explanation =
+    reason === "oversized"
+      ? `This Library needs more than one GitHub allowance window. ${reserveMessage}`
+      : reason === "reserve"
+        ? reserveMessage
+        : github
+          ? "GitHub's rate limit interrupted this check."
+          : "GitHub couldn't be reached. Check your internet connection.";
   const time = new Date(waiting?.retryAt ?? retryAt).toLocaleTimeString();
   const recovery =
     github && !waiting ? "You can retry now." : `You can retry at ${time}.`;
@@ -328,23 +337,22 @@ function showInterruption(interruption: UpdateCheckInterruption) {
     id: checkToastId,
     kind: "error",
     message: `${explanation} ${coverage(checked, total)} ${recovery}`,
-    action:
-      waiting?.github === "anonymous"
-        ? {
-            label: "Sign in with GitHub",
-            dismissOnRun: false,
-            run: () => emit("signIn"),
-          }
-        : {
-            label: "Retry",
-            dismissOnRun: false,
-            disabled: () =>
-              checkUnavailable.value ||
-              state.value.view !== "loaded" ||
-              state.value.activity.kind !== "idle" ||
-              !state.value.overview.skills.length,
-            run: checkForUpdates,
-          },
+    action: waiting?.github?.anonymous
+      ? {
+          label: "Sign in with GitHub",
+          dismissOnRun: false,
+          run: () => emit("signIn"),
+        }
+      : {
+          label: "Retry",
+          dismissOnRun: false,
+          disabled: () =>
+            checkUnavailable.value ||
+            state.value.view !== "loaded" ||
+            state.value.activity.kind !== "idle" ||
+            !state.value.overview.skills.length,
+          run: checkForUpdates,
+        },
   });
   visibleFailure = github
     ? { toast: getToast(checkToastId), interruption }
@@ -998,7 +1006,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
               role="tooltip"
               id="github-wait"
             >
-              GitHub's rate limit is preventing more checks.
+              {{
+                wait.github.reason === "reserve"
+                  ? reserveMessage
+                  : "GitHub's rate limit is preventing more checks."
+              }}
               {{ wait.announcement }}.
             </span>
           </div>

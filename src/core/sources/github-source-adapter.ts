@@ -194,7 +194,14 @@ async function downloadInBatches<T, R>(
   for (let start = 0; start < queue.length;) {
     const batch = queue.slice(start, start + maxConcurrentDownloads);
     start += batch.length;
-    results.push(...(await Promise.all(batch.map(download))));
+    const pending = batch.map(download);
+    try {
+      results.push(...(await Promise.all(pending)));
+    } catch (error) {
+      // Let requests already sent report their allowance before ending a check.
+      await Promise.allSettled(pending);
+      throw error;
+    }
   }
   return results;
 }
@@ -320,33 +327,40 @@ function createGitHubSourceAdapter(
     { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
   ) {
     const raw = !credential && publicFileUrl;
-    if (!raw && mode === "check") allowance.beforeRequest(credential?.login);
-    const response = raw
-      ? await send(request, publicFileUrl, userAgentHeaders)
-      : await send(request, `${apiBaseUrl}${path}`, {
-          ...apiHeaders,
-          ...(etag && { "If-None-Match": etag }),
-          ...(credential && {
-            Authorization: `Bearer ${credential.accessToken}`,
-          }),
-          ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
-        });
-    if (credential && response.status === 401) {
-      await session.invalidate(credential);
-      throw new GitHubAuthorizationError();
-    }
-    const observation = await readGitHubObservation(
-      response,
-      raw ? "raw" : "rest"
-    );
-    const retryAt = await allowance.observe(observation, credential?.login);
-    if (retryAt !== undefined) {
-      const { kind } = await session.account.getGitHubStatus();
-      const hint =
-        !credential && (kind === "signed-out" || kind === "reauthorize")
-          ? " Sign in with GitHub in Settings for higher rate limits."
-          : "";
-      throw new GitHubRateLimitError(retryAt, hint);
+    const release = raw
+      ? undefined
+      : allowance.beforeRequest(credential?.login, mode);
+    let response: Response;
+    try {
+      response = raw
+        ? await send(request, publicFileUrl, userAgentHeaders)
+        : await send(request, `${apiBaseUrl}${path}`, {
+            ...apiHeaders,
+            ...(etag && { "If-None-Match": etag }),
+            ...(credential && {
+              Authorization: `Bearer ${credential.accessToken}`,
+            }),
+            ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
+          });
+      if (credential && response.status === 401) {
+        await session.invalidate(credential);
+        throw new GitHubAuthorizationError();
+      }
+      const observation = await readGitHubObservation(
+        response,
+        raw ? "raw" : "rest"
+      );
+      const retryAt = await allowance.observe(observation, credential?.login);
+      if (retryAt !== undefined) {
+        const { kind } = await session.account.getGitHubStatus();
+        const hint =
+          !credential && (kind === "signed-out" || kind === "reauthorize")
+            ? " Sign in with GitHub in Settings for higher rate limits."
+            : "";
+        throw new GitHubRateLimitError(retryAt, hint);
+      }
+    } finally {
+      release?.();
     }
     if (
       credential &&

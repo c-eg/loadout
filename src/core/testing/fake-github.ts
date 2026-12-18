@@ -318,7 +318,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       fullName,
       {
         files,
-        defaultBranch = "main",
+        defaultBranch,
         branch,
         truncated = false,
         private: isPrivate = false,
@@ -343,10 +343,11 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       const repository = repositories.get(key) ?? {
         private: isPrivate,
         fullName,
-        defaultBranch,
+        defaultBranch: defaultBranch ?? "main",
         branches: new Map<string, string>(),
       };
       repository.private = isPrivate;
+      if (defaultBranch) repository.defaultBranch = defaultBranch;
       repository.branches.set(branch ?? repository.defaultBranch, commitSha);
       repositories.set(key, repository);
       return {

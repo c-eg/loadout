@@ -8,6 +8,7 @@ import type {
 } from "../api";
 import {
   GitHubRateLimitError,
+  GitHubReserveError,
   type GitHubAllowance,
 } from "./github-allowance-file";
 import { downloadSkill } from "../sources/download-skill";
@@ -117,7 +118,11 @@ export async function createLibraryUpdates(
     let completed = false;
     let progress = 0;
     let interruption: LastCheck["interruption"];
+    const branches = new Set(
+      skills.map(({ source }) => `${source.repository}/${source.branch}`)
+    );
     try {
+      await allowance.preflight(branches.size);
       for (const skill of skills) {
         try {
           const result = await check(skill.source);
@@ -160,14 +165,20 @@ export async function createLibraryUpdates(
     } catch (error) {
       if (
         error instanceof SourceNetworkError ||
+        error instanceof GitHubReserveError ||
         error instanceof GitHubRateLimitError
       ) {
         interruption = {
-          reason: error instanceof GitHubRateLimitError ? "github" : "network",
+          reason:
+            error instanceof GitHubReserveError
+              ? await allowance.defer(error, branches.size)
+              : error instanceof GitHubRateLimitError
+                ? "github"
+                : "network",
           retryAt:
-            error instanceof GitHubRateLimitError
-              ? error.retryAt
-              : now() + 10_000,
+            error instanceof SourceNetworkError
+              ? now() + 10_000
+              : error.retryAt,
           checked: progress,
           total: skills.length,
           manual: state.kind === "running" && state.hasManualCaller,
@@ -196,23 +207,27 @@ export async function createLibraryUpdates(
   }
 
   async function eligibility(): Promise<UpdateCheckState> {
-    const { retryAt, anonymous } = await allowance.current();
+    const {
+      retryAt: limitedUntil,
+      reserveUntil,
+      anonymous,
+    } = await allowance.current();
+    const retryAt = Math.max(limitedUntil ?? 0, reserveUntil ?? 0);
     const interruption = lastCheck?.interruption;
     const cooldown =
       lastCheck?.outcome === "completed" ? lastCheck.cooldownUntil : undefined;
     const time = now();
     if (
-      retryAt !== undefined &&
       retryAt >
-        Math.max(
-          time,
-          cooldown ?? 0,
-          interruption?.reason === "network" ? interruption.retryAt : 0
-        )
+      Math.max(
+        time,
+        cooldown ?? 0,
+        interruption?.reason === "network" ? interruption.retryAt : 0
+      )
     )
       return {
         kind: "waiting",
-        reason: "github",
+        reason: retryAt === limitedUntil ? "github" : "reserve",
         retryAt,
         anonymous,
         interruption,

@@ -69,7 +69,7 @@ it("backs off repeated secondary limits across restart without treating a permis
         status: 429,
         headers: {
           "Retry-After": "bad",
-          "X-RateLimit-Remaining": "3",
+          "X-RateLimit-Remaining": "6",
           "X-RateLimit-Reset": "800",
         },
       });
@@ -119,12 +119,13 @@ it.each([
       const response = await request(url, init);
       const headers = new Headers(response.headers);
       if (url.includes("/branches/")) {
-        headers.set("x-ratelimit-remaining", "1");
+        // Another client can spend the reserve between the branch and tree reads.
+        headers.set("x-ratelimit-remaining", "6");
         headers.set("x-ratelimit-reset", "900");
-        return new Response(response.body, { headers });
+        return new Response(await response.arrayBuffer(), { headers });
       }
       headers.set("x-ratelimit-remaining", "0");
-      return new Response(response.body, { status, headers });
+      return new Response(await response.arrayBuffer(), { status, headers });
     };
     const engine = sandbox.launchEngine(undefined, () => 0);
     const result = await engine.checkForUpdates().then(

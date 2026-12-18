@@ -7,9 +7,11 @@ import type { CoreEngine } from "../../../core/api";
 import {
   delayBranchResponse,
   disconnectGitHub,
+  installTwoBranches,
   useCoreSandbox,
 } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
+import { withAllowance } from "../../../core/testing/fake-github-account";
 import { gate } from "../../../core/testing/gate";
 import {
   pdfToolsFiles,
@@ -78,6 +80,92 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
 }
 
 describe("Library updates", () => {
+  it("shows an incomplete check when a changed folder needs another request", async () => {
+    const files = { "docs/SKILL.md": pdfToolsFiles["SKILL.md"] };
+    await sandbox.installSkill(repository, files, []);
+    sandbox.github.publish(repository, {
+      files: { ...files, "docs/guide": "new" },
+    });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const reset = Math.floor(Date.now() / 1000) + 900;
+    const { request } = sandbox.account;
+    const paths: string[] = [];
+    sandbox.account.request = async (url, init) => {
+      paths.push(new URL(url).pathname);
+      return withAllowance(await request(url, init), 7 - paths.length, reset);
+    };
+    renderLoadout(sandbox.launchEngine());
+    await check(userEvent.setup());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /reserve five GitHub requests.*Checked 0 of 1 Skill.*retry at/i
+    );
+    expect(paths).toEqual([
+      "/repos/acme/tools/branches/main",
+      expect.stringContaining("/git/trees/"),
+    ]);
+  });
+
+  it("explains when a single GitHub window cannot cover the Library", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) =>
+      withAllowance(
+        await request(url, init),
+        5,
+        Math.floor(Date.now() / 1000) + 900,
+        6
+      );
+    const before = sandbox.github.branchRequests.length;
+    renderLoadout(sandbox.launchEngine());
+    await check(userEvent.setup());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /more than one GitHub allowance window.*Checked 1 of 2 Skills.*retry at/i
+    );
+    expect(sandbox.github.branchRequests).toHaveLength(before + 1);
+  });
+
+  it("explains the five-request reserve, then reports shared coverage on an explicit conditional retry", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 30));
+    const reset = Date.now() / 1000 + 60;
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      const response = await request(url, init);
+      return response.status === 304
+        ? withAllowance(response, 5, reset + 3600)
+        : withAllowance(response, 6, reset);
+    };
+    const engine = sandbox.launchEngine();
+    await installTwoBranches(sandbox, engine, repository);
+    const before = sandbox.github.branchRequests.length;
+    renderLoadout(engine);
+    const button = await screen.findByRole("button", {
+      name: "Check for Updates",
+    });
+    await fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /reserve five GitHub requests.*Checked 0 of 3 Skills.*retry at 11:31:00/i
+    );
+    expect(button).toHaveAccessibleDescription(/reserve five GitHub requests/i);
+    expect(button).toHaveTextContent("Check again in 1:00");
+    expect(
+      screen.getByRole("button", { name: "Sign in with GitHub" })
+    ).toBeEnabled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(sandbox.github.branchRequests).toHaveLength(before);
+    await fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Checked 2 of 3 Skills.*retry at 12:31:00/i
+      )
+    );
+    expect(sandbox.github.branchRequests.slice(before)).toMatchObject([
+      { status: 304 },
+    ]);
+    expect(screen.queryByText("All Skills are up to date.")).toBeNull();
+  });
   afterEach(() => {
     vi.useRealTimers();
   });

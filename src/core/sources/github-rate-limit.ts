@@ -19,6 +19,7 @@ async function limitMessage(response: Response) {
 
 export interface GitHubObservation {
   resource: "rest" | "raw";
+  notModified: boolean;
   limit?: number;
   remaining?: number;
   resetAt?: number;
@@ -43,6 +44,7 @@ export async function readGitHubObservation(
         (await limitMessage(response))));
   return {
     resource,
+    notModified: status === 304,
     remaining,
     limit,
     limited,
