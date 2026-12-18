@@ -2,8 +2,13 @@
 import { execFile, execFileSync, execSync } from "node:child_process";
 import { promisify } from "node:util";
 
-export function runHidden(file: string, args: string[], timeout: number) {
-  return promisify(execFile)(file, args, { windowsHide: true, timeout });
+export function runHidden(
+  file: string,
+  args: string[],
+  timeout: number,
+  env?: NodeJS.ProcessEnv
+) {
+  return promisify(execFile)(file, args, { windowsHide: true, timeout, env });
 }
 
 export function runGit(args: string[], cwd: string) {

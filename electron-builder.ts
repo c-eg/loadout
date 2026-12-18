@@ -16,7 +16,20 @@ export default {
     enableNodeOptionsEnvironmentVariable: false,
     onlyLoadAppFromAsar: true,
   },
-  win: { signExecutable: false },
+  win: {
+    target: "nsis",
+    signExecutable: false,
+  },
+  nsis: {
+    artifactName: "${productName}-${version}-Windows-${arch}.${ext}",
+    oneClick: true,
+    perMachine: false,
+    packElevateHelper: false,
+    createStartMenuShortcut: true,
+    createDesktopShortcut: false,
+    runAfterFinish: false,
+    deleteAppDataOnUninstall: false,
+  },
   mac: {
     category: "public.app-category.developer-tools",
     identity: "-",

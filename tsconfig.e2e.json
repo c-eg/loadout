@@ -6,6 +6,7 @@
   },
   "include": [
     "e2e/**/*.ts",
+    "scripts/hidden-process.ts",
     "src/renderer/src/env.d.ts",
     "src/core/**/*.ts",
     "src/shared/**/*.ts",

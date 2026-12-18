@@ -40,6 +40,31 @@ xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:packaged
 
 To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environment to the absolute path of the installed Windows executable, the binary inside a copied Mac app, or the executable from an extracted AppImage. Run the same test without rebuilding. Verify the installation or copy step separately. The runner supplies a temporary home and `--user-data-dir`, checks the profile before changing Appearance, restarts against that profile, then removes it. It needs no GitHub account.
 
+### Windows x64 installer
+
+Use a disposable Windows x64 desktop with a signed-in user, the default per-user Programs folder and Windows PowerShell. The checks open real windows, install into the current account and write its Start menu, registry and installer cache. A temporary Electron profile alone does not isolate those changes. Use an account without an existing Loadout installation and keep it free of other Loadout processes.
+
+After the dependency setup above, run the following on demand. Keep both commands out of routine CI.
+
+```powershell
+pnpm package:win
+pnpm test:win
+```
+
+Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The version comes from `package.json`. Neither command publishes anything. The test uses the same application output to build a local 0.0.0 installer under `dist/baseline`. It installs that version, opens the Start shortcut, upgrades in place to the download, runs the shared packaged smoke, uninstalls, reinstalls and uninstalls again. It checks for a single per-user Settings entry, the shortcut target, desktop and startup entries, and removal of the install directory.
+
+The test redirects the home and profile root. An earlier source-run Library and its edited Target copy exercise first launch. With Loadout closed, the Core Engine installs another Skill from a local GitHub fixture into the packaged profile. The test edits that copy and checks the installed app's Source metadata, Appearance, Target and Modified and Unmanaged states, plus the files on disk. No live account is needed.
+
+#### Manual checks for the installation guide
+
+Use a disposable **standard user** account with no developer tools. Record the Windows version, artifact versions, warnings and results. The automated check invokes the registered uninstaller silently and uses temporary profiles. Check the actual Settings flow and default profile by hand.
+
+1. Open the baseline installer in File Explorer. Expect the Loadout icon, no administrator prompt and no setup choices. Open **Start → Loadout**. Check the Midnight Blue Fold on the launcher and taskbar, and try the window controls. Check that Loadout adds no desktop shortcut or startup app.
+2. Enable a test Target containing a pre-existing Skill. Confirm it appears as Unmanaged. Install a public Skill there, edit its copy outside Loadout, change Appearance and quit. Open the newer installer and relaunch from Start. Check for one shortcut and one entry in **Settings → Apps → Installed apps**. Verify the Source, Target, Appearance and both copies.
+3. Quit and choose **Uninstall** for Loadout in Installed apps. Check that the Start entry and installed binaries disappear. The packaged profile in `%APPDATA%\Loadout Desktop`, earlier data in `%APPDATA%\loadout` and all Target files should remain. NSIS can leave a cached installer in `%LOCALAPPDATA%\loadout-updater`. Reinstall the newer version and verify the same Library and settings.
+
+The installer is unsigned. A browser download can trigger a [Microsoft Defender SmartScreen warning](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) or be blocked by policy. Verify the source and compare the SHA-256 checksum with the release before opening it. A match checks the file against the published bytes and does not authenticate the publisher. If Windows blocks it or the source is in doubt, stop. Leave system protections enabled.
+
 ### Manual GitHub check
 
 Use a disposable OS account with strong storage available. Launch the executable above directly with `--user-data-dir=<absolute path to a new temporary directory>`. For example, in PowerShell:
