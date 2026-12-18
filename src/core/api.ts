@@ -95,7 +95,18 @@ export function isAppearance(value: unknown): value is Appearance {
   return value === "system" || value === "light" || value === "dark";
 }
 
-export type UpdateCheckResult = { kind: "completed" } | { kind: "skipped" };
+export interface CompletedUpdateCheck {
+  kind: "completed";
+  // Successfully checked Managed Skills, excluding unavailable Sources.
+  checked: number;
+  applied: number;
+  available: number;
+  unavailable: number;
+  // Revisions at the start of this check, including unsuccessful attempts.
+  skills: { name: string; source: SkillSource; unavailableReason?: string }[];
+}
+
+export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
 
 export type UpdateCheckState =
   | { kind: "idle" }
@@ -224,7 +235,7 @@ export interface CoreEngine extends GitHubAccount {
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
   getUpdateCheckState(): Promise<UpdateCheckState>;
   checkForUpdates(): Promise<UpdateCheckResult>;
-  checkForUpdatesIfDue(): Promise<boolean>;
+  checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
   openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   updateSkills(requests: SkillUpdateRequest[]): Promise<void>;

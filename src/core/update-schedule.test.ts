@@ -34,13 +34,13 @@ it.each(["manual", "scheduled"])(
     const reopened = sandbox.launchEngine(undefined, () => now);
     expect(await reopened.getUpdateCheckState()).toEqual(wait);
     now = 64_999;
-    expect(await reopened.checkForUpdatesIfDue()).toBe(false);
+    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
     expect(await reopened.getUpdateCheckState()).toEqual(wait);
     expect(sandbox.github.branchRequests).toHaveLength(requests);
     now = 65_000;
     expect(await reopened.getUpdateCheckState()).toEqual({ kind: "idle" });
-    expect(await reopened.checkForUpdatesIfDue()).toBe(false);
+    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     expect(await reopened.checkForUpdates()).toMatchObject({
       kind: "completed",
     });
@@ -74,19 +74,27 @@ it.each(["manual", "scheduled"])(
       duplicate,
       scheduled,
     ]);
-    expect(original).toEqual(first === "manual" ? { kind: "completed" } : true);
-    expect(scheduledResult).toBe(first === "scheduled");
-    expect(result).toEqual({ kind: "completed" });
-    expect(repeated).toEqual({ kind: "completed" });
+    expect(result).toMatchObject({
+      kind: "completed",
+      checked: 1,
+      applied: 1,
+      available: 0,
+      unavailable: 0,
+    });
+    expect(original).toEqual(result);
+    expect(scheduledResult).toEqual(
+      first === "scheduled" ? result : { kind: "skipped" }
+    );
+    expect(repeated).toEqual(result);
     // One scan and one verification of the Source before download.
     expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
     expect(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
     ).toEqual(revised);
     now += 6 * hour - 1;
-    expect(await engine.checkForUpdatesIfDue()).toBe(false);
+    expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     now++;
-    expect(await engine.checkForUpdatesIfDue()).toBe(true);
+    expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
     expect(sandbox.github.branchRequests).toHaveLength(initial + 3);
   }
 );
@@ -117,9 +125,9 @@ it("shares a scheduled failure with manual callers and releases the check for th
   expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
   expect((await engine.listLibrarySkills())[0]?.update).toBeUndefined();
   now = 15 * minute - 1;
-  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
   now++;
-  expect(await engine.checkForUpdatesIfDue()).toBe(true);
+  expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
   expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
 });
@@ -133,8 +141,14 @@ it("honours a simultaneous manual request when a scheduled trigger is disabled",
   });
   const initial = sandbox.github.branchRequests.length;
   const scheduled = engine.checkForUpdatesIfDue();
-  expect(await engine.checkForUpdates()).toEqual({ kind: "completed" });
-  expect(await scheduled).toBe(false);
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "completed",
+    checked: 1,
+    applied: 0,
+    available: 0,
+    unavailable: 0,
+  });
+  expect(await scheduled).toEqual({ kind: "skipped" });
   expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
 });
 
@@ -142,16 +156,30 @@ it("keeps warnings across restart but retries when every Source was unavailable"
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   sandbox.github.publish(repository, { files: revised, private: true });
   let now = 0;
-  await sandbox.launchEngine(undefined, () => now).checkForUpdatesIfDue();
+  expect(
+    await sandbox.launchEngine(undefined, () => now).checkForUpdatesIfDue()
+  ).toMatchObject({
+    kind: "completed",
+    checked: 0,
+    unavailable: 1,
+    available: 0,
+    applied: 0,
+    skills: [
+      {
+        name: "pdf-tools",
+        unavailableReason: expect.stringMatching(/repository/i),
+      },
+    ],
+  });
   now += minute;
   const reopened = sandbox.launchEngine(undefined, () => now);
   expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
     "unavailable"
   );
-  expect(await reopened.checkForUpdatesIfDue()).toBe(false);
+  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
   sandbox.github.publish(repository, { files: revised });
   now = 15 * minute;
-  expect(await reopened.checkForUpdatesIfDue()).toBe(true);
+  expect((await reopened.checkForUpdatesIfDue()).kind).toBe("completed");
   expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
     "available"
   );
@@ -176,12 +204,12 @@ it("retries a failed check after 15 minutes and resumes Daily after success", as
   offline = false;
   sandbox.github.publish(repository, { files: revised });
   now += 15 * minute - 1;
-  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
   now++;
-  expect(await engine.checkForUpdatesIfDue()).toBe(true);
+  expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
   now += 15 * minute;
-  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
 });
 
 it("doesn't write settings or history into a Skills Folder linked to Loadout's data folder", async () => {
@@ -223,7 +251,19 @@ it("auto-applies unrelated updates and remembers a renamed Skill's warning acros
     frequency: "daily",
     autoApplyUpdates: true,
   });
-  await engine.checkForUpdatesIfDue();
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+    kind: "completed",
+    checked: 1,
+    applied: 1,
+    available: 0,
+    unavailable: 1,
+    skills: expect.arrayContaining([
+      expect.objectContaining({
+        name: "other",
+        unavailableReason: expect.stringMatching(/renamed/),
+      }),
+    ]),
+  });
   expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
     {
       name: "other",
@@ -246,7 +286,7 @@ it("doesn't repeat a failed scheduled request on every focus or timer tick", asy
   const engine = sandbox.launchEngine(undefined, () => now);
   await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/rate limit/);
   now += 60_000;
-  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
   limited = false;
   sandbox.github.publish(repository, { files: revised });
   await engine.checkForUpdates();
@@ -294,7 +334,13 @@ it("honors turning off auto-apply while an update is downloading", async () => {
     autoApplyUpdates: true,
   });
   sandbox.github.publish(repository, { files: revised });
-  await engine.checkForUpdatesIfDue();
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+    kind: "completed",
+    checked: 1,
+    applied: 0,
+    available: 1,
+    unavailable: 0,
+  });
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
   expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
     pdfToolsFiles

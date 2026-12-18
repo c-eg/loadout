@@ -40,7 +40,7 @@ it("leaves feedback to a manual caller joining coincident focus and wake checks"
   await branch.started;
   const manual = checkForUpdates();
   branch.release();
-  expect(await manual).toEqual({ kind: "completed" });
+  expect(await manual).toMatchObject({ kind: "completed", checked: 1 });
   // Let the scheduled continuation send any pending feedback before asserting.
   await setImmediate();
   expect(send).not.toHaveBeenCalled();
@@ -68,12 +68,14 @@ it("reports a manual failure only to the caller when focus and wake arrive mid-c
 });
 
 it("checks periodically while open and stops polling and responding to wake after close", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const completed = await sandbox.launchEngine().checkForUpdates();
   vi.useFakeTimers();
   const { window, send } = testWindow();
   const checkForUpdatesIfDue = vi
-    .fn<() => Promise<boolean>>()
-    .mockResolvedValueOnce(false)
-    .mockResolvedValue(true);
+    .fn<CoreEngine["checkForUpdatesIfDue"]>()
+    .mockResolvedValueOnce({ kind: "skipped" })
+    .mockResolvedValue(completed);
   registerWindowUpdateChecks(window, {
     checkForUpdatesIfDue,
     checkForUpdates: vi.fn<CoreEngine["checkForUpdates"]>(),
@@ -83,9 +85,7 @@ it("checks periodically while open and stops polling and responding to wake afte
   expect(checkForUpdatesIfDue).toHaveBeenCalledTimes(1);
   expect(send).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(send).toHaveBeenCalledWith(scheduledCheckFinished, {
-    kind: "checked",
-  });
+  expect(send).toHaveBeenCalledWith(scheduledCheckFinished, completed);
 
   window.emit("closed");
   powerMonitor.emit("resume");

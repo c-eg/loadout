@@ -124,7 +124,14 @@ describe("Loadout bridge over IPC", () => {
     response.release();
     await scheduled;
     expect(state).toEqual({ kind: "running" });
-    expect(await manual).toEqual({ kind: "completed" });
+    expect(await manual).toMatchObject({
+      kind: "completed",
+      checked: 1,
+      applied: 0,
+      available: 0,
+      unavailable: 0,
+      skills: [{ name: "pdf-tools", source: { repository: "acme/tools" } }],
+    });
     expect(await renderer.getUpdateCheckState()).toEqual({
       kind: "waiting",
       reason: "cooldown",
@@ -242,10 +249,7 @@ describe("Loadout bridge over IPC", () => {
     const failure = { kind: "error", message: "Offline" } as const;
     preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
     unsubscribe();
-    preload.events.get(scheduledCheckFinished)?.(
-      { sender: "main" },
-      { kind: "checked" }
-    );
+    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
     expect(feedback.mock.calls).toEqual([[failure]]);
   });
 
