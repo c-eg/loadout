@@ -602,6 +602,49 @@ async function openLibraryWithMixedDrift() {
   return { app, window, row };
 }
 
+test("keeps a narrow Library steady throughout a delayed Skill Update Check", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
+  await expect(row.getByText("Missing")).toBeVisible();
+  await expandSkillRow(row);
+  const button = window.getByRole("button", {
+    name: /Check for Updates|Checking…/,
+  });
+  const main = window.getByRole("main");
+  async function bounds() {
+    for (const element of [main, row, button]) {
+      expect(
+        await element.evaluate((el) => el.scrollWidth - el.clientWidth)
+      ).toBeLessThanOrEqual(0);
+    }
+    return { button: await button.boundingBox(), row: await row.boundingBox() };
+  }
+  await window.emulateMedia({ reducedMotion: "no-preference" });
+  await main.evaluate((el) => el.scrollTo(0, 30));
+  expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const before = await bounds();
+  const add = window.getByRole("button", { name: "Add Skill" });
+  expect(before.button!.height).toBe((await add.boundingBox())!.height);
+  const resume = github.pauseResponses();
+  try {
+    await button.click();
+    await expect(button).toHaveAccessibleName("Checking…");
+    await expect(button).toBeDisabled();
+    await window.getByRole("searchbox").focus();
+    const icon = button.locator("svg");
+    await expect(icon).toHaveCSS("animation-name", "spin");
+    expect(await bounds()).toEqual(before);
+    await window.emulateMedia({ reducedMotion: "reduce" });
+    await expect(icon).toHaveCSS("animation-name", "none");
+    expect(await bounds()).toEqual(before);
+  } finally {
+    resume();
+  }
+  await expect(window.getByText("All Skills are up to date.")).toBeVisible();
+  await expect(button).toHaveAccessibleName("Check for Updates");
+  await expect(window.getByRole("searchbox")).toBeFocused();
+  expect(await bounds()).toEqual(before);
+});
+
 test("filters the Library, toggles matching rows and clears an empty result", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   github.publish("acme/slides", { files: slidesFiles });

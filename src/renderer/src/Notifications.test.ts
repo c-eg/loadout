@@ -1,0 +1,109 @@
+import userEvent from "@testing-library/user-event";
+import { fireEvent, screen, within } from "@testing-library/vue";
+import { nextTick } from "vue";
+import { afterEach, expect, it, vi } from "vitest";
+import { useCoreSandbox } from "../../core/testing/core-sandbox";
+import { renderLoadout } from "./testing/render-loadout";
+
+const sandbox = useCoreSandbox();
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it("offers keyboard actions without taking focus and restarts the timer for a replacement", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  const user = userEvent.setup();
+  const add = await screen.findByRole("button", {
+    name: "Add your first Skill",
+  });
+  add.focus();
+  const run = vi.fn<() => void>();
+  const notice = {
+    id: "sync",
+    kind: "warning",
+    message: "Offline",
+    action: { label: "Retry", run },
+  } as const;
+  notify(notice);
+  await nextTick();
+  expect(add).toHaveFocus();
+  const retry = screen.getByRole("button", { name: "Retry" });
+  retry.focus();
+  await user.keyboard("{Enter}");
+  expect(run).toHaveBeenCalledOnce();
+  vi.useFakeTimers();
+  notify({ id: "sync", kind: "info", message: "Connected" });
+  await nextTick();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  await vi.advanceTimersByTimeAsync(3500);
+  notify({ id: "sync", kind: "success", message: "Synced" });
+  await vi.advanceTimersByTimeAsync(3999);
+  expect(screen.getByText("Synced")).toBeVisible();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(screen.queryByText("Synced")).toBeNull();
+});
+
+it("only counts displayed time, pausing while hovered, focused or hidden", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  await screen.findByText("Your Library is empty");
+  vi.useFakeTimers();
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const region = within(screen.getByRole("region", { name: "Notifications" }));
+  for (const kind of ["warning", "error", "success", "info"] as const) {
+    notify({ id: kind, kind, message: kind });
+  }
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(3999);
+  expect(region.getByText("success")).toBeVisible();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(region.queryByText("success")).toBeNull();
+  const message = region.getByText("info");
+  await vi.advanceTimersByTimeAsync(1000);
+  const close = region.getAllByRole("button")[2]!;
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  await user.hover(message);
+  await vi.advanceTimersByTimeAsync(5000);
+  close.focus();
+  await user.unhover(message);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(close).toHaveFocus();
+  close.blur();
+  hidden.mockReturnValue(true);
+  await fireEvent(document, new Event("visibilitychange"));
+  await vi.advanceTimersByTimeAsync(5000);
+  hidden.mockReturnValue(false);
+  await fireEvent(document, new Event("visibilitychange"));
+  await vi.advanceTimersByTimeAsync(2999);
+  expect(message).toBeVisible();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(message).not.toBeInTheDocument();
+  expect(region.getByText("warning")).toBeVisible();
+  expect(region.getByText("error")).toBeVisible();
+});
+
+it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  await screen.findByText("Your Library is empty");
+  const region = within(screen.getByRole("region", { name: "Notifications" }));
+  for (const id of ["A", "B", "C", "D"])
+    notify({ id, kind: "warning", message: id });
+  notify({ id: "B", kind: "error", message: "New B" });
+  notify({ id: "D", kind: "info", message: "New D" });
+  await nextTick();
+  expect(region.queryByText("New D")).toBeNull();
+  expect(region.getByRole("alert")).toHaveTextContent("New B");
+  expect(region.queryByText("B")).toBeNull();
+  const dismiss = region.getAllByRole("button", {
+    name: "Dismiss notification",
+  });
+  expect(dismiss).toHaveLength(3);
+  dismiss[0]!.focus();
+  await fireEvent.keyDown(dismiss[0]!, { key: "Escape" });
+  expect(region.queryByText("A")).toBeNull();
+  expect(region.getByText("New D")).toBeVisible();
+  expect(region.queryByText("D")).toBeNull();
+  await fireEvent.click(dismiss[1]!);
+  expect(region.queryByRole("alert")).toBeNull();
+});

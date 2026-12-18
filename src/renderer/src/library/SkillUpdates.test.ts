@@ -1,6 +1,6 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { screen, within, waitFor } from "@testing-library/vue";
-import { describe, expect, it } from "vitest";
+import { fireEvent, screen, within, waitFor } from "@testing-library/vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import {
   delayBranchResponse,
@@ -21,6 +21,14 @@ import {
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
 const revised = revisedPdfToolsFiles;
+
+function gate() {
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { waiting, release };
+}
 
 async function check(user: UserEvent) {
   await user.click(
@@ -47,6 +55,10 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
 }
 
 describe("Library updates", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const initial = sandbox.github.branchRequests.length;
@@ -105,11 +117,11 @@ describe("Library updates", () => {
   });
 
   it.each([
-    { changed: false, expected: "All Skills are up to date.", statuses: 1 },
-    { changed: true, expected: "Update available", statuses: 0 },
+    { changed: false, expected: "All Skills are up to date." },
+    { changed: true, expected: "Skill updates are available." },
   ])(
     "shows only '$expected' after scheduled retries behind a confirmation",
-    async ({ changed, expected, statuses }) => {
+    async ({ changed, expected }) => {
       await sandbox.installSkill(repository, pdfToolsFiles, []);
       let now = 0;
       const retry = 15 * 60_000;
@@ -139,7 +151,10 @@ describe("Library updates", () => {
       await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
       expect(await screen.findByText(expected)).toBeVisible();
       expect(screen.queryByRole("alert")).toBeNull();
-      expect(screen.queryAllByRole("status")).toHaveLength(statuses);
+      expect(screen.getByRole("status")).toHaveTextContent(expected);
+      expect(screen.queryAllByText("Update available")).toHaveLength(
+        changed ? 1 : 0
+      );
       expect(remove).toHaveFocus();
       expect(branches).toBe(3);
     }
@@ -156,6 +171,14 @@ describe("Library updates", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("disables Check for Updates when the Library is empty", async () => {
+    renderLoadout(sandbox.launchEngine());
+    await screen.findByText("Your Library is empty");
+    expect(
+      screen.getByRole("button", { name: "Check for Updates" })
+    ).toBeDisabled();
+  });
+
   it("updates a collapsed Skill without expanding its details", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     sandbox.github.publish(repository, { files: revised });
@@ -170,6 +193,38 @@ describe("Library updates", () => {
     ).toBeVisible();
     await expandManagedSkillRow("pdf-tools");
     expect(row.getByText("Updated instructions.")).toBeVisible();
+  });
+
+  it("announces a manual result in Notifications after an open confirmation closes", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const pending = gate();
+    const user = userEvent.setup();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async checkForUpdates() {
+        await pending.waiting;
+        return { kind: "completed" };
+      },
+    });
+    await check(user);
+    const row = await expandManagedSkillRow("pdf-tools");
+    const trigger = within(row).getByRole("button", {
+      name: "Remove from Library",
+    });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("alertdialog");
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    cancel.focus();
+    pending.release();
+    await pending.waiting;
+    expect(cancel).toHaveFocus();
+    await user.click(cancel);
+    await screen.findByText("All Skills are up to date.");
+    const notifications = screen.getByRole("region", { name: "Notifications" });
+    expect(within(notifications).getByRole("status")).toHaveTextContent(
+      "All Skills are up to date."
+    );
+    expect(trigger).toHaveFocus();
   });
 
   it("keeps confirmation open and shows only the latest scheduled result after cancellation", async () => {
@@ -216,17 +271,109 @@ describe("Library updates", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("keeps a fast check quiet through a slow refresh and preserves edits made during the read", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const refresh = gate();
+    const captured = gate();
+    let delay = false;
+    const user = userEvent.setup();
+    renderLoadout({
+      ...engine,
+      async checkForUpdates() {
+        delay = true;
+        return { kind: "completed" };
+      },
+      async listLibrarySkills() {
+        const skills = await engine.listLibrarySkills();
+        if (delay) {
+          delay = false;
+          captured.release();
+          await refresh.waiting;
+        }
+        return skills;
+      },
+    });
+    const row = await expandManagedSkillRow("pdf-tools");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "pdf");
+    const button = screen.getByRole("button", { name: "Check for Updates" });
+    vi.useFakeTimers();
+    await fireEvent.click(button);
+    await captured.waiting;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(button).toHaveAccessibleName("Check for Updates");
+    expect(button).toBeDisabled();
+    vi.useRealTimers();
+    expect(screen.getByRole("button", { name: "Add Skill" })).toBeEnabled();
+    const toggle = within(row).getByRole("switch", { name: "Cursor" });
+    expect(toggle).toBeEnabled();
+    await user.click(toggle);
+    await waitFor(() => expect(toggle).toBeChecked());
+    search.focus();
+    refresh.release();
+    await screen.findByText("All Skills are up to date.");
+    expect(search).toHaveFocus();
+    expect(search).toHaveValue("pdf");
+    expect(toggle).toBeVisible();
+    expect(toggle).toBeChecked();
+    expect(button).toBeEnabled();
+  });
+
+  it("keeps the last good rows if a result refresh fails and replaces the error on recovery", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    let fail = false;
+    const user = userEvent.setup();
+    renderLoadout({
+      ...engine,
+      async listLibrarySkills() {
+        if (fail) throw new Error("Read failed.");
+        return engine.listLibrarySkills();
+      },
+    });
+    const row = await expandManagedSkillRow("pdf-tools");
+    fail = true;
+    await check(user);
+    const notifications = within(
+      screen.getByRole("region", { name: "Notifications" })
+    );
+    expect(await notifications.findByRole("alert")).toHaveTextContent(
+      "Read failed."
+    );
+    expect(
+      within(row).getByRole("button", { name: "Collapse pdf-tools" })
+    ).toBeEnabled();
+    fail = false;
+    await check(user);
+    await notifications.findByText("All Skills are up to date.");
+    expect(notifications.queryByRole("alert")).toBeNull();
+  });
+
   it("allows local toggles while the Source is still responding", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const branch = delayBranchResponse(sandbox);
+    const engine = sandbox.launchEngine();
     const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
-    await check(user);
+    const request = vi.fn<typeof engine.checkForUpdates>(engine.checkForUpdates);
+    renderLoadout({ ...engine, checkForUpdates: request });
+    const button = await screen.findByRole("button", {
+      name: "Check for Updates",
+    });
+    vi.useFakeTimers();
+    await fireEvent.click(button);
+    expect(button).toBeDisabled();
+    button.click();
+    expect(request).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(199);
+    expect(button).toHaveAccessibleName("Check for Updates");
+    expect(screen.queryByText(/Checking for updates/)).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(button).toHaveAccessibleName("Checking…");
+    vi.useRealTimers();
     await branch.started;
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Checking for updates"
-    );
     await expandManagedSkillRow("pdf-tools");
     await user.click(screen.getByRole("switch", { name: "Cursor" }));
     expect(
@@ -285,7 +432,9 @@ describe("Library updates", () => {
         repository
       );
       await user.click(screen.getByRole("button", { name: "Find Skill" }));
-      expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+      expect(
+        await within(screen.getByRole("main")).findByRole("alert")
+      ).toHaveTextContent(reason);
     }
   );
   it("asks about each Modified copy before Update All, then skips or overwrites only that copy", async () => {

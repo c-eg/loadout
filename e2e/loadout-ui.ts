@@ -327,8 +327,11 @@ export async function signInWithGitHub(page: Page): Promise<void> {
  * reloaded with the results.
  */
 export async function checkForUpdates(page: Page): Promise<void> {
+  const notifications = page.getByRole("region", { name: "Notifications" });
+  const dismiss = notifications.getByRole("button", {
+    name: "Dismiss notification",
+  });
+  if (await dismiss.isVisible()) await dismiss.click();
   await page.getByRole("button", { name: "Check for Updates" }).click();
-  await page
-    .getByRole("button", { name: "Check for Updates", disabled: false })
-    .waitFor();
+  await notifications.getByRole("status").waitFor();
 }

@@ -15,6 +15,8 @@ import LibraryScreen from "./library/LibraryScreen.vue";
 import { useLoadoutBridge } from "./loadout-bridge";
 import SettingsScreen from "./settings/SettingsScreen.vue";
 import TargetsScreen from "./targets/TargetsScreen.vue";
+import { useToasts } from "./toasts";
+import NotificationToast from "./NotificationToast.vue";
 
 const screens = [
   { id: "library", label: "Library", icon: "library" },
@@ -25,6 +27,7 @@ const screens = [
 type ScreenId = (typeof screens)[number]["id"];
 
 const { platform } = useLoadoutBridge();
+const { visible: notifications } = useToasts();
 const currentScreen = ref<ScreenId>("library");
 const content = useTemplateRef("content");
 const views = {
@@ -199,5 +202,12 @@ function refreshOther(changed: "library" | "targets") {
         <SettingsScreen v-show="currentScreen === 'settings'" ref="settings" />
       </div>
     </main>
+    <section aria-label="Notifications" class="toasts">
+      <NotificationToast
+        v-for="toast in notifications"
+        :key="toast.id"
+        :toast="toast"
+      />
+    </section>
   </div>
 </template>

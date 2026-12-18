@@ -23,6 +23,7 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
+import { useToasts } from "../toasts";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -36,13 +37,12 @@ interface LibraryOverview {
   unmanagedSkills: UnmanagedSkill[];
 }
 
-type Feedback =
-  { kind: "none" } | { kind: "checked" } | { kind: "error"; message: string };
+type Feedback = { kind: "none" } | { kind: "error"; message: string };
 
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "finished"; manualPending: boolean; error?: string };
+  | { kind: "finished"; manual: boolean; feedback: Feedback };
 
 type PendingChoice =
   | {
@@ -78,12 +78,16 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
+const { notify } = useToasts();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
 const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
 const checking = computed(() => updateCheck.value.kind !== "idle");
+const showProgress = shallowRef(false);
+let progressTimer: number | undefined;
+onUnmounted(() => window.clearTimeout(progressTimer));
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
@@ -148,7 +152,9 @@ async function readOverview(): Promise<LibraryOverview> {
 
 const background = useBackgroundRefresh(
   () =>
-    state.value.view === "loaded" && state.value.activity.kind === "idle"
+    updateCheck.value.kind !== "finished" &&
+    state.value.view === "loaded" &&
+    state.value.activity.kind === "idle"
       ? state.value
       : undefined,
   readOverview,
@@ -243,54 +249,97 @@ async function runChange(
 
 async function checkForUpdates() {
   if (checking.value) return;
-  settle(noFeedback);
   updateCheck.value = { kind: "checking" };
+  progressTimer = window.setTimeout(() => {
+    showProgress.value = true;
+  }, 200);
   try {
     const result = await bridge.checkForUpdates();
     updateCheck.value = {
       kind: "finished",
-      manualPending: result.kind === "completed",
+      manual: result.kind === "completed",
+      feedback: noFeedback,
     };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
-      manualPending: true,
-      error: `Loadout couldn't check for updates: ${messageOf(error)}`,
+      manual: true,
+      feedback: {
+        kind: "error",
+        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
+      },
     };
+  } finally {
+    window.clearTimeout(progressTimer);
+    showProgress.value = false;
   }
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A confirmation can span several retries. Show the latest result once,
-  // keeping a success visible only if a manual caller is still waiting.
+  // A dialog may stay open through a retry. Replace any queued feedback
+  // with the latest result, but let an active manual check finish.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
   updateCheck.value = {
     kind: "finished",
-    manualPending: pending.kind === "finished" && pending.manualPending,
-    error:
+    manual: pending.kind === "finished" && pending.manual,
+    feedback:
       result.kind === "error"
-        ? `Automatic update check failed: ${result.message}`
-        : undefined,
+        ? {
+            kind: "error",
+            message: `Automatic update check failed: ${result.message}`,
+          }
+        : noFeedback,
   };
 });
 onUnmounted(unsubscribe);
 
+function showCheckResult(skills: LibrarySkill[], feedback: Feedback) {
+  const id = "skill-update-check";
+  if (feedback.kind === "error") {
+    notify({ id, kind: "error", message: feedback.message });
+  } else if (skills.some((skill) => skill.update?.kind === "unavailable")) {
+    notify({
+      id,
+      kind: "warning",
+      message: "Some Skill Sources are unavailable.",
+    });
+  } else if (skills.some(hasAvailableUpdate)) {
+    notify({ id, kind: "info", message: "Skill updates are available." });
+  } else {
+    notify({ id, kind: "success", message: "All Skills are up to date." });
+  }
+}
+
 // Never interrupt a local change or a confirmation dialog when a check finishes.
-watchEffect(() => {
+watchEffect(async (onCleanup) => {
   const check = updateCheck.value;
+  const shown = state.value;
   if (
     check.kind !== "finished" ||
-    state.value.view !== "loaded" ||
-    state.value.activity.kind !== "idle"
+    shown.view !== "loaded" ||
+    shown.activity.kind !== "idle"
   )
     return;
+  // A local change invalidates this snapshot. Read again when idle.
+  let stale = false;
+  onCleanup(() => {
+    stale = true;
+  });
+  try {
+    const overview = await readOverview();
+    if (stale) return;
+    state.value = { ...shown, overview };
+    if (check.manual) showCheckResult(overview.skills, check.feedback);
+    else settle(check.feedback);
+  } catch (error) {
+    if (stale) return;
+    const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
+    if (check.manual)
+      showCheckResult(shown.overview.skills, { kind: "error", message });
+    else settle({ kind: "error", message });
+  }
   updateCheck.value = { kind: "idle" };
-  state.value = { ...state.value, activity: { kind: "working" } };
-  let feedback: Feedback = noFeedback;
-  if (check.error) feedback = { kind: "error", message: check.error };
-  else if (check.manualPending) feedback = { kind: "checked" };
-  void loadLibrary(feedback);
 });
 
 async function openSkillLink(
@@ -627,18 +676,19 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <div class="skeleton-control" />
           <div class="skeleton-control" />
         </div>
-        <div
-          v-else-if="state.view === 'loaded' && state.overview.skills.length"
-          class="library-actions"
-        >
+        <div v-else-if="state.view === 'loaded'" class="library-actions">
           <button
             type="button"
             class="secondary-button"
-            :disabled="working || checking"
+            :disabled="working || checking || !state.overview.skills.length"
             @click="checkForUpdates"
           >
-            <OutlineIcon name="refresh" />
-            Check for Updates
+            <OutlineIcon name="refresh" :class="{ spinning: showProgress }" />
+            <span class="check-label" aria-live="polite">
+              <span>{{
+                showProgress ? "Checking…" : "Check for Updates"
+              }}</span>
+            </span>
           </button>
           <button
             v-if="availableUpdates.length"
@@ -651,6 +701,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             Update All
           </button>
           <button
+            v-if="state.overview.skills.length"
             type="button"
             class="primary-button"
             :disabled="working"
@@ -669,30 +720,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       >
       <template v-else-if="state.view === 'loaded'">
         <p
-          v-if="updateCheck.kind === 'checking'"
-          role="status"
-          class="progress-message"
-        >
-          Checking for updates…
-        </p>
-        <p
-          v-else-if="
-            state.activity.kind === 'working' && state.activity.progress
-          "
+          v-if="state.activity.kind === 'working' && state.activity.progress"
           role="status"
           class="progress-message"
         >
           {{ state.activity.progress }}
-        </p>
-        <p
-          v-else-if="
-            shownFeedback.kind === 'checked' &&
-            !state.overview.skills.some((skill) => skill.update)
-          "
-          role="status"
-          class="progress-message"
-        >
-          All Skills are up to date.
         </p>
       </template>
     </template>

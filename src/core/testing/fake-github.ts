@@ -29,6 +29,7 @@ export interface FakeGitHub {
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
   simulateRateLimit(): void;
+  pauseResponses(): () => void;
   revokeAccess(): void;
   close(): Promise<void>;
 }
@@ -150,6 +151,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   const trees = new Map<string, StoredTree>();
   let commitCount = 0;
   let rateLimited = false;
+  let paused: Promise<void> | undefined;
   let revoked = false;
 
   const findRepository = (owner: string, repo: string) =>
@@ -282,7 +284,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   }
 
   const server = createServer(
-    (request: IncomingMessage, response: ServerResponse) => {
+    async (request: IncomingMessage, response: ServerResponse) => {
+      if (paused) await paused;
       const url = new URL(request.url ?? "/", "http://fake-github");
       const [area, ...segments] = url.pathname
         .split("/")
@@ -356,6 +359,16 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       };
     },
 
+    pauseResponses() {
+      let resume!: () => void;
+      paused = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      return () => {
+        paused = undefined;
+        resume();
+      };
+    },
     simulateRateLimit() {
       rateLimited = true;
     },
