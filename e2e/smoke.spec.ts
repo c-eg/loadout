@@ -728,15 +728,19 @@ test("returns to the same Library position after inspecting a hidden Source fail
   const search = window.getByRole("searchbox");
   await search.fill("pdf");
   await expect(slides).toBeHidden();
+  const main = window.getByRole("main");
+  await waitForFontsAndFrame(window);
+  const originalHeight = await main.evaluate((el) => el.scrollHeight);
   github.publish("acme/slides", { files: slidesFiles, private: true });
   await checkForUpdates(window);
   const inspect = window.getByRole("button", { name: "View affected Skills" });
   await expect(inspect).toBeInViewport({ ratio: 1 });
-  await search.focus();
-  await inspect.focus();
-  const main = window.getByRole("main");
+  const remove = pdf.getByRole("button", { name: "Remove from Library" });
+  await remove.focus();
+  await window.keyboard.press("Tab");
+  await expect(inspect).toBeFocused();
   await waitForFontsAndFrame(window);
-  await main.evaluate((el) => el.scrollTo(0, 30));
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   const position = await main.evaluate((el) => el.scrollTop);
   expect(position).toBeGreaterThan(0);
   await window.keyboard.press("Enter");
@@ -748,12 +752,17 @@ test("returns to the same Library position after inspecting a hidden Source fail
     window.getByRole("button", { name: "Show all Skills" })
   ).toBeFocused();
   await window.keyboard.press("Enter");
-  await expect(search).toBeFocused();
   await expect(search).toHaveValue("pdf");
   await expect(slides).toBeHidden();
   await expect(pdf.getByText("Fill in and merge PDF forms.")).toBeVisible();
   await waitForFontsAndFrame(window);
   expect(await main.evaluate((el) => el.scrollTop)).toBe(position);
+  await expect(remove).toBeFocused();
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  await main.evaluate((el) => el.scrollTo(0, 0));
+  await expect
+    .poll(() => main.evaluate((el) => el.scrollHeight))
+    .toBe(originalHeight);
 });
 
 test("filters the Library, toggles matching rows and clears an empty result", async () => {

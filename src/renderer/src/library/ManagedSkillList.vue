@@ -49,9 +49,21 @@ const groups = computed(() => {
 const visibleSkills = computed(
   () => props.affectedSkills ?? groups.value[status.value]
 );
-const collapsed = reactive(new Set<string>());
-function expandAffected() {
-  collapsed.clear();
+// Keep original rows mounted so the control that led to the toast can
+// receive focus again. Put hidden rows last to preserve the list dividers.
+const affected = computed(() => new Set(props.affectedSkills));
+const renderedSkills = computed(() => {
+  const filtered = groups.value[status.value];
+  if (!props.affectedSkills) return filtered;
+  return [
+    ...props.affectedSkills,
+    ...filtered.filter((skill) => !affected.value.has(skill)),
+  ];
+});
+const expandedDuringInspection = reactive(new Set<string>());
+function expandAffected(skills: LibrarySkill[]) {
+  expandedDuringInspection.clear();
+  for (const skill of skills) expandedDuringInspection.add(skill.name);
 }
 const rows = useTemplateRef("rows");
 const clearButton = useTemplateRef("clearButton");
@@ -70,6 +82,9 @@ watch(
 );
 
 const expanded = reactive(new Set<string>());
+const activeExpansion = computed(() =>
+  props.affectedSkills ? expandedDuringInspection : expanded
+);
 watch(
   () => props.skills,
   (skills) => {
@@ -82,17 +97,12 @@ watch(
 const allExpanded = computed(
   () =>
     visibleSkills.value.length > 0 &&
-    visibleSkills.value.every((skill) => expanded.has(skill.name))
+    visibleSkills.value.every((skill) => activeExpansion.value.has(skill.name))
 );
 
 function setExpanded(name: string, open: boolean) {
-  if (props.affectedSkills) {
-    if (open) collapsed.delete(name);
-    else collapsed.add(name);
-    return;
-  }
-  if (open) expanded.add(name);
-  else expanded.delete(name);
+  if (open) activeExpansion.value.add(name);
+  else activeExpansion.value.delete(name);
 }
 
 function toggleAll() {
@@ -187,13 +197,14 @@ defineExpose({ resetFilters, focusSearch, expandAffected });
       class="skill-list"
       aria-label="Skills"
     >
-      <template v-for="skill in visibleSkills" :key="skill.name">
+      <template v-for="skill in renderedSkills" :key="skill.name">
         <slot
           :skill="skill"
+          :shown="!affectedSkills || affected.has(skill)"
           :enabled-targets="enabledTargets"
           :expanded="
-            affectedSkills
-              ? !collapsed.has(skill.name)
+            affected.has(skill)
+              ? expandedDuringInspection.has(skill.name)
               : expanded.has(skill.name)
           "
           :set-expanded="setExpanded"

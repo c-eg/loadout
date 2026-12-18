@@ -343,7 +343,7 @@ async function inspect(failed: LibrarySkill[]) {
   const affected = remainingFailures(state.value.overview.skills, failed);
   if (!affected.length) return;
   inspection.value = affected;
-  managedList.value?.expandAffected();
+  managedList.value?.expandAffected(affected);
   emit("inspectionChanged", true);
   await nextTick();
   showAll.value?.focus({ preventScroll: true });
@@ -785,6 +785,7 @@ async function onSkillsAdded() {
   // Reveal newly installed Skills even if they don't match the previous filters.
   managedList.value?.resetFilters();
   await loadLibrary();
+  if (inspection.value) showAllSkills();
   emit("changed");
 }
 
@@ -921,9 +922,10 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
-        v-slot="{ skill, enabledTargets, expanded, setExpanded }"
+        v-slot="{ skill, shown, enabledTargets, expanded, setExpanded }"
       >
         <ManagedSkillRow
+          v-show="shown"
           :skill="skill"
           :expanded="expanded"
           @update:expanded="setExpanded(skill.name, $event)"
