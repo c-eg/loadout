@@ -41,6 +41,7 @@ import {
   setSwitch,
   setTargetEnabled,
   showScreen,
+  waitForFontsAndFrame,
 } from "./loadout-ui";
 import {
   expectFreshProfile,
@@ -646,6 +647,37 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   expect(await bounds()).toEqual(before);
 });
 
+test("reveals the latest notification in a crowded stack and pauses its expiry when scrolled away", async () => {
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const app = await launchLoadout({
+    ...isolatedEnvironment(),
+    LOADOUT_WINDOW_WIDTH: "640",
+    LOADOUT_WINDOW_HEIGHT: "480",
+  });
+  const window = await app.firstWindow();
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  // Only checks publish notifications today. Reserve the space of two earlier
+  // messages so the real result starts below the stack's visible area.
+  await window.addStyleTag({
+    content: '.toasts::before { content: ""; height: 240px; }',
+  });
+  await window.clock.install();
+  await checkForUpdates(window);
+  const region = window.getByRole("region", { name: "Notifications" });
+  const result = region.getByRole("status");
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await region.evaluate((el) => (el.scrollTop = 0));
+  await expect(result).not.toBeInViewport();
+  await waitForFontsAndFrame(window);
+  await window.clock.fastForward(4100);
+  await expect(result).toBeAttached();
+  await region.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await waitForFontsAndFrame(window);
+  await window.clock.fastForward(4100);
+  await expect(result).toBeHidden();
+});
+
 test("keeps the last Library action reachable below a persistent notification", async () => {
   await sandbox.installClaudeCode();
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
@@ -669,6 +701,7 @@ test("keeps the last Library action reachable below a persistent notification", 
   await check.press("Enter");
   const dismiss = window.getByRole("button", { name: "Dismiss notification" });
   await expect(dismiss).toBeVisible();
+  await waitForFontsAndFrame(window);
   expect(await row.boundingBox()).toEqual(before);
   const main = window.getByRole("main");
   await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));

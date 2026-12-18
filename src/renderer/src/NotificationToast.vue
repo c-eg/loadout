@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch, watchEffect } from "vue";
+import {
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from "vue";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import { useToasts, type Toast } from "./toasts";
 
@@ -12,8 +20,27 @@ function act() {
 // Establish the live region before inserting its message.
 const mounted = ref(false);
 const announcement = ref(0);
-onMounted(() => {
+const element = useTemplateRef("element");
+const inView = ref(!window.IntersectionObserver);
+onMounted(async () => {
   mounted.value = true;
+  if (!window.IntersectionObserver || !element.value) return;
+  const region = element.value.parentElement;
+  // A short window can clip the stack. Count only time the message can
+  // be read, allowing for subpixel rounding at fractional zoom.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      const entry = entries.at(-1);
+      if (entry) inView.value = entry.intersectionRatio >= 0.99;
+    },
+    { root: region, threshold: 0.99 }
+  );
+  observer.observe(element.value);
+  onUnmounted(() => observer.disconnect());
+  await nextTick();
+  if (!region?.matches(":focus-within, :hover")) {
+    element.value?.scrollIntoView({ block: "nearest" });
+  }
 });
 
 const hovered = ref(false);
@@ -35,7 +62,8 @@ watch(
     if (current.kind === "warning" || current.kind === "error") return;
     let remaining = 4000;
     const stop = watchEffect((pause) => {
-      if (hovered.value || focused.value || hidden.value) return;
+      if (!inView.value || hovered.value || focused.value || hidden.value)
+        return;
       const start = performance.now();
       const timer = window.setTimeout(() => dismiss(current.id), remaining);
       pause(() => {
@@ -51,6 +79,7 @@ watch(
 
 <template>
   <div
+    ref="element"
     class="toast"
     :data-kind="toast.kind"
     @keydown.esc.stop="dismiss(toast.id)"

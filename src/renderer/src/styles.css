@@ -370,7 +370,7 @@ h2 {
   scrollbar-gutter: stable;
 }
 
-/* Temporary messages must not change the scroll range when they expire. */
+/* Reserve room for the stack only while a warning or error persists. */
 .app-shell:has(.toast:is([data-kind="warning"], [data-kind="error"]))
   .app-content {
   padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
@@ -980,6 +980,7 @@ h2 {
   width: min(360px, 100% - 32px);
   max-height: calc((100vh - var(--top-bar-height)) / 2);
   overflow-y: auto;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 12%));
   grid-auto-rows: max-content;
   display: grid;
   gap: 8px;
@@ -995,7 +996,6 @@ h2 {
   border-inline-start: 4px solid var(--accent);
   border-radius: 10px;
   background: var(--surface-raised);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 12%);
   overflow-wrap: anywhere;
 }
 
