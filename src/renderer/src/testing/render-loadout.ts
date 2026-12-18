@@ -6,10 +6,12 @@ import type {
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
 import { loadoutBridgeKey } from "../loadout-bridge";
+import { createToasts, toastsKey } from "../toasts";
 
 export function renderLoadout(
   bridge: CoreEngine & Partial<LoadoutBridge>
 ): ReturnType<typeof render> & {
+  notify: ReturnType<typeof createToasts>["notify"];
   finishScheduledCheck(result: ScheduledCheckResult): void;
 } {
   const listeners = new Set<(result: ScheduledCheckResult) => void>();
@@ -19,9 +21,11 @@ export function renderLoadout(
       listeners.delete(listener);
     };
   };
+  const toasts = createToasts();
   const app = render(App, {
     global: {
       provide: {
+        [toastsKey as symbol]: toasts,
         [loadoutBridgeKey as symbol]: {
           platform: "linux",
           onScheduledCheck,
@@ -32,6 +36,7 @@ export function renderLoadout(
   });
   return {
     ...app,
+    notify: toasts.notify,
     finishScheduledCheck(result: ScheduledCheckResult) {
       for (const listener of listeners) listener(result);
     },

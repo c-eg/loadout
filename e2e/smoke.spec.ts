@@ -12,6 +12,7 @@ import {
   linkFolder,
   removePath,
 } from "../src/core/testing/folder-files";
+import { gate } from "../src/core/testing/gate";
 import {
   pdfToolsFiles,
   pdfToolsLocalChange,
@@ -41,6 +42,7 @@ import {
   setSwitch,
   setTargetEnabled,
   showScreen,
+  waitForFontsAndFrame,
 } from "./loadout-ui";
 import {
   expectFreshProfile,
@@ -601,6 +603,122 @@ async function openLibraryWithMixedDrift() {
   await openLibrary(window);
   return { app, window, row };
 }
+
+test("keeps a narrow Library steady throughout a delayed Skill Update Check", async () => {
+  const { window, row } = await openLibraryWithMixedDrift();
+  await expect(row.getByText("Missing")).toBeVisible();
+  await expandSkillRow(row);
+  const button = window.getByRole("button", {
+    name: /Check for Updates|Checking…/,
+  });
+  const main = window.getByRole("main");
+  async function bounds() {
+    for (const element of [main, row, button]) {
+      expect(
+        await element.evaluate((el) => el.scrollWidth - el.clientWidth)
+      ).toBeLessThanOrEqual(0);
+    }
+    return { button: await button.boundingBox(), row: await row.boundingBox() };
+  }
+  await window.emulateMedia({ reducedMotion: "no-preference" });
+  await main.evaluate((el) => el.scrollTo(0, 30));
+  expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  const before = await bounds();
+  const add = window.getByRole("button", { name: "Add Skill" });
+  expect(before.button!.height).toBe((await add.boundingBox())!.height);
+  const responses = gate();
+  github.pauseResponsesUntil(responses.waiting);
+  try {
+    await button.press("Enter");
+    await expect(button).toHaveAccessibleName("Checking…");
+    await expect(button).toBeDisabled();
+    await expect(button).toBeFocused();
+    await window.getByRole("searchbox").focus();
+    const icon = button.locator("svg");
+    await expect(icon).toHaveCSS("animation-name", "spin");
+    expect(await bounds()).toEqual(before);
+    await window.emulateMedia({ reducedMotion: "reduce" });
+    await expect(icon).toHaveCSS("animation-name", "none");
+    expect(await bounds()).toEqual(before);
+  } finally {
+    responses.release();
+  }
+  await expect(window.getByText("All Skills are up to date.")).toBeVisible();
+  await expect(button).toHaveAccessibleName("Check for Updates");
+  await expect(window.getByRole("searchbox")).toBeFocused();
+  expect(await bounds()).toEqual(before);
+});
+
+test("reveals the latest notification in a crowded stack and pauses its expiry when scrolled away", async () => {
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const app = await launchLoadout({
+    ...isolatedEnvironment(),
+    LOADOUT_WINDOW_WIDTH: "640",
+    LOADOUT_WINDOW_HEIGHT: "480",
+  });
+  const window = await app.firstWindow();
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  // Only checks publish notifications today. Reserve the space of two earlier
+  // messages so the real result starts below the stack's visible area.
+  await window.addStyleTag({
+    content: '.toasts::before { content: ""; height: 240px; }',
+  });
+  await window.clock.install();
+  await checkForUpdates(window);
+  const region = window.getByRole("region", { name: "Notifications" });
+  const result = region.getByRole("status");
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await region.evaluate((el) => (el.scrollTop = 0));
+  await expect(result).not.toBeInViewport();
+  await waitForFontsAndFrame(window);
+  await window.clock.fastForward(4100);
+  await expect(result).toBeAttached();
+  await region.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(result).toBeInViewport({ ratio: 1 });
+  await waitForFontsAndFrame(window);
+  await window.clock.fastForward(4100);
+  await expect(result).toBeHidden();
+});
+
+test("keeps the last Library action reachable below a persistent notification", async () => {
+  await sandbox.installClaudeCode();
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const app = await launchLoadout(
+    {
+      ...isolatedEnvironment(),
+      LOADOUT_WINDOW_WIDTH: "640",
+      LOADOUT_WINDOW_HEIGHT: "480",
+    },
+    ["--force-device-scale-factor=1"]
+  );
+  const window = await app.firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await expandSkillRow(row);
+  const remove = row.getByRole("button", { name: "Remove from Library" });
+  const check = window.getByRole("button", { name: "Check for Updates" });
+  await check.focus();
+  const before = await row.boundingBox();
+  github.simulateRateLimit();
+  await check.press("Enter");
+  const dismiss = window.getByRole("button", { name: "Dismiss notification" });
+  await expect(dismiss).toBeVisible();
+  await waitForFontsAndFrame(window);
+  expect(await row.boundingBox()).toEqual(before);
+  const main = window.getByRole("main");
+  await main.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const removeBounds = (await remove.boundingBox())!;
+  const toast = window.getByRole("region", { name: "Notifications" });
+  expect(removeBounds.y + removeBounds.height).toBeLessThanOrEqual(
+    (await toast.boundingBox())!.y
+  );
+  await remove.focus();
+  await window.keyboard.press("Tab");
+  await expect(dismiss).toBeFocused();
+  await window.keyboard.press("Escape");
+  await expect(dismiss).toBeHidden();
+  await expect(remove).toBeFocused();
+});
 
 test("filters the Library, toggles matching rows and clears an empty result", async () => {
   const { window, row } = await openLibraryWithMixedDrift();

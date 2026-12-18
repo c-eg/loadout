@@ -117,6 +117,7 @@ h2 {
 /* The top bar stays put while the content region below it scrolls, so the
    scrollbar never runs under the top bar or the native window controls. */
 .app-shell {
+  --toast-inset: 16px;
   /* Windows and Linux report where their window controls leave room. */
   --top-bar-start: calc(env(titlebar-area-x, 0px) + 16px);
   --top-bar-end: calc(
@@ -366,6 +367,14 @@ h2 {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* Reserve room for the stack only while a warning or error persists. */
+.app-shell:has(.toast:is([data-kind="warning"], [data-kind="error"]))
+  .app-content {
+  padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+  scroll-padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
 }
 
 .app-main {
@@ -964,6 +973,92 @@ h2 {
   }
 }
 
+.toasts {
+  position: fixed;
+  bottom: var(--toast-inset);
+  right: var(--toast-inset);
+  width: min(360px, 100% - 32px);
+  max-height: calc((100vh - var(--top-bar-height)) / 2);
+  overflow-y: auto;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 12%));
+  grid-auto-rows: max-content;
+  display: grid;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+
+.toast[data-kind="warning"] {
+  background: var(--warning-surface);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.toast[data-kind="error"] {
+  background: var(--danger-surface);
+  color: var(--danger-text);
+  border-color: var(--danger-text);
+}
+
+.toast button {
+  display: grid;
+  padding: 3px;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toast .toast-dismiss {
+  margin-left: auto;
+}
+
+.toast .toast-action {
+  margin: 6px 0 0;
+  padding: 0;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.check-label {
+  display: grid;
+  place-items: center;
+}
+
+.check-label::before {
+  content: attr(data-label);
+  visibility: hidden;
+}
+
+.check-label::before,
+.check-label > span {
+  grid-area: 1 / 1;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinning {
+    animation: spin 1s linear infinite;
+  }
+}
+
 .update-actions {
   margin-top: 8px;
   gap: 12px;
@@ -1025,7 +1120,7 @@ h2 {
   background: var(--accent-hover);
 }
 
-.secondary-button:hover:not(:disabled) {
+.secondary-button:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--surface-hover);
 }
 
@@ -1035,6 +1130,7 @@ h2 {
 
 .primary-button:disabled,
 .secondary-button:disabled,
+.secondary-button[aria-disabled="true"],
 .danger-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
