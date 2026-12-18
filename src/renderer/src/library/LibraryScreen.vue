@@ -42,7 +42,7 @@ type Feedback =
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "finished"; feedback: Feedback };
+  | { kind: "finished"; trigger: "manual" | "scheduled"; feedback: Feedback };
 
 type PendingChoice =
   | {
@@ -249,11 +249,13 @@ async function checkForUpdates() {
     const result = await bridge.checkForUpdates();
     updateCheck.value = {
       kind: "finished",
+      trigger: "manual",
       feedback: result.kind === "completed" ? { kind: "checked" } : noFeedback,
     };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
+      trigger: "manual",
       feedback: {
         kind: "error",
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
@@ -263,11 +265,17 @@ async function checkForUpdates() {
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A dialog may stay open through a retry. Replace any queued feedback
-  // with the latest result, but let an active manual check finish.
-  if (updateCheck.value.kind === "checking") return;
+  // A dialog may stay open through a retry. The pending manual refresh
+  // will pick up the latest Library contents without losing its feedback.
+  const pending = updateCheck.value;
+  if (
+    pending.kind === "checking" ||
+    (pending.kind === "finished" && pending.trigger === "manual")
+  )
+    return;
   updateCheck.value = {
     kind: "finished",
+    trigger: "scheduled",
     feedback:
       result.kind === "error"
         ? {
@@ -668,7 +676,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         >Opening your Library…</LoadingSkeleton
       >
       <template v-else-if="state.view === 'loaded'">
-        <p v-if="checking" role="status" class="progress-message">
+        <p
+          v-if="updateCheck.kind === 'checking'"
+          role="status"
+          class="progress-message"
+        >
           Checking for updates…
         </p>
         <p

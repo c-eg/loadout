@@ -1,6 +1,7 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within, waitFor } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import {
   delayBranchResponse,
   useCoreSandbox,
@@ -73,6 +74,39 @@ describe("Library updates", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("keeps a joined failure through a scheduled retry while confirmation stays open", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    let now = 0;
+    const { request } = sandbox.account;
+    sandbox.account.request = (url, init) =>
+      now === 0
+        ? Promise.resolve(new Response(null, { status: 503 }))
+        : request(url, init);
+    const branch = delayBranchResponse(sandbox);
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const user = userEvent.setup();
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const row = await expandManagedSkillRow("pdf-tools");
+    const scheduled = engine.checkForUpdatesIfDue();
+    await branch.started;
+    await check(user);
+    await user.click(
+      within(row).getByRole("button", { name: "Remove from Library" })
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    branch.release();
+    await expect(scheduled).rejects.toThrow(/503/);
+    now = 15 * 60_000;
+    expect(await engine.checkForUpdatesIfDue()).toBe(true);
+    finishScheduledCheck({ kind: "checked" });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Update available")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /Loadout couldn't check for updates: .*503/
+    );
+  });
+
   it("refreshes a stale Library without reporting success when there was nothing to check", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
@@ -115,7 +149,9 @@ describe("Library updates", () => {
     sandbox.github.publish(repository, { files: revised });
     await engine.checkForUpdatesIfDue();
     finishScheduledCheck({ kind: "checked" });
+    await nextTick();
     expect(dialog).toBeVisible();
+    expect(screen.queryByText(/Checking for updates/)).toBeNull();
     expect(screen.queryByText("Update available")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Update available")).toBeVisible();
@@ -145,20 +181,11 @@ describe("Library updates", () => {
   it("allows local toggles while the Source is still responding", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, []);
-    const engine = sandbox.launchEngine();
-    let finish!: () => void;
-    const checking = new Promise<void>((resolve) => {
-      finish = resolve;
-    });
+    const branch = delayBranchResponse(sandbox);
     const user = userEvent.setup();
-    renderLoadout({
-      ...engine,
-      async checkForUpdates() {
-        await checking;
-        return { kind: "completed" };
-      },
-    });
+    renderLoadout(sandbox.launchEngine());
     await check(user);
+    await branch.started;
     expect(screen.getByRole("status")).toHaveTextContent(
       "Checking for updates"
     );
@@ -167,7 +194,7 @@ describe("Library updates", () => {
     expect(
       await screen.findByRole("switch", { name: "Cursor", checked: true })
     ).toBeEnabled();
-    finish();
+    branch.release();
     expect(await screen.findByText("All Skills are up to date.")).toBeVisible();
     expect(screen.getByRole("switch", { name: "Cursor" })).toBeChecked();
   });

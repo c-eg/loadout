@@ -14,6 +14,15 @@ import type { LastCheck, UpdateHistoryFile } from "./update-history-file";
 const retryDelayMs = 15 * 60_000;
 const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 
+type CheckTrigger = "manual" | "scheduled";
+type CheckState =
+  | { kind: "idle" }
+  | {
+      kind: "running";
+      hasManualCaller: boolean;
+      result: Promise<CheckTrigger | "skipped">;
+    };
+
 function checkIsDue(
   frequency: UpdateSettings["frequency"],
   lastCheck: LastCheck | undefined,
@@ -38,8 +47,7 @@ export async function createLibraryUpdates(
   const saved = await history.read();
   let lastCheck = saved.lastCheck;
   const checked = saved.checked;
-  let running: Promise<"skipped" | "manual" | "scheduled"> | undefined;
-  let manual = false;
+  let state: CheckState = { kind: "idle" };
 
   function resultFor({ name, source }: ManagedSkill) {
     const entry = checked.get(name);
@@ -68,60 +76,71 @@ export async function createLibraryUpdates(
     return update;
   }
 
+  async function runCheck(
+    trigger: CheckTrigger,
+    autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
+  ): Promise<CheckTrigger | "skipped"> {
+    const { frequency, autoApplyUpdates } = await getSettings();
+    const due =
+      trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
+    // A click while reading preferences still counts when the timer isn't due.
+    const requestedManually = state.kind === "running" && state.hasManualCaller;
+    if (!due && !requestedManually) return "skipped";
+    const check = adapter.createUpdateCheck();
+    const skills = (await manifest.read()).listSkills();
+    if (!skills.length) return "skipped";
+    const available: SkillUpdateRequest[] = [];
+    for (const skill of skills) {
+      try {
+        const result = await check(skill.source);
+        if (result) {
+          checked.set(skill.name, { installed: skill.source, result });
+          available.push({
+            skillName: skill.name,
+            commitSha: result.commitSha,
+          });
+        } else checked.delete(skill.name);
+      } catch (error) {
+        if (!(error instanceof SourceUnavailableError)) {
+          lastCheck = { at: now(), outcome: "retry" };
+          throw error;
+        }
+        unavailable(skill, error);
+      }
+    }
+    let outcome: LastCheck["outcome"] = "retry";
+    try {
+      if (autoApplyUpdates && available.length) await autoApply(available);
+      if (skills.some((skill) => resultFor(skill)?.kind !== "unavailable")) {
+        outcome = "completed";
+      }
+    } finally {
+      lastCheck = { at: now(), outcome };
+      await history.save(lastCheck, checked);
+    }
+    return due ? "scheduled" : "manual";
+  }
+
   return {
     isChecking() {
-      return running !== undefined;
+      return state.kind === "running";
     },
     async check(
-      trigger: "manual" | "scheduled",
+      trigger: CheckTrigger,
       autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
     ) {
-      if (trigger === "manual") manual = true;
-      running ??= (async () => {
-        const { frequency, autoApplyUpdates } = await getSettings();
-        const due =
-          trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
-        if (!manual && !due) return "skipped";
-        const check = adapter.createUpdateCheck();
-        const skills = (await manifest.read()).listSkills();
-        if (!skills.length) return "skipped";
-        const available: SkillUpdateRequest[] = [];
-        for (const skill of skills) {
-          try {
-            const result = await check(skill.source);
-            if (result) {
-              checked.set(skill.name, { installed: skill.source, result });
-              available.push({
-                skillName: skill.name,
-                commitSha: result.commitSha,
-              });
-            } else checked.delete(skill.name);
-          } catch (error) {
-            if (!(error instanceof SourceUnavailableError)) {
-              lastCheck = { at: now(), outcome: "retry" };
-              throw error;
-            }
-            unavailable(skill, error);
-          }
-        }
-        let outcome: LastCheck["outcome"] = "retry";
-        try {
-          if (autoApplyUpdates && available.length) await autoApply(available);
-          if (
-            skills.some((skill) => resultFor(skill)?.kind !== "unavailable")
-          ) {
-            outcome = "completed";
-          }
-        } finally {
-          lastCheck = { at: now(), outcome };
-          await history.save(lastCheck, checked);
-        }
-        return due ? "scheduled" : "manual";
-      })().finally(() => {
-        running = undefined;
-        manual = false;
-      });
-      const result = await running;
+      if (state.kind === "idle") {
+        state = {
+          kind: "running",
+          hasManualCaller: trigger === "manual",
+          result: runCheck(trigger, autoApply).finally(() => {
+            state = { kind: "idle" };
+          }),
+        };
+      } else if (trigger === "manual") {
+        state.hasManualCaller = true;
+      }
+      const result = await state.result;
       return trigger === "scheduled"
         ? result === "scheduled"
         : result !== "skipped";

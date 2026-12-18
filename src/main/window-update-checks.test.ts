@@ -13,20 +13,27 @@ import { registerWindowUpdateChecks } from "./window-update-checks";
 vi.mock("electron", () => ({ powerMonitor: new EventEmitter() }));
 const sandbox = useCoreSandbox();
 
-it("leaves feedback to a manual caller joining coincident focus and wake checks", async () => {
-  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
-  const branch = delayBranchResponse(sandbox);
-  const engine = sandbox.launchEngine();
+function testWindow() {
   const send = vi.fn<(channel: string, result: unknown) => void>();
   const webContents = Object.assign(new EventEmitter(), {
     send,
     isDestroyed: () => false,
   });
   const window = Object.assign(new EventEmitter(), { webContents });
-  const checkForUpdates = registerWindowUpdateChecks(
-    window as unknown as BrowserWindow,
-    engine
-  );
+  return { window: window as unknown as BrowserWindow, send };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  powerMonitor.removeAllListeners();
+});
+
+it("leaves feedback to a manual caller joining coincident focus and wake checks", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const branch = delayBranchResponse(sandbox);
+  const engine = sandbox.launchEngine();
+  const { window, send } = testWindow();
+  const checkForUpdates = registerWindowUpdateChecks(window, engine);
   window.emit("focus");
   powerMonitor.emit("resume");
   await branch.started;
@@ -37,24 +44,14 @@ it("leaves feedback to a manual caller joining coincident focus and wake checks"
   expect(send).not.toHaveBeenCalled();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
-  powerMonitor.removeAllListeners();
-});
-
 it("checks periodically while open and stops polling and responding to wake after close", async () => {
   vi.useFakeTimers();
-  const send = vi.fn<(channel: string, result: unknown) => void>();
-  const webContents = Object.assign(new EventEmitter(), {
-    send,
-    isDestroyed: () => false,
-  });
-  const window = Object.assign(new EventEmitter(), { webContents });
+  const { window, send } = testWindow();
   const checkForUpdatesIfDue = vi
     .fn<() => Promise<boolean>>()
     .mockResolvedValueOnce(false)
     .mockResolvedValue(true);
-  registerWindowUpdateChecks(window as unknown as BrowserWindow, {
+  registerWindowUpdateChecks(window, {
     checkForUpdatesIfDue,
     checkForUpdates: vi.fn<CoreEngine["checkForUpdates"]>(),
   });

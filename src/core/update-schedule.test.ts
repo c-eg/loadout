@@ -31,7 +31,14 @@ it.each(["manual", "scheduled"])(
     const scheduled = engine.checkForUpdatesIfDue();
     now = minute;
     branch.release();
-    await Promise.all([checking, manual, duplicate, scheduled]);
+    const [, result, repeated] = await Promise.all([
+      checking,
+      manual,
+      duplicate,
+      scheduled,
+    ]);
+    expect(result).toEqual({ kind: "completed" });
+    expect(repeated).toEqual({ kind: "completed" });
     // One scan and one verification of the Source before download.
     expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
     expect(
@@ -386,7 +393,7 @@ it.each([
     let now = 0;
     const engine = sandbox.launchEngine(undefined, () => now);
     await engine.setUpdateSettings({ frequency, autoApplyUpdates: false });
-    await engine.checkForUpdatesIfDue();
+    await engine.checkForUpdates();
     const { commitSha } = sandbox.github.publish(repository, {
       files: revised,
     });
