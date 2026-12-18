@@ -838,8 +838,14 @@ export function createCoreEngine({
       return !!(await sourceAdapter.createUpdateCheck()(source));
     },
 
+    async getUpdateCheckState() {
+      return (await libraryUpdates).isChecking()
+        ? { kind: "running" }
+        : { kind: "idle" };
+    },
     async checkForUpdates() {
-      await (await libraryUpdates).check("manual", autoApply);
+      const checked = await (await libraryUpdates).check("manual", autoApply);
+      return checked ? { kind: "completed" } : { kind: "skipped" };
     },
     async checkForUpdatesIfDue() {
       return (await libraryUpdates).check("scheduled", autoApply);

@@ -1,7 +1,10 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within, waitFor } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
-import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import {
+  delayBranchResponse,
+  useCoreSandbox,
+} from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
   pdfToolsFiles,
@@ -25,6 +28,62 @@ async function check(user: UserEvent) {
 }
 
 describe("Library updates", () => {
+  it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const initial = sandbox.github.branchRequests.length;
+    const branch = delayBranchResponse(sandbox);
+    const engine = sandbox.launchEngine();
+    const user = userEvent.setup();
+    renderLoadout(engine);
+    const row = await expandManagedSkillRow("pdf-tools");
+    const scheduled = engine.checkForUpdatesIfDue();
+    await branch.started;
+    await check(user);
+    const remove = within(row).getByRole("button", {
+      name: "Remove from Library",
+    });
+    await user.click(remove);
+    const dialog = await screen.findByRole("alertdialog");
+    branch.release();
+    await scheduled;
+    expect(dialog).toBeVisible();
+    expect(screen.queryByText("All Skills are up to date.")).toBeNull();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "All Skills are up to date."
+    );
+    expect(remove).toHaveFocus();
+    expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
+  });
+
+  it("shows the shared failure once as a manual check error", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const branch = delayBranchResponse(sandbox);
+    sandbox.github.simulateRateLimit();
+    const engine = sandbox.launchEngine();
+    renderLoadout(engine);
+    const scheduled = engine.checkForUpdatesIfDue();
+    await branch.started;
+    await check(userEvent.setup());
+    branch.release();
+    await expect(scheduled).rejects.toThrow(/rate limit/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Loadout couldn't check for updates: .*rate limit/
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("refreshes a stale Library without reporting success when there was nothing to check", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    renderLoadout(engine);
+    await findManagedSkillRow("pdf-tools");
+    await engine.removeSkillFromLibrary("pdf-tools");
+    await check(userEvent.setup());
+    expect(await screen.findByText("Your Library is empty")).toBeVisible();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
   it("updates a collapsed Skill without expanding its details", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     sandbox.github.publish(repository, { files: revised });
@@ -92,7 +151,13 @@ describe("Library updates", () => {
       finish = resolve;
     });
     const user = userEvent.setup();
-    renderLoadout({ ...engine, checkForUpdates: () => checking });
+    renderLoadout({
+      ...engine,
+      async checkForUpdates() {
+        await checking;
+        return { kind: "completed" };
+      },
+    });
     await check(user);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Checking for updates"

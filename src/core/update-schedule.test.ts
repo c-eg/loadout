@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import { delayBranchResponse, useCoreSandbox } from "./testing/core-sandbox";
 import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
@@ -10,6 +10,87 @@ const repository = "acme/tools";
 const revised = { ...pdfToolsFiles, guide: "new" };
 const hour = 3_600_000;
 const minute = 60_000;
+
+it.each(["manual", "scheduled"])(
+  "scans and auto-applies once when %s starts first and both triggers repeat",
+  async (first) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    const initial = sandbox.github.branchRequests.length;
+    const branch = delayBranchResponse(sandbox);
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
+    await engine.setUpdateSettings({ frequency: "6h", autoApplyUpdates: true });
+    const checking =
+      first === "manual"
+        ? engine.checkForUpdates()
+        : engine.checkForUpdatesIfDue();
+    await branch.started;
+    const manual = engine.checkForUpdates();
+    const duplicate = engine.checkForUpdates();
+    const scheduled = engine.checkForUpdatesIfDue();
+    now = minute;
+    branch.release();
+    await Promise.all([checking, manual, duplicate, scheduled]);
+    // One scan and one verification of the Source before download.
+    expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(revised);
+    now += 6 * hour - 1;
+    expect(await engine.checkForUpdatesIfDue()).toBe(false);
+    now++;
+    expect(await engine.checkForUpdatesIfDue()).toBe(true);
+    expect(sandbox.github.branchRequests).toHaveLength(initial + 3);
+  }
+);
+
+it("shares a scheduled failure with manual callers and releases the check for the next retry", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  sandbox.github.publish(repository, { files: revised });
+  let now = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) =>
+    now === 0 && url.includes("/git/trees/")
+      ? Promise.resolve(new Response(null, { status: 503 }))
+      : request(url, init);
+  const branch = delayBranchResponse(sandbox);
+  const initial = sandbox.github.branchRequests.length;
+  const engine = sandbox.launchEngine(undefined, () => now);
+  const scheduled = engine.checkForUpdatesIfDue();
+  await branch.started;
+  const manual = engine.checkForUpdates();
+  const duplicate = engine.checkForUpdates();
+  branch.release();
+  await Promise.all(
+    [scheduled, manual, duplicate].map(async (check) => {
+      await expect(check).rejects.toThrow(/503/);
+    })
+  );
+  expect(await engine.getUpdateCheckState()).toEqual({ kind: "idle" });
+  expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
+  expect((await engine.listLibrarySkills())[0]?.update).toBeUndefined();
+  now = 15 * minute - 1;
+  expect(await engine.checkForUpdatesIfDue()).toBe(false);
+  now++;
+  expect(await engine.checkForUpdatesIfDue()).toBe(true);
+  expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
+  expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
+});
+
+it("honours a simultaneous manual request when a scheduled trigger is disabled", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  const engine = sandbox.launchEngine();
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: false,
+  });
+  const initial = sandbox.github.branchRequests.length;
+  const scheduled = engine.checkForUpdatesIfDue();
+  expect(await engine.checkForUpdates()).toEqual({ kind: "completed" });
+  expect(await scheduled).toBe(false);
+  expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
+});
 
 it("keeps warnings across restart but retries when every Source was unavailable", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);

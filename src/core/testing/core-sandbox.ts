@@ -75,6 +75,27 @@ export async function previewOnlySkill(
   return skill;
 }
 
+export function delayBranchResponse(sandbox: CoreSandbox) {
+  let release!: () => void;
+  let signal!: () => void;
+  const started = new Promise<void>((resolve) => {
+    signal = resolve;
+  });
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    const response = await request(url, init);
+    if (url.includes("/branches/")) {
+      signal();
+      await waiting;
+    }
+    return response;
+  };
+  return { started, release };
+}
+
 export function useCoreSandbox(): CoreSandbox {
   let rootDir = "";
   let github: FakeGitHub | undefined;

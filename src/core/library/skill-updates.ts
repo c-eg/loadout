@@ -1,5 +1,4 @@
 import type { LibrarySkill, SkillUpdateRequest, UpdateSettings } from "../api";
-import { createSerialQueue } from "../serial-queue";
 import { downloadSkill } from "../sources/download-skill";
 import {
   SourceUnavailableError,
@@ -39,7 +38,8 @@ export async function createLibraryUpdates(
   const saved = await history.read();
   let lastCheck = saved.lastCheck;
   const checked = saved.checked;
-  const runChecksSerially = createSerialQueue();
+  let running: Promise<"skipped" | "manual" | "scheduled"> | undefined;
+  let manual = false;
 
   function resultFor({ name, source }: ManagedSkill) {
     const entry = checked.get(name);
@@ -69,17 +69,22 @@ export async function createLibraryUpdates(
   }
 
   return {
-    check(
+    isChecking() {
+      return running !== undefined;
+    },
+    async check(
       trigger: "manual" | "scheduled",
       autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
     ) {
-      return runChecksSerially(async () => {
+      if (trigger === "manual") manual = true;
+      running ??= (async () => {
         const { frequency, autoApplyUpdates } = await getSettings();
-        if (trigger === "scheduled" && !checkIsDue(frequency, lastCheck, now()))
-          return false;
+        const due =
+          trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
+        if (!manual && !due) return "skipped";
         const check = adapter.createUpdateCheck();
         const skills = (await manifest.read()).listSkills();
-        if (!skills.length) return false;
+        if (!skills.length) return "skipped";
         const available: SkillUpdateRequest[] = [];
         for (const skill of skills) {
           try {
@@ -111,8 +116,15 @@ export async function createLibraryUpdates(
           lastCheck = { at: now(), outcome };
           await history.save(lastCheck, checked);
         }
-        return true;
+        return due ? "scheduled" : "manual";
+      })().finally(() => {
+        running = undefined;
+        manual = false;
       });
+      const result = await running;
+      return trigger === "scheduled"
+        ? result === "scheduled"
+        : result !== "skipped";
     },
     summary(skill: ManagedSkill): LibrarySkill["update"] {
       const result = resultFor(skill);

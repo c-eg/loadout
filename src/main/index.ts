@@ -166,6 +166,7 @@ function createMainWindow(
 
   registerLoadoutBridgeHandlers(contents, rendererUrl, {
     ...engine,
+    checkForUpdates: registerWindowUpdateChecks(window, engine),
     async copyGitHubCode() {
       clipboard.writeText(await pendingCode());
     },
@@ -175,7 +176,6 @@ function createMainWindow(
     },
   });
 
-  registerWindowUpdateChecks(window, engine);
   window.once("closed", () => {
     void engine.cancelGitHubSignIn();
   });

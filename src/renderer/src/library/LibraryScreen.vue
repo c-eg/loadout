@@ -246,8 +246,11 @@ async function checkForUpdates() {
   settle(noFeedback);
   updateCheck.value = { kind: "checking" };
   try {
-    await bridge.checkForUpdates();
-    updateCheck.value = { kind: "finished", feedback: { kind: "checked" } };
+    const result = await bridge.checkForUpdates();
+    updateCheck.value = {
+      kind: "finished",
+      feedback: result.kind === "completed" ? { kind: "checked" } : noFeedback,
+    };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
