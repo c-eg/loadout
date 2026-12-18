@@ -79,34 +79,95 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
   return { user, engine, scheduled, finishScheduledCheck, dialog, remove };
 }
 
+async function interruptMixedCheck() {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  await sandbox.installSkill("acme/slides", slidesFiles, []);
+  await sandbox.installSkill(
+    "acme/zed",
+    { "SKILL.md": skillMarkdown("name: zed\ndescription: Last.") },
+    []
+  );
+  const { commitSha } = sandbox.github.publish(repository, {
+    files: revised,
+  });
+  sandbox.github.publish("acme/slides", {
+    files: slidesFiles,
+    private: true,
+  });
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    if (url.includes("/zed/branches/")) throw new Error("Offline");
+    return request(url, init);
+  };
+  vi.useFakeTimers({ toFake: ["Date"] });
+  return {
+    commitSha,
+    reconnect: () => {
+      sandbox.account.request = request;
+    },
+  };
+}
+
 describe("Library updates", () => {
-  it("keeps inspection and Retry together when an interrupted check has mixed results", async () => {
-    await sandbox.installSkill(repository, pdfToolsFiles, []);
-    await sandbox.installSkill("acme/slides", slidesFiles, []);
-    await sandbox.installSkill(
-      "acme/zed",
-      { "SKILL.md": skillMarkdown("name: zed\ndescription: Last.") },
-      []
-    );
-    sandbox.github.publish(repository, { files: revised });
-    sandbox.github.publish("acme/slides", {
-      files: slidesFiles,
-      private: true,
+  it("reconciles a visible interruption after a manual Update and removal during a delayed refresh", async () => {
+    const { commitSha } = await interruptMixedCheck();
+    const engine = sandbox.launchEngine();
+    const captured = gate();
+    const pending = gate();
+    let delay = false;
+    renderLoadout({
+      ...engine,
+      async getUpdateCheckState() {
+        const state = await engine.getUpdateCheckState();
+        if (delay) {
+          delay = false;
+          captured.release();
+          await pending.waiting;
+        }
+        return state;
+      },
     });
-    const { request } = sandbox.account;
-    let offline = true;
-    sandbox.account.request = async (url, init) => {
-      if (offline && url.includes("/zed/branches/")) throw new Error("Offline");
-      return request(url, init);
-    };
-    vi.useFakeTimers({ toFake: ["Date"] });
+    const user = userEvent.setup();
+    await check(user);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/1 update available.*1 Source unavailable/);
+    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    await fireEvent.focus(window);
+    await waitFor(() =>
+      expect(alert).not.toHaveTextContent(/update available/)
+    );
+    const row = await expandManagedSkillRow("slides");
+    delay = true;
+    await fireEvent.focus(window);
+    await captured.waiting;
+    await user.click(
+      within(row).getByRole("button", { name: "Remove from Library" })
+    );
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Remove from Library",
+      })
+    );
+    await waitFor(() =>
+      expect(alert).toHaveTextContent("Checked 1 of 2 Skills")
+    );
+    pending.release();
+    await nextTick();
+    expect(alert).not.toHaveTextContent(/Source unavailable/);
+    expect(
+      screen.queryByRole("button", { name: "View affected Skills" })
+    ).toBeNull();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeDisabled();
+  });
+  it("keeps inspection and Retry together when an interrupted check has mixed results", async () => {
+    const { reconnect } = await interruptMixedCheck();
     const first = renderLoadout(sandbox.launchEngine());
     await check(userEvent.setup());
     const message =
       /Checked 1 of 3 Skills.*1 update available.*1 Source unavailable.*retry at/i;
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     first.unmount();
-    offline = false;
+    reconnect();
     renderLoadout(sandbox.launchEngine());
     await findManagedSkillRow("slides");
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
