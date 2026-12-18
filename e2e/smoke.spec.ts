@@ -84,8 +84,14 @@ function signInEnvironment() {
 }
 
 test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
-  const { env, oldProfile, original, realSkills, before, modified } =
-    await seedEarlierProfile(sandbox, github, isolatedEnvironment());
+  const {
+    env,
+    oldProfile,
+    oldProfileFiles,
+    realSkills,
+    initialTargetFiles,
+    modified,
+  } = await seedEarlierProfile(sandbox, github, isolatedEnvironment());
   github.publish("acme/slides", { files: slidesFiles });
 
   const first = await launchLoadout(env);
@@ -102,7 +108,7 @@ test("isolates development installs from an earlier profile and real Targets unt
   expect(await filesIn(join(sandboxSkills, "pdf-tools"))).toEqual(
     pdfToolsFiles
   );
-  expect(await filesIn(realSkills)).toEqual(before);
+  expect(await filesIn(realSkills)).toEqual(initialTargetFiles);
 
   const second = await launchLoadout({ ...env, LOADOUT_REAL_TARGETS: "1" });
   const optedIn = await second.firstWindow();
@@ -116,11 +122,11 @@ test("isolates development installs from an earlier profile and real Targets unt
     ...pdfToolsLocalChange,
   });
   expect(await readdir(sandboxSkills)).toEqual(["pdf-tools"]);
-  expect(await filesIn(oldProfile)).toEqual(original);
+  expect(await filesIn(oldProfile)).toEqual(oldProfileFiles);
 });
 
 test("the packaged profile starts fresh and leaves earlier copies Unmanaged regardless of the development override", async () => {
-  const { env, oldProfile, original, realSkills, before } =
+  const { env, oldProfile, oldProfileFiles, realSkills, initialTargetFiles } =
     await seedEarlierProfile(sandbox, github, isolatedEnvironment());
   env.LOADOUT_REAL_TARGETS = "0";
   const development = await launchLoadout(env);
@@ -160,8 +166,8 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
     restarted.getByRole("switch", { name: "Enable Claude Code" })
   ).toBeChecked();
   await reopened.close();
-  expect(await filesIn(realSkills)).toEqual(before);
-  expect(await filesIn(oldProfile)).toEqual(original);
+  expect(await filesIn(realSkills)).toEqual(initialTargetFiles);
+  expect(await filesIn(oldProfile)).toEqual(oldProfileFiles);
 });
 
 test("refuses Linux basic_text storage before requesting a GitHub code", async () => {

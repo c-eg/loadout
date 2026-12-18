@@ -13,7 +13,7 @@
     "package:dir": "pnpm build && electron-builder --dir --publish never",
     "package:mac": "pnpm build && electron-builder --mac dmg --universal --publish never",
     "test:packaged": "playwright test -c playwright.packaged.config.ts packaged.ts",
-    "test:mac": "pnpm package:mac --config.extraMetadata.version=0.0.0 --config.directories.output=dist/upgrade-from && playwright test -c playwright.packaged.config.ts macos.ts",
+    "test:mac": "playwright test -c playwright.packaged.config.ts macos.ts",
     "start": "node scripts/run-electron-vite.mjs preview",
     "lint": "oxlint --deny-warnings",
     "format": "prettier --ignore-unknown --write .",

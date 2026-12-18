@@ -15,6 +15,7 @@ import {
 import {
   expectFreshProfile,
   fixtureEngine,
+  installFixtureSkill,
   seedEarlierProfile,
 } from "./profiles";
 
@@ -33,7 +34,7 @@ export async function prepareUpgrade(
 ) {
   const github = await startFakeGitHub();
   try {
-    const { env, oldProfile, original, realSkills, before } =
+    const { env, oldProfile, oldProfileFiles, realSkills, initialTargetFiles } =
       await seedEarlierProfile(sandbox, github);
     const desktop = join(sandbox.root, "Loadout Desktop");
     const first = await launch(env);
@@ -44,8 +45,8 @@ export async function prepareUpgrade(
     await openSettings(page);
     await setAppearance(page, "light");
     await first.close();
-    expect(await filesIn(realSkills)).toEqual(before);
-    expect(await filesIn(oldProfile)).toEqual(original);
+    expect(await filesIn(realSkills)).toEqual(initialTargetFiles);
+    expect(await filesIn(oldProfile)).toEqual(oldProfileFiles);
 
     // Only the offline fixture talks to fake GitHub. The installed app
     // ignores endpoint overrides and uses the profile written by the engine.
@@ -54,10 +55,12 @@ export async function prepareUpgrade(
       frequency: "manual",
       autoApplyUpdates: false,
     });
-    github.publish("acme/slides", { files: slidesFiles });
-    const { skills } = await engine.previewSource("acme/slides");
-    const source = skills[0]!.source;
-    await engine.installSkills([{ source, targetIds: ["claude-code"] }]);
+    const source = await installFixtureSkill(
+      engine,
+      github,
+      "acme/slides",
+      slidesFiles
+    );
     await writeFile(
       join(realSkills, "slides", "SKILL.md"),
       slidesFiles["SKILL.md"] + "Local edit\n"
@@ -96,7 +99,7 @@ export async function prepareUpgrade(
         slidesFiles
       );
       expect(await filesIn(realSkills)).toEqual(targetFiles);
-      expect(await filesIn(oldProfile)).toEqual(original);
+      expect(await filesIn(oldProfile)).toEqual(oldProfileFiles);
     };
   } finally {
     await github.close();

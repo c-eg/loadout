@@ -50,7 +50,7 @@ pnpm package:mac
 pnpm test:mac
 ```
 
-The only download is `dist/Loadout-<version>-macOS-universal.dmg`. Collect the top-level DMG only. The test builds a second local version (`0.0.0` from the same checkout) under `dist/upgrade-from/`. Neither command publishes anything.
+The only download is `dist/Loadout-<version>-macOS-universal.dmg`. The test builds a second local version (`0.0.0` from the same checkout) in a disposable directory. Neither command publishes anything.
 
 The test mounts each image read-only, checks the Applications shortcut, copies Loadout into a temporary home's Applications folder and ejects the image before launch. It checks the bundle ID, version, icon, signature integrity and both `arm64` and `x86_64` slices of the launcher and Electron framework. Playwright runs the [shared smoke](#automated-smoke) on the installed candidate. Only the host architecture runs.
 

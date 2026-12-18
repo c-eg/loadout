@@ -1,7 +1,11 @@
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type ElectronApplication } from "@playwright/test";
-import { createCoreEngine, createGitHubConnection } from "../src/core";
+import {
+  createCoreEngine,
+  createGitHubConnection,
+  type CoreEngine,
+} from "../src/core";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
 import { filesIn } from "../src/core/testing/folder-files";
 import {
@@ -26,6 +30,20 @@ export function fixtureEngine(
   });
 }
 
+export async function installFixtureSkill(
+  engine: CoreEngine,
+  github: FakeGitHub,
+  repository: string,
+  files: Record<string, string>
+) {
+  github.publish(repository, { files });
+  const { skills } = await engine.previewSource(repository);
+  expect(skills).toHaveLength(1);
+  const source = skills[0]!.source;
+  await engine.installSkills([{ source, targetIds: ["claude-code"] }]);
+  return source;
+}
+
 export async function seedEarlierProfile(
   sandbox: ElectronSandbox,
   github: FakeGitHub,
@@ -37,7 +55,6 @@ export async function seedEarlierProfile(
   const realSkills = join(realConfig, "skills");
   const modified = join(realSkills, "pdf-tools");
   await mkdir(realConfig);
-  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const env: Record<string, string> = {
     ...environment,
     CLAUDE_CONFIG_DIR: realConfig,
@@ -50,10 +67,7 @@ export async function seedEarlierProfile(
     frequency: "manual",
     autoApplyUpdates: true,
   });
-  const { skills } = await earlier.previewSource("acme/pdf-tools");
-  await earlier.installSkills([
-    { source: skills[0]!.source, targetIds: ["claude-code"] },
-  ]);
+  await installFixtureSkill(earlier, github, "acme/pdf-tools", pdfToolsFiles);
   await writeFile(
     join(modified, "reference", "forms.md"),
     pdfToolsLocalChange["reference/forms.md"]
@@ -62,9 +76,9 @@ export async function seedEarlierProfile(
   return {
     env,
     oldProfile,
-    original: await filesIn(oldProfile),
+    oldProfileFiles: await filesIn(oldProfile),
     realSkills,
-    before: await filesIn(realSkills),
+    initialTargetFiles: await filesIn(realSkills),
     modified,
   };
 }

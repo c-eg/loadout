@@ -57,17 +57,26 @@ async function installImage(root: string, output: string, release: string) {
 }
 
 test("upgrades and reinstalls universal Loadout from disk images", async () => {
-  test.setTimeout(300_000);
+  if (process.platform !== "darwin") {
+    throw new Error("Run the disk image checks on an isolated macOS desktop.");
+  }
+  test.setTimeout(600_000);
   const sandbox = await createElectronSandbox();
   const home = sandbox.homeDir;
   try {
     const baseline = "0.0.0";
     expect(metadata.version).not.toBe(baseline);
-    const { app, executable } = await installImage(
-      home,
-      "dist/upgrade-from",
-      baseline
+    const output = join(sandbox.root, "upgrade-from");
+    execFileSync(
+      "pnpm",
+      [
+        "package:mac",
+        `--config.extraMetadata.version=${baseline}`,
+        `--config.directories.output=${output}`,
+      ],
+      { stdio: "inherit" }
     );
+    const { app, executable } = await installImage(home, output, baseline);
     let expectedVersion = baseline;
     const expectPreserved = await prepareUpgrade(sandbox, async (env) => {
       const instance = await sandbox.launch({
