@@ -350,6 +350,10 @@ export async function launchCaptureSession(options = {}) {
 /**
  * Runs a capture callback inside a managed temp sandbox and always tears down
  * the Electron process and temp files.
+ * @template T
+ * @param {Parameters<typeof launchCaptureSession>[0]} options
+ * @param {(session: Awaited<ReturnType<typeof launchCaptureSession>>) => Promise<T>} run
+ * @returns {Promise<T>}
  */
 export async function withCaptureSession(options, run) {
   const session = await launchCaptureSession(options);

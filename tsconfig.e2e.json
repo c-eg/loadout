@@ -2,11 +2,16 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "allowJs": true,
+    "allowImportingTsExtensions": true
   },
   "include": [
     "e2e/**/*.ts",
     "src/renderer/src/env.d.ts",
+    "scripts/capture-screenshots.mjs",
+    "scripts/capture-options.ts",
+    "scripts/hidden-process.ts",
     "src/core/**/*.ts",
     "src/shared/**/*.ts",
     "src/main/headless-mode.ts",
