@@ -28,24 +28,30 @@ async function check(user: UserEvent) {
   );
 }
 
+async function joinCheckAndOpenConfirmation(now?: () => number) {
+  const branch = delayBranchResponse(sandbox);
+  const engine = sandbox.launchEngine(undefined, now);
+  const user = userEvent.setup();
+  const { finishScheduledCheck } = renderLoadout(engine);
+  const row = await expandManagedSkillRow("pdf-tools");
+  const scheduled = engine.checkForUpdatesIfDue();
+  await branch.started;
+  await check(user);
+  const remove = within(row).getByRole("button", {
+    name: "Remove from Library",
+  });
+  await user.click(remove);
+  const dialog = await screen.findByRole("alertdialog");
+  branch.release();
+  return { user, engine, scheduled, finishScheduledCheck, dialog, remove };
+}
+
 describe("Library updates", () => {
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const initial = sandbox.github.branchRequests.length;
-    const branch = delayBranchResponse(sandbox);
-    const engine = sandbox.launchEngine();
-    const user = userEvent.setup();
-    renderLoadout(engine);
-    const row = await expandManagedSkillRow("pdf-tools");
-    const scheduled = engine.checkForUpdatesIfDue();
-    await branch.started;
-    await check(user);
-    const remove = within(row).getByRole("button", {
-      name: "Remove from Library",
-    });
-    await user.click(remove);
-    const dialog = await screen.findByRole("alertdialog");
-    branch.release();
+    const { user, scheduled, dialog, remove } =
+      await joinCheckAndOpenConfirmation();
     await scheduled;
     expect(dialog).toBeVisible();
     expect(screen.queryByText("All Skills are up to date.")).toBeNull();
@@ -74,38 +80,70 @@ describe("Library updates", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("keeps a joined failure through a scheduled retry while confirmation stays open", async () => {
+  it("replaces a queued all-clear when the next scheduled check fails", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
-    sandbox.github.publish(repository, { files: revised });
     let now = 0;
-    const { request } = sandbox.account;
-    sandbox.account.request = (url, init) =>
-      now === 0
-        ? Promise.resolve(new Response(null, { status: 503 }))
-        : request(url, init);
-    const branch = delayBranchResponse(sandbox);
-    const engine = sandbox.launchEngine(undefined, () => now);
-    const user = userEvent.setup();
-    const { finishScheduledCheck } = renderLoadout(engine);
-    const row = await expandManagedSkillRow("pdf-tools");
-    const scheduled = engine.checkForUpdatesIfDue();
-    await branch.started;
-    await check(user);
-    await user.click(
-      within(row).getByRole("button", { name: "Remove from Library" })
-    );
-    const dialog = await screen.findByRole("alertdialog");
-    branch.release();
-    await expect(scheduled).rejects.toThrow(/503/);
-    now = 15 * 60_000;
-    expect(await engine.checkForUpdatesIfDue()).toBe(true);
-    finishScheduledCheck({ kind: "checked" });
+    const { user, engine, scheduled, finishScheduledCheck, dialog, remove } =
+      await joinCheckAndOpenConfirmation(() => now);
+    await scheduled;
+    now += 24 * 3_600_000;
+    sandbox.github.simulateRateLimit();
+    await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/rate limit/);
+    finishScheduledCheck({
+      kind: "error",
+      message: "GitHub's rate limit has been reached.",
+    });
+    await nextTick();
+    expect(dialog).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("Update available")).toBeVisible();
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      /Loadout couldn't check for updates: .*503/
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Automatic update check failed: GitHub's rate limit has been reached."
     );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(remove).toHaveFocus();
   });
+
+  it.each([
+    { changed: false, expected: "All Skills are up to date.", statuses: 1 },
+    { changed: true, expected: "Update available", statuses: 0 },
+  ])(
+    "shows only '$expected' after scheduled retries behind a confirmation",
+    async ({ changed, expected, statuses }) => {
+      await sandbox.installSkill(repository, pdfToolsFiles, []);
+      let now = 0;
+      const retry = 15 * 60_000;
+      const { request } = sandbox.account;
+      let branches = 0;
+      sandbox.account.request = (url, init) => {
+        if (url.includes("/branches/")) {
+          branches++;
+          if (now < 2 * retry)
+            return Promise.resolve(new Response(null, { status: 503 }));
+        }
+        return request(url, init);
+      };
+      const { user, engine, scheduled, finishScheduledCheck, dialog, remove } =
+        await joinCheckAndOpenConfirmation(() => now);
+      await expect(scheduled).rejects.toThrow(/503/);
+      now += retry;
+      await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/503/);
+      finishScheduledCheck({ kind: "error", message: "HTTP 503" });
+      await nextTick();
+      expect(dialog).toBeVisible();
+      expect(screen.queryByRole("alert")).toBeNull();
+      if (changed) sandbox.github.publish(repository, { files: revised });
+      now += retry;
+      expect(await engine.checkForUpdatesIfDue()).toBe(true);
+      finishScheduledCheck({ kind: "checked" });
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      expect(await screen.findByText(expected)).toBeVisible();
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.queryAllByRole("status")).toHaveLength(statuses);
+      expect(remove).toHaveFocus();
+      expect(branches).toBe(3);
+    }
+  );
 
   it("refreshes a stale Library without reporting success when there was nothing to check", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);

@@ -42,7 +42,7 @@ type Feedback =
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking" }
-  | { kind: "finished"; trigger: "manual" | "scheduled"; feedback: Feedback };
+  | { kind: "finished"; manualPending: boolean; error?: string };
 
 type PendingChoice =
   | {
@@ -249,40 +249,29 @@ async function checkForUpdates() {
     const result = await bridge.checkForUpdates();
     updateCheck.value = {
       kind: "finished",
-      trigger: "manual",
-      feedback: result.kind === "completed" ? { kind: "checked" } : noFeedback,
+      manualPending: result.kind === "completed",
     };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
-      trigger: "manual",
-      feedback: {
-        kind: "error",
-        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
-      },
+      manualPending: true,
+      error: `Loadout couldn't check for updates: ${messageOf(error)}`,
     };
   }
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A dialog may stay open through a retry. The pending manual refresh
-  // will pick up the latest Library contents without losing its feedback.
+  // A confirmation can span several retries. Show the latest result once,
+  // keeping a success visible only if a manual caller is still waiting.
   const pending = updateCheck.value;
-  if (
-    pending.kind === "checking" ||
-    (pending.kind === "finished" && pending.trigger === "manual")
-  )
-    return;
+  if (pending.kind === "checking") return;
   updateCheck.value = {
     kind: "finished",
-    trigger: "scheduled",
-    feedback:
+    manualPending: pending.kind === "finished" && pending.manualPending,
+    error:
       result.kind === "error"
-        ? {
-            kind: "error",
-            message: `Automatic update check failed: ${result.message}`,
-          }
-        : noFeedback,
+        ? `Automatic update check failed: ${result.message}`
+        : undefined,
   };
 });
 onUnmounted(unsubscribe);
@@ -298,7 +287,10 @@ watchEffect(() => {
     return;
   updateCheck.value = { kind: "idle" };
   state.value = { ...state.value, activity: { kind: "working" } };
-  void loadLibrary(check.feedback);
+  let feedback: Feedback = noFeedback;
+  if (check.error) feedback = { kind: "error", message: check.error };
+  else if (check.manualPending) feedback = { kind: "checked" };
+  void loadLibrary(feedback);
 });
 
 async function openSkillLink(
