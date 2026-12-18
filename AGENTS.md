@@ -1,7 +1,9 @@
 ## Repo references
 
 - **`SKILL.md` format, frontmatter validation, or provider extensions**: read `docs/research/skill-format-and-deviations.md`.
-- **Target config directories, tool-owned folders, precedence, `.agents/skills`, or OS symlinks/junctions**: read `docs/research/provider-paths-and-symlinks.md` (and `docs/research/gemini-cli-vs-antigravity-detection.md` for `~/.gemini/` disambiguation).
+- **Target config directories, tool-owned folders, precedence or `.agents/skills`**: read only `## 1.` of `docs/research/provider-paths-and-symlinks.md`.
+- **OS symlinks/junctions or filesystem differences**: read only `## 2.` of `docs/research/provider-paths-and-symlinks.md`.
+- **`~/.gemini/` disambiguation (Gemini CLI vs Antigravity)**: read only `## 4.` of `docs/research/gemini-cli-vs-antigravity-detection.md`.
 - **Build, CI, Windows file locks, headless Electron or worktree review base** — see `docs/agents/build-and-ci.md`.
 - **Test seams, fixtures or UI review** — see `docs/agents/testing.md`.
 - **Pull requests with visible changes** — upload screenshots as GitHub attachments and embed them under Evidence in the PR description. Never commit PR-only images. See `docs/agents/screenshots.md` for capture and uploads from Markdown-only tools. Skip screenshots for nonvisual changes.
