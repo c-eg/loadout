@@ -574,13 +574,13 @@ export function createCoreEngine({
   ) {
     const updates = await libraryUpdates;
     const downloads = await updates.download(requests, mode);
-    if (!downloads.length) return;
-    await runChangesSerially(async () => {
+    if (!downloads.length) return 0;
+    return runChangesSerially(async () => {
       if (
         mode === "automatic" &&
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
-        return;
+        return 0;
       const snapshot = await writableLibrarySnapshot();
       const current = snapshot.manifest;
       const targets = await listEnabledTargets(snapshot);
@@ -629,6 +629,7 @@ export function createCoreEngine({
       }
       await placeCopies(copies, () => libraryManifest.saveSkills(skills));
       for (const skill of skills) updates.forget(skill.name);
+      return skills.length;
     });
   }
 
@@ -844,8 +845,7 @@ export function createCoreEngine({
         : { kind: "idle" };
     },
     async checkForUpdates() {
-      const checked = await (await libraryUpdates).check("manual", autoApply);
-      return checked ? { kind: "completed" } : { kind: "skipped" };
+      return (await libraryUpdates).check("manual", autoApply);
     },
     async checkForUpdatesIfDue() {
       return (await libraryUpdates).check("scheduled", autoApply);
@@ -866,7 +866,9 @@ export function createCoreEngine({
       await openExternal(compareUrl);
     },
 
-    updateSkills: (requests) => applyUpdates(requests, "manual"),
+    async updateSkills(requests) {
+      await applyUpdates(requests, "manual");
+    },
 
     listLibrarySkills() {
       return runChangesSerially(async () => {

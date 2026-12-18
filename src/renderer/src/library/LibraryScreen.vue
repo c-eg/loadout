@@ -10,11 +10,13 @@ import {
 import { messageOf } from "../../../shared/error-message";
 import type {
   ActiveTarget,
+  CompletedUpdateCheck,
   LibrarySkill,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
   UnmanagedSkill,
+  UpdateCheckResult,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
@@ -40,12 +42,14 @@ interface LibraryOverview {
 type Feedback =
   { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
 
-type SourceSnapshot = Map<string, LibrarySkill["source"]>;
-
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking"; showProgress: boolean }
-  | { kind: "finished"; manualSources?: SourceSnapshot; error?: string };
+  | {
+      kind: "finished";
+      manual: boolean;
+      result: UpdateCheckResult | { kind: "error"; message: string };
+    };
 
 type PendingChoice =
   | {
@@ -254,24 +258,21 @@ async function runChange(
 
 async function checkForUpdates() {
   if (checking.value || state.value.view !== "loaded") return;
-  const sources = new Map(
-    state.value.overview.skills.map((skill) => [skill.name, skill.source])
-  );
   updateCheck.value = { kind: "checking", showProgress: false };
   progressTimer = window.setTimeout(() => {
     updateCheck.value = { kind: "checking", showProgress: true };
   }, 200);
   try {
     const result = await bridge.checkForUpdates();
-    updateCheck.value = {
-      kind: "finished",
-      manualSources: result.kind === "completed" ? sources : undefined,
-    };
+    updateCheck.value = { kind: "finished", manual: true, result };
   } catch (error) {
     updateCheck.value = {
       kind: "finished",
-      manualSources: sources,
-      error: `Loadout couldn't check for updates: ${messageOf(error)}`,
+      manual: true,
+      result: {
+        kind: "error",
+        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
+      },
     };
   } finally {
     window.clearTimeout(progressTimer);
@@ -279,18 +280,23 @@ async function checkForUpdates() {
 }
 
 const unsubscribe = bridge.onScheduledCheck((result) => {
-  // A confirmation can span several retries. Keep the manual caller's
-  // snapshot, but report only the latest outcome when the dialog closes.
+  // A confirmation can span several retries. Report only the latest outcome
+  // when the dialog closes, preserving the manual caller's notification.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
   updateCheck.value = {
     kind: "finished",
-    manualSources:
-      pending.kind === "finished" ? pending.manualSources : undefined,
-    error:
+    manual:
+      pending.kind === "finished" &&
+      pending.manual &&
+      pending.result.kind !== "skipped",
+    result:
       result.kind === "error"
-        ? `Automatic update check failed: ${result.message}`
-        : undefined,
+        ? {
+            kind: "error",
+            message: `Automatic update check failed: ${result.message}`,
+          }
+        : result,
   };
 });
 onUnmounted(unsubscribe);
@@ -299,34 +305,67 @@ function sourceUnavailable(skill: LibrarySkill) {
   return skill.update?.kind === "unavailable";
 }
 
-function showCheckResult(
-  skills: LibrarySkill[],
-  sources: SourceSnapshot,
-  error?: string
-) {
+function showCheckResult(skills: LibrarySkill[], result: CompletedUpdateCheck) {
   const id = checkToastId;
-  if (error) {
-    notify({ id, kind: "error", message: error });
-  } else if (skills.some(sourceUnavailable)) {
+  const { checked, applied } = result;
+  // A user can remove, replace or update a Skill before closing a dialog.
+  // Keep automatic changes, but only advertise updates and failures that remain.
+  const sources = new Map(
+    result.skills.map(({ name, source }) => [name, source])
+  );
+  const current = skills.filter(({ name, source }) => {
+    const previous = sources.get(name);
+    return (
+      previous?.repository === source.repository &&
+      previous.path === source.path &&
+      previous.branch === source.branch &&
+      previous.commitSha === source.commitSha
+    );
+  });
+  const available = Math.min(
+    result.available,
+    current.filter(hasAvailableUpdate).length
+  );
+  const unavailable = Math.min(
+    result.unavailable,
+    current.filter(sourceUnavailable).length
+  );
+  const messages = [];
+  if (unavailable) {
+    const total = result.skills.length;
+    messages.push(
+      `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`
+    );
+  }
+  if (applied)
+    messages.push(
+      `${applied} ${applied === 1 ? "Skill" : "Skills"} updated automatically.`
+    );
+  if (available)
+    messages.push(
+      `${available} ${available === 1 ? "update" : "updates"} available.`
+    );
+  if (unavailable)
+    messages.push(
+      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
+    );
+  if (messages.length) {
     notify({
       id,
-      kind: "warning",
-      message: "Some Skill Sources are unavailable.",
+      kind: unavailable ? "warning" : available ? "info" : "success",
+      message: messages.join(" "),
     });
-  } else if (skills.some(hasAvailableUpdate)) {
-    notify({ id, kind: "info", message: "Skill updates are available." });
-  } else if (
+    return;
+  }
+
+  if (
     !skills.length ||
-    skills.some(({ name, source }) => {
-      const previous = sources.get(name);
-      return (
-        previous?.repository !== source.repository ||
-        previous.path !== source.path ||
-        previous.commitSha !== source.commitSha
-      );
-    })
+    checked !== result.skills.length ||
+    current.length !== skills.length ||
+    result.available ||
+    skills.some((skill) => skill.update)
   ) {
-    // The bridge doesn't report coverage for Skills added during a check.
+    // A Skill may have been added or replaced while this check was running.
     notify({ id, kind: "info", message: "Update check finished." });
   } else {
     notify({ id, kind: "success", message: "All Skills are up to date." });
@@ -352,20 +391,21 @@ watchEffect(async (onCleanup) => {
     const overview = await readOverview();
     if (stale) return;
     state.value = { ...shown, overview };
-    if (check.manualSources) {
-      showCheckResult(overview.skills, check.manualSources, check.error);
-    } else if (!check.error && !overview.skills.some(sourceUnavailable)) {
-      dismiss(checkToastId);
+    const { result, manual } = check;
+    if (result.kind === "error" && !manual) {
+      settle({ kind: "scheduled-error", message: result.message });
+    } else if (result.kind !== "skipped") {
+      if (result.kind === "error")
+        notify({ id: checkToastId, kind: "error", message: result.message });
+      else if (manual) showCheckResult(overview.skills, result);
+      else if (!result.unavailable) dismiss(checkToastId);
+      if (shown.activity.feedback.kind === "scheduled-error")
+        settle(noFeedback);
     }
-    if (!check.manualSources && check.error)
-      settle({ kind: "scheduled-error", message: check.error });
-    else if (shown.activity.feedback.kind === "scheduled-error")
-      settle(noFeedback);
   } catch (error) {
     if (stale) return;
     const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
-    if (check.manualSources)
-      notify({ id: checkToastId, kind: "error", message });
+    if (check.manual) notify({ id: checkToastId, kind: "error", message });
     else settle({ kind: "scheduled-error", message });
   }
   updateCheck.value = { kind: "idle" };

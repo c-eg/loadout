@@ -20,7 +20,8 @@ export function registerWindowUpdateChecks(
     feedbackOwner = "scheduled";
     let result: ScheduledCheckResult | undefined;
     try {
-      if (await engine.checkForUpdatesIfDue()) result = { kind: "checked" };
+      const check = await engine.checkForUpdatesIfDue();
+      if (check.kind === "completed") result = check;
     } catch (error) {
       result = { kind: "error", message: messageOf(error) };
     }

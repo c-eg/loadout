@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CoreEngine } from "./api";
+import { SourceNetworkError, type CoreEngine } from "./index";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { useCoreSandbox, type HiddenAiTool } from "./testing/core-sandbox";
 import {
@@ -492,7 +492,10 @@ describe("manual update checks", () => {
       const engine = sandbox.launchEngine();
       const reason =
         failure === "offline" ? /internet connection/i : /rate limit/i;
-      await expect(engine.checkForUpdates()).rejects.toThrow(reason);
+      const check = engine.checkForUpdates();
+      await expect(check).rejects.toThrow(reason);
+      const error: unknown = await check.catch((cause: unknown) => cause);
+      expect(error instanceof SourceNetworkError).toBe(failure === "offline");
       await expect(engine.previewSource(repository)).rejects.toThrow(reason);
       await engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
@@ -562,7 +565,8 @@ describe("manual update checks", () => {
     }
   );
   it("revalidates a shared branch once and keeps only the changed folder flagged on a 304", async () => {
-    const engine = sandbox.launchEngine();
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
     const installed = sandbox.github.publish(repository, { files });
     const { skills } = await engine.previewSource(repository);
     await engine.installSkills(
@@ -571,8 +575,16 @@ describe("manual update checks", () => {
     const next = sandbox.github.publish(repository, {
       files: { ...files, "01/pdf/guide.txt": "new" },
     });
-    await engine.checkForUpdates();
-    await engine.checkForUpdates();
+    for (let pass = 0; pass < 2; pass++) {
+      expect(await engine.checkForUpdates()).toMatchObject({
+        kind: "completed",
+        checked: 2,
+        available: 1,
+        applied: 0,
+        unavailable: 0,
+      });
+      now += 60_000;
+    }
     expect(sandbox.github.branchRequests).toEqual([
       { status: 200 },
       { ifNoneMatch: `W/"${installed.commitSha}"`, status: 200 },

@@ -11,7 +11,7 @@ import { inspectSkill } from "../skills/skill-inspector";
 import { parseGitHubSourceLink } from "./github-source-link";
 import type { GitHubFetch } from "./github-device-flow";
 import type { Credential } from "./github-credentials";
-import { SourceUnavailableError } from "./source-adapter";
+import { SourceNetworkError, SourceUnavailableError } from "./source-adapter";
 import {
   createGitHubSession,
   GitHubAuthorizationError,
@@ -127,7 +127,7 @@ async function send(
         { cause: error }
       );
     }
-    throw new Error(
+    throw new SourceNetworkError(
       "GitHub couldn't be reached. Check your internet connection and try again.",
       { cause: error }
     );

@@ -18,6 +18,7 @@ export interface SourceDiscovery extends LinkedSource {
 }
 
 export class SourceUnavailableError extends Error {}
+export class SourceNetworkError extends Error {}
 
 export interface SourceUpdate extends Omit<AvailableUpdate, "compareUrl"> {
   treeSha: string;

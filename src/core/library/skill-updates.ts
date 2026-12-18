@@ -1,4 +1,10 @@
-import type { LibrarySkill, SkillUpdateRequest, UpdateSettings } from "../api";
+import type {
+  CompletedUpdateCheck,
+  LibrarySkill,
+  SkillUpdateRequest,
+  UpdateCheckResult,
+  UpdateSettings,
+} from "../api";
 import { downloadSkill } from "../sources/download-skill";
 import {
   SourceUnavailableError,
@@ -15,12 +21,14 @@ const retryDelayMs = 15 * 60_000;
 const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 
 type CheckTrigger = "manual" | "scheduled";
+type AutoApply = (requests: SkillUpdateRequest[]) => Promise<number>;
+type CheckRun = { trigger: CheckTrigger; result: CompletedUpdateCheck };
 type CheckState =
   | { kind: "idle" }
   | {
       kind: "running";
       hasManualCaller: boolean;
-      result: Promise<CheckTrigger | "skipped">;
+      result: Promise<CheckRun | undefined>;
     };
 
 function checkIsDue(
@@ -78,17 +86,17 @@ export async function createLibraryUpdates(
 
   async function runCheck(
     trigger: CheckTrigger,
-    autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
-  ): Promise<CheckTrigger | "skipped"> {
+    autoApply: AutoApply
+  ): Promise<CheckRun | undefined> {
     const { frequency, autoApplyUpdates } = await getSettings();
     const due =
       trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
     // A click while reading preferences still counts when the timer isn't due.
     const requestedManually = state.kind === "running" && state.hasManualCaller;
-    if (!due && !requestedManually) return "skipped";
+    if (!due && !requestedManually) return;
     const check = adapter.createUpdateCheck();
     const skills = (await manifest.read()).listSkills();
-    if (!skills.length) return "skipped";
+    if (!skills.length) return;
     const available: SkillUpdateRequest[] = [];
     for (const skill of skills) {
       try {
@@ -110,15 +118,39 @@ export async function createLibraryUpdates(
     }
     let outcome: LastCheck["outcome"] = "retry";
     try {
-      if (autoApplyUpdates && available.length) await autoApply(available);
-      if (skills.some((skill) => resultFor(skill)?.kind !== "unavailable")) {
-        outcome = "completed";
+      const applied =
+        autoApplyUpdates && available.length ? await autoApply(available) : 0;
+      // Verification during automatic download can also uncover a lost Source.
+      const result: CompletedUpdateCheck = {
+        kind: "completed",
+        applied,
+        checked: 0,
+        available: 0,
+        unavailable: 0,
+        skills: [],
+      };
+      for (const skill of skills) {
+        const { name, source } = skill;
+        const update = resultFor(skill);
+        if (update?.kind === "unavailable") {
+          result.unavailable++;
+          result.skills.push({
+            name,
+            source,
+            unavailableReason: update.reason,
+          });
+        } else {
+          result.checked++;
+          if (update?.kind === "available") result.available++;
+          result.skills.push({ name, source });
+        }
       }
+      if (result.checked) outcome = "completed";
+      return { trigger: due ? "scheduled" : "manual", result };
     } finally {
       lastCheck = { at: now(), outcome };
       await history.save(lastCheck, checked);
     }
-    return due ? "scheduled" : "manual";
   }
 
   return {
@@ -127,8 +159,8 @@ export async function createLibraryUpdates(
     },
     async check(
       trigger: CheckTrigger,
-      autoApply: (requests: SkillUpdateRequest[]) => Promise<void>
-    ) {
+      autoApply: AutoApply
+    ): Promise<UpdateCheckResult> {
       if (state.kind === "idle") {
         state = {
           kind: "running",
@@ -140,10 +172,10 @@ export async function createLibraryUpdates(
       } else if (trigger === "manual") {
         state.hasManualCaller = true;
       }
-      const result = await state.result;
-      return trigger === "scheduled"
-        ? result === "scheduled"
-        : result !== "skipped";
+      const run = await state.result;
+      if (!run || (trigger === "scheduled" && run.trigger !== "scheduled"))
+        return { kind: "skipped" };
+      return run.result;
     },
     summary(skill: ManagedSkill): LibrarySkill["update"] {
       const result = resultFor(skill);
