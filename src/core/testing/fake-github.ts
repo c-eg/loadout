@@ -5,7 +5,6 @@ import {
   type ServerResponse,
 } from "node:http";
 import type { AddressInfo } from "node:net";
-import { gate } from "./gate";
 
 export type FakeFile =
   string | { content: string; executable?: boolean; symlink?: boolean };
@@ -30,7 +29,7 @@ export interface FakeGitHub {
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
   simulateRateLimit(): void;
-  pauseResponses(): () => void;
+  pauseResponsesUntil(resume: Promise<void>): void;
   revokeAccess(): void;
   close(): Promise<void>;
 }
@@ -360,13 +359,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       };
     },
 
-    pauseResponses() {
-      const { waiting, release } = gate();
-      paused = waiting;
-      return () => {
-        paused = undefined;
-        release();
-      };
+    pauseResponsesUntil(resume) {
+      paused = resume;
     },
     simulateRateLimit() {
       rateLimited = true;

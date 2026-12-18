@@ -12,6 +12,7 @@ import {
   linkFolder,
   removePath,
 } from "../src/core/testing/folder-files";
+import { gate } from "../src/core/testing/gate";
 import {
   pdfToolsFiles,
   pdfToolsLocalChange,
@@ -625,7 +626,8 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   const before = await bounds();
   const add = window.getByRole("button", { name: "Add Skill" });
   expect(before.button!.height).toBe((await add.boundingBox())!.height);
-  const resume = github.pauseResponses();
+  const responses = gate();
+  github.pauseResponsesUntil(responses.waiting);
   try {
     await button.press("Enter");
     await expect(button).toHaveAccessibleName("Checking…");
@@ -639,7 +641,7 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
     await expect(icon).toHaveCSS("animation-name", "none");
     expect(await bounds()).toEqual(before);
   } finally {
-    resume();
+    responses.release();
   }
   await expect(window.getByText("All Skills are up to date.")).toBeVisible();
   await expect(button).toHaveAccessibleName("Check for Updates");
