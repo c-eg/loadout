@@ -31,6 +31,7 @@ export default {
     // NSIS targets %APPDATA%\loadout, the earlier source-run profile (ADR-0010).
     deleteAppDataOnUninstall: false,
   },
+  toolsets: { appimage: "1.0.3" },
   mac: {
     category: "public.app-category.developer-tools",
     identity: "-",
@@ -48,6 +49,11 @@ export default {
     },
   },
   linux: {
+    target: [{ target: "AppImage", arch: ["x64"] }],
+    artifactName: "${productName}-${version}-linux-${arch}.${ext}",
+    // Builder's generated AppRun adds --no-sandbox if its namespace probe fails.
+    // Stage our launcher over it so Chromium can enforce its own sandbox.
+    extraFiles: [{ from: "scripts/AppRun", to: "AppRun" }],
     executableName: "loadout",
     category: "Development",
     syncDesktopName: true,

@@ -20,9 +20,9 @@ import { checkPackagedApp } from "./packaged-smoke";
 import {
   expectEarlierCopyUnmanaged,
   expectFreshProfile,
-  profileEngine,
+  seedClaudeSkill,
   seedEarlierProfile,
-} from "./profile-fixtures";
+} from "./profiles";
 
 async function runPowerShell(
   script: "windows-installation.ps1" | "start-loadout.ps1",
@@ -114,15 +114,18 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
 
   // Packaged Loadout ignores test endpoints. Seed via the Core Engine while
   // the app is closed, then verify through the installed preload and UI.
-  const engine = profileEngine(profile, sandbox.homeDir, env, github);
+  const { engine, source } = await seedClaudeSkill({
+    dataDir: profile,
+    homeDir: sandbox.homeDir,
+    env,
+    github,
+    repository: "acme/slides",
+    files: slidesFiles,
+  });
   await engine.setUpdateSettings({
     frequency: "manual",
     autoApplyUpdates: false,
   });
-  github.publish("acme/slides", { files: slidesFiles });
-  const { skills } = await engine.previewSource("acme/slides");
-  const source = skills[0]!.source;
-  await engine.installSkills([{ source, targetIds: ["claude-code"] }]);
   await writeFile(join(realSkills, "slides", "notes.md"), "Local edits");
   const copies = await filesIn(realSkills);
 

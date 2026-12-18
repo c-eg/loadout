@@ -47,7 +47,7 @@ import {
   expectEarlierCopyUnmanaged,
   expectFreshProfile,
   seedEarlierProfile,
-} from "./profile-fixtures";
+} from "./profiles";
 
 let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
 let homeDir: string;

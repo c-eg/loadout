@@ -11,7 +11,7 @@ Non-obvious constraints not explained by config files.
 - **Windows file-lock retries**: Windows Defender and Search Indexer transiently lock freshly written files and folders, causing `rename` and `rm` to throw `EPERM`, `EACCES`, `EBUSY` (and `ENOTEMPTY` on recursive delete). Route renames in `src/core`, `src/main` and their tests through `renameWithTransientLockRetry` in `src/core/storage/atomic-rename.ts` (`overwrite: "replace"` for files, `overwrite: "forbid"` for create-only folders) and deletions through `removeWithTransientLockRetry` in `src/core/storage/remove-with-retry.ts` (enforced by `.oxlintrc.json`).
 - **Headless Electron** — Playwright, CI and recognised agent shells default to offscreen rendering in unpackaged builds. Offscreen rendering keeps animation frames running even on hidden Windows desktops. `LOADOUT_HEADLESS=1` forces it and `0` opts into a visible window for interactive debugging. Packaged builds ignore the override. For the off-display Windows capture exception see [Screenshots](screenshots.md).
 - **Worktree diff base for `/code-review`**: Anchor `/code-review` on `origin/main` (after fetching) because local `main` in git worktrees can lag behind `origin/main`.
-- **Profile isolation** — Smoke tests pass `--user-data-dir` as a temporary root. Development uses `Loadout Development` and packaged builds use `Loadout Desktop` under that root. The unpackaged suite also redirects Electron's `appData` in a test-only preload to exercise default packaged startup. Screenshot captures redirect both `appData` and `userData` for compatibility with earlier builds. An explicit profile root alone does not isolate real Targets.
+- **Profile isolation** — Smoke tests pass `--user-data-dir` as a temporary root. Development uses `Loadout Development` and packaged builds use `Loadout Desktop` under that root. The unpackaged suite also redirects Electron's `appData` in a test-only preload to exercise default packaged startup. Screenshot captures redirect both `appData` and `userData` for compatibility with earlier builds. `e2e/capture-session.spec.ts` covers both conventions, with `e2e/legacy-capture-main.cjs` standing in for earlier builds. An explicit profile root alone does not isolate real Targets.
 
 ## Packaged desktop checks
 
@@ -38,7 +38,27 @@ On Linux, run as an unprivileged user on a runner that allows Chromium's sandbox
 xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:packaged
 ```
 
-To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environment to the absolute path of the installed Windows executable, the binary inside a copied Mac app, or the executable from an extracted AppImage. Run the same test without rebuilding. Verify the installation or copy step separately. The runner supplies a temporary home and `--user-data-dir`, checks the profile before changing Appearance, restarts against that profile, then removes it. It needs no GitHub account.
+To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environment to the absolute path of the installed Windows executable, the binary inside a copied Mac app, or the executable AppImage itself. Run the same test without rebuilding. Verify the installation or copy step separately. The runner supplies a temporary home and `--user-data-dir`, checks the profile before changing Appearance, restarts against that profile, then removes it. It needs no GitHub account.
+
+### Linux AppImage
+
+Use a disposable Linux x64 desktop or VM as a regular user. Follow the [desktop requirements and graphical instructions](../../README.md#linux-x64-appimage). The static AppImage runtime still needs access to `/dev/fuse` and a working mount helper. A container without FUSE or a runner that blocks user namespaces cannot verify the download. Builder's default launcher can silently disable Chromium's sandbox when its `unshare` probe fails. Keep the executable bit on `scripts/AppRun`, which replaces that launcher.
+
+For **on-demand verification only**, the runner also needs Node.js 24, the pinned pnpm, Bash, `desktop-file-utils`, Xvfb, xauth and an executable temporary directory. Start in a clean checkout with the usual Electron desktop libraries installed.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm package:linux
+xvfb-run -a -s "-screen 0 1280x1024x24" pnpm test:appimage
+```
+
+Collect only `dist/Loadout-<version>-linux-x86_64.AppImage`. No tag or publishing credentials are needed. To retest the downloaded candidate from the same build, append its path to the last command. The script restores execute permission on a temporary copy, validates the desktop entry and compares the PNG with the generated Fold. It runs the shared packaged smoke against the whole AppImage with a failing `unshare` command on PATH. The kernel must still allow Chromium to create namespaces.
+
+The script builds a temporary `0.0.0-test` predecessor from the same bundles. Playwright seeds an earlier profile and a Claude Code Skills Folder, verifies a fresh Library and Unmanaged copy, then replaces, deletes and reinstalls the AppImage. It checks the running versions, Library files, Source metadata, Appearance, enabled Target, Modified and Unmanaged files, and the untouched earlier profile. The Core Engine seeds Skills offline against a local fake GitHub while the app is closed.
+
+**Graphical check**. Download the candidate into a disposable desktop account and follow the README from a file with no execute bit. Confirm the warning, the permission change, launch by double-click, Loadout branding and working window controls. Record the desktop, runtime and results with the build. File managers may display a generic icon for the download.
+
+**Local verification, 2026-12-18**. Loadout 0.1.0 on Ubuntu 24.04.5 x86_64 under WSL 2, Openbox, Thunar 4.18.8 and Xvfb. FUSE 3 worked without libfuse2. User namespaces were available. A local HTTP download matched the built file's SHA-256. Thunar warned about untrusted programs, allowed execution in Properties and opened Loadout by double-click with no Git, Node.js or pnpm on PATH. The Library opened with the Fold and native controls, and Close quit the app. All three packaged tests passed, including a fresh launch of the candidate with an earlier profile present. A separate run with user namespaces denied to the extracted payload aborted at Chromium's sandbox check. This environment did not exercise stock Ubuntu Desktop's AppArmor policy.
 
 ### Windows x64 installer
 

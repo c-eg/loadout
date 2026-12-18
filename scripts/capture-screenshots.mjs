@@ -1,5 +1,6 @@
 import { buildWorktree, runGit, runHidden } from "./hidden-process.ts";
 import { captureOptions, parseCliArgs, usage } from "./capture-options.ts";
+import { createTempFolder } from "./capture-temp-root.ts";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -10,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
 import { isolatedElectronEnvironment } from "../e2e/isolated-environment.ts";
 import {
+  assertFullTargetPaths,
   capturePagePng,
   openLibrary,
   openSettings,
@@ -174,6 +176,11 @@ export async function captureNativeWindow(app, page, outputPath) {
  * scripts/native-window-fixture.cjs, which shows the window without activating
  * it, off every display and off the taskbar. `scaleFactor` (default 1) forces
  * the display scale, such as 1.5 for 150%.
+ *
+ * `tempRoot` holds the session's sample home and profile in place of the OS
+ * temp folder, so a short root such as `C:\lt` shows Skills Folder paths in
+ * full. Closing removes the session's folder and any part of `tempRoot` it
+ * created, leaving existing folders. Check paths with `assertFullTargetPaths`.
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
@@ -191,7 +198,13 @@ export async function launchCaptureSession(options = {}) {
   // Electron 45 downloads its binary lazily when required.
   require("electron");
 
-  const sandboxDir = await mkdtemp(join(tmpdir(), "loadout-capture-"));
+  // A chosen root already identifies the session, so a short prefix leaves
+  // more of each path visible.
+  const sandbox = await createTempFolder(
+    options.tempRoot === undefined ? "loadout-capture-" : "s-",
+    options.tempRoot
+  );
+  const sandboxDir = sandbox.path;
   const homeDir = join(sandboxDir, "home");
   const userDataDir = join(sandboxDir, "Loadout Development");
   await mkdir(homeDir, { recursive: true });
@@ -211,12 +224,7 @@ export async function launchCaptureSession(options = {}) {
     } finally {
       await gateway?.close();
       await github?.close();
-      await rm(sandboxDir, {
-        recursive: true,
-        force: true,
-        maxRetries: 10,
-        retryDelay: 100,
-      });
+      await sandbox.remove();
     }
   };
 
@@ -350,6 +358,10 @@ export async function launchCaptureSession(options = {}) {
 /**
  * Runs a capture callback inside a managed temp sandbox and always tears down
  * the Electron process and temp files.
+ * @template T
+ * @param {Parameters<typeof launchCaptureSession>[0]} options
+ * @param {(session: Awaited<ReturnType<typeof launchCaptureSession>>) => Promise<T>} run
+ * @returns {Promise<T>}
  */
 export async function withCaptureSession(options, run) {
   const session = await launchCaptureSession(options);
@@ -392,7 +404,7 @@ async function runDefaultCaptureCli() {
     console.log(usage);
     return;
   }
-  const { githubAccount, nativeWindow } = options;
+  const { githubAccount, nativeWindow, fullTargetPaths } = options;
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
 
@@ -412,6 +424,9 @@ async function runDefaultCaptureCli() {
       const saved = [await capture(join(targetDir, "library.png"))];
 
       await openTargets(page);
+      if (fullTargetPaths) {
+        await assertFullTargetPaths(page);
+      }
       saved.push(await capture(join(targetDir, "targets.png")));
 
       if (githubAccount) {

@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { captureOptions, parseCliArgs } from "./capture-options";
 
@@ -16,7 +17,16 @@ describe("screenshot options", () => {
       nativeWindow: false,
       theme: undefined,
       zoom: undefined,
+      tempRoot: undefined,
+      fullTargetPaths: false,
     });
+  });
+
+  it("keeps sample paths under a short temp root when asked", () => {
+    expect(
+      parseCliArgs(["--temp-root", "lt", "--full-target-paths"])
+    ).toMatchObject({ tempRoot: resolve("lt"), fullTargetPaths: true });
+    expect(() => parseCliArgs(["--temp-root= "])).toThrow(/--temp-root/);
   });
 
   it("keeps page zoom independent of native display scale", () => {
@@ -62,6 +72,7 @@ describe("screenshot options", () => {
     "--width",
     "--height --zoom 150",
     "--out --native-window",
+    "--temp-root --full-target-paths",
     "--unknown",
     "--github-account real",
   ])("rejects %s", (input) => {
