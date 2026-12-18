@@ -1,7 +1,6 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { createCoreEngine, createGitHubConnection } from "../src/core";
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import {
@@ -43,6 +42,11 @@ import {
   setTargetEnabled,
   showScreen,
 } from "./loadout-ui";
+import {
+  expectFreshProfile,
+  seedClaudeSkill,
+  modifyPdfTools,
+} from "./profiles";
 
 let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
 let homeDir: string;
@@ -89,32 +93,20 @@ async function seedEarlierProfile() {
   const realSkills = join(realConfig, "skills");
   const modified = join(realSkills, "pdf-tools");
   await mkdir(realConfig);
-  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  const earlier = createCoreEngine({
+  const { engine: earlier } = await seedClaudeSkill({
     dataDir: oldProfile,
-    host: {
-      platform: process.platform,
-      homeDir,
-      env: { CLAUDE_CONFIG_DIR: realConfig },
-    },
-    ...createGitHubConnection(github),
-    fileManager: { async openFolder() {} },
-    async openExternal() {},
+    homeDir,
+    env: { CLAUDE_CONFIG_DIR: realConfig },
+    github,
+    repository: "acme/pdf-tools",
+    files: pdfToolsFiles,
   });
-  await earlier.setTargetEnabled("claude-code", true);
   await earlier.setAppearance("dark");
   await earlier.setUpdateSettings({
     frequency: "manual",
     autoApplyUpdates: true,
   });
-  const { skills } = await earlier.previewSource("acme/pdf-tools");
-  await earlier.installSkills([
-    { source: skills[0]!.source, targetIds: ["claude-code"] },
-  ]);
-  await writeFile(
-    join(modified, "reference", "forms.md"),
-    pdfToolsLocalChange["reference/forms.md"]
-  );
+  await modifyPdfTools(realSkills);
   await writeFile(join(oldProfile, "github.enc"), "older encrypted credential");
   const env = isolatedEnvironment();
   env.CLAUDE_CONFIG_DIR = realConfig;
@@ -127,35 +119,6 @@ async function seedEarlierProfile() {
     before: await filesIn(realSkills),
     modified,
   };
-}
-
-async function expectFreshProfile(
-  instance: ElectronApplication,
-  directory: string
-) {
-  const window = await instance.firstWindow();
-  expect(
-    await instance.evaluate(({ app }) => [
-      app.getPath("userData"),
-      app.getPath("sessionData"),
-    ])
-  ).toEqual([directory, directory]);
-  await expect(
-    window.getByRole("button", { name: "Add your first Skill" })
-  ).toBeVisible();
-  await openSettings(window);
-  await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
-  await expect(
-    window.getByRole("switch", { name: "Auto-apply updates" })
-  ).not.toBeChecked();
-  await expect(lstat(join(directory, "github.enc"))).rejects.toMatchObject({
-    code: "ENOENT",
-  });
-  await openTargets(window);
-  await expect(
-    window.getByRole("switch", { name: "Enable Claude Code" })
-  ).not.toBeChecked();
-  return window;
 }
 
 test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {

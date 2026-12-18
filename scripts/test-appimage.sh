@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+image_name() {
+  printf 'Loadout-%s-linux-x86_64.AppImage' "$1"
+}
+
 version=$(node -p "require('./package.json').version")
-image=${1:-dist/Loadout-$version-linux-x86_64.AppImage}
+image=${1:-dist/$(image_name "$version")}
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
@@ -23,9 +27,10 @@ install -m755 "$image" "$LOADOUT_EXECUTABLE"
 cmp out/main/loadout.png "$work/squashfs-root/loadout.png"
 
 # Build a predecessor without changing the checkout or the candidate.
+previous=0.0.0-test
 pnpm exec electron-builder --linux --publish never \
-  --config.extraMetadata.version=0.0.0-test --config.directories.output="$work/previous"
-export LOADOUT_PREVIOUS_APPIMAGE="$work/previous/Loadout-0.0.0-test-linux-x86_64.AppImage"
+  --config.extraMetadata.version="$previous" --config.directories.output="$work/previous"
+export LOADOUT_PREVIOUS_APPIMAGE="$work/previous/$(image_name "$previous")"
 
 # Simulate a failing unshare probe. The packaged smoke must still see a
 # sandboxed Chromium on a runner that permits real user namespaces.
