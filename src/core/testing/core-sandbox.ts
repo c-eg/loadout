@@ -15,7 +15,7 @@ import { createGitHubConnection } from "../sources/github-source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import { createFakeGitHubAccount } from "./fake-github-account";
-import { skillMarkdown } from "./skill-fixtures";
+import { namedSkillFiles } from "./skill-fixtures";
 import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 
 const aiToolConfigFolders = {
@@ -101,7 +101,7 @@ export async function installTwoBranches(
       files: Object.fromEntries(
         names.map((name) => [
           `${name}/SKILL.md`,
-          skillMarkdown(`name: ${name}\ndescription: Test Skill.`),
+          namedSkillFiles(name)["SKILL.md"],
         ])
       ),
     });
@@ -110,6 +110,27 @@ export async function installTwoBranches(
       skills.map(({ source }) => ({ source, targetIds: [] }))
     );
   }
+}
+
+export async function publishChangedFolder(
+  sandbox: CoreSandbox,
+  repository: string,
+  respond: (response: Response, requestNumber: number) => Promise<Response>
+) {
+  const original = {
+    "folder/SKILL.md": namedSkillFiles("example")["SKILL.md"],
+  };
+  await sandbox.installSkill(repository, original, []);
+  sandbox.github.publish(repository, {
+    files: { ...original, "folder/guide": "new" },
+  });
+  const { request } = sandbox.account;
+  const paths: string[] = [];
+  sandbox.account.request = async (url, init) => {
+    paths.push(new URL(url).pathname);
+    return respond(await request(url, init), paths.length);
+  };
+  return paths;
 }
 
 export function delayBranchResponse(sandbox: CoreSandbox) {

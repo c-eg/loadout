@@ -5,6 +5,12 @@ export function skillMarkdown(
   return `---\n${frontmatter}\n---\n\n${body}\n`;
 }
 
+export function namedSkillFiles(name: string) {
+  return {
+    "SKILL.md": skillMarkdown(`name: ${name}\ndescription: Test Skill.`),
+  };
+}
+
 export const pdfToolsSkill = skillMarkdown(
   "name: pdf-tools\ndescription: Fill in and merge PDF forms."
 );

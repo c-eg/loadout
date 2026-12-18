@@ -8,6 +8,7 @@ import {
   delayBranchResponse,
   disconnectGitHub,
   installTwoBranches,
+  publishChangedFolder,
   useCoreSandbox,
 } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
@@ -80,20 +81,19 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
 }
 
 describe("Library updates", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("shows an incomplete check when a changed folder needs another request", async () => {
-    const files = { "docs/SKILL.md": pdfToolsFiles["SKILL.md"] };
-    await sandbox.installSkill(repository, files, []);
-    sandbox.github.publish(repository, {
-      files: { ...files, "docs/guide": "new" },
-    });
     vi.useFakeTimers({ toFake: ["Date"] });
     const reset = Math.floor(Date.now() / 1000) + 900;
-    const { request } = sandbox.account;
-    const paths: string[] = [];
-    sandbox.account.request = async (url, init) => {
-      paths.push(new URL(url).pathname);
-      return withAllowance(await request(url, init), 7 - paths.length, reset);
-    };
+    const paths = await publishChangedFolder(
+      sandbox,
+      repository,
+      (response, requestNumber) =>
+        withAllowance(response, 7 - requestNumber, reset)
+    );
     renderLoadout(sandbox.launchEngine());
     await check(userEvent.setup());
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -129,12 +129,12 @@ describe("Library updates", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(new Date(2026, 0, 1, 11, 30));
     const reset = Date.now() / 1000 + 60;
+    let retrying = false;
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
       const response = await request(url, init);
-      return response.status === 304
-        ? withAllowance(response, 5, reset + 3600)
-        : withAllowance(response, 6, reset);
+      if (Date.now() < reset * 1000) return withAllowance(response, 6, reset);
+      return withAllowance(response, retrying ? 5 : 7, reset + 3600);
     };
     const engine = sandbox.launchEngine();
     await installTwoBranches(sandbox, engine, repository);
@@ -155,19 +155,19 @@ describe("Library updates", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     const retry = await screen.findByRole("button", { name: "Retry" });
     expect(sandbox.github.branchRequests).toHaveLength(before);
+    // Relearn exactly enough for the two branches before the user retries.
+    await engine.previewSource(repository);
+    retrying = true;
     await fireEvent.click(retry);
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(
         /Checked 2 of 3 Skills.*retry at 12:31:00/i
       )
     );
-    expect(sandbox.github.branchRequests.slice(before)).toMatchObject([
+    expect(sandbox.github.branchRequests.slice(before + 1)).toMatchObject([
       { status: 304 },
     ]);
     expect(screen.queryByText("All Skills are up to date.")).toBeNull();
-  });
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it("counts down to the first eligible moment without announcing each second or checking again", async () => {

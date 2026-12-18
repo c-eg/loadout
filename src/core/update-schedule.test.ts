@@ -175,7 +175,7 @@ it("guards automatic revalidation after the last request but permits applying th
     const headers = new Headers(response.headers);
     headers.set("x-ratelimit-remaining", "0");
     headers.set("x-ratelimit-reset", "600");
-    return new Response(response.body, { headers });
+    return new Response(await response.arrayBuffer(), { headers });
   };
   const engine = sandbox.launchEngine(undefined, () => 0);
   await engine.setUpdateSettings({
