@@ -60,6 +60,31 @@ The script builds a temporary `0.0.0-test` predecessor from the same bundles. Pl
 
 **Local verification, 2026-12-18**. Loadout 0.1.0 on Ubuntu 24.04.5 x86_64 under WSL 2, Openbox, Thunar 4.18.8 and Xvfb. FUSE 3 worked without libfuse2. User namespaces were available. A local HTTP download matched the built file's SHA-256. Thunar warned about untrusted programs, allowed execution in Properties and opened Loadout by double-click with no Git, Node.js or pnpm on PATH. The Library opened with the Fold and native controls, and Close quit the app. All three packaged tests passed, including a fresh launch of the candidate with an earlier profile present. A separate run with user namespaces denied to the extracted payload aborted at Chromium's sandbox check. This environment did not exercise stock Ubuntu Desktop's AppArmor policy.
 
+### Windows x64 installer
+
+Use a disposable Windows x64 desktop with a signed-in user, the default per-user Programs folder and Windows PowerShell. The checks open real windows, install into the current account and write its Start menu, registry and installer cache. A temporary Electron profile alone does not isolate those changes. Use an account without an existing Loadout installation and keep it free of other Loadout processes.
+
+After the dependency setup above, run `pnpm.cmd test:win` on demand. It runs `pnpm package:win` first. Use `pnpm.cmd package:win` on its own for a build without installation or verification. Keep both commands out of routine CI.
+
+The runner invokes the two checked-in PowerShell helpers with a process-scoped execution policy so they can run on a fresh desktop. This leaves the account and machine policies unchanged. Group Policy still applies. If it blocks the scripts, use a permitted test desktop.
+
+Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The version comes from `package.json`. Neither command publishes anything. The test uses the same application output to build a local 0.0.0 installer under `dist/baseline`. It silently installs that version in a custom folder with spaces, upgrades without specifying a path and verifies that Loadout stayed in the chosen folder. It opens the Start shortcut, runs the shared packaged smoke, uninstalls, reinstalls in the default folder and uninstalls again. It checks for a single per-user Settings entry, the shortcut target, desktop and startup entries, and removal of the install directory.
+
+The test redirects the home and profile root. A Modified copy from the earlier source-run Library should appear as an Unmanaged Skill on first launch. With Loadout closed, the Core Engine installs another Skill from a local GitHub fixture into the packaged profile. The test edits that copy and checks the installed app's Source metadata, Appearance, Target and Modified and Unmanaged states, plus the files on disk. No live account is needed.
+
+#### Manual checks for the installation guide
+
+Use a disposable **standard user** account with no developer tools. Record the Windows version, artifact versions, warnings and results. The automated check invokes the registered uninstaller silently and uses temporary profiles. Check the actual Settings flow and default profile by hand.
+
+Quit Loadout before upgrading or uninstalling so the installer can replace or remove its files without interrupting work in progress.
+
+1. Before installing, put a disposable earlier source-run profile in `%APPDATA%\loadout` with a recognizable Library, no credentials and a matching Skill in a detected Target. Keep a copy of the earlier profile and the Target files outside AppData for comparison.
+2. Open the baseline installer in File Explorer. Expect the Loadout icon and a folder picker defaulting to `%LOCALAPPDATA%\Programs\Loadout` without an administrator prompt. Confirm that setup rejects a folder containing a test file and leaves the file intact. Use **Browse** to choose a dedicated, writable folder and click **Install**. Open **Start → Loadout** and check for an empty Library. Check the Midnight Blue Fold on the launcher and taskbar, and try the window controls. Check that Loadout adds no desktop shortcut or startup app.
+3. Enable the test Target. Confirm the pre-existing Skill appears as Unmanaged. Install a public Skill there, change its copy outside Loadout, change Appearance and quit. Open the newer installer and check that it offers the previous folder. Choose another empty folder, install and relaunch from Start. Check that the shortcut points to the new folder and the old executable is gone. Check for one shortcut and one entry in **Settings → Apps → Installed apps**. Verify the Source, Target, Appearance and both copies. Compare the earlier profile and pre-existing Skill with the backups.
+4. Quit and choose **Uninstall** for Loadout in Installed apps. Check that the Start entry and installed binaries disappear. Confirm the packaged profile in `%APPDATA%\Loadout Desktop` and all Target files remain. Compare the earlier profile and pre-existing Skill with the backups again. NSIS can leave a cached installer in `%LOCALAPPDATA%\loadout-updater`. Reinstall the newer version and verify the same Library and settings.
+
+The installer is unsigned. A browser download can trigger a [Microsoft Defender SmartScreen warning](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) or be blocked by policy. Verify the source and compare the SHA-256 checksum with the release before opening it. A match checks the file against the published bytes and does not authenticate the publisher. If Windows blocks it or the source is in doubt, stop. Leave system protections enabled.
+
 ### Manual GitHub check
 
 Use a disposable OS account with strong storage available. Launch the executable above directly with `--user-data-dir=<absolute path to a new temporary directory>`. For example, in PowerShell:

@@ -45,9 +45,10 @@ import {
   waitForFontsAndFrame,
 } from "./loadout-ui";
 import {
+  environmentWithFakeGitHub,
+  expectEarlierCopyUnmanaged,
   expectFreshProfile,
-  seedClaudeSkill,
-  modifyPdfTools,
+  seedEarlierProfile,
 } from "./profiles";
 
 let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
@@ -67,11 +68,7 @@ test.afterEach(async () => {
 });
 
 function isolatedEnvironment(): Record<string, string> {
-  return {
-    ...sandbox.env,
-    LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
-    LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-  };
+  return environmentWithFakeGitHub(sandbox, github);
 }
 
 async function launchLoadout(
@@ -89,43 +86,9 @@ function signInEnvironment() {
   return env;
 }
 
-async function seedEarlierProfile() {
-  const oldProfile = join(sandbox.root, "loadout");
-  const realConfig = join(homeDir, "custom-claude");
-  const realSkills = join(realConfig, "skills");
-  const modified = join(realSkills, "pdf-tools");
-  await mkdir(realConfig);
-  const { engine: earlier } = await seedClaudeSkill({
-    dataDir: oldProfile,
-    homeDir,
-    env: { CLAUDE_CONFIG_DIR: realConfig },
-    github,
-    repository: "acme/pdf-tools",
-    files: pdfToolsFiles,
-  });
-  await earlier.setAppearance("dark");
-  await earlier.setUpdateSettings({
-    frequency: "manual",
-    autoApplyUpdates: true,
-  });
-  await modifyPdfTools(realSkills);
-  await writeFile(join(oldProfile, "github.enc"), "older encrypted credential");
-  const env = isolatedEnvironment();
-  env.CLAUDE_CONFIG_DIR = realConfig;
-  delete env.LOADOUT_REAL_TARGETS;
-  return {
-    env,
-    oldProfile,
-    original: await filesIn(oldProfile),
-    realSkills,
-    before: await filesIn(realSkills),
-    modified,
-  };
-}
-
 test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
   const { env, oldProfile, original, realSkills, before, modified } =
-    await seedEarlierProfile();
+    await seedEarlierProfile(sandbox, github);
   github.publish("acme/slides", { files: slidesFiles });
 
   const first = await launchLoadout(env);
@@ -161,7 +124,7 @@ test("isolates development installs from an earlier profile and real Targets unt
 
 test("the packaged profile starts fresh and leaves earlier copies Unmanaged regardless of the development override", async () => {
   const { env, oldProfile, original, realSkills, before } =
-    await seedEarlierProfile();
+    await seedEarlierProfile(sandbox, github);
   env.LOADOUT_REAL_TARGETS = "0";
   const development = await launchLoadout(env);
   const devWindow = await development.firstWindow();
@@ -178,9 +141,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await expect(window.getByText(realSkills, { exact: true })).toBeVisible();
   await setTargetEnabled(window, "Claude Code", true);
   await openLibrary(window);
-  await expect(
-    window.getByRole("listitem", { name: "pdf-tools in Claude Code" })
-  ).toBeVisible();
+  await expectEarlierCopyUnmanaged(window);
   await openSettings(window);
   await window.getByRole("radio", { name: "Light" }).check();
   await expect(window.getByRole("radio", { name: "System" })).toBeEnabled();
