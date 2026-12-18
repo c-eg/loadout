@@ -139,7 +139,21 @@ async function showTargetsFromLibrary() {
   views.targets.value?.focusHeading();
 }
 
-let libraryPosition: { top: number; focus: HTMLElement | null } | undefined;
+let libraryPosition:
+  { top: number; focus: HTMLElement | null; padding: number } | undefined;
+// The last row may have been scrolled above a persistent warning. Keep
+// just the space needed to restore it until the user scrolls back up.
+const scrollRoom = ref(0);
+function releaseScrollRoom() {
+  const main = content.value;
+  if (!scrollRoom.value || !main || currentScreen.value !== "library") return;
+  if (
+    main.scrollTop + main.clientHeight <=
+    main.scrollHeight - scrollRoom.value
+  )
+    scrollRoom.value = 0;
+}
+
 async function inspectionChanged(active: boolean) {
   const main = content.value;
   if (!main) return;
@@ -148,15 +162,24 @@ async function inspectionChanged(active: boolean) {
     libraryPosition ??= {
       top: visible ? main.scrollTop : (scrollPositions.library ?? 0),
       focus: visible ? returnFocus : null,
+      padding: Number.parseFloat(getComputedStyle(main).paddingBottom),
     };
+    scrollRoom.value = 0;
     await show("library");
     main.scrollTop = 0;
   } else if (libraryPosition) {
-    const { top, focus } = libraryPosition;
+    const { top, focus, padding } = libraryPosition;
     libraryPosition = undefined;
     scrollPositions.library = top;
     await nextTick();
     if (currentScreen.value !== "library") return;
+    if (padding && main.clientHeight) {
+      const shortage = top + main.clientHeight - main.scrollHeight;
+      if (shortage > 0) {
+        scrollRoom.value = Math.min(shortage, padding);
+        await nextTick();
+      }
+    }
     main.scrollTop = top;
     if (document.activeElement !== document.body) return;
     focus?.focus({ preventScroll: true });
@@ -262,7 +285,13 @@ function refreshOther(changed: "library" | "targets") {
         </span>
       </nav>
     </header>
-    <main ref="content" class="app-content" :data-screen="currentScreen">
+    <main
+      ref="content"
+      class="app-content"
+      :data-screen="currentScreen"
+      @scroll="releaseScrollRoom"
+      :style="{ '--library-scroll-room': scrollRoom + 'px' }"
+    >
       <div class="app-main">
         <LibraryScreen
           :visible="currentScreen === 'library'"

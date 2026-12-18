@@ -370,6 +370,10 @@ h2 {
   scrollbar-gutter: stable;
 }
 
+.app-content[data-screen="library"] {
+  padding-bottom: var(--library-scroll-room);
+}
+
 /* Reserve room for the stack only while a warning or error persists. */
 .app-shell:has(.toast:is([data-kind="warning"], [data-kind="error"]))
   .app-content {
