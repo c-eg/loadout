@@ -1044,7 +1044,7 @@ h2 {
 }
 
 .check-label::after {
-  content: "Check again in 0:00";
+  content: attr(data-countdown);
   visibility: hidden;
 }
 
@@ -1641,7 +1641,7 @@ h2 {
 }
 
 @media (max-width: 520px) {
-  .library-actions .icon {
+  .library-actions button:not(.check-button) .icon {
     display: none;
   }
 }

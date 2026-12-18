@@ -1,17 +1,16 @@
 import type { SkillSource } from "../api";
 import type { SourceUpdate } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import { checkCooldownMs } from "./skill-updates";
 
 interface CheckedRevision {
   installed: SkillSource;
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
-export interface LastCheck {
-  at: number;
-  outcome: "completed" | "retry";
-  cooldownUntil?: number;
-}
+export type LastCheck =
+  | { at: number; outcome: "retry" }
+  | { at: number; outcome: "completed"; cooldownUntil?: number };
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
@@ -52,13 +51,16 @@ export function openUpdateHistoryFile(path: string) {
           Number.isFinite(saved.lastCheckedAt) &&
           saved.revisions.every(validRevision)
         ) {
-          const lastCheck: LastCheck = {
-            at: saved.lastCheckedAt,
-            outcome: saved.retry === true ? "retry" : "completed",
-            cooldownUntil: Number.isFinite(saved.cooldownUntil)
+          const at = saved.lastCheckedAt;
+          // Keep revisions from older histories or a damaged deadline.
+          const cooldownUntil =
+            saved.cooldownUntil === at + checkCooldownMs
               ? saved.cooldownUntil
-              : undefined,
-          };
+              : undefined;
+          const lastCheck: LastCheck =
+            saved.retry === true
+              ? { at, outcome: "retry" }
+              : { at, outcome: "completed", cooldownUntil };
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -79,7 +81,10 @@ export function openUpdateHistoryFile(path: string) {
       await writeJsonFileAtomically(path, {
         lastCheckedAt: lastCheck.at,
         retry: lastCheck.outcome === "retry",
-        cooldownUntil: lastCheck.cooldownUntil,
+        cooldownUntil:
+          lastCheck.outcome === "completed"
+            ? lastCheck.cooldownUntil
+            : undefined,
         revisions: [...checked],
       } satisfies UpdateHistoryJson);
     },
