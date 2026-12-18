@@ -1,14 +1,22 @@
-import { mkdir, mkdtemp, rm, rmdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, rmdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-/** Returns false when the folder already exists, such as from another process. */
+/**
+ * Returns false when the folder already exists, such as from another process.
+ * Drive and share roots refuse mkdir with EPERM rather than EEXIST, so any
+ * failure on an existing folder counts.
+ */
 async function makeFolder(folder: string) {
   try {
     await mkdir(folder);
     return true;
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") {
+    const existing = await stat(folder).then(
+      (stats) => stats.isDirectory(),
+      () => false
+    );
+    if (existing) {
       return false;
     }
     throw error;
