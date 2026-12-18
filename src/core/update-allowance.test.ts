@@ -1,9 +1,66 @@
 import { expect, it } from "vitest";
-import { installTwoBranches, useCoreSandbox } from "./testing/core-sandbox";
+import {
+  installTwoBranches,
+  publishChangedFolder,
+  useCoreSandbox,
+} from "./testing/core-sandbox";
 import { withAllowance } from "./testing/fake-github-account";
-import { skillMarkdown } from "./testing/skill-fixtures";
+import { namedSkillFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
+
+it("replaces the provisional wait with the reset learned while adding a Skill", async () => {
+  const repository = "acme/tools";
+  await sandbox.installSkill(repository, namedSkillFiles("alpha"), []);
+  sandbox.github.publish(repository, {
+    files: { ...namedSkillFiles("alpha"), guide: "new" },
+  });
+  let adding = false;
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    const response = await request(url, init);
+    if (adding) return withAllowance(response, 4);
+    return new Response(response.body, {
+      headers: { "X-RateLimit-Remaining": "5" },
+    });
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => 0);
+  const engine = launch();
+  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  expect(await engine.getUpdateCheckState()).toMatchObject({ retryAt: 60_000 });
+  adding = true;
+  await engine.previewSource(repository);
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "reserve",
+    retryAt: 900_000,
+  });
+});
+
+it("respects a shorter explicit GitHub retry delay when exhausted without a reset", async () => {
+  await sandbox.installSkill("acme/tools", namedSkillFiles("alpha"), []);
+  let now = 0;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) =>
+    now
+      ? request(url, init)
+      : Promise.resolve(
+          new Response(null, {
+            status: 403,
+            headers: {
+              "X-RateLimit-Remaining": "0",
+              "Retry-After": "30",
+            },
+          })
+        );
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 30_000,
+  });
+  now = 30_000;
+  expect(await engine.checkForUpdates()).toMatchObject({ kind: "completed" });
+});
 
 it("budgets an anonymous conditional request when the 304 omits allowance headers", async () => {
   const { request } = sandbox.account;
@@ -18,7 +75,7 @@ it("budgets an anonymous conditional request when the 304 omits allowance header
   scanning = true;
   sandbox.github.publish("acme/tools", {
     files: {
-      "gamma/SKILL.md": files("gamma")["SKILL.md"],
+      "gamma/SKILL.md": namedSkillFiles("gamma")["SKILL.md"],
       "gamma/guide": "new",
     },
   });
@@ -35,7 +92,7 @@ it.each([undefined, "bad", "0"])(
   "stops at five with reset %s and permits a fresh observation after one minute",
   async (reset) => {
     for (const tool of ["alpha", "beta"])
-      await sandbox.installSkill(`acme/${tool}`, files(tool), []);
+      await sandbox.installSkill(`acme/${tool}`, namedSkillFiles(tool), []);
     let now = 0;
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
@@ -85,7 +142,7 @@ it("budgets both branches of one repository and finishes shared work at the rese
 
 it("uses the available batch when a full window cannot fit all branches", async () => {
   for (const tool of ["alpha", "beta", "gamma"])
-    await sandbox.installSkill(`acme/${tool}`, files(tool), []);
+    await sandbox.installSkill(`acme/${tool}`, namedSkillFiles(tool), []);
   const { request } = sandbox.account;
   let remaining = 7;
   let scanning = false;
@@ -107,46 +164,41 @@ it("uses the available batch when a full window cannot fit all branches", async 
   });
 });
 
-it("learns the allowance during a check and stops before an extra folder lookup", async () => {
-  const repository = "acme/tools";
-  const original = { "folder/SKILL.md": files("example")["SKILL.md"] };
-  await sandbox.installSkill(repository, original, []);
-  sandbox.github.publish(repository, {
-    files: { ...original, "folder/guide": "new" },
-  });
-  const { request } = sandbox.account;
-  const paths: string[] = [];
-  sandbox.account.request = async (url, init) => {
-    paths.push(new URL(url).pathname);
-    const response = await request(url, init);
-    if (paths.length === 1) return withAllowance(response, 6);
-    return new Response(response.body, {
-      headers: { "X-RateLimit-Remaining": "5", "X-RateLimit-Reset": "bad" },
+it.each(["bad", "0"])(
+  "stops before an extra folder lookup, keeping the earlier valid deadline when reset is %s",
+  async (reset) => {
+    const paths = await publishChangedFolder(
+      sandbox,
+      "acme/tools",
+      (response, requestNumber) => {
+        if (requestNumber === 1) return withAllowance(response, 6);
+        return new Response(response.body, {
+          headers: { "X-RateLimit-Remaining": "5", "X-RateLimit-Reset": reset },
+        });
+      }
+    );
+    const engine = sandbox.launchEngine(undefined, () => 0);
+    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    expect(paths).toEqual([
+      "/repos/acme/tools/branches/main",
+      expect.stringContaining("/git/trees/"),
+    ]);
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      reason: "reserve",
+      retryAt: 900_000,
+      interruption: { checked: 0, total: 1 },
     });
-  };
-  const engine = sandbox.launchEngine(undefined, () => 0);
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
-  expect(paths).toEqual([
-    "/repos/acme/tools/branches/main",
-    expect.stringContaining("/git/trees/"),
-  ]);
-  expect(await engine.getUpdateCheckState()).toMatchObject({
-    reason: "reserve",
-    retryAt: 900_000,
-    interruption: { checked: 0, total: 1 },
-  });
-  expect((await engine.listLibrarySkills())[0]?.update).toBeUndefined();
-});
-
-function files(name: string) {
-  return {
-    "SKILL.md": skillMarkdown(`name: ${name}\ndescription: Test Skill.`),
-  };
-}
+    expect((await engine.listLibrarySkills())[0]?.update).toBeUndefined();
+  }
+);
 
 it("defers ten branches at 14 requests and starts at 15 on explicit retry", async () => {
   for (let i = 0; i < 10; i++)
-    await sandbox.installSkill(`acme/tool-${i}`, files(`tool-${i}`), []);
+    await sandbox.installSkill(
+      `acme/tool-${i}`,
+      namedSkillFiles(`tool-${i}`),
+      []
+    );
   let now = 0;
   let remaining = 14;
   const { request } = sandbox.account;

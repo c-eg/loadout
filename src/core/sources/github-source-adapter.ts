@@ -173,7 +173,8 @@ const maxConcurrentDownloads = 6;
 
 async function downloadInBatches<T, R>(
   queue: T[],
-  download: (item: T) => Promise<R>
+  download: (item: T) => Promise<R>,
+  mode: "check" | "manual" = "manual"
 ) {
   const results: R[] = [];
   // Discovery may enqueue more folders while the current batch is running.
@@ -185,7 +186,7 @@ async function downloadInBatches<T, R>(
       results.push(...(await Promise.all(pending)));
     } catch (error) {
       // Let requests already sent report their allowance before ending a check.
-      await Promise.allSettled(pending);
+      if (mode === "check") await Promise.allSettled(pending);
       throw error;
     }
   }
@@ -478,11 +479,15 @@ function createGitHubSourceAdapter(
       }
       assertSafeSkillFilePath(entry.path);
     }
-    return downloadInBatches(blobs, async (entry) => ({
-      path: entry.path,
-      content: await downloadFile(source, entry),
-      executable: entry.mode === executableFileMode,
-    }));
+    return downloadInBatches(
+      blobs,
+      async (entry) => ({
+        path: entry.path,
+        content: await downloadFile(source, entry),
+        executable: entry.mode === executableFileMode,
+      }),
+      mode
+    );
   }
 
   return {

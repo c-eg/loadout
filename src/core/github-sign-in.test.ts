@@ -29,6 +29,35 @@ afterEach(() => {
 });
 
 describe("GitHub Device Flow", () => {
+  it("keeps a reserve wait with anonymous access and never retries on account changes", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    const { request } = sandbox.account;
+    const reset = Math.floor(Date.now() / 1000) + 900;
+    sandbox.account.request = async (url, init) => {
+      const response = await request(url, init);
+      return url.includes("/repos/")
+        ? withAllowance(response, 5, reset)
+        : response;
+    };
+    const engine = sandbox.launchEngine();
+    await engine.previewSource("acme/tools");
+    const before = sandbox.github.branchRequests.length;
+    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    const signedIn = await signIn();
+    expect(await signedIn.getUpdateCheckState()).toMatchObject({
+      kind: "idle",
+      interruption: { reason: "reserve", manual: true },
+    });
+    await signedIn.signOutOfGitHub();
+    expect(await signedIn.getUpdateCheckState()).toMatchObject({
+      kind: "waiting",
+      reason: "reserve",
+      anonymous: true,
+      retryAt: reset * 1000,
+    });
+    expect(sandbox.github.branchRequests).toHaveLength(before);
+  });
+
   it("reserves requests across simultaneous automatic blob downloads and leaves manual Update available", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const files = { ...pdfToolsFiles, guide: "new" };
