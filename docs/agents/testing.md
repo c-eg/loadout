@@ -24,4 +24,6 @@ To delay a bridge read in hidden Electron, use a main-process fixture preloaded 
 
 For layout, zoom, keyboard focus or native chrome changes, the reviewer coordinating the review should verify uncertain behaviour in hidden Electron. Exercise the affected window size and zoom with realistic content. Measure bounds and compare `scrollWidth` with `clientWidth` on both the container and its rows. Use [native screenshots](screenshots.md) for controls outside the DOM. Turn reproducible failures into regression tests.
 
+With a toast or tooltip open, use `click({ trial: true })` to check that the intended action receives pointer events at the affected zoom. For keyboard actions, hold the response open and use `toBeFocused()` during the wait and after the action returns or its replacement takes focus.
+
 For follow-up reviews, pass along the checked revision, any uncommitted changes, commands and results. Target the changed behaviour and unresolved risks. Repeat wider checks when the evidence is stale or the change affects other areas.
