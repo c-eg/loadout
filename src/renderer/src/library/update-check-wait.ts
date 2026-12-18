@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, shallowRef } from "vue";
+import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 type CheckWait =
@@ -19,7 +20,7 @@ export function useUpdateCheckWait() {
   const bridge = useLoadoutBridge();
   const wait = shallowRef<CheckWait>({ kind: "pending" });
   let timer: number | undefined;
-  let revision = 0;
+  let latest: Promise<UpdateCheckInterruption | undefined>;
   let disposed = false;
 
   // Align each tick to the deadline, including after sleep or a hidden tab.
@@ -44,24 +45,32 @@ export function useUpdateCheckWait() {
     if (wait.value.kind === "waiting") displayWait(wait.value.retryAt);
   }
 
-  async function refreshWait() {
-    if (disposed) return;
-    const read = ++revision;
-    try {
-      const state = await bridge.getUpdateCheckState();
-      if (disposed || read !== revision) return;
-      displayWait(state.kind === "waiting" ? state.retryAt : undefined);
-      return state.interruption;
-    } catch {
-      // Keep the last deadline. The engine still enforces eligibility.
-      if (read === revision && wait.value.kind === "pending")
-        wait.value = { kind: "ready" };
-    }
+  function refreshWait() {
+    // A focus refresh can overtake the read restoring a failure. Give both
+    // callers the latest interruption, even if the older read arrives last.
+    const read: Promise<UpdateCheckInterruption | undefined> = bridge
+      .getUpdateCheckState()
+      .then(
+        (state) => {
+          if (disposed) return;
+          if (read !== latest) return latest;
+          displayWait(state.kind === "waiting" ? state.retryAt : undefined);
+          return state.interruption;
+        },
+        () => {
+          // Keep the last deadline. The engine still enforces eligibility.
+          if (disposed) return;
+          if (read !== latest) return latest;
+          if (wait.value.kind === "pending") wait.value = { kind: "ready" };
+        }
+      );
+    latest = read;
+    return read;
   }
 
   function afterCheck() {
     if (wait.value.kind === "ready") wait.value = { kind: "pending" };
-    void refreshWait();
+    return refreshWait();
   }
 
   onMounted(() => {

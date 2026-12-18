@@ -75,6 +75,17 @@ export async function previewOnlySkill(
   return skill;
 }
 
+export function disconnectGitHub(sandbox: CoreSandbox) {
+  const { request } = sandbox.account;
+  let offline = true;
+  sandbox.account.request = (url, init) =>
+    offline ? Promise.reject(new Error("Offline")) : request(url, init);
+  return () => {
+    offline = false;
+    sandbox.account.request = request;
+  };
+}
+
 export function delayBranchResponse(sandbox: CoreSandbox) {
   let release!: () => void;
   let signal!: () => void;

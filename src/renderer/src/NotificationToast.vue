@@ -14,7 +14,7 @@ import { useToasts, type Toast } from "./toasts";
 const { toast } = defineProps<{ toast: Toast }>();
 const { dismiss } = useToasts();
 function act() {
-  dismiss(toast.id);
+  if (toast.action?.dismissOnRun !== false) dismiss(toast.id);
   toast.action?.run();
 }
 // Establish the live region before inserting its message.

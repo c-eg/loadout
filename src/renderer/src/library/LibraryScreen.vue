@@ -14,7 +14,6 @@ import type {
   ActiveTarget,
   CompletedUpdateCheck,
   LibrarySkill,
-  ScheduledCheckResult,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
@@ -47,6 +46,12 @@ interface LibraryOverview {
 type Feedback =
   { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
 
+interface CheckFailure {
+  kind: "error";
+  message: string;
+  interruption: Promise<UpdateCheckInterruption | undefined>;
+}
+
 type UpdateCheck =
   | { kind: "idle" }
   | { kind: "checking"; showProgress: boolean }
@@ -54,15 +59,13 @@ type UpdateCheck =
       kind: "finished";
       manual: true;
       manualApplied: number;
-      result:
-        | UpdateCheckResult
-        | {
-            kind: "error";
-            message: string;
-            interruption?: UpdateCheckInterruption;
-          };
+      result: UpdateCheckResult | CheckFailure;
     }
-  | { kind: "finished"; manual: false; result: ScheduledCheckResult };
+  | {
+      kind: "finished";
+      manual: false;
+      result: CompletedUpdateCheck | CheckFailure;
+    };
 
 type PendingChoice =
   | {
@@ -281,6 +284,10 @@ async function runChange(
   emit("changed");
 }
 
+function coverage(checked: number, total: number) {
+  return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
+}
+
 function showInterruption({
   checked,
   total,
@@ -290,9 +297,10 @@ function showInterruption({
   notify({
     id: checkToastId,
     kind: "error",
-    message: `GitHub couldn't be reached. Check your internet connection. Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}. You can retry at ${time}.`,
+    message: `GitHub couldn't be reached. Check your internet connection. ${coverage(checked, total)} You can retry at ${time}.`,
     action: {
       label: "Retry",
+      dismissOnRun: false,
       disabled: () =>
         checkUnavailable.value ||
         state.value.view !== "loaded" ||
@@ -319,15 +327,13 @@ async function checkForUpdates() {
     };
     afterCheck();
   } catch (error) {
-    window.clearTimeout(progressTimer);
-    const interruption = await refreshWait();
     updateCheck.value = {
       kind: "finished",
       manual: true,
       manualApplied: 0,
       result: {
         kind: "error",
-        interruption,
+        interruption: afterCheck(),
         message: `Loadout couldn't check for updates: ${messageOf(error)}`,
       },
     };
@@ -341,11 +347,12 @@ const unsubscribe = bridge.onScheduledCheck((event) => {
   // cannot undo changes already made by the manual check behind a dialog.
   const pending = updateCheck.value;
   if (pending.kind === "checking") return;
-  afterCheck();
-  const result: ScheduledCheckResult =
+  const interruption = afterCheck();
+  const result: CompletedUpdateCheck | CheckFailure =
     event.kind === "error"
       ? {
           kind: "error",
+          interruption,
           message: `Automatic update check failed: ${event.message}`,
         }
       : event;
@@ -461,12 +468,7 @@ function showCheckResult(
   );
   const unavailable = affected.length;
   const messages = [];
-  if (unavailable) {
-    const total = result.skills.length;
-    messages.push(
-      `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`
-    );
-  }
+  if (unavailable) messages.push(coverage(checked, result.skills.length));
   if (applied) messages.push(appliedMessage(applied));
   if (available)
     messages.push(
@@ -519,20 +521,24 @@ watchEffect(async (onCleanup) => {
     stale = true;
   });
   try {
-    const overview = await readOverview();
+    const { result, manual } = check;
+    const [overview, interruption] = await Promise.all([
+      readOverview(),
+      result.kind === "error" ? result.interruption : undefined,
+    ]);
     if (stale) return;
     state.value = { ...shown, overview };
-    const { result, manual } = check;
     if (
       result.kind !== "skipped" &&
       shown.activity.feedback.kind === "scheduled-error"
     )
       settle(noFeedback);
     if (result.kind === "error") {
-      if (!manual) settle({ kind: "scheduled-error", message: result.message });
-      else if ("interruption" in result && result.interruption)
-        showInterruption(result.interruption);
-      else {
+      if (interruption) showInterruption(interruption);
+      else if (!manual) {
+        dismiss(checkToastId, "error");
+        settle({ kind: "scheduled-error", message: result.message });
+      } else {
         const message = check.manualApplied
           ? `${appliedMessage(check.manualApplied)} ${result.message}`
           : result.message;
@@ -548,6 +554,7 @@ watchEffect(async (onCleanup) => {
       else if (!overview.skills.some(sourceUnavailable)) dismiss(checkToastId);
       else if (getToast(checkToastId)?.kind === "warning")
         showCheckResult(overview.skills, result);
+      else dismiss(checkToastId, "error");
     }
   } catch (error) {
     if (stale) return;
