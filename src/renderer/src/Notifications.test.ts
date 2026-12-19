@@ -136,13 +136,18 @@ it("only counts displayed time, pausing while hovered, focused or hidden", async
   expect(region.getByText("error")).toBeVisible();
 });
 
-it("preserves remaining toast time across a modal confirmation", async () => {
+async function openLibraryWithSkill() {
   await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
   const { notify } = renderLoadout(sandbox.launchEngine());
   const row = await expandManagedSkillRow("pdf-tools");
   const remove = within(row).getByRole("button", {
     name: /^Remove from Library/,
   });
+  return { notify, remove };
+}
+
+it("preserves remaining toast time across a modal confirmation", async () => {
+  const { notify, remove } = await openLibraryWithSkill();
   vi.useFakeTimers();
   notify({ id: "sync", kind: "info", message: "Synced" });
   await nextTick();
@@ -162,13 +167,9 @@ it("preserves remaining toast time across a modal confirmation", async () => {
 });
 
 it("presents and announces only the latest deferred status and error once after Escape", async () => {
-  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-  const { notify } = renderLoadout(sandbox.launchEngine());
+  const { notify, remove } = await openLibraryWithSkill();
   const user = userEvent.setup();
-  const row = await expandManagedSkillRow("pdf-tools");
-  await user.click(
-    within(row).getByRole("button", { name: /^Remove from Library/ })
-  );
+  await user.click(remove);
   expect(screen.getByRole("alertdialog")).toHaveAttribute("open");
   const region = screen.getByRole("region", { name: "Notifications" });
   const announcements: string[] = [];

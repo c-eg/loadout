@@ -6,11 +6,24 @@ export function useDialogFocusRestoration(
   phase: () => "idle" | "working" | "choosing",
   focusFallback?: () => void
 ) {
-  let pending: { trigger: Element | null; asked: boolean } | undefined;
+  let pending:
+    | {
+        trigger: Element | null;
+        asked: boolean;
+        focusAfterClose?: Element | null;
+      }
+    | undefined;
   watch(phase, async (current, previous) => {
     if (current !== "idle") {
       pending ??= { trigger: document.activeElement, asked: false };
       if (current === "choosing") pending.asked = true;
+      if (previous === "choosing") {
+        // Native close() can return focus to the navigation button that
+        // revealed a delayed question. Only a subsequent move is the user's.
+        const request = pending;
+        await nextTick();
+        request.focusAfterClose = document.activeElement;
+      }
       return;
     }
 
@@ -23,7 +36,9 @@ export function useDialogFocusRestoration(
     if (
       restore?.asked &&
       restore.trigger instanceof HTMLElement &&
-      (previous === "choosing" || document.activeElement === document.body)
+      (previous === "choosing" ||
+        document.activeElement === document.body ||
+        document.activeElement === restore.focusAfterClose)
     ) {
       if (restore.trigger.isConnected) restore.trigger.focus();
       else focusFallback?.();
