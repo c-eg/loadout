@@ -1536,6 +1536,14 @@ h2 {
   color: var(--text-muted);
 }
 
+.library-start,
+.library-empty,
+.no-targets-note {
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
 .library-empty {
   display: flex;
   flex-direction: column;
@@ -1543,9 +1551,12 @@ h2 {
   gap: 10px;
   padding: 36px 20px;
   text-align: center;
-  background: var(--surface-raised);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+}
+
+.library-start .icon,
+.library-empty > .icon {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .library-empty > .icon {
@@ -1553,10 +1564,9 @@ h2 {
   height: 48px;
   padding: 10px;
   border-radius: 12px;
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 
+.library-start h2,
 .library-empty h2 {
   font-size: 1.2rem;
   letter-spacing: normal;
@@ -1568,15 +1578,83 @@ h2 {
   margin-block: 8px;
 }
 
-.library-empty p button {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--accent);
+.library-start {
+  padding: 24px 28px;
+  overflow-wrap: anywhere;
+}
+
+.library-start h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.library-start .icon {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 10px;
+}
+
+.skill-destination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-top: 24px;
+}
+
+.skill-destination + .skill-destination {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.skill-destination :is(h2, h3) {
+  margin: 0;
   font: inherit;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+
+.skill-destination p {
+  margin: 0;
+  font-size: 0.93rem;
+  color: var(--text-muted);
+}
+
+.library-start p {
+  margin-top: 4px;
+}
+
+.library-start button {
+  min-width: min(148px, 100%);
+}
+
+@media (max-width: 520px) {
+  .app-content[data-screen="library"] .app-main:has(.library-start) {
+    padding-inline: 12px;
+  }
+
+  .library-start {
+    padding-inline: 16px;
+  }
+
+  .skill-destination {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* Include the explanation when Chromium centres a focused choice. */
+  .skill-destination button {
+    scroll-margin-top: 48px;
+  }
+
+  .no-targets-note + .form-actions button {
+    width: 100%;
+    scroll-margin-block: 8px;
+  }
 }
 
 .library-empty p,
@@ -2380,12 +2458,11 @@ h2 {
 }
 
 .no-targets-note {
-  margin: 0;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-raised);
-  color: var(--text-muted);
+  padding: 16px 20px;
+}
+
+.add-skill:has(.no-targets-note) {
+  gap: 17px;
 }
 
 .form-actions {

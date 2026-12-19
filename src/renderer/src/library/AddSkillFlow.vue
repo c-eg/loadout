@@ -7,6 +7,7 @@ import {
   shallowRef,
   useId,
   useTemplateRef,
+  watch,
 } from "vue";
 import type {
   BuiltInTargetId,
@@ -67,6 +68,7 @@ const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
   added: [skills: LibrarySkill[]];
   cancel: [];
+  showTargets: [];
 }>();
 
 const bridge = useLoadoutBridge();
@@ -78,9 +80,11 @@ const pickedSkillPaths = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
 const problemId = useId();
+const libraryOnlyId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 const findButton = useTemplateRef("findButton");
+const targetChoice = useTemplateRef("targetChoice");
 const installButton = useTemplateRef("installButton");
 const flow = useTemplateRef("flow");
 onMounted(() => repositoryInput.value?.focus());
@@ -147,6 +151,7 @@ async function findSkill() {
   // These Targets start ticked. Any changed while the Skill is being found
   // are caught up with once the preview shows.
   targetRefresh.clearPending();
+  retryTargetsOnReturn = false;
   try {
     const [preview, targets] = await Promise.all([
       bridge.previewSource(sourceInput.value),
@@ -162,11 +167,14 @@ async function findSkill() {
     state.value = { step: "previewing", preview, enabledTargets };
     const count = preview.skills.length;
     const rejected = preview.rejectedFolders.length;
+    const libraryOnly =
+      !enabledTargets.length && installableSkills.value.length > 0;
     announcePreview(
       `Found ${count} ${count === 1 ? "Skill" : "Skills"}.` +
         (rejected
           ? ` ${rejected} ${rejected === 1 ? "folder" : "folders"} rejected.`
-          : "")
+          : "") +
+        (libraryOnly ? " Library only." : "")
     );
     await nextTick();
     if (
@@ -207,12 +215,26 @@ function selectTarget(id: BuiltInTargetId, event: Event) {
     : selectedTargetIds.value.filter((selected) => selected !== id);
 }
 
+// The Target change can succeed while the preview's read fails or is still
+// in flight. Queue a retry on return without re-running the Source lookup.
+let retryTargetsOnReturn = false;
+watch(
+  () => visible,
+  (shown) => {
+    if (shown && retryTargetsOnReturn) targetRefresh.request();
+  }
+);
+
 // Only drop disabled Targets. A new Target is offered unticked, and a
 // selection made while the read was in flight still counts.
 const targetRefresh = useBackgroundRefresh(
   () => (state.value.step === "previewing" ? state.value : undefined),
-  () => bridge.listTargets(),
+  () => {
+    retryTargetsOnReturn = true;
+    return bridge.listTargets();
+  },
   (shown, targets) => {
+    retryTargetsOnReturn = false;
     const enabledTargets = targets.filter((target) => target.enabled);
     selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
       enabledTargets.some((target) => target.id === id)
@@ -220,7 +242,9 @@ const targetRefresh = useBackgroundRefresh(
     state.value = { ...shown, enabledTargets };
     void handOffLostFocus(flow.value, () => {
       if (!visible) return;
-      if (installButton.value && !installButton.value.disabled)
+      if (targetChoice.value)
+        targetChoice.value.querySelector("input")?.focus();
+      else if (installButton.value && !installButton.value.disabled)
         installButton.value.focus();
       else findButton.value?.focus();
     });
@@ -412,6 +436,7 @@ async function resolveCollision(overwrite: boolean) {
       <template v-if="installableSkills.length > 0">
         <fieldset
           v-if="state.enabledTargets.length > 0"
+          ref="targetChoice"
           class="target-choice"
           :aria-disabled="busy || undefined"
         >
@@ -430,16 +455,33 @@ async function resolveCollision(overwrite: boolean) {
             {{ target.name }}
           </label>
         </fieldset>
-        <p v-else class="no-targets-note">
-          No Targets are enabled yet, so Skills will only be added to your
-          Library. To use them in an AI tool now, enable a Target on the Targets
-          screen first.
-        </p>
+        <div v-else class="skill-destination no-targets-note">
+          <div>
+            <h2>Library only</h2>
+            <p :id="libraryOnlyId">
+              No Targets are enabled.
+              {{ onlySkill ? "This Skill" : "These Skills" }} won’t be installed
+              in an AI tool yet.
+            </p>
+          </div>
+          <button
+            type="button"
+            class="secondary-button"
+            :aria-describedby="libraryOnlyId"
+            :aria-disabled="busy || undefined"
+            @click="!busy && emit('showTargets')"
+          >
+            Choose Targets
+          </button>
+        </div>
         <div class="form-actions">
           <button
             type="button"
             class="primary-button"
             ref="installButton"
+            :aria-describedby="
+              state.enabledTargets.length ? undefined : libraryOnlyId
+            "
             :disabled="chosenSkills.length === 0"
             :aria-disabled="busy || undefined"
             @click="install"

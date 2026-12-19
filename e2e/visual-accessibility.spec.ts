@@ -130,6 +130,58 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
+test("first Skill choices stack below their explanations at 200% with visible keyboard focus in forced colours", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, zoom: 200, theme: "light", fakeGitHub: true },
+    async ({ page, github }) => {
+      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      await page.emulateMedia({
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      const choose = page.getByRole("button", { name: "Choose Targets" });
+      const add = page.getByRole("button", { name: "Add to Library" });
+      async function checkChoice(button: Locator, explanation: Locator) {
+        await expectFocusRing(button);
+        await expectTargetSize(button);
+        await expectContrast(button);
+        await expectContrast(button, "border");
+        const copy = (await explanation.boundingBox())!;
+        const action = (await button.boundingBox())!;
+        expect(action.y).toBeGreaterThan(copy.y + copy.height);
+        expect(action.x).toBeCloseTo(copy.x);
+        expect(action.width).toBeCloseTo(copy.width);
+        expect(copy.height).toBeLessThanOrEqual(3 * 24);
+        await button.click({ trial: true });
+      }
+      await expect(choose).toBeVisible();
+      await expectContentFits(page);
+      await page.getByRole("button", { name: "Menu" }).press("Tab");
+      await checkChoice(choose, page.getByText("Enable a Target to install"));
+      await page.keyboard.press("Tab");
+      await checkChoice(add, page.getByText("Save a Skill from GitHub"));
+      await page.keyboard.press("Enter");
+      await page
+        .getByRole("textbox", { name: "GitHub repository" })
+        .fill("acme/pdf-tools");
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("heading", { name: "pdf-tools" })
+      ).toBeFocused();
+      await expectContentFits(page);
+      await page.keyboard.press("Tab");
+      await checkChoice(choose, page.getByText("No Targets are enabled"));
+      await page.keyboard.press("Tab");
+      await expectFocusRing(add);
+      await expectContrast(add);
+      expect((await add.boundingBox())!.width).toBeCloseTo(
+        (await page.getByRole("region", { name: "pdf-tools" }).boundingBox())!
+          .width
+      );
+    }
+  );
+});
+
 test("High Contrast Mode preserves selections, attention, badges and both switch states", async () => {
   await withCaptureSession(
     { theme: "light", fakeGitHub: true },
@@ -165,11 +217,31 @@ test("High Contrast Mode preserves selections, attention, badges and both switch
   );
 });
 
+async function expectContentFits(page: Page) {
+  const overflow = await page
+    .locator("main, main :visible")
+    .evaluateAll((elements) =>
+      elements
+        .filter(
+          (el) =>
+            el.clientWidth &&
+            el.scrollWidth > el.clientWidth + 1 &&
+            !(el instanceof HTMLInputElement)
+        )
+        .map((el) => [
+          el.tagName,
+          el.className,
+          el.scrollWidth - el.clientWidth,
+        ])
+    );
+  expect.soft(overflow).toEqual([]);
+}
+
 test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
   await withCaptureSession(
     { width: 640, height: 480, githubAccount: "signed-out" },
     async ({ page, app }) => {
-      await page.getByRole("button", { name: "Add your first Skill" }).click();
+      await page.getByRole("button", { name: "Add to Library" }).click();
       const input = page.getByRole("textbox", { name: "GitHub repository" });
       await input.fill("acme/pdf-tools");
       const find = page.getByRole("button", { name: "Find Skill" });
@@ -192,25 +264,6 @@ test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
       await expect(frequency).toHaveValue("6h");
       const fullWidth = await valueWidth();
       await showScreen(page, "Library");
-      async function checkFit() {
-        const overflow = await page
-          .locator("main, main :visible")
-          .evaluateAll((elements) =>
-            elements
-              .filter(
-                (el) =>
-                  el.clientWidth &&
-                  el.scrollWidth > el.clientWidth + 1 &&
-                  !(el instanceof HTMLInputElement)
-              )
-              .map((el) => [
-                el.tagName,
-                el.className,
-                el.scrollWidth - el.clientWidth,
-              ])
-          );
-        expect.soft(overflow).toEqual([]);
-      }
       for (const factor of [2, 3, 4, 5]) {
         await win.evaluate(
           (window, zoom) => window.webContents.setZoomFactor(zoom),
@@ -219,14 +272,14 @@ test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
         await expect
           .poll(() => page.evaluate(() => innerWidth))
           .toBeLessThanOrEqual(Math.ceil(640 / factor));
-        await checkFit();
+        await expectContentFits(page);
         const box = (await input.boundingBox())!;
         expect
           .soft((await find.boundingBox())!.y)
           .toBeGreaterThanOrEqual(box.y + box.height);
         await openSettings(page);
         await expect(page.getByRole("radiogroup")).toBeVisible();
-        await checkFit();
+        await expectContentFits(page);
         expect.soft(await valueWidth()).toBeGreaterThanOrEqual(fullWidth - 1);
         await showScreen(page, "Library");
       }
@@ -337,7 +390,7 @@ test("reduced motion stops switch and Add Skill disclosure transitions", async (
         "slides/SKILL.md": slidesFiles["SKILL.md"],
       },
     });
-    await page.getByRole("button", { name: "Add your first Skill" }).click();
+    await page.getByRole("button", { name: "Add to Library" }).click();
     await page
       .getByRole("textbox", { name: "GitHub repository" })
       .fill("acme/collection");

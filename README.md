@@ -80,11 +80,11 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 ### First launch
 
-Loadout opens an empty **Library**. In **Targets**, enable the AI tools you want to use. Return to **Library** to see existing copies under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so even Skills installed by an earlier source build stay in place without being imported or tracked.
+Loadout opens an empty **Library**. To use a Skill in an AI Tool right away, select **Choose Targets**, enable the Targets you want, then return to **Library**. With a Target enabled, select **Add your first Skill**. To save a Skill for later without enabling a Target, select **Add to Library**.
 
-Public repositories work without signing in.
+Existing copies in enabled Targets appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so even Skills installed by an earlier source build stay in place without being imported or tracked.
 
-1. Choose **Add your first Skill**, paste a GitHub repository or folder link and select **Find Skill**.
+1. Paste a GitHub repository or folder link and select **Find Skill**. Public repositories work without signing in.
 2. If a list appears, select the Skill you want. Review its files and choose which Targets should receive a copy.
 3. Select **Install Skill**. With no Targets selected, choose **Add to Library** to save the Skill in Loadout alone.
 

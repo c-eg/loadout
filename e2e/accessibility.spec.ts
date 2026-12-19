@@ -427,8 +427,11 @@ for (const theme of ["light", "dark"] as const) {
             "broken/SKILL.md": skillMarkdown("name: broken"),
           },
         });
-        const add = page.getByRole("button", { name: "Add your first Skill" });
+        const add = page.getByRole("button", { name: "Add to Library" });
         await expect(add).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Choose Targets" })
+        ).toBeVisible();
         await expectTheme(page, theme);
         await scan(page, "Empty Library");
 
@@ -444,7 +447,13 @@ for (const theme of ["light", "dark"] as const) {
         await expect(
           page.getByRole("region", { name: "pdf-tools" })
         ).toBeVisible();
-        await scan(page, "Single Skill preview");
+        await expect(
+          page.getByRole("heading", { name: "Library only" })
+        ).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Choose Targets" })
+        ).toBeVisible();
+        await scan(page, "Single Skill preview with no enabled Targets");
 
         await submitRepository(input, "acme/collection");
         await expect(page.getByText(/choose at most one/)).toBeVisible();

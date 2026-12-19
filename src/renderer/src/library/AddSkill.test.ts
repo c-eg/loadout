@@ -54,7 +54,7 @@ describe("Add Skill", () => {
         return engine.previewSource(source);
       },
     });
-    await screen.findByText("Your Library is empty");
+    await screen.findByText("Get started with Skills");
     const messages = observeAnnouncements();
     await findSkill(user, "acme/missing");
     expect(politeRegion()).toHaveTextContent("Looking for Skills…");
@@ -72,7 +72,7 @@ describe("Add Skill", () => {
     expect(messages).toEqual([
       "Looking for Skills…",
       "Looking for Skills…",
-      "Found 2 Skills.",
+      "Found 2 Skills. Library only.",
     ]);
   });
 
@@ -215,15 +215,23 @@ describe("Add Skill", () => {
     ).not.toBeChecked();
   });
 
-  it("adds the Skill to the Library only when no Target is enabled yet", async () => {
+  it("explains Library only before saving a first Skill without touching any Skills Folder", async () => {
+    await sandbox.installAiTool("cursor");
+    await sandbox.installAiTool("claude-code");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
 
     expect(
-      await screen.findByText(/No Targets are enabled yet/)
-    ).toBeInTheDocument();
+      await screen.findByRole("heading", { name: "Library only", level: 2 })
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "pdf-tools" })).toHaveFocus();
+    for (const name of ["Choose Targets", "Add to Library"]) {
+      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription(
+        "No Targets are enabled. This Skill won’t be installed in an AI tool yet."
+      );
+    }
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
     expect(
@@ -231,6 +239,11 @@ describe("Add Skill", () => {
         "Not active in any Target"
       )
     ).toBeInTheDocument();
+    await expectToast("Added pdf-tools to your Library.");
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+    expect(await filesIn(sandbox.homeDir)).toEqual({});
   });
 
   it("does not offer a previously enabled Target while it is paused by a Skills Folder clash", async () => {
@@ -400,7 +413,7 @@ describe("Add Skill", () => {
     renderLoadout(sandbox.launchEngine());
 
     await user.click(
-      await screen.findByRole("button", { name: "Add your first Skill" })
+      await screen.findByRole("button", { name: "Add to Library" })
     );
     expect(
       screen.getByRole("heading", { name: "Add Skill" })
@@ -453,7 +466,7 @@ describe("Library", () => {
     renderLoadout(sandbox.launchEngine());
 
     expect(
-      await screen.findByRole("heading", { name: "Your Library is empty" })
+      await screen.findByRole("heading", { name: "Get started with Skills" })
     ).toBeInTheDocument();
   });
 

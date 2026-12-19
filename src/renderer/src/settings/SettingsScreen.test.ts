@@ -233,7 +233,7 @@ describe("GitHub in Settings", () => {
     await screen.findByText(/Signed in as @octocat/, {}, { timeout: 3000 });
     sandbox.github.revokeAccess();
     await click("Library");
-    await click("Add your first Skill");
+    await click("Add to Library");
     await user.type(
       screen.getByRole("textbox", { name: "GitHub repository" }),
       "acme/private"
@@ -388,7 +388,7 @@ describe("GitHub in Settings", () => {
     ).toBeVisible();
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
     await click("Library");
-    await click("Add your first Skill");
+    await click("Add to Library");
     await user.type(
       screen.getByRole("textbox", { name: "GitHub repository" }),
       "acme/private"

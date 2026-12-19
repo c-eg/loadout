@@ -16,7 +16,9 @@ export async function expectToast(message: string) {
 
 export async function findSkill(user: UserEvent, sourceInput: string) {
   await user.click(
-    await screen.findByRole("button", { name: /^Add (your first )?Skill$/ })
+    await screen.findByRole("button", {
+      name: /^Add (Skill|your first Skill|to Library)$/,
+    })
   );
   await user.type(
     screen.getByRole("textbox", { name: "GitHub repository" }),

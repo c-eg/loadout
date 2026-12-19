@@ -298,7 +298,9 @@ export async function installSkill(
   skillName: string
 ): Promise<Locator> {
   await openLibrary(page);
-  await page.getByRole("button", { name: /^Add (your first )?Skill$/ }).click();
+  await page
+    .getByRole("button", { name: /^Add (Skill|your first Skill|to Library)$/ })
+    .click();
   await page
     .getByRole("textbox", { name: "GitHub repository" })
     .fill(repository);

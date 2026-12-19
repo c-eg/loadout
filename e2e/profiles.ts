@@ -76,7 +76,7 @@ export async function expectFreshProfile(
     ])
   ).toEqual([directory, directory]);
   await expect(
-    window.getByRole("button", { name: "Add your first Skill" })
+    window.getByRole("button", { name: "Choose Targets" })
   ).toBeVisible();
   await openSettings(window);
   await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
