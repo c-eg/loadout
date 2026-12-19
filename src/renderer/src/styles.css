@@ -84,6 +84,11 @@
   outline-offset: 2px;
 }
 
+/* A countdown already explains why the button is unavailable. */
+[aria-disabled="true"]:focus-visible:not(.check-countdown) {
+  outline-style: dashed;
+}
+
 body {
   margin: 0;
 }
@@ -1095,9 +1100,12 @@ h2 {
 }
 
 .toast .toast-action[aria-disabled="true"] {
-  opacity: 0.65;
   cursor: default;
   text-decoration: none;
+
+  &:not(:focus) {
+    opacity: 0.65;
+  }
 }
 
 .check-control {

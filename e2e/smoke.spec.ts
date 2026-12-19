@@ -714,6 +714,8 @@ test("keeps keyboard focus on Retry while a repeated check runs", async () => {
     await expect(retry).toBeDisabled();
     await waitForFontsAndFrame(window);
     await expect(retry).toBeFocused();
+    await expect(retry).toHaveCSS("opacity", "1");
+    await expect(retry).toHaveCSS("outline-style", "dashed");
   } finally {
     responses.release();
   }
@@ -748,6 +750,9 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
     await expect(button).toHaveAccessibleName("Checking…");
     await expect(button).toBeDisabled();
     await expect(button).toBeFocused();
+    await expect(button).toHaveCSS("outline-style", "dashed");
+    await expect(button).toHaveCSS("outline-width", "2px");
+    await expect(button).toHaveCSS("opacity", "1");
     await window.getByRole("searchbox").focus();
     const icon = button.locator("svg");
     await expect(icon).toHaveCSS("animation-name", "spin");
@@ -764,6 +769,9 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   await expect(button).toBeDisabled();
   await expect(window.getByRole("searchbox")).toBeFocused();
   expect(await bounds()).toEqual(before);
+  await button.focus();
+  await expect(button).toHaveCSS("outline-style", "solid");
+  await expect(button).toHaveCSS("opacity", "1");
 });
 
 test("reveals the latest notification in a crowded stack and pauses its expiry when scrolled away", async () => {
