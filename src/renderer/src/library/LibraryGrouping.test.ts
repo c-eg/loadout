@@ -193,6 +193,24 @@ it("opens a collapsed destination for a new Skill and drops closed sections when
   expect(button("Collapse groups")).toBeVisible();
 });
 
+it("focuses the next collapsed repository after removing the last Skill in a group", async () => {
+  await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
+  await sandbox.installSkill("studio/presentations", slidesFiles, []);
+  const user = userEvent.setup();
+  renderLoadout(sandbox.launchEngine());
+  const next = await screen.findByRole("button", {
+    name: "studio/presentations 1 Skill",
+  });
+  await user.click(next);
+  await user.click(button("Expand pdf-tools"));
+  await user.click(button("Remove from Library — pdf-tools"));
+  const dialog = within(await screen.findByRole("alertdialog"));
+  await user.click(dialog.getByRole("button", { name: "Remove from Library" }));
+  await screen.findByRole("button", { name: "All 1" });
+  expect(next).toHaveFocus();
+  expect(next).toHaveAttribute("aria-expanded", "false");
+});
+
 it("keeps the grouping choice when the Library empties and fills again", async () => {
   await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
   const engine = sandbox.launchEngine();

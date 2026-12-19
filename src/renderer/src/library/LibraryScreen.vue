@@ -203,15 +203,12 @@ const pendingChoice = computed(() =>
     : undefined
 );
 
-// Remember the next row before Vue detaches the old one, even when the
-// next Skill belongs to another group.
+// Remember the next row or group before Vue detaches the current one.
 function fallbackFor(focused: Element) {
   const row = focused.closest<HTMLElement>(".skill-row");
   const group = row?.closest(".skill-group");
   const name = group && row?.getAttribute("aria-label");
-  const next =
-    row?.nextElementSibling ??
-    group?.nextElementSibling?.querySelector(".skill-row");
+  const next = row?.nextElementSibling ?? group?.nextElementSibling;
   const section = row?.closest(".unmanaged-skills");
   return () => {
     if (!visible) return;
@@ -223,7 +220,7 @@ function fallbackFor(focused: Element) {
       return;
     const destination = row?.isConnected ? row : next;
     const action = destination?.querySelector<HTMLButtonElement>(
-      ".skill-disclosure, .unmanaged-actions button"
+      '.skill-disclosure, .unmanaged-actions button, .skill-group-heading button[aria-expanded="false"]'
     );
     if (
       action?.isConnected &&
