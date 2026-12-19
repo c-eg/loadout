@@ -1,6 +1,4 @@
-﻿import { mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+﻿import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
 import { gate } from "../src/core/testing/gate";
@@ -21,6 +19,7 @@ import {
   setTargetEnabled,
   showScreen,
 } from "./loadout-ui";
+import { seedClaudeAndCodex } from "./profiles";
 
 // Paint the computed backgrounds from the page up to the control. In particular,
 // the translucent Update button changes color when the row is hovered.
@@ -154,10 +153,7 @@ test("Install into sits inside the panel above the first Target at 200% zoom", a
       height: 480,
       zoom: 200,
       fakeGitHub: true,
-      async setupSandbox({ homeDir }: { homeDir: string }) {
-        await mkdir(join(homeDir, ".codex"));
-        await mkdir(join(homeDir, ".claude"));
-      },
+      setupSandbox: seedClaudeAndCodex,
     },
     async ({ page, github }) => {
       github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
@@ -182,11 +178,15 @@ test("Install into sits inside the panel above the first Target at 200% zoom", a
         await expectContentFits(page);
       }
       await checkLayout("OpenAI Codex");
+      await page.emulateMedia({ forcedColors: "active" });
       await panel
         .getByRole("button", { name: "Install Skill" })
         .press("Shift+Tab");
-      await expectFocusRing(
-        panel.getByRole("checkbox", { name: "OpenAI Codex" })
+      const codex = panel.getByRole("checkbox", { name: "OpenAI Codex" });
+      await expectFocusRing(codex);
+      await expect(codex).toHaveCSS(
+        "outline-color",
+        await panel.evaluate((el) => getComputedStyle(el).color)
       );
       await setTargetEnabled(page, "Claude Code", true);
       await showScreen(page, "Library");

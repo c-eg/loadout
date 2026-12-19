@@ -32,6 +32,7 @@ import {
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
+  seedClaudeAndCodex,
   seedClaudeSkill,
   seedMixedDrift,
   seedUnmanagedNotes,
@@ -770,8 +771,7 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeEnabled();
         await scan(page, "Skipped folders and all independent Skills selected");
 
-        await mkdir(join(homeDir, ".claude"));
-        await mkdir(join(homeDir, ".codex"));
+        await seedClaudeAndCodex({ homeDir });
         await regainFocus(page);
         await setTargetEnabled(page, "Claude Code", true);
         await setTargetEnabled(page, "OpenAI Codex", true);
