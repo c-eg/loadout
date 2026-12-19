@@ -13,17 +13,11 @@ export type Grouping = keyof typeof groupingIcons;
 interface Section {
   key: string;
   label: string;
+  order: number;
   skills: LibrarySkill[];
   updates: number;
   attention: number;
 }
-
-const statusOrder = [
-  "Needs attention",
-  "Updates available",
-  "No action needed",
-];
-const coverageOrder = ["All Targets", "Some Targets", "No active Targets"];
 
 export function skillSections(
   skills: LibrarySkill[],
@@ -33,62 +27,54 @@ export function skillSections(
 ) {
   const enabled = new Set(enabledTargets.map((target) => target.id));
   const sections = new Map<string, Section>();
-  for (const skill of skills) {
-    const update = hasAvailableUpdate(skill);
-    const drift = hasDrift(skill, targetId);
-    const { repository, path } = skill.source;
-    let label: string;
+
+  function section(label: string, order = 0, key = label) {
+    let current = sections.get(key);
+    if (!current) {
+      current = { key, label, order, skills: [], updates: 0, attention: 0 };
+      sections.set(key, current);
+    }
+    return current;
+  }
+
+  function classify(skill: LibrarySkill, drift: boolean, update: boolean) {
     switch (grouping) {
       case "Repository":
-        label = repository;
-        break;
-      case "Source folder":
-        label = [repository, ...path.split("/").slice(0, -1)].join("/");
-        break;
+      case "Source folder": {
+        const { repository, path } = skill.source;
+        const parent =
+          grouping === "Source folder" ? path.split("/").slice(0, -1) : [];
+        // GitHub repository identity ignores case, but folder paths do not.
+        const label = [repository, ...parent].join("/");
+        const key = [repository.toLowerCase(), ...parent].join("/");
+        return section(label, 0, key);
+      }
       case "Status":
-        label = drift
-          ? "Needs attention"
-          : update
-            ? "Updates available"
-            : "No action needed";
-        break;
+        if (drift) return section("Needs attention", 0);
+        if (update) return section("Updates available", 1);
+        return section("No action needed", 2);
       case "Target coverage": {
         const active = skill.activeTargets.filter((target) =>
           enabled.has(target.id)
         ).length;
-        label = !active
-          ? "No active Targets"
-          : active === enabled.size
-            ? "All Targets"
-            : "Some Targets";
-        break;
+        if (!active) return section("No active Targets", 2);
+        if (active === enabled.size) return section("All Targets", 0);
+        return section("Some Targets", 1);
       }
       case "None":
-        label = "Skills";
+        return section("Skills");
     }
-    // GitHub repository identity ignores case, but folder paths do not.
-    const key =
-      grouping === "Repository" || grouping === "Source folder"
-        ? repository.toLowerCase() + label.slice(repository.length)
-        : label;
-    let section = sections.get(key);
-    if (!section) {
-      section = { key, label, skills: [], updates: 0, attention: 0 };
-      sections.set(key, section);
-    }
-    section.skills.push(skill);
-    if (update) section.updates++;
-    if (drift) section.attention++;
   }
-  const order =
-    grouping === "Status"
-      ? statusOrder
-      : grouping === "Target coverage"
-        ? coverageOrder
-        : undefined;
-  return [...sections.values()].toSorted((a, b) =>
-    order
-      ? order.indexOf(a.key) - order.indexOf(b.key)
-      : a.key.localeCompare(b.key)
+
+  for (const skill of skills) {
+    const update = hasAvailableUpdate(skill);
+    const drift = hasDrift(skill, targetId);
+    const group = classify(skill, drift, update);
+    group.skills.push(skill);
+    if (update) group.updates++;
+    if (drift) group.attention++;
+  }
+  return [...sections.values()].toSorted(
+    (a, b) => a.order - b.order || a.key.localeCompare(b.key)
   );
 }

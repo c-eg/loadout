@@ -45,8 +45,11 @@ const retainedTargets = computed(() =>
 );
 const coverage = computed(() => {
   const active = props.skill.activeTargets.length;
-  const total = props.enabledTargets.length + retainedTargets.value.length;
-  return active ? `${active}/${total} Targets` : "Not active in any Target";
+  if (!active) return "Not active in any Target";
+  const disabled = retainedTargets.value.length;
+  const total = props.enabledTargets.length + disabled;
+  const count = `${active}/${total} Targets`;
+  return disabled ? `${count} (${disabled} disabled)` : count;
 });
 const driftedCopies = computed(() =>
   targetCopies.value.filter(({ copy }) => isDrift(copy))

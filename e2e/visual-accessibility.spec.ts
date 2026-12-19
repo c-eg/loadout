@@ -122,6 +122,9 @@ for (const theme of ["light", "dark"]) {
         await expectContrast(
           page.getByRole("button", { name: /^Check again at/ })
         );
+        const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
+        await group.press("Enter");
+        await expectContrast(group, "border");
 
         await page.getByRole("button", { name: "Add Skill" }).click();
         const source = page.getByRole("textbox", { name: "GitHub repository" });

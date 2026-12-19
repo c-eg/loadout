@@ -160,8 +160,15 @@ describe("Managed Skill rows", () => {
     const engine = sandbox.launchEngine();
     await engine.setTargetEnabled("cursor", false);
     renderLoadout(engine);
+    await userEvent.selectOptions(
+      await screen.findByRole("combobox", { name: "Group by" }),
+      "Target coverage"
+    );
+    expect(
+      screen.getByRole("button", { name: "No active Targets 1 Skill" })
+    ).toBeVisible();
     const row = within(await expandManagedSkillRow("pdf-tools"));
-    expect(row.getByText("1/2 Targets")).toBeVisible();
+    expect(row.getByText("1/2 Targets (1 disabled)")).toBeVisible();
     expect(row.getByText(/Cursor isn't enabled/)).toBeVisible();
     expect(
       row.queryByRole("switch", { name: "Cursor — pdf-tools" })

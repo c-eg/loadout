@@ -91,10 +91,14 @@ it("groups by parent folder and restores the alphabetical list without losing ro
   expect(button("Collapse all")).toBeVisible();
 });
 
-it("prioritizes Drift while counting overlapping updates and multiple drifted copies once", async () => {
+async function installAcrossTargets() {
   await installWithMixedDrift(sandbox);
   await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
   await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
+}
+
+it("prioritizes Drift while counting overlapping updates and multiple drifted copies once", async () => {
+  await installAcrossTargets();
   sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   sandbox.github.publish("acme/slides", { files: namedSkillFiles("slides") });
   const user = userEvent.setup();
@@ -124,9 +128,7 @@ it("prioritizes Drift while counting overlapping updates and multiple drifted co
 });
 
 it("measures coverage across enabled Targets and follows a focused switch when its Skill moves", async () => {
-  await installWithMixedDrift(sandbox);
-  await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
-  await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
+  await installAcrossTargets();
   const user = userEvent.setup();
   renderLoadout(sandbox.launchEngine());
   await user.selectOptions(
@@ -189,4 +191,29 @@ it("opens a collapsed destination for a new Skill and drops closed sections when
   await fireEvent.focus(window);
   await screen.findByRole("button", { name: "All 1" });
   expect(button("Collapse groups")).toBeVisible();
+});
+
+it("keeps the grouping choice when the Library empties and fills again", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const engine = sandbox.launchEngine();
+  const user = userEvent.setup();
+  renderLoadout(engine);
+  await user.selectOptions(
+    await screen.findByRole("combobox", { name: "Group by" }),
+    "Status"
+  );
+  await user.click(button("Collapse groups"));
+  await engine.removeSkillFromLibrary("pdf-tools");
+  await fireEvent.focus(window);
+  await screen.findByRole("heading", { name: "Get started with Skills" });
+  await sandbox.installSkill("acme/tools", slidesFiles, []);
+  await fireEvent.focus(window);
+  expect(
+    await screen.findByRole("combobox", { name: "Group by" })
+  ).toHaveDisplayValue("Status");
+  expect(button("No action needed 1 Skill")).toHaveAttribute(
+    "aria-expanded",
+    "true"
+  );
+  expect(button("Expand slides")).toBeVisible();
 });

@@ -84,7 +84,7 @@ watch([query, targetId, status], ([text], [previous], onCleanup) => {
     searchTimer = window.setTimeout(() => announceResults(resultCount), 300);
   else announceResults(resultCount);
 });
-const groupBy = ref<Grouping>("Repository");
+const groupBy = defineModel<Grouping>("groupBy", { required: true });
 const groupIcon = computed(() => groupingIcons[groupBy.value]);
 const sections = computed(() =>
   skillSections(

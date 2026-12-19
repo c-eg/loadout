@@ -35,6 +35,7 @@ import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
+import type { Grouping } from "./skill-sections";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 import {
@@ -110,6 +111,8 @@ const library = useTemplateRef("library");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const addButton = useTemplateRef("addButton");
 const managedList = useTemplateRef("managedList");
+// Keep the choice even when the last Skill is removed and the list unmounts.
+const groupBy = shallowRef<Grouping>("Repository");
 const showAll = useTemplateRef("showAll");
 const waitTooltip = useTemplateRef("waitTooltip");
 const waitDismissed = shallowRef(false);
@@ -1081,6 +1084,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         v-if="'overview' in state && state.overview.skills.length > 0"
         v-show="state.view === 'loaded'"
         ref="managedList"
+        v-model:group-by="groupBy"
         :visible="visible && state.view === 'loaded'"
         :skills="state.overview.skills"
         :affected-skills="inspection"

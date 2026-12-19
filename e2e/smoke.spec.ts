@@ -1223,6 +1223,17 @@ test("keeps short Skill links selectable and long names and Unmanaged actions in
         .evaluate((el) => el.scrollWidth - el.clientWidth)
     ).toBeLessThanOrEqual(1);
     await expectLibraryFits(page);
+    const grouping = page.getByRole("combobox", { name: "Group by" });
+    for (const option of [
+      "Source folder",
+      "Target coverage",
+      "Status",
+      "None",
+      "Repository",
+    ]) {
+      await grouping.selectOption({ label: option });
+      await expectLibraryFits(page);
+    }
   }
 });
 
