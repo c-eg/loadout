@@ -351,7 +351,7 @@ describe("Targets screen", () => {
     ).toBeChecked();
   });
 
-  it("summarizes a long list of Modified copies left in a Target", async () => {
+  it("names every Modified copy left in a Target", async () => {
     await sandbox.enableTargets("cursor");
     for (const name of ["slides", "notes", "drawings"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
@@ -368,7 +368,7 @@ describe("Targets screen", () => {
       })
     );
     await expectToast(
-      "Loadout didn't remove any Managed Skills from Cursor. It left 3 Modified copies in place."
+      "Loadout didn't remove any Managed Skills from Cursor. Its copies of drawings, notes, and slides have changes made outside Loadout, so Loadout left them in place."
     );
     expect(
       (await readdir(sandbox.skillsFolderOf("cursor"))).toSorted()

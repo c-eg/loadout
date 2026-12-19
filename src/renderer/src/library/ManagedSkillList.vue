@@ -219,6 +219,7 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
         <slot
           :skill="skill"
           :shown="!affectedSkills || affected.has(skill)"
+          :last="skill === visibleSkills.at(-1)"
           :enabled-targets="enabledTargets"
           :expanded="
             affected.has(skill)
