@@ -12,6 +12,7 @@ import {
   managedSkillDetails,
   waitForSwitch,
 } from "../testing/loadout-queries";
+import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -21,6 +22,19 @@ async function findUnmanagedSkills() {
 }
 
 describe("Managed Skill rows", () => {
+  it("omits the populated Library introduction and counts both Modified and Missing placements", async () => {
+    await installWithMixedDrift(sandbox);
+    renderLoadout(sandbox.launchEngine());
+
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    expect(screen.getByRole("heading", { name: "Library" })).toBeVisible();
+    expect(screen.queryByText(/Skills Loadout manages for you/)).toBeNull();
+    expect(row.getByRole("button", { name: "Expand pdf-tools" })).toBeVisible();
+    expect(row.getByText("Modified")).toBeVisible();
+    expect(row.getByText("Missing")).toBeVisible();
+    expect(row.getByText("2/2 Targets")).toBeVisible();
+  });
+
   it("opens the GitHub Source without changing the disclosure", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const user = userEvent.setup();

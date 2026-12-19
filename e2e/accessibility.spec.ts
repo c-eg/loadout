@@ -163,6 +163,32 @@ async function expectAboveNotices(page: Page, button: Locator) {
 }
 
 for (const theme of ["light", "dark"] as const) {
+  test(`axe (${theme}): compact Library with an available update and cooldown`, async () => {
+    await withCaptureSession(
+      { width: 640, height: 480, zoom: 125, theme, fakeGitHub: true },
+      async ({ page, github }) => {
+        github!.publish("acme/slides", { files: slidesFiles });
+        const row = await installSkill(page, "acme/slides", "slides");
+        github!.publish("acme/slides", { files: namedSkillFiles("slides") });
+        await checkForUpdates(page);
+        await expectTheme(page, theme);
+        const notice = page.getByRole("region", { name: "Notifications" });
+        await expect(notice).toContainText("1 update available.");
+        await notice.hover();
+        await expect(
+          page.getByRole("button", { name: /^Check again at / })
+        ).toBeDisabled();
+        const update = row.getByRole("button", { name: "Update slides" });
+        await expect(update).toHaveAccessibleDescription("Update available");
+        await row.getByRole("link", { name: /slides/ }).press("Tab");
+        await expect(update).toBeFocused();
+        await scan(page, "Focused Update with a check result");
+        await update.click({ trial: true });
+        await expect(notice).toBeVisible();
+      }
+    );
+  });
+
   test(`axe (${theme}): GitHub approval actions stay above the Library rate limit notice`, async () => {
     let approved = false;
     await withCaptureSession(
