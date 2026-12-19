@@ -29,7 +29,7 @@ import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
-import { isNewToLibrary } from "./skill-source";
+import { isNewToLibrary, isSkillSelected } from "./skill-source";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 
 interface Installation {
@@ -119,8 +119,8 @@ const installableSkills = computed(
   () => shownPreview.value?.skills.filter(isNewToLibrary) ?? []
 );
 const chosenSkills = computed(() =>
-  installableSkills.value.filter(
-    (skill) => folderChoices.value.get(skill.name) === skill.source.path
+  installableSkills.value.filter((skill) =>
+    isSkillSelected(skill, folderChoices.value)
   )
 );
 const busy = computed(

@@ -5,7 +5,7 @@ import type {
   SourcePreview,
 } from "../../../shared/loadout-bridge";
 import SkillChoiceDetails from "./SkillChoiceDetails.vue";
-import { isNewToLibrary } from "./skill-source";
+import { isNewToLibrary, isSkillSelected } from "./skill-source";
 import SourceFacts from "./SourceFacts.vue";
 
 type SkillChoiceEntry =
@@ -63,8 +63,8 @@ const checkboxSkills = computed(() =>
     .filter(isNewToLibrary)
 );
 const allChecked = computed(() =>
-  checkboxSkills.value.every(
-    (skill) => folderChoices.value.get(skill.name) === skill.source.path
+  checkboxSkills.value.every((skill) =>
+    isSkillSelected(skill, folderChoices.value)
   )
 );
 
@@ -131,9 +131,7 @@ function selectFolder(skill: SkillPreview, event: Event) {
           <label class="skill-choice-label">
             <input
               type="checkbox"
-              :checked="
-                folderChoices.get(entry.skill.name) === entry.skill.source.path
-              "
+              :checked="isSkillSelected(entry.skill, folderChoices)"
               :disabled="!isNewToLibrary(entry.skill)"
               :aria-disabled="disabled || undefined"
               @click="disabled && $event.preventDefault()"
@@ -178,9 +176,7 @@ function selectFolder(skill: SkillPreview, event: Event) {
                         ? `${groupPrefix}${index}-${folder}`
                         : undefined
                     "
-                    :checked="
-                      folderChoices.get(entry.name) === skill.source.path
-                    "
+                    :checked="isSkillSelected(skill, folderChoices)"
                     :disabled="!isNewToLibrary(skill)"
                     :aria-disabled="disabled || undefined"
                     @click="disabled && $event.preventDefault()"
