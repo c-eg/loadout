@@ -534,12 +534,12 @@ function decideModifiedCopy(decision: "skip" | "overwrite") {
 
 async function applySkillTargetChange(
   change: SkillTargetChange,
-  quietTarget?: Target
+  announceIn?: Target
 ): Promise<ChangeOutcome> {
   await bridge.setSkillActiveInTarget(change);
-  if (quietTarget)
+  if (announceIn)
     announceSwitch(
-      `${change.skillName} ${change.active ? "active" : "inactive"} in ${quietTarget.name}.`
+      `${change.skillName} ${change.active ? "active" : "inactive"} in ${announceIn.name}.`
     );
   return idle;
 }
@@ -1007,10 +1007,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
-        v-slot="{ skill, shown, enabledTargets, expanded, setExpanded }"
+        v-slot="{ skill, shown, last, enabledTargets, expanded, setExpanded }"
       >
         <ManagedSkillRow
           v-show="shown"
+          :class="{ 'last-visible-skill': last }"
           :skill="skill"
           :expanded="expanded"
           @update:expanded="setExpanded(skill.name, $event)"

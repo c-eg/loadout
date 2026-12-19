@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, reactive, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  onDeactivated,
+  reactive,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import OutlineIcon from "../icons/OutlineIcon.vue";
@@ -51,15 +58,29 @@ const visibleSkills = computed(
   () => props.affectedSkills ?? groups.value[status.value]
 );
 const announceResults = useAnnouncement();
-// Changes to the underlying Library (including scheduled checks) are silent.
-watch([query, targetId, status], () => {
-  if (!props.visible || props.affectedSkills) return;
+// A confirmation can delay speech beyond the timer. Read the latest count
+// on delivery without announcing background Library refreshes on their own.
+function resultCount() {
   const count = visibleSkills.value.length;
-  announceResults(
-    count
-      ? `${count} ${count === 1 ? "Skill" : "Skills"} shown.`
-      : "No matching Skills."
-  );
+  return count
+    ? `${count} ${count === 1 ? "Skill" : "Skills"} shown.`
+    : "No matching Skills.";
+}
+
+const filtersVisible = computed(() => props.visible && !props.affectedSkills);
+let searchTimer: number | undefined;
+function cancelResults() {
+  window.clearTimeout(searchTimer);
+  announceResults();
+}
+onDeactivated(cancelResults);
+watch(filtersVisible, cancelResults);
+watch([query, targetId, status], ([text], [previous], onCleanup) => {
+  if (!filtersVisible.value) return;
+  onCleanup(cancelResults);
+  if (text && text !== previous)
+    searchTimer = window.setTimeout(() => announceResults(resultCount), 300);
+  else announceResults(resultCount);
 });
 // Keep original rows mounted so the control that led to the toast can
 // receive focus again. Put hidden rows last to preserve the list dividers.
@@ -198,6 +219,7 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
         <slot
           :skill="skill"
           :shown="!affectedSkills || affected.has(skill)"
+          :last="skill === visibleSkills.at(-1)"
           :enabled-targets="enabledTargets"
           :expanded="
             affected.has(skill)

@@ -12,7 +12,11 @@ import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
 import { expectToast, waitForSwitch } from "../testing/loadout-queries";
-import { observeAnnouncements, politeRegion } from "../testing/announcements";
+import {
+  observeAnnouncements,
+  politeRegion,
+  waitForAnnouncer,
+} from "../testing/announcements";
 
 const sandbox = useCoreSandbox();
 
@@ -65,6 +69,7 @@ it("restores the saved Appearance and explains a failed change", async () => {
   });
   await user.click(screen.getByRole("button", { name: "Settings" }));
   const dark = await screen.findByRole("radio", { name: "Dark" });
+  await waitForAnnouncer();
   const messages = observeAnnouncements();
   await user.click(dark);
   expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
@@ -111,8 +116,10 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   expect(toggle).toHaveAccessibleDescription(
     /automatically.*Library.*managed.*enabled Targets.*skip.*Modified/i
   );
+  const dark = await screen.findByRole("radio", { name: "Dark" });
+  await waitForAnnouncer();
   const messages = observeAnnouncements();
-  await user.click(await screen.findByRole("radio", { name: "Dark" }));
+  await user.click(dark);
   await waitFor(() =>
     expect(politeRegion()).toHaveTextContent("Appearance saved. Dark.")
   );
@@ -172,6 +179,7 @@ describe("GitHub in Settings", () => {
     const signIn = await screen.findByRole("button", {
       name: "Sign in with GitHub",
     });
+    await waitForAnnouncer();
     const messages = observeAnnouncements();
     await user.click(signIn);
     expect(screen.queryByRole("status")).toBeNull();
@@ -238,6 +246,7 @@ describe("GitHub in Settings", () => {
       const { click } = await openSettings();
       await click("Sign in with GitHub");
       await screen.findByRole("button", { name: action });
+      await waitForAnnouncer();
       const messages = observeAnnouncements();
       await click(action);
       const region = within(

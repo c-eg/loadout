@@ -84,6 +84,11 @@
   outline-offset: 2px;
 }
 
+/* A countdown already explains why the button is unavailable. */
+[aria-disabled="true"]:focus-visible:not(.check-countdown) {
+  outline-style: dashed;
+}
+
 body {
   margin: 0;
 }
@@ -126,7 +131,7 @@ h2 {
 /* The top bar stays put while the content region below it scrolls, so the
    scrollbar never runs under the top bar or the native window controls. */
 .app-shell {
-  --toast-inset: 16px;
+  --toast-bottom: 16px;
   /* Windows and Linux report where their window controls leave room. */
   --top-bar-start: calc(env(titlebar-area-x, 0px) + 16px);
   --top-bar-end: calc(
@@ -208,6 +213,8 @@ h2 {
   cursor: pointer;
 }
 
+/* Electron handles window dragging separately from DOM hit testing. */
+.app-shell:has(dialog:modal) > .app-header,
 .skip-link,
 .app-name,
 .app-nav-link,
@@ -416,7 +423,7 @@ h2 {
 
 /* Keep the last control reachable even with several completion toasts. */
 .app-shell:has(.toast) .app-content {
-  --toast-room: calc(var(--toast-height, 0px) + var(--toast-inset));
+  --toast-room: calc(var(--toast-height, 0px) + var(--toast-bottom));
   padding-bottom: max(var(--library-scroll-room), var(--toast-room));
 
   /* The Target menu opens above the stack and can need the full viewport. */
@@ -1030,10 +1037,10 @@ h2 {
   position: fixed;
   /* Keep actions clickable even when a tooltip cannot fit at high zoom. */
   z-index: 3;
-  bottom: var(--toast-inset);
-  right: var(--toast-inset);
+  bottom: var(--toast-bottom);
+  right: 16px;
   width: min(360px, 100% - 32px);
-  max-height: calc((100vh - var(--top-bar-height) - var(--toast-inset)) / 2);
+  max-height: calc((100vh - var(--top-bar-height) - var(--toast-bottom)) / 2);
   overflow-y: auto;
   filter: drop-shadow(0 4px 8px rgb(0 0 0 / 12%));
   grid-auto-rows: max-content;
@@ -1105,9 +1112,12 @@ h2 {
 }
 
 .toast .toast-action[aria-disabled="true"] {
-  opacity: 0.65;
   cursor: default;
   text-decoration: none;
+
+  &:not(:focus) {
+    opacity: 0.65;
+  }
 }
 
 .check-control {
@@ -1148,7 +1158,7 @@ h2 {
   position-area: bottom;
   inset: auto;
   width: anchor-size(width);
-  margin-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+  margin-bottom: calc(var(--toast-height, 0px) + var(--toast-bottom));
   position-try-fallbacks: --above-check;
   position-visibility: anchors-visible;
 }
@@ -1199,6 +1209,30 @@ h2 {
     max-width: 100%;
     padding-inline: 4px;
     overflow-wrap: anywhere;
+  }
+}
+
+/* Leave at least 38px for the heading and its outline while it still fits. */
+@media (max-height: 136px) {
+  .app-shell {
+    --toast-bottom: 0px;
+  }
+}
+
+/* At 640 × 480 and 500% zoom only 52px remain below the top bar.
+   Fit the focused heading and the 24px dismiss button in 26px each. */
+@media (max-height: 120px) {
+  h1 {
+    font-size: 1.2rem;
+    line-height: 1;
+  }
+
+  .toast {
+    padding-block-start: 0;
+  }
+
+  .toast button:focus-visible {
+    outline-offset: -2px;
   }
 }
 
@@ -1557,7 +1591,8 @@ h2 {
   border-radius: 9px 9px 0 0;
 }
 
-.skill-row:last-child .skill-header:last-child {
+.last-visible-skill
+  .skill-header:has(.skill-disclosure[aria-expanded="false"]) {
   border-bottom-left-radius: 9px;
   border-bottom-right-radius: 9px;
 }

@@ -4,6 +4,7 @@ import {
   provide,
   shallowReactive,
   shallowRef,
+  toValue,
   watch,
   watchPostEffect,
   type InjectionKey,
@@ -16,21 +17,39 @@ interface Announcement {
   message: string;
 }
 
-const announceKey: InjectionKey<(source: symbol, message?: string) => void> =
+type Message = string | (() => string);
+const announceKey: InjectionKey<(source: symbol, message?: Message) => void> =
   Symbol("announce");
 
 export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
-  const pending = shallowReactive(new Map<symbol, string>());
+  const pending = shallowReactive(new Map<symbol, Message>());
   const announcements = shallowRef<Announcement[]>([]);
 
-  // Wait for the shell to mount and dialogs to settle. Keep independent
-  // changes together, but only the latest state of each source still applies.
+  // Give the empty region (or the shell leaving its inert state) a paint
+  // before publishing. Sources can still withdraw messages in the meantime.
+  const ready = shallowRef(false);
+  watch(
+    modalOpen,
+    (open, _, onCleanup) => {
+      ready.value = false;
+      if (open) return;
+      let frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          ready.value = true;
+        });
+      });
+      onCleanup(() => cancelAnimationFrame(frame));
+    },
+    { immediate: true, flush: "sync" }
+  );
+
+  // Keep independent changes together, with only the latest per source.
   watchPostEffect(() => {
-    if (modalOpen.value || !pending.size) return;
+    if (!ready.value || !pending.size) return;
     announcements.value = Array.from(pending, ([source, message]) => ({
       source,
       id: Symbol(),
-      message,
+      message: toValue(message),
     }));
     pending.clear();
   });
@@ -54,7 +73,7 @@ export function useAnnouncement(state?: () => string | undefined) {
   const publish = inject(announceKey);
   if (!publish) throw new Error("The app announcer has not been provided.");
   const source = Symbol();
-  const announce = (message?: string) => publish(source, message);
+  const announce = (message?: Message) => publish(source, message);
   if (state) watch(state, announce, { immediate: true });
   onScopeDispose(() => announce());
   return announce;
