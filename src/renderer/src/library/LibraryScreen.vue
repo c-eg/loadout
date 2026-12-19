@@ -19,6 +19,7 @@ import type {
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { useModalOpen } from "../dialogs/modal-state";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
@@ -85,6 +86,7 @@ const managedList = useTemplateRef("managedList");
 const showAll = useTemplateRef("showAll");
 const waitTooltip = useTemplateRef("waitTooltip");
 const waitDismissed = shallowRef(false);
+const modalOpen = useModalOpen();
 
 // A hover explanation can be open while focus is on a notification or menu.
 // Only the visible tooltip gets the first Escape.
@@ -93,7 +95,12 @@ watchEffect((onCleanup) => {
   if (!visible || !tooltip) return;
   waitDismissed.value = false;
   const dismissWait = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || getComputedStyle(tooltip).display === "none")
+    // Chromium can still report :hover behind a newly opened dialog.
+    if (
+      event.key !== "Escape" ||
+      modalOpen.value ||
+      getComputedStyle(tooltip).display === "none"
+    )
       return;
     event.preventDefault();
     event.stopPropagation();
