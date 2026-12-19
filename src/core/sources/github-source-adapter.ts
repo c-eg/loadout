@@ -1,6 +1,6 @@
 import {
   GitHubRateLimitError,
-  type GitHubAllowance,
+  type GitHubRequestAllowance,
 } from "../library/github-allowance-file";
 import { readGitHubObservation } from "./github-rate-limit";
 import { messageOf } from "../../shared/error-message";
@@ -301,7 +301,7 @@ export function createGitHubConnection(
   return {
     gitHub: session.account,
     createSourceAdapter: (
-      allowance: GitHubAllowance,
+      allowance: GitHubRequestAllowance,
       mode: "check" | "manual"
     ) =>
       createGitHubSourceAdapter(
@@ -324,7 +324,7 @@ function createGitHubSourceAdapter(
     request = (url, init) => fetch(url, init),
   }: GitHubSourceAdapterOptions,
   session: ReturnType<typeof createGitHubSession>,
-  allowance: GitHubAllowance,
+  allowance: GitHubRequestAllowance,
   mode: "check" | "manual",
   anonymous: object,
   branchCaches: WeakMap<object, Map<string, BranchSnapshot>>

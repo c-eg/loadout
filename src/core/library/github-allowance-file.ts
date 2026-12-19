@@ -1,5 +1,6 @@
 import type { GitHubObservation } from "../sources/github-rate-limit";
 import type { GitHubAccount } from "../api";
+import type { SourceAdapter } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { isLogin } from "../sources/github-credentials";
 
@@ -67,10 +68,31 @@ function unexpired(entry: Allowance | undefined, time: number): Allowance {
   return entry;
 }
 
+type RequestMode = "check" | "manual";
+
+interface SourceOperation {
+  changed: boolean;
+  finished: boolean;
+}
+
+export interface GitHubRequestAllowance {
+  beforeRequest(login: string | undefined, mode: RequestMode): () => void;
+  observe(
+    observation: GitHubObservation,
+    login?: string
+  ): Promise<number | undefined>;
+}
+
+export type CreateSourceAdapter = (
+  allowance: GitHubRequestAllowance,
+  mode: RequestMode
+) => SourceAdapter;
+
 export function openGitHubAllowance(
   path: string,
   account: GitHubAccount,
   now: () => number,
+  createSourceAdapter: CreateSourceAdapter,
   guardWrite: (save: () => Promise<void>) => Promise<void>
 ) {
   // An empty key represents anonymous requests. Account keys never contain tokens.
@@ -141,31 +163,8 @@ export function openGitHubAllowance(
       throw new GitHubReserveError(key, end);
   }
 
-  return {
-    current,
-    flush,
-    preflight(entry: Awaited<ReturnType<typeof current>>, branches: number) {
-      if (branches && !needsBatches(branches, entry.key, entry.limit))
-        requireBudget(entry.key, entry, branches);
-    },
-    defer({ key }: GitHubReserveError, branches: number) {
-      const entry = entries.get(key);
-      entries.set(key, { ...entry, deferred: true });
-      dirty = true;
-      return needsBatches(branches, key, entry?.limit)
-        ? "oversized"
-        : "reserve";
-    },
-    async checkSucceeded() {
-      // A successful lookup can precede another secondary limit later in
-      // the same check. Only a completed check breaks the failure streak.
-      const key = await currentKey();
-      const previous = entries.get(key);
-      if (!previous?.backoffMs || (previous.retryAt ?? 0) > now()) return;
-      entries.set(key, { ...previous, backoffMs: undefined });
-      dirty = true;
-    },
-    beforeRequest(login: string | undefined, mode: "check" | "manual") {
+  const requests = {
+    beforeRequest(login, mode) {
       const key = login?.toLowerCase() ?? "";
       const time = now();
       const pending = inFlight.get(key) ?? 0;
@@ -184,7 +183,7 @@ export function openGitHubAllowance(
         else inFlight.delete(key);
       };
     },
-    async observe(observation: GitHubObservation, login?: string) {
+    async observe(observation, login, scope?: SourceOperation) {
       const { remaining, limit, limited, resource } = observation;
       const resetAt = count(observation.resetAt, lastDate) || undefined;
       const exhausted = remaining === 0;
@@ -255,7 +254,60 @@ export function openGitHubAllowance(
         next.estimateUntil = limited ? next.retryAt : time + minute;
       entries.set(key, next);
       dirty = true;
+      // A manual batch can fail before sibling requests report their limits.
+      if (scope?.finished) await flush();
+      else if (scope) scope.changed = true;
       return limited ? next.retryAt : undefined;
+    },
+  } satisfies GitHubRequestAllowance;
+
+  return {
+    current,
+    compareUrl: createSourceAdapter(requests, "manual").compareUrl,
+    async runSourceOperation<T>(
+      mode: RequestMode,
+      operation: (adapter: SourceAdapter) => Promise<T>
+    ): Promise<T> {
+      const scope = { changed: false, finished: false };
+      const adapter = createSourceAdapter(
+        {
+          beforeRequest: requests.beforeRequest,
+          observe: (observation, login) =>
+            requests.observe(observation, login, scope),
+        },
+        mode
+      );
+      try {
+        return await operation(adapter);
+      } finally {
+        // Include responses received during a save without waiting for the network.
+        do {
+          scope.changed = false;
+          await flush();
+        } while (scope.changed);
+        scope.finished = true;
+      }
+    },
+    preflight(entry: Awaited<ReturnType<typeof current>>, branches: number) {
+      if (branches && !needsBatches(branches, entry.key, entry.limit))
+        requireBudget(entry.key, entry, branches);
+    },
+    defer({ key }: GitHubReserveError, branches: number) {
+      const entry = entries.get(key);
+      entries.set(key, { ...entry, deferred: true });
+      dirty = true;
+      return needsBatches(branches, key, entry?.limit)
+        ? "oversized"
+        : "reserve";
+    },
+    async checkSucceeded() {
+      // A successful lookup can precede another secondary limit later in
+      // the same check. Only a completed check breaks the failure streak.
+      const key = await currentKey();
+      const previous = entries.get(key);
+      if (!previous?.backoffMs || (previous.retryAt ?? 0) > now()) return;
+      entries.set(key, { ...previous, backoffMs: undefined });
+      dirty = true;
     },
   };
 }

@@ -35,7 +35,8 @@ const intervalMs = { "6h": 6 * 3_600_000, daily: 24 * 3_600_000 };
 type CheckTrigger = "manual" | "scheduled";
 type AutoApply = (
   requests: SkillUpdateRequest[],
-  mode: "automatic"
+  mode: "automatic",
+  adapter: SourceAdapter
 ) => Promise<number>;
 type CheckRun = { trigger: CheckTrigger; result: CompletedUpdateCheck };
 type CheckState =
@@ -90,8 +91,6 @@ function checkIsDue(
 // Keep the timestamp and its results together so a fresh launch can show
 // pending updates offline. Only the adapter can supply an external URL.
 export async function createLibraryUpdates(
-  manualAdapter: SourceAdapter,
-  checkAdapter: SourceAdapter,
   allowance: GitHubAllowance,
   manifest: LibraryManifestFile,
   history: UpdateHistoryFile,
@@ -165,7 +164,8 @@ export async function createLibraryUpdates(
 
   async function runCheck(
     trigger: CheckTrigger,
-    autoApply: AutoApply
+    autoApply: AutoApply,
+    checkAdapter: SourceAdapter
   ): Promise<CheckRun | undefined> {
     if ((await eligibility()).kind === "waiting") return;
     const { frequency, autoApplyUpdates } = await getSettings();
@@ -254,7 +254,8 @@ export async function createLibraryUpdates(
             const { commitSha, treeSha } = update;
             const applied = await autoApply(
               [{ skillName: name, commitSha }],
-              "automatic"
+              "automatic",
+              checkAdapter
             );
             if (!applied) break;
             progress.set(name, {
@@ -406,9 +407,12 @@ export async function createLibraryUpdates(
         state = {
           kind: "running",
           hasManualCaller: trigger === "manual",
-          result: runCheck(trigger, autoApply).finally(() => {
-            state = { kind: "idle" };
-          }),
+          result: allowance.runSourceOperation("check", (adapter) =>
+            runCheck(trigger, autoApply, adapter).finally(() => {
+              // A click during the save must not join an already skipped check.
+              state = { kind: "idle" };
+            })
+          ),
         };
       } else if (trigger === "manual") {
         state.hasManualCaller = true;
@@ -422,7 +426,7 @@ export async function createLibraryUpdates(
       const result = resultFor(skill);
       if (result?.kind !== "available") return result;
       const { kind, commitSha } = result;
-      const compareUrl = manualAdapter.compareUrl?.(skill.source, commitSha);
+      const compareUrl = allowance.compareUrl?.(skill.source, commitSha);
       return { kind, commitSha, compareUrl };
     },
     requireUpdate,
@@ -431,10 +435,10 @@ export async function createLibraryUpdates(
     },
     async download(
       requests: SkillUpdateRequest[],
-      mode: "manual" | "automatic"
+      mode: "manual" | "automatic",
+      adapter: SourceAdapter
     ) {
       const installed = await manifest.read();
-      const adapter = mode === "manual" ? manualAdapter : checkAdapter;
       const check = mode === "manual" ? adapter.createUpdateCheck() : undefined;
       const seen = new Set<string>();
       const downloads = [];

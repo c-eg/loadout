@@ -1,38 +1,169 @@
-﻿import { expect, it } from "vitest";
+﻿import { lstat, mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, it } from "vitest";
 import {
+  delayBranchResponse,
   installTwoBranches,
+  previewOnlySkill,
   publishChangedFolder,
   useCoreSandbox,
 } from "./testing/core-sandbox";
 import { withAllowance } from "./testing/fake-github-account";
+import { removePath } from "./testing/folder-files";
+import { gate } from "./testing/gate";
 import { namedSkillFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
-it("replaces the provisional wait with the reset learned while adding a Skill", async () => {
+it("saves each new reset learned while previewing and installing a Skill during a reserve wait", async () => {
   const repository = "acme/tools";
   await sandbox.installSkill(repository, namedSkillFiles("alpha"), []);
   sandbox.github.publish(repository, {
     files: { ...namedSkillFiles("alpha"), guide: "new" },
   });
-  let adding = false;
+  sandbox.github.publish("acme/beta", { files: namedSkillFiles("beta") });
+  let reset = 0;
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
-    if (adding) return withAllowance(response, 4);
+    if (reset) return withAllowance(response, 4, reset);
     return new Response(await response.arrayBuffer(), {
       headers: { "X-RateLimit-Remaining": "5" },
     });
   };
   const launch = () => sandbox.launchEngine(undefined, () => 0);
+  await expect(launch().checkForUpdates()).rejects.toThrow(/reserve/i);
+
+  const branch = delayBranchResponse(sandbox);
   const engine = launch();
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
-  expect(await engine.getUpdateCheckState()).toMatchObject({ retryAt: 60_000 });
-  adding = true;
-  await engine.previewSource(repository);
+  reset = 900;
+  const preview = previewOnlySkill(engine, "acme/beta");
+  await branch.started;
+  try {
+    // The repository response counts immediately, but the preview is still
+    // waiting for its branch. Library reads can proceed before the save.
+    await engine.listTargets();
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      retryAt: 900_000,
+    });
+    expect(await launch().getUpdateCheckState()).toMatchObject({
+      retryAt: 60_000,
+    });
+  } finally {
+    branch.release();
+  }
+  const { source } = await preview;
   expect(await launch().getUpdateCheckState()).toMatchObject({
     reason: "reserve",
     retryAt: 900_000,
+  });
+  reset = 1200;
+  await engine.installSkills([{ source, targetIds: [] }]);
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "reserve",
+    retryAt: 1_200_000,
+  });
+});
+
+it("retains the latest GitHub wait after a scheduled check, an individual lookup and applying a known update", async () => {
+  const repository = "acme/alpha";
+  await sandbox.installSkill(repository, namedSkillFiles("alpha"), []);
+  const { commitSha } = sandbox.github.publish(repository, {
+    files: { ...namedSkillFiles("alpha"), guide: "new" },
+  });
+  let reset = 120;
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    const response = await request(url, init);
+    return url.includes("/git/trees/")
+      ? withAllowance(response, 0, reset)
+      : response;
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => 0);
+  expect(await launch().checkForUpdatesIfDue()).toMatchObject({ available: 1 });
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 120_000,
+  });
+  reset = 240;
+  expect(await launch().checkSkillForUpdate("alpha")).toBe(true);
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 240_000,
+  });
+  reset = 360;
+  await launch().updateSkills([{ skillName: "alpha", commitSha }]);
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 360_000,
+  });
+});
+
+it("reports an install failure before a sibling finishes and saves both GitHub waits", async () => {
+  const repository = "acme/alpha";
+  sandbox.github.publish(repository, {
+    files: { ...namedSkillFiles("alpha"), guide: "new" },
+  });
+  const { source } = await previewOnlySkill(sandbox.launchEngine(), repository);
+  const { request } = sandbox.account;
+  const started = gate();
+  const held = gate();
+  sandbox.account.request = async (url, init) => {
+    if (!url.startsWith("https://raw.githubusercontent.com/"))
+      return withAllowance(await request(url, init), 0, 60);
+    if (url.endsWith("/guide")) {
+      await started.waiting;
+      return new Response(null, { status: 503 });
+    }
+    started.release();
+    await held.waiting;
+    return new Response(null, {
+      status: 429,
+      headers: { "Retry-After": "90" },
+    });
+  };
+  const launch = () => sandbox.launchEngine(undefined, () => 0);
+  try {
+    await expect(
+      launch().installSkills([{ source, targetIds: [] }])
+    ).rejects.toThrow(/503/);
+    const failed = launch();
+    expect(await failed.getUpdateCheckState()).toMatchObject({
+      reason: "github",
+      retryAt: 60_000,
+    });
+    expect(await failed.listLibrarySkills()).toEqual([]);
+  } finally {
+    held.release();
+  }
+  await expect
+    .poll(() => launch().getUpdateCheckState())
+    .toMatchObject({
+      reason: "github",
+      retryAt: 90_000,
+    });
+  expect(await launch().listLibrarySkills()).toEqual([]);
+  await expect(
+    lstat(join(sandbox.dataDir, "library", "alpha"))
+  ).rejects.toMatchObject({
+    code: "ENOENT",
+  });
+});
+
+it("retries an unwritable allowance on the next operation even when it makes no requests", async () => {
+  const cache = join(sandbox.dataDir, "github-allowance.json");
+  await mkdir(cache, { recursive: true });
+  sandbox.github.simulateRateLimit(90);
+  const launch = () => sandbox.launchEngine(undefined, () => 0);
+  const engine = launch();
+  await expect(engine.previewSource("acme/alpha")).rejects.toThrow(
+    /rate limit/
+  );
+  await removePath(cache);
+  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await launch().getUpdateCheckState()).toMatchObject({
+    reason: "github",
+    retryAt: 90_000,
   });
 });
 
