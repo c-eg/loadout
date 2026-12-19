@@ -11,6 +11,14 @@ Test external behavior through public boundaries against real temporary director
    The [Windows installer check](./build-and-ci.md#windows-x64-installer) runs the same smoke against an installed executable. Run it only on a disposable desktop. Its separate config keeps installation and removal out of both routine tests and `pnpm test:packaged`.
 4. **Main process IPC** (`src/main/**/*.test.ts`, Vitest): invoke `registerLoadoutBridgeHandlers` directly against a stub `WebContents`, with `electron` mocked so the preload's `window.loadout` calls round-trip to it, to verify channel wiring and `senderFrame` checks.
 
+## Electron accessibility gate
+
+Run `pnpm test:e2e e2e/accessibility.spec.ts` for the [ADR-0013](../adr/0013-accessibility-and-notification-standards.md) checks alone. The regular `pnpm test:e2e` run includes them. In Light and Dark, `@axe-core/playwright` scans the whole built Chromium renderer for WCAG 2.2 A and AA violations, including computed text contrast. The `best-practice` tag also checks heading order and landmarks. Axe finishes in the same renderer to avoid opening a second Electron window.
+
+Add new views and states inside the theme loop in [accessibility.spec.ts](../../e2e/accessibility.spec.ts). Drive the UI, assert the distinguishing content is visible, then call `scan(page, "State name")` while the menu, dialog or notification is still open. Fix every reported violation without excluding elements or disabling rules. Keep Vitest coverage for focus and announcements, and verify screen-reader behaviour manually.
+
+For Settings, use `withCaptureSession` with `githubAccount: "signed-out"`. Its local GitHub gateway and fake secret store work across platforms without a keychain. Keep `isDeviceApproved` returning false through the pending device-code scan, then return true and wait for the account to appear. This lets the real sign-in flow poll without racing the scan.
+
 ## Shared fixtures
 
 - `src/core/testing/` — use `core-sandbox.ts` for engines and temporary profiles, `skill-fixtures.ts` for original, revised and locally modified Skills, and `folder-files.ts` for folder contents and links.
