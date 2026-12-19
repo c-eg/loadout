@@ -167,7 +167,11 @@ describe("Add Skill", () => {
     await sandbox.installSkill("acme/slides", slidesFiles, []);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    await user.click(await screen.findByRole("button", { name: "Expand all" }));
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Group by" }),
+      "None"
+    );
+    await user.click(screen.getByRole("button", { name: "Expand all" }));
     const pdf = await findManagedSkillRow("pdf-tools");
     await user.click(
       within(pdf).getByRole("button", {

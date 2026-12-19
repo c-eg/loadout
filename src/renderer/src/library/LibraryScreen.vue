@@ -200,14 +200,24 @@ const pendingChoice = computed(() =>
     : undefined
 );
 
-// Remember the next row before Vue detaches the old one. In an inspection
-// the list can also contain hidden rows from the user's original filters.
+// Remember the next row before Vue detaches the old one, even when the
+// next Skill belongs to another group.
 function fallbackFor(focused: Element) {
   const row = focused.closest<HTMLElement>(".skill-row");
-  const next = row?.nextElementSibling;
+  const group = row?.closest(".skill-group");
+  const name = group && row?.getAttribute("aria-label");
+  const next =
+    row?.nextElementSibling ??
+    group?.nextElementSibling?.querySelector(".skill-row");
   const section = row?.closest(".unmanaged-skills");
   return () => {
     if (!visible) return;
+    if (
+      name &&
+      !row?.isConnected &&
+      managedList.value?.focusMovedSkill(name, focused)
+    )
+      return;
     const destination = row?.isConnected ? row : next;
     const action = destination?.querySelector<HTMLButtonElement>(
       ".skill-disclosure, .unmanaged-actions button"
@@ -1075,11 +1085,9 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
-        v-slot="{ skill, shown, last, enabledTargets, expanded, setExpanded }"
+        v-slot="{ skill, enabledTargets, expanded, setExpanded }"
       >
         <ManagedSkillRow
-          v-show="shown"
-          :class="{ 'last-visible-skill': last }"
           :skill="skill"
           :expanded="expanded"
           @update:expanded="setExpanded(skill.name, $event)"

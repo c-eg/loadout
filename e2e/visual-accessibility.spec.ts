@@ -101,7 +101,12 @@ for (const theme of ["light", "dark"]) {
           filters.getByRole("button", { pressed: false }).first(),
           "border"
         );
-        await expectContrast(filters.getByRole("combobox"), "border");
+        for (const name of ["Filter by Target", "Group by"]) {
+          await expectContrast(
+            filters.getByRole("combobox", { name }),
+            "border"
+          );
+        }
         const search = filters.getByRole("searchbox");
         await expectContrast(search.locator(".."), "border");
         await expectContrast(search, "placeholder");
@@ -207,8 +212,17 @@ test("High Contrast Mode preserves selections, attention, Library actions and bo
       await expectContrast(selected, "fill");
       await expectContrast(selected);
       const add = page.getByRole("button", { name: "Add Skill" });
+      const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
       for (const colorScheme of ["dark", "light"] as const) {
         await page.emulateMedia({ forcedColors: "active", colorScheme });
+        await group.press("Enter");
+        await expectFocusRing(group);
+        await expectContrast(group);
+        await expect(group).toHaveAccessibleName(
+          "acme/pdf-tools 1 Skill 1 update"
+        );
+        await group.press("Space");
+        await expect(update).toBeVisible();
         for (const action of [update, add]) {
           await expectContrast(action);
           await expectContrast(action, "border");
@@ -440,6 +454,7 @@ test("long managed search results wrap and Clear filters is keyboard accessible 
       for (const control of [
         page.getByRole("button", { name: "Clear search" }),
         page.getByRole("combobox", { name: "Filter by Target" }),
+        page.getByRole("combobox", { name: "Group by" }),
         page.getByRole("button", { name: "All 0" }),
         page.getByRole("button", { name: "Updates available 0" }),
         page.getByRole("button", { name: "Needs attention 0" }),
@@ -466,6 +481,8 @@ test("only a collapsed last visible Skill row has rounded bottom corners on hove
     const first = await installSkill(page, "acme/pdf-tools", "pdf-tools");
     const last = await installSkill(page, "acme/slides", "slides");
 
+    await expectHoverCorners(first, "9px");
+    await page.getByRole("combobox", { name: "Group by" }).selectOption("None");
     await expectHoverCorners(first, "0px");
     await expectHoverCorners(last, "9px");
     await last.getByRole("button", { name: "Expand slides" }).click();
@@ -473,7 +490,7 @@ test("only a collapsed last visible Skill row has rounded bottom corners on hove
     await last.getByRole("button", { name: "Collapse slides" }).click();
     await expectHoverCorners(last, "9px");
 
-    // Inspection keeps the unaffected row mounted after the visible one.
+    // Inspection temporarily shows just the affected row.
     github!.publish("acme/pdf-tools", { files: pdfToolsFiles, private: true });
     await checkForUpdates(page);
     await page.getByRole("button", { name: "View affected Skills" }).click();

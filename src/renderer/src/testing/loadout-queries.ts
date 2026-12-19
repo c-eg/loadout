@@ -28,14 +28,13 @@ export async function findSkill(user: UserEvent, sourceInput: string) {
 }
 
 /**
- * Scoped to the Library's Skills list because the Add Skill picker also
+ * Scoped to the Library's Managed Skills because the Add Skill picker also
  * labels its choices with Skill names.
  */
 export async function findManagedSkillRow(name: string) {
-  return within(await screen.findByRole("list", { name: "Skills" })).findByRole(
-    "listitem",
-    { name }
-  );
+  return within(
+    await screen.findByRole("group", { name: "Managed Skills" })
+  ).findByRole("listitem", { name });
 }
 
 export async function expandManagedSkillRow(name: string) {

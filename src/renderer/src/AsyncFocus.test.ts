@@ -252,7 +252,7 @@ it("returns to the Add Skill button on cancel in empty and populated Libraries",
   await cancel("Add Skill");
 });
 
-it.each(["Update", "Update All", "Expand all"])(
+it.each(["Update", "Update All", "Collapse groups"])(
   "hands off focus when an update removes or disables %s",
   async (action) => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
@@ -269,7 +269,7 @@ it.each(["Update", "Update All", "Expand all"])(
       },
     });
     const row = await screen.findByRole("listitem", { name: "pdf-tools" });
-    if (action === "Expand all")
+    if (action === "Collapse groups")
       await user.click(button("Updates available 1"));
     const update = within(row).getByRole("button", { name: /^Update/ });
     const all = button("Update All");
@@ -278,7 +278,7 @@ it.each(["Update", "Update All", "Expand all"])(
     expect(trigger).toHaveFocus();
     expectBusy(update);
     expectBusy(all);
-    if (action === "Expand all") button("Expand all").focus();
+    if (action === "Collapse groups") button("Collapse groups").focus();
     pending.release();
     await waitFor(() => expect(trigger).not.toBeInTheDocument());
     const destination =

@@ -845,7 +845,7 @@ describe("refreshing in the background", () => {
       screen.getByRole("combobox", { name: "Filter by Target" }),
       "Cursor"
     );
-    await click("Expand all");
+    await click("Expand pdf-tools");
     held[0]!.answer();
     expect(await screen.findByRole("alert")).toHaveTextContent("Disk busy.");
     await fireEvent.focus(window);

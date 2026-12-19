@@ -1111,7 +1111,10 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   const search = filters.getByRole("searchbox", {
     name: "Search managed Skills",
   });
-  const target = filters.getByRole("combobox");
+  const target = filters.getByRole("combobox", { name: "Filter by Target" });
+  await filters
+    .getByRole("combobox", { name: "Group by" })
+    .selectOption("None");
   await filters.getByRole("button", { name: "Expand all" }).click();
   await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
   await expect(slides.getByText("Build slide decks.")).toBeVisible();
@@ -1223,7 +1226,7 @@ test("keeps short Skill links selectable and long names and Unmanaged actions in
   }
 });
 
-test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
+test("the flat list fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
   const claude = await sandbox.installClaudeCode();
   await sandbox.installCursor();
   await seedUnmanagedNotes(claude);
@@ -1261,6 +1264,7 @@ test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% 
   ).toBeDisabled();
 
   const main = page.getByRole("main");
+  await main.getByRole("combobox", { name: "Group by" }).selectOption("None");
   const rows = main.getByRole("listitem");
   const counts = main.getByText("2/2 Targets", { exact: true });
   await expect(counts).toHaveCount(5);

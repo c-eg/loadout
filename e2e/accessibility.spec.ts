@@ -169,9 +169,10 @@ for (const theme of ["light", "dark"] as const) {
     await withCaptureSession(
       { width: 640, height: 480, zoom: 125, theme, fakeGitHub: true },
       async ({ page, github }) => {
-        github!.publish("acme/slides", { files: slidesFiles });
-        const row = await installSkill(page, "acme/slides", "slides");
-        github!.publish("acme/slides", { files: namedSkillFiles("slides") });
+        const repository = "acme/" + "presentation-tools-".repeat(5) + "docs";
+        github!.publish(repository, { files: slidesFiles });
+        const row = await installSkill(page, repository, "slides");
+        github!.publish(repository, { files: namedSkillFiles("slides") });
         await checkForUpdates(page);
         await expectTheme(page, theme);
         const notice = page.getByRole("region", { name: "Notifications" });
@@ -187,6 +188,21 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Focused Update with a check result");
         await update.click({ trial: true });
         await expect(notice).toBeVisible();
+        const group = page.getByRole("button", {
+          name: new RegExp("^" + repository),
+        });
+        await group.press("Space");
+        await expect(group).toBeFocused();
+        await expect(group).toHaveAccessibleName(
+          repository + " 1 Skill 1 update"
+        );
+        await expect(row).toBeHidden();
+        for (const area of [page.getByRole("main"), group]) {
+          expect(
+            await area.evaluate((el) => el.scrollWidth - el.clientWidth)
+          ).toBeLessThanOrEqual(1);
+        }
+        await scan(page, "Collapsed repository with an update");
       }
     );
   });
@@ -464,7 +480,19 @@ for (const theme of ["light", "dark"] as const) {
       await expect(pdf).toBeVisible();
       await expect(slides).toBeVisible();
       await expectTheme(page, theme);
-      await scan(page, "Populated Library");
+      const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
+      await expect(group).toHaveAttribute("aria-expanded", "true");
+      await scan(page, "Populated Library with expanded repositories");
+      await page
+        .getByRole("button", { name: "Collapse groups" })
+        .press("Enter");
+      await expect(group).toHaveAttribute("aria-expanded", "false");
+      await expect(group).toHaveAccessibleName(
+        "acme/pdf-tools 1 Skill 1 needs attention"
+      );
+      await expect(pdf).toBeHidden();
+      await expect(slides).toBeHidden();
+      await scan(page, "Collapsed repositories with Drift");
 
       const unmanaged = page.getByRole("region", { name: "Unmanaged Skills" });
       await page.getByRole("button", { name: "Updates available 0" }).click();

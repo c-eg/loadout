@@ -73,6 +73,7 @@ describe("Library filters", () => {
     await vi.advanceTimersByTimeAsync(200);
     await fireEvent.update(search, "pd");
     expect(button("All 1")).toBeVisible();
+    await fireEvent.click(button("Collapse groups"));
     await vi.advanceTimersByTimeAsync(299);
     expect(messages).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -229,6 +230,28 @@ describe("Library filters", () => {
     expect(button("Collapse pdf-tools")).toBeVisible();
     expect(main.scrollTop).toBe(120);
     expect(button("Remove from Library — pdf-tools")).toHaveFocus();
+  });
+
+  it("restores the focused collapsed group and its row details after inspecting a hidden failure", async () => {
+    const { user, inspect } = await warnAboutSlides();
+    const groupBy = screen.getByRole("combobox", { name: "Group by" });
+    await user.selectOptions(groupBy, "Source folder");
+    await user.click(button("Expand slides"));
+    const group = button("studio/presentations 1 Skill");
+    await user.click(group);
+    await user.tab();
+    expect(inspect).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(button("Collapse slides")).toBeVisible();
+    expect(group).not.toBeVisible();
+    await user.click(button("Collapse slides"));
+    await user.click(button("Show all Skills"));
+    expect(groupBy).toHaveDisplayValue("Source folder");
+    expect(group).toHaveFocus();
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    expect(button("Expand pdf-tools")).toBeVisible();
+    await user.keyboard(" ");
+    expect(button("Collapse slides")).toBeVisible();
   });
 
   it("returns to Clear filters after inspecting a failed Source from an empty managed search", async () => {
@@ -449,6 +472,19 @@ describe("Library filters", () => {
     expect(target).toHaveFocus();
     await user.selectOptions(target, "Cursor");
     expect(screen.getByRole("listitem", { name: "pdf-tools" })).toBeVisible();
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Group by" }),
+      "Status"
+    );
+    expect(button("Needs attention 1 Skill")).toBeVisible();
+    await user.click(button("All 1"));
+    await user.click(button("Collapse groups"));
+    expect(button("Needs attention 1 Skill 1 needs attention")).toBeVisible();
+    await user.selectOptions(target, "Claude Code");
+    expect(button("No action needed 1 Skill")).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
   });
 
   it("keeps matching a Greek description as the search reaches a sigma", async () => {
@@ -528,13 +564,15 @@ describe("Library filters", () => {
         name: "No managed Skills match your filters",
       })
     ).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Collapse groups" })
+    ).toBeNull();
     await user.tab();
     expect(button("Clear filters")).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(search).toHaveFocus();
     expect(button("All 2")).toHaveAttribute("aria-pressed", "true");
-    expect(button("Expand all")).toBeVisible();
+    expect(button("Collapse groups")).toBeVisible();
   });
 
   it("clears all three filters from a no-match result", async () => {
@@ -550,7 +588,9 @@ describe("Library filters", () => {
     await user.click(screen.getByRole("button", { name: "Needs attention 0" }));
     expect(screen.getByText("No managed Skills match “pdf”")).toBeVisible();
     expect(screen.queryByText(/Your Library is empty/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Collapse groups" })
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
@@ -567,6 +607,10 @@ describe("Library filters", () => {
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
     const click = (name: string) => user.click(button(name));
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Group by" }),
+      "None"
+    );
 
     await click("Expand pdf-tools");
     await click("Expand all");

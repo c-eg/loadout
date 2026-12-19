@@ -147,12 +147,12 @@ export function capturePagePng(
 }
 
 /**
- * Scoped to the Library's Skills list because the Add Skill picker also labels
+ * Scoped to the Library's Managed Skills because the Add Skill picker also labels
  * its choices with Skill names.
  */
 export function libraryRow(page: Page, skillName: string): Locator {
   return page
-    .getByRole("list", { name: "Skills" })
+    .getByRole("group", { name: "Managed Skills" })
     .getByRole("listitem", { name: skillName, exact: true });
 }
 

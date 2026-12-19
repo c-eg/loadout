@@ -1889,6 +1889,13 @@ h2 {
   cursor: pointer;
 }
 
+.library-group-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
 .toggle-all {
   margin-left: auto;
   padding: 5px 8px;
@@ -2004,6 +2011,82 @@ h2 {
   font-size: 0.9rem;
 }
 
+.skill-group-heading {
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.skill-group-heading button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  scroll-margin-block: 6px;
+}
+
+.skill-group-heading button[aria-expanded="false"] {
+  padding-block: 12px;
+  background: var(--surface-raised);
+  border-color: var(--border);
+}
+
+.skill-group-heading button:hover {
+  background: var(--surface-hover);
+}
+
+.skill-group-heading .icon {
+  color: var(--accent-text);
+}
+
+.skill-group-heading .group-chevron {
+  color: var(--text-muted);
+}
+
+.skill-group-heading [aria-expanded="true"] .group-chevron {
+  transform: rotate(90deg);
+}
+
+.skill-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.skill-group-count,
+.skill-group-notices {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.skill-group-count {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--badge-surface);
+}
+
+.skill-group-notices {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  font-weight: 500;
+}
+
 .skill-list {
   margin: 0;
   padding: 0;
@@ -2018,7 +2101,7 @@ h2 {
   border-radius: 9px 9px 0 0;
 }
 
-.last-visible-skill
+.managed-skill-row:last-child
   .skill-header:has(.skill-disclosure[aria-expanded="false"]) {
   border-bottom-left-radius: 9px;
   border-bottom-right-radius: 9px;
@@ -2342,6 +2425,15 @@ h2 {
 
   .populated-library h1 {
     font-size: 1.4rem;
+  }
+
+  .library-search {
+    flex-basis: 150px;
+  }
+
+  .library-filters select {
+    field-sizing: content;
+    padding-inline: 6px;
   }
 
   .skill-header {
@@ -3043,6 +3135,7 @@ h2 {
   }
 
   .copy-badge,
+  .skill-group-count,
   .unmanaged-badge,
   .target-paused,
   .target-skill-count {
