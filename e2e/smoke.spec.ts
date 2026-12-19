@@ -721,6 +721,8 @@ test("keeps keyboard focus on Retry while a repeated check runs", async () => {
     await expect(retry).toBeDisabled();
     await waitForFontsAndFrame(window);
     await expect(retry).toBeFocused();
+    await expect(retry).toHaveCSS("opacity", "1");
+    await expect(retry).toHaveCSS("outline-style", "dashed");
   } finally {
     responses.release();
   }
@@ -755,6 +757,9 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
     await expect(button).toHaveAccessibleName("Checking…");
     await expect(button).toBeDisabled();
     await expect(button).toBeFocused();
+    await expect(button).toHaveCSS("outline-style", "dashed");
+    await expect(button).toHaveCSS("outline-width", "2px");
+    await expect(button).toHaveCSS("opacity", "1");
     await window.getByRole("searchbox").focus();
     const icon = button.locator("svg");
     await expect(icon).toHaveCSS("animation-name", "spin");
@@ -771,6 +776,9 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
   await expect(button).toBeDisabled();
   await expect(window.getByRole("searchbox")).toBeFocused();
   expect(await bounds()).toEqual(before);
+  await button.focus();
+  await expect(button).toHaveCSS("outline-style", "solid");
+  await expect(button).toHaveCSS("opacity", "1");
 });
 
 test("reveals the latest notification in a crowded stack and pauses its expiry when scrolled away", async () => {
@@ -1147,6 +1155,7 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   await expandSkillRow(row);
   github.simulateRateLimit(3600);
   await checkForUpdates(window);
+  const topBar = window.getByRole("banner", { includeHidden: true });
   const session = await window.context().newCDPSession(window);
   async function exposed() {
     const { nodes } = await session.send("Accessibility.getFullAXTree");
@@ -1170,6 +1179,7 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   };
   try {
     await expect.poll(exposed).toEqual(shell);
+    await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
     await row
       .getByRole("button", { name: /^Remove from Library/ })
       .press("Enter");
@@ -1179,8 +1189,10 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
       dismiss: false,
       dialog: true,
     });
+    await expect(topBar).toHaveCSS("-webkit-app-region", "no-drag");
     await window.keyboard.press("Escape");
     await expect.poll(exposed).toEqual(shell);
+    await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
   } finally {
     await session.detach();
   }

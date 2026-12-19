@@ -84,6 +84,11 @@
   outline-offset: 2px;
 }
 
+/* A countdown already explains why the button is unavailable. */
+[aria-disabled="true"]:focus-visible:not(.check-countdown) {
+  outline-style: dashed;
+}
+
 body {
   margin: 0;
 }
@@ -208,6 +213,8 @@ h2 {
   cursor: pointer;
 }
 
+/* Electron handles window dragging separately from DOM hit testing. */
+.app-shell:has(dialog:modal) > .app-header,
 .skip-link,
 .app-name,
 .app-nav-link,
@@ -1105,9 +1112,12 @@ h2 {
 }
 
 .toast .toast-action[aria-disabled="true"] {
-  opacity: 0.65;
   cursor: default;
   text-decoration: none;
+
+  &:not(:focus) {
+    opacity: 0.65;
+  }
 }
 
 .check-control {
@@ -1581,7 +1591,8 @@ h2 {
   border-radius: 9px 9px 0 0;
 }
 
-.skill-row:last-child .skill-header:last-child {
+.last-visible-skill
+  .skill-header:has(.skill-disclosure[aria-expanded="false"]) {
   border-bottom-left-radius: 9px;
   border-bottom-right-radius: 9px;
 }

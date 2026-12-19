@@ -264,6 +264,41 @@ async function expectFocusRing(control: Locator) {
   expect(visible).toBe(true);
 }
 
+async function expectHoverCorners(row: Locator, radius: string) {
+  const header = row
+    .getByRole("button", { name: /^(Expand|Collapse) / })
+    .locator("..");
+  await header.hover();
+  await expect(header).toHaveCSS("border-bottom-left-radius", radius);
+  await expect(header).toHaveCSS("border-bottom-right-radius", radius);
+}
+
+test("only a collapsed last visible Skill row has rounded bottom corners on hover", async () => {
+  await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
+    github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    github!.publish("acme/slides", { files: slidesFiles });
+    const first = await installSkill(page, "acme/pdf-tools", "pdf-tools");
+    const last = await installSkill(page, "acme/slides", "slides");
+
+    await expectHoverCorners(first, "0px");
+    await expectHoverCorners(last, "9px");
+    await last.getByRole("button", { name: "Expand slides" }).click();
+    await expectHoverCorners(last, "0px");
+    await last.getByRole("button", { name: "Collapse slides" }).click();
+    await expectHoverCorners(last, "9px");
+
+    // Inspection keeps the unaffected row mounted after the visible one.
+    github!.publish("acme/pdf-tools", { files: pdfToolsFiles, private: true });
+    await checkForUpdates(page);
+    await page.getByRole("button", { name: "View affected Skills" }).click();
+    await expect(last).toBeHidden();
+    await first.getByRole("button", { name: "Collapse pdf-tools" }).click();
+    await expectHoverCorners(first, "9px");
+    await page.getByRole("button", { name: "Show all Skills" }).click();
+    await expectHoverCorners(first, "0px");
+  });
+});
+
 test("icon buttons have 24px targets and keyboard focus fits inside the Skills list", async () => {
   await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
     const { row } = await showUpdate(page, github!);
