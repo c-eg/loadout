@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from "vue";
+import { nextTick, onMounted, shallowRef, useTemplateRef } from "vue";
 import type { UpdateSettings } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
@@ -8,6 +8,7 @@ import { useLoadoutBridge } from "../loadout-bridge";
 
 defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
+const saveError = useTemplateRef("saveError");
 const announceFrequency = useAnnouncement();
 const announceAutoApply = useAnnouncement();
 const frequencies = { manual: "Manual", "6h": "Every 6 hours", daily: "Daily" };
@@ -17,6 +18,18 @@ type State =
   | { kind: "ready" | "saving"; settings: UpdateSettings }
   | { kind: "save-failed"; settings: UpdateSettings; error: string };
 const state = shallowRef<State>({ kind: "loading" });
+
+function currentBehaviour({ frequency, autoApplyUpdates }: UpdateSettings) {
+  if (frequency === "manual") {
+    return autoApplyUpdates
+      ? "When I check, apply eligible updates automatically"
+      : "Check only when I ask and let me apply updates";
+  }
+  const check = frequency === "6h" ? "Check every 6 hours" : "Check daily";
+  return autoApplyUpdates
+    ? `${check} and apply eligible updates automatically`
+    : `${check} and let me apply updates`;
+}
 
 async function load() {
   state.value = { kind: "loading" };
@@ -38,7 +51,11 @@ function reload() {
 }
 defineExpose({ reload });
 
-async function save(settings: UpdateSettings, next: UpdateSettings) {
+async function save(
+  settings: UpdateSettings,
+  next: UpdateSettings,
+  control: HTMLElement
+) {
   if (state.value.kind === "saving") return;
   state.value = { kind: "saving", settings };
   try {
@@ -58,6 +75,12 @@ async function save(settings: UpdateSettings, next: UpdateSettings) {
       settings,
       error: `Couldn't save update settings: ${messageOf(cause)}`,
     };
+    await nextTick();
+    // At high zoom a long error may not fit alongside the focused control.
+    if (document.activeElement === control) {
+      saveError.value?.scrollIntoView?.({ block: "nearest" });
+      control.scrollIntoView?.({ block: "nearest" });
+    }
   }
 }
 
@@ -65,13 +88,17 @@ function changeFrequency(settings: UpdateSettings, event: Event) {
   const select = event.target as HTMLSelectElement;
   const frequency = select.value as UpdateSettings["frequency"];
   select.value = settings.frequency;
-  void save(settings, { ...settings, frequency });
+  void save(settings, { ...settings, frequency }, select);
 }
 
 function toggleAutoApply(settings: UpdateSettings, event: Event) {
   const toggle = event.target as HTMLInputElement;
   toggle.checked = settings.autoApplyUpdates;
-  void save(settings, { ...settings, autoApplyUpdates: !toggle.checked });
+  void save(
+    settings,
+    { ...settings, autoApplyUpdates: !toggle.checked },
+    toggle
+  );
 }
 </script>
 
@@ -79,7 +106,7 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
   <section class="settings-panel" aria-labelledby="updates-heading">
     <h2 id="updates-heading">Skill updates</h2>
     <template v-if="'settings' in state">
-      <label class="update-setting">
+      <label class="update-setting update-frequency">
         Update check frequency
         <select
           :value="state.settings.frequency"
@@ -95,7 +122,7 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
           </option>
         </select>
       </label>
-      <div>
+      <div class="auto-apply-setting">
         <label class="update-setting">
           Auto-apply updates
           <input
@@ -108,19 +135,33 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
             @change="toggleAutoApply(state.settings, $event)"
           />
         </label>
+        <p
+          v-if="state.kind === 'save-failed'"
+          ref="saveError"
+          role="alert"
+          class="error-message"
+        >
+          {{ state.error }}
+        </p>
         <p id="auto-apply-help" class="screen-intro">
-          When a check finds updates, Loadout automatically updates your Library
-          and managed Skill copies in enabled Targets. It skips Modified copies
-          so you can review your local changes.
+          {{
+            state.settings.autoApplyUpdates ? "Loadout" : "If enabled, Loadout"
+          }}
+          automatically updates your Library and managed copies in enabled
+          Targets. It skips Modified copies so you can review your edits.
         </p>
       </div>
+      <dl class="update-behaviour">
+        <dt>Current behaviour</dt>
+        <dd>{{ currentBehaviour(state.settings) }}</dd>
+      </dl>
     </template>
     <LoadingSkeleton
       v-else-if="state.kind === 'loading'"
       shape="updates"
       :visible="visible"
     />
-    <p v-if="'error' in state" role="alert" class="error-message">
+    <p v-else role="alert" class="error-message">
       {{ state.error }}
     </p>
   </section>

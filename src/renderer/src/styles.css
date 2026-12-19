@@ -686,6 +686,11 @@ h2 {
   outline-offset: 2px;
 }
 
+.update-frequency {
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border);
+}
+
 .update-setting select {
   max-width: 100%;
   padding: 6px 10px;
@@ -698,9 +703,55 @@ h2 {
   border-radius: 6px;
 }
 
-.update-setting + .screen-intro {
-  margin-top: 6px;
-  max-width: 68ch;
+.update-setting :is(select, input) {
+  scroll-margin-block: 4px;
+}
+
+.auto-apply-setting {
+  display: grid;
+  gap: 6px;
+}
+
+.auto-apply-setting .screen-intro {
+  max-width: 76ch;
+  font-size: 0.93rem;
+}
+
+.update-behaviour {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 12px min(14px, 4vw);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+
+.update-behaviour dt {
+  padding-inline-end: 16px;
+  border-inline-end: 1px solid var(--control-border);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.update-behaviour dd {
+  margin: 0;
+}
+
+@media (max-width: 520px) {
+  .update-behaviour {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .update-behaviour dt {
+    padding-inline-end: 0;
+    border-inline-end: 0;
+  }
 }
 
 .settings-panel.github-panel {

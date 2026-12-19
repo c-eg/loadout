@@ -7,6 +7,7 @@ import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
+import { removePath } from "../src/core/testing/folder-files";
 import {
   namedSkillFiles,
   pdfToolsFiles,
@@ -675,6 +676,61 @@ for (const theme of ["light", "dark"] as const) {
         ).toContainText("broken");
         await page.getByRole("checkbox", { name: /stable\/pdf-tools/ }).check();
         await scan(page, "Skill picker with variants and rejected folders");
+      }
+    );
+  });
+
+  test(`axe (${theme}): saved Skill update behaviour and recovery from a failed save`, async () => {
+    await withCaptureSession(
+      {
+        theme,
+        width: 640,
+        height: 480,
+        zoom: 200,
+        githubAccount: "signed-out",
+      },
+      async ({ page, userDataDir }) => {
+        await openSettings(page);
+        await expectTheme(page, theme);
+        const frequency = page.getByRole("combobox", {
+          name: "Update check frequency",
+        });
+        const toggle = page.getByRole("switch", { name: "Auto-apply updates" });
+        const daily = page.getByText("Check daily and let me apply updates");
+        await expect(daily).toBeVisible();
+        await expect(toggle).toHaveAccessibleDescription(
+          /^If enabled,.*skips Modified copies/
+        );
+        await scan(page, "Daily Skill checks without auto-apply");
+
+        // Block the first write after loading the default preferences.
+        const blocked = join(userDataDir, "update-settings.json");
+        await mkdir(blocked);
+        await frequency.press("Home");
+        const error = page.getByRole("alert");
+        await expect(error).toContainText("Couldn't save update settings", {
+          timeout: 10_000,
+        });
+        await expect(frequency).toBeFocused();
+        await expect(frequency).toBeInViewport({ ratio: 1 });
+        await expect(error).toBeInViewport();
+        await expect(frequency).toHaveValue("daily");
+        await expect(daily).toBeVisible();
+        await scan(page, "Skill update preferences failed to save");
+
+        await removePath(blocked);
+        await page.keyboard.press("Home");
+        await expect(frequency).toHaveValue("manual");
+        await expect(error).toBeHidden();
+        await page.keyboard.press("Tab");
+        await expect(toggle).toBeFocused();
+        await page.keyboard.press("Space");
+        await expect(toggle).toBeChecked();
+        await expect(toggle).toBeFocused();
+        await expect(
+          page.getByText("When I check, apply eligible updates automatically")
+        ).toBeVisible();
+        await scan(page, "Manual Skill checks with auto-apply");
       }
     );
   });
