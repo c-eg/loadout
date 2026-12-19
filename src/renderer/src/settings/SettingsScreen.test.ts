@@ -1,10 +1,17 @@
 import userEvent from "@testing-library/user-event";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/vue";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
-import { waitForSwitch } from "../testing/loadout-queries";
+import { expectToast, waitForSwitch } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 
@@ -173,11 +180,94 @@ describe("GitHub in Settings", () => {
       screen.getByRole("button", { name: "Sign in with GitHub" })
     ).toBeEnabled();
   });
+  it.each([
+    ["Copy code", "Code copied."],
+    ["Open GitHub in browser", "Enter the code in your browser."],
+  ])(
+    "re-announces %s in one toast and clears it when sign-in ends",
+    async (action, message) => {
+      const { click } = await openSettings();
+      await click("Sign in with GitHub");
+      await click(action);
+      const region = within(
+        await screen.findByRole("region", { name: "Notifications" })
+      );
+      const status = region.getByRole("status");
+      expect(status).toHaveTextContent(message);
+      const announced = vi.fn<MutationCallback>();
+      const observer = new MutationObserver(announced);
+      observer.observe(status, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+      await click(action);
+      observer.disconnect();
+      expect(announced).toHaveBeenCalled();
+      expect(region.getByRole("status")).toHaveTextContent(message);
+      expect(screen.getByRole("button", { name: action })).toHaveFocus();
+      expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
+      await click("Cancel");
+      expect(screen.queryByText(message)).toBeNull();
+    }
+  );
+
+  it("defers a completed copy until the Target confirmation closes", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const { click, copyGitHubCode, user } = await openSettings();
+    const delayed = gate();
+    copyGitHubCode.mockReturnValueOnce(delayed.waiting);
+    await click("Sign in with GitHub");
+    await click("Copy code");
+    await click("Targets");
+    const toggle = await screen.findByRole("switch", { name: "Enable Cursor" });
+    await user.click(toggle);
+    const dialog = await screen.findByRole("alertdialog");
+    delayed.release();
+    await delayed.waiting;
+    await user.tab();
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await expectToast("Code copied.");
+    expect(toggle).toHaveFocus();
+  });
+
+  it("replaces copy guidance on retry and ignores a late failure from an earlier click", async () => {
+    const { click, copyGitHubCode } = await openSettings();
+    await click("Sign in with GitHub");
+    const delayed = gate();
+    copyGitHubCode
+      .mockImplementationOnce(async () => {
+        await delayed.waiting;
+        throw new Error("Unavailable");
+      })
+      .mockRejectedValueOnce(new Error("Unavailable"));
+    await click("Copy code");
+    await click("Copy code");
+    const region = within(
+      await screen.findByRole("region", { name: "Notifications" })
+    );
+    expect(region.getByRole("status")).toHaveTextContent(
+      "Select the code to copy it manually."
+    );
+    await click("Copy code");
+    delayed.release();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(region.getByRole("status")).toHaveTextContent("Code copied.");
+  });
+
   it("stops waiting and clears the code on cancel", async () => {
     const { click } = await openSettings();
     await click("Sign in with GitHub");
     await click("Cancel");
-    expect(await screen.findByText(/sign-in cancelled/i)).toBeVisible();
+    const notifications = await screen.findByRole("region", {
+      name: "Notifications",
+    });
+    expect(
+      await within(notifications).findByText(/sign-in cancelled/i)
+    ).toBeVisible();
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
     await click("Sign in with GitHub");
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();

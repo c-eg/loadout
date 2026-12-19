@@ -1,4 +1,5 @@
 import { readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
@@ -10,6 +11,7 @@ import {
 } from "../../../core/testing/skill-fixtures";
 import {
   expandManagedSkillRow,
+  expectToast,
   findManagedSkillRow,
   managedSkillDetails,
   waitForSwitch,
@@ -196,6 +198,7 @@ describe("resolving a Modified copy", () => {
       within(confirmation).getByRole("button", { name: "Discard changes" })
     );
 
+    await expectToast("Discarded local changes to pdf-tools in Cursor.");
     await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
@@ -217,6 +220,9 @@ describe("resolving a Modified copy", () => {
 
     const row = await findManagedSkillRow("pdf-tools");
     await waitForSwitch("Cursor", "off", row);
+    await expectToast(
+      "Kept the local copy of pdf-tools in Cursor as an Unmanaged Skill."
+    );
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -279,6 +285,7 @@ describe("resolving a Missing copy", () => {
       })
     );
 
+    await expectToast("Restored pdf-tools in Cursor.");
     await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
@@ -298,6 +305,7 @@ describe("resolving a Missing copy", () => {
       })
     );
 
+    await expectToast("Turned off pdf-tools in Cursor.");
     const row = await findManagedSkillRow("pdf-tools");
     await waitForSwitch("Cursor", "off", row);
     expect(
@@ -343,6 +351,9 @@ describe("turning a Skill off where its copy has local changes", () => {
       within(warning).getByRole("button", { name: "Delete and turn off" })
     );
 
+    await expectToast(
+      "Deleted the Modified copy and turned off pdf-tools in Cursor."
+    );
     await waitForSwitch(
       "Cursor",
       "off",
@@ -383,6 +394,38 @@ describe("turning a Skill off where its copy has local changes", () => {
 });
 
 describe("removing a Skill from the Library while a copy has local changes", () => {
+  it.each(["Keep local copy", "Remove from Library"])(
+    "doesn't call a folder without SKILL.md an Unmanaged Skill after %s",
+    async (action) => {
+      await installInClaudeCodeAndCursor();
+      const folder = sandbox.skillFolderIn("cursor", "pdf-tools");
+      await rm(join(folder, "SKILL.md"));
+      const user = userEvent.setup();
+      renderLoadout(sandbox.launchEngine());
+      const row = await expandManagedSkillRow("pdf-tools");
+      const name =
+        action === "Keep local copy"
+          ? "Keep local copy of pdf-tools in Cursor"
+          : "Remove from Library — pdf-tools";
+      await user.click(within(row).getByRole("button", { name }));
+      if (action === "Remove from Library")
+        await user.click(
+          within(screen.getByRole("alertdialog")).getByRole("button", {
+            name: action,
+          })
+        );
+      await expectToast(
+        action === "Keep local copy"
+          ? "Stopped managing pdf-tools in Cursor. Local files were left in place."
+          : "Removed pdf-tools from your Library. The Modified copy in Cursor remains on disk."
+      );
+      expect(
+        screen.queryByRole("region", { name: "Unmanaged Skills" })
+      ).toBeNull();
+      expect(await readdir(folder)).toEqual(["reference"]);
+    }
+  );
+
   it("warns that the Modified copy stays on disk, and leaves it there as an Unmanaged Skill", async () => {
     await installInClaudeCodeAndCursor();
     const edited = await editCursorCopy();
@@ -405,6 +448,9 @@ describe("removing a Skill from the Library while a copy has local changes", () 
       within(confirmation).getByRole("button", { name: "Remove from Library" })
     );
 
+    await expectToast(
+      "Removed pdf-tools from your Library. The Modified copy in Cursor remains on disk as an Unmanaged Skill."
+    );
     expect(
       within(
         await screen.findByRole("region", { name: "Unmanaged Skills" })

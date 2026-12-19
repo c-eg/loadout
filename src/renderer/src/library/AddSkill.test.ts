@@ -12,6 +12,7 @@ import {
 } from "../../../core/testing/skill-fixtures";
 import {
   expandManagedSkillRow,
+  expectToast,
   findManagedSkillRow,
   findSkill,
 } from "../testing/loadout-queries";
@@ -160,6 +161,7 @@ describe("Add Skill", () => {
     await user.click(screen.getByRole("button", { name: "Install Skill" }));
 
     const installed = await expandManagedSkillRow("pdf-tools");
+    await expectToast("Added pdf-tools to your Library.");
     expect(
       within(installed).getByText("Fill in and merge PDF forms.")
     ).toBeInTheDocument();
@@ -284,6 +286,7 @@ describe("Add Skill", () => {
     });
     expect(repository).not.toHaveAttribute("aria-invalid");
     expect(repository).not.toHaveAttribute("aria-describedby");
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     const targetChoice = screen.getByRole("group", { name: "Install into" });
     await user.click(
       within(targetChoice).getByRole("checkbox", { name: "Cursor" })
@@ -549,6 +552,7 @@ describe("Add Skill from a multi-skill Source", () => {
     );
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
+    await expectToast("Added 2 Skills to your Library.");
     for (const name of ["pdf-tools", "release-notes"]) {
       expect(await findActiveTargets(name)).toEqual(["Claude Code", "Cursor"]);
     }

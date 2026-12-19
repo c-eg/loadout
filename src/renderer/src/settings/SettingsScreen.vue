@@ -2,7 +2,6 @@
 import {
   onBeforeUnmount,
   onMounted,
-  ref,
   shallowRef,
   useTemplateRef,
   watch,
@@ -15,6 +14,7 @@ import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { handOffLostFocus } from "../focus-handoff";
 import { focusScreenHeading } from "../screen-heading";
+import { useToasts } from "../toasts";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
@@ -24,15 +24,15 @@ const gitHubHeading = useTemplateRef("gitHubHeading");
 const gitHubPanel = useTemplateRef("gitHubPanel");
 const accountAction = useTemplateRef("accountAction");
 const bridge = useLoadoutBridge();
+const { notify, dismiss } = useToasts();
 const appearancePanel = useTemplateRef("appearancePanel");
 const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
 type State =
   | GitHubStatus
   | {
-      kind: "loading" | "starting" | "signing-out" | "cancelling" | "cancelled";
+      kind: "loading" | "starting" | "signing-out" | "cancelling";
     };
 const state = shallowRef<State>({ kind: "loading" });
-const feedback = ref("");
 let timer: number | undefined;
 let revision = 0;
 
@@ -51,6 +51,12 @@ async function update(operation: () => Promise<State>) {
   try {
     const status = await operation();
     if (current !== revision) return;
+    if (state.value.kind === "cancelling" && status.kind === "signed-out")
+      notify({
+        id: "github-cancel",
+        kind: "info",
+        message: "Sign-in cancelled.",
+      });
     const changed =
       state.value.kind === "signing-out" ||
       (state.value.kind === "signed-in") !== (status.kind === "signed-in");
@@ -91,7 +97,7 @@ function revisit() {
 function signInFromLibrary() {
   focusScreenHeading(gitHubHeading.value);
   if (
-    ["signed-out", "reauthorize", "cancelled", "denied", "expired"].includes(
+    ["signed-out", "reauthorize", "denied", "expired"].includes(
       state.value.kind
     )
   )
@@ -118,7 +124,7 @@ onBeforeUnmount(() => {
 
 function start() {
   state.value = { kind: "starting" };
-  feedback.value = "";
+  dismiss("github-cancel");
   void update(bridge.startGitHubSignIn);
 }
 
@@ -126,8 +132,7 @@ function cancel() {
   state.value = { kind: "cancelling" };
   void update(async () => {
     await bridge.cancelGitHubSignIn();
-    const status = await bridge.getGitHubStatus();
-    return status.kind === "signed-out" ? { kind: "cancelled" } : status;
+    return bridge.getGitHubStatus();
   });
 }
 
@@ -139,34 +144,45 @@ function signOut() {
   });
 }
 
-async function codeAction(
+function codeAction(
+  id: "github-copy" | "github-open",
   operation: () => Promise<void>,
   success: string,
   fallback: string
 ) {
-  try {
-    await operation();
-    feedback.value = success;
-  } catch {
-    feedback.value = fallback;
-  }
+  let latest = 0;
+  watch(
+    () => state.value.kind,
+    (_, previous) => {
+      if (previous !== "pending") return;
+      latest++;
+      dismiss(id);
+    }
+  );
+  return async () => {
+    const click = ++latest;
+    try {
+      await operation();
+      if (click === latest) notify({ id, kind: "success", message: success });
+    } catch {
+      if (click === latest) notify({ id, kind: "warning", message: fallback });
+    }
+  };
 }
 
-function copyCode() {
-  return codeAction(
-    bridge.copyGitHubCode,
-    "Code copied.",
-    "Select the code to copy it manually."
-  );
-}
+const copyCode = codeAction(
+  "github-copy",
+  bridge.copyGitHubCode,
+  "Code copied.",
+  "Select the code to copy it manually."
+);
 
-function openGitHub() {
-  return codeAction(
-    bridge.openGitHubVerification,
-    "Enter the code in your browser.",
-    "Open github.com/login/device in your browser."
-  );
-}
+const openGitHub = codeAction(
+  "github-open",
+  bridge.openGitHubVerification,
+  "Enter the code in your browser.",
+  "Open github.com/login/device in your browser."
+);
 </script>
 
 <template>
@@ -233,7 +249,6 @@ function openGitHub() {
           <button type="button" class="secondary-button" @click="copyCode">
             Copy code
           </button>
-          <span role="status" class="inline-feedback">{{ feedback }}</span>
         </div>
         <div class="github-actions">
           <button
@@ -263,9 +278,6 @@ function openGitHub() {
           class="error-message"
         >
           {{ state.message }}
-        </p>
-        <p v-else-if="state.kind === 'cancelled'" role="status">
-          Sign-in cancelled.
         </p>
         <p
           v-else-if="state.kind === 'expired'"

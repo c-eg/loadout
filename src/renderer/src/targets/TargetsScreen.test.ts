@@ -6,10 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
+  namedSkillFiles,
   pdfToolsFiles,
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
-import { waitForSwitch } from "../testing/loadout-queries";
+import { expectToast, waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -304,7 +305,7 @@ describe("Targets screen", () => {
       })
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await expectToast(
       "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
     );
     await waitForSwitch("Enable Claude Code", "off");
@@ -346,6 +347,30 @@ describe("Targets screen", () => {
     ).toBeChecked();
   });
 
+  it("names every Modified copy left in a Target", async () => {
+    await sandbox.enableTargets("cursor");
+    for (const name of ["slides", "notes", "drawings"]) {
+      await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
+        "cursor",
+      ]);
+      await sandbox.seedTargetFolder("cursor", name, { "local.md": "mine" });
+    }
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    await chooseRemoveAllManagedSkills(user, "Cursor");
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Remove all Managed Skills",
+      })
+    );
+    await expectToast(
+      "Loadout didn't remove any Managed Skills from Cursor. Its copies of drawings, notes, and slides have changes made outside Loadout, so Loadout left them in place."
+    );
+    expect(
+      (await readdir(sandbox.skillsFolderOf("cursor"))).toSorted()
+    ).toEqual(["drawings", "notes", "slides"]);
+  });
+
   it("asks before removing all managed skills from an enabled Target, keeping it enabled and reporting the Modified copies it kept", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
@@ -378,7 +403,7 @@ describe("Targets screen", () => {
       within(dialog).getByRole("button", { name: "Remove all Managed Skills" })
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await expectToast(
       "Loadout didn't remove any Managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside Loadout, so Loadout left them in place."
     );
     expect(
@@ -405,9 +430,7 @@ describe("Targets screen", () => {
       })
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Loadout removed 1 Managed Skill from Cursor."
-    );
+    await expectToast("Loadout removed 1 Managed Skill from Cursor.");
     expect(within(cursorRow).queryByRole("button")).not.toBeInTheDocument();
     unmount();
     await sandbox.installSkill("acme/slides", slidesFiles, [
@@ -615,7 +638,7 @@ describe("Targets screen", () => {
         name: "Disable Target & clean up managed skills",
       })
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await expectToast(
       "Loadout disabled Claude Code and removed 2 Managed Skills from it."
     );
   });

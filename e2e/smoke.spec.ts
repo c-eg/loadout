@@ -37,6 +37,7 @@ import {
   capturePagePng,
   checkForUpdates,
   disableTarget,
+  dismissNotifications,
   expandSkillRow,
   installSkill,
   libraryRow,
@@ -545,6 +546,7 @@ test("keeps Target rows and the cleanup menu within a narrow window at high zoom
     await trigger.press("Enter");
     await expect(cleanup).toBeFocused();
     await expect(cleanup).toBeInViewport({ ratio: 1 });
+    await cleanup.click({ trial: true });
     const overflow = await window
       .getByRole("main")
       .evaluate((main) =>
@@ -678,7 +680,13 @@ test("explains a long GitHub wait on hover and focus without widening the check 
     await expect
       .poll(() => window.evaluate(() => innerWidth))
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
-    for (const element of [button, tip, window.locator(".library-actions")]) {
+    const toast = window.getByRole("region", { name: "Notifications" });
+    for (const element of [
+      button,
+      tip,
+      window.locator(".library-actions"),
+      toast,
+    ]) {
       expect(
         await element.evaluate((el) => el.scrollWidth - el.clientWidth),
         `Overflow at ${zoom}`
@@ -687,7 +695,6 @@ test("explains a long GitHub wait on hover and focus without widening the check 
     if (zoom === 1.5) {
       // The focused check keeps its explanation open beside the notification.
       await waitForFontsAndFrame(window);
-      const toast = window.getByRole("region", { name: "Notifications" });
       const explanation = (await tip.boundingBox())!;
       expect(explanation.y + explanation.height).toBeLessThanOrEqual(
         (await toast.boundingBox())!.y
@@ -705,7 +712,7 @@ test("keeps keyboard focus on Retry while a repeated check runs", async () => {
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
   github.simulateRateLimit(1);
   await checkForUpdates(window);
-  const retry = window.getByRole("button", { name: "Retry" });
+  const retry = window.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeEnabled();
   const responses = gate();
   github.pauseResponsesUntil(responses.waiting);
@@ -783,8 +790,8 @@ test("reveals the latest notification in a crowded stack and pauses its expiry w
   });
   const window = await app.firstWindow();
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
-  // Only checks publish notifications today. Reserve the space of two earlier
-  // messages so the real result starts below the stack's visible area.
+  // Reserve enough space to push the result below the visible area even
+  // after checkForUpdates dismisses earlier notifications.
   await window.addStyleTag({
     content: '.toasts::before { content: ""; height: 240px; }',
   });
@@ -803,6 +810,87 @@ test("reveals the latest notification in a crowded stack and pauses its expiry w
   await waitForFontsAndFrame(window);
   await window.clock.fastForward(4100);
   await expect(result).toBeHidden();
+});
+
+test("expires a completion taller than the stack at high zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await window.clock.install();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(3)
+  );
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await window.mouse.move(0, 0);
+  const stack = window.getByRole("region", { name: "Notifications" });
+  await expect
+    .poll(() => stack.evaluate((el) => el.scrollHeight > el.clientHeight))
+    .toBe(true);
+  await waitForFontsAndFrame(window);
+  await window.clock.fastForward(4100);
+  await expect(stack).toBeHidden({ timeout: 1000 });
+});
+
+test("shows a notification while its empty status is first rendered", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const firstFrame = await window.locator(".toasts").evaluateHandle((stack) => {
+    const sample = { visible: "", status: "" };
+    const observer = new MutationObserver(() => {
+      const status = stack.querySelector('[role="status"]');
+      if (!status) return;
+      observer.disconnect();
+      requestAnimationFrame(() => {
+        sample.visible = status.parentElement!.innerText;
+        sample.status = status.textContent;
+      });
+    });
+    observer.observe(stack, { childList: true });
+    return sample;
+  });
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  const message = "Added pdf-tools to your Library.";
+  await expect(window.getByRole("status")).toHaveText(message);
+  await waitForFontsAndFrame(window);
+  expect(await firstFrame.jsonValue()).toEqual({
+    visible: message,
+    status: "",
+  });
+});
+
+test("keeps Settings focus and notification dismissal visible at 500% zoom", async () => {
+  github.publish("acme/slides", { files: slidesFiles });
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await installSkill(window, "acme/slides", "slides");
+  await row.getByRole("button", { name: /^Expand / }).press("Enter");
+  await row.getByRole("button", { name: "Remove from Library" }).press("Enter");
+  await window
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove from Library" })
+    .press("Enter");
+  await expect(row).toHaveCount(0);
+
+  await setPageZoom(app, window, 5);
+  await waitForFontsAndFrame(window);
+  await openSettings(window);
+  const heading = window.getByRole("heading", {
+    name: "Settings",
+    exact: true,
+  });
+  await expect(heading).toBeFocused();
+  const stack = window.getByRole("region", { name: "Notifications" });
+  const bounds = (await heading.boundingBox())!;
+  expect
+    .soft(bounds.y + bounds.height)
+    .toBeLessThanOrEqual((await stack.boundingBox())!.y);
+  const dismiss = stack
+    .getByRole("button", { name: /^Dismiss notification/ })
+    .first();
+  await dismiss.focus();
+  expect((await dismiss.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await expect(dismiss).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await dismiss.click({ trial: true });
 });
 
 test("keeps the last Library action reachable below a persistent notification", async () => {
@@ -826,7 +914,9 @@ test("keeps the last Library action reachable below a persistent notification", 
   const before = await row.boundingBox();
   github.simulateRateLimit();
   await check.press("Enter");
-  const dismiss = window.getByRole("button", { name: "Dismiss notification" });
+  const dismiss = window.getByRole("button", {
+    name: /^Dismiss notification: GitHub/,
+  });
   await expect(dismiss).toBeVisible();
   await waitForFontsAndFrame(window);
   expect(await row.boundingBox()).toEqual(before);
@@ -837,7 +927,13 @@ test("keeps the last Library action reachable below a persistent notification", 
   expect(removeBounds.y + removeBounds.height).toBeLessThanOrEqual(
     (await toast.boundingBox())!.y
   );
+  await remove.click({ trial: true });
   await remove.focus();
+  await window.keyboard.press("Tab");
+  const added = toast.getByRole("button", {
+    name: /^Dismiss notification: Added pdf-tools/,
+  });
+  await expect(added).toBeFocused();
   await window.keyboard.press("Tab");
   await expect(
     toast.getByRole("button", { name: "Sign in with GitHub" })
@@ -846,6 +942,8 @@ test("keeps the last Library action reachable below a persistent notification", 
   await expect(dismiss).toBeFocused();
   await window.keyboard.press("Escape");
   await expect(dismiss).toBeHidden();
+  await expect(added).toBeFocused();
+  await window.keyboard.press("Escape");
   await expect(remove).toBeFocused();
 });
 
@@ -857,6 +955,7 @@ test("returns to the same Library position after inspecting a hidden Source fail
   const search = window.getByRole("searchbox");
   await search.fill("pdf");
   await expect(slides).toBeHidden();
+  await dismissNotifications(window);
   const main = window.getByRole("main");
   await waitForFontsAndFrame(window);
   const originalHeight = await main.evaluate((el) => el.scrollHeight);
@@ -1558,7 +1657,12 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
     window.getByRole("switch", { name: "Enable Claude Code" })
   ).toBeChecked();
   await disableTarget(window, "Claude Code", "clean up");
-  await expect(window.getByRole("status")).toHaveText(
+  await expect(
+    window
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("status")
+      .filter({ hasText: /^Loadout disabled/ })
+  ).toHaveText(
     "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
   );
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);

@@ -45,6 +45,9 @@ export const outlineIcons = {
   modified: ["M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16Z", "m13.5 6.5 4 4"],
   missing: [circle(12, 12, 9), "m5.6 5.6 12.8 12.8"],
   paused: [circle(12, 12, 9), "M10 9v6", "M14 9v6"],
+  success: [circle(12, 12, 9), "m8 12 2.75 2.75L16 9.5"],
+  info: [circle(12, 12, 9), "M12 8h.01", "M11 11h1v5h1"],
+  error: [circle(12, 12, 9), "M9 9l6 6", "M15 9l-6 6"],
   warning: [
     "M10.3 4.2 2.6 17.5a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z",
     "M12 9.5v4",

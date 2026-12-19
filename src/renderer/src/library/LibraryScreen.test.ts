@@ -7,6 +7,7 @@ import { filesIn } from "../../../core/testing/folder-files";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import {
   expandManagedSkillRow,
+  expectToast,
   findManagedSkillRow,
   managedSkillDetails,
   waitForSwitch,
@@ -205,6 +206,7 @@ describe("turning a Skill on or off per Target", () => {
 
     const updatedRow = await findManagedSkillRow("pdf-tools");
     await waitForSwitch("Cursor", "off", updatedRow);
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     expect(
       within(updatedRow).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -432,6 +434,7 @@ describe("removing a Skill from the Library", () => {
       within(confirmation).getByRole("button", { name: "Remove from Library" })
     );
 
+    await expectToast("Removed pdf-tools from your Library.");
     expect(
       await screen.findByRole("heading", { name: "Your Library is empty" })
     ).toBeInTheDocument();
@@ -565,6 +568,7 @@ describe("Unmanaged Skills", () => {
       })
     );
 
+    await expectToast("Removed the Unmanaged Skill notes from Claude Code.");
     await vi.waitFor(() =>
       expect(
         screen.queryByRole("region", { name: "Unmanaged Skills" })

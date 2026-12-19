@@ -20,13 +20,11 @@ import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
+import { useToasts } from "../toasts";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetGroup from "./TargetGroup.vue";
 
-type Feedback =
-  | { kind: "none" }
-  | { kind: "cleaned-up"; message: string }
-  | { kind: "error"; message: string };
+type Feedback = { kind: "none" } | { kind: "error"; message: string };
 
 type PendingChoice =
   | { kind: "disable"; target: Target }
@@ -49,6 +47,7 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
+const { notify } = useToasts();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const targetsScreen = useTemplateRef("targetsScreen");
@@ -295,10 +294,12 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         expectedManagedSkillCount: target.managedSkillCount,
       });
       replaceTarget(cleanup.target);
-      return {
-        kind: "idle",
-        feedback: { kind: "cleaned-up", message: describeCleanup(cleanup) },
-      };
+      notify({
+        id: `cleanup:${target.id}`,
+        kind: cleanup.keptModifiedCopies.length ? "info" : "success",
+        message: describeCleanup(cleanup),
+      });
+      return { kind: "idle", feedback: noFeedback };
     },
     (message) =>
       disableTarget
@@ -319,13 +320,6 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     </header>
     <p v-if="errorMessage" role="alert" class="error-message">
       {{ errorMessage }}
-    </p>
-    <p
-      v-else-if="shownFeedback.kind === 'cleaned-up'"
-      role="status"
-      class="progress-message"
-    >
-      {{ shownFeedback.message }}
     </p>
     <LoadingSkeleton v-if="state.view === 'loading'" shape="targets">
       Looking for AI tools on this computer…

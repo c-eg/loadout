@@ -131,7 +131,7 @@ h2 {
 /* The top bar stays put while the content region below it scrolls, so the
    scrollbar never runs under the top bar or the native window controls. */
 .app-shell {
-  --toast-inset: 16px;
+  --toast-bottom: 16px;
   /* Windows and Linux report where their window controls leave room. */
   --top-bar-start: calc(env(titlebar-area-x, 0px) + 16px);
   --top-bar-end: calc(
@@ -421,11 +421,15 @@ h2 {
   padding-bottom: var(--library-scroll-room);
 }
 
-/* Reserve room for the stack only while a warning or error persists. */
-.app-shell:has(.toast:is([data-kind="warning"], [data-kind="error"]))
-  .app-content {
-  padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
-  scroll-padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+/* Keep the last control reachable even with several completion toasts. */
+.app-shell:has(.toast) .app-content {
+  --toast-room: calc(var(--toast-height, 0px) + var(--toast-bottom));
+  padding-bottom: max(var(--library-scroll-room), var(--toast-room));
+
+  /* The Target menu opens above the stack and can need the full viewport. */
+  &:not(:has(.target-menu-button[aria-expanded="true"])) {
+    scroll-padding-bottom: var(--toast-room);
+  }
 }
 
 .app-main {
@@ -989,10 +993,6 @@ h2 {
   background: var(--danger-surface);
 }
 
-.inline-feedback {
-  color: var(--text-muted);
-}
-
 .library-screen,
 .managed-skill-list,
 .add-skill {
@@ -1037,10 +1037,10 @@ h2 {
   position: fixed;
   /* Keep actions clickable even when a tooltip cannot fit at high zoom. */
   z-index: 3;
-  bottom: var(--toast-inset);
-  right: var(--toast-inset);
+  bottom: var(--toast-bottom);
+  right: 16px;
   width: min(360px, 100% - 32px);
-  max-height: calc((100vh - var(--top-bar-height)) / 2);
+  max-height: calc((100vh - var(--top-bar-height) - var(--toast-bottom)) / 2);
   overflow-y: auto;
   filter: drop-shadow(0 4px 8px rgb(0 0 0 / 12%));
   grid-auto-rows: max-content;
@@ -1059,6 +1059,16 @@ h2 {
   border-radius: 10px;
   background: var(--surface-raised);
   overflow-wrap: anywhere;
+}
+
+.toast-severity {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.toast:is([data-kind="success"], [data-kind="info"]) .toast-severity {
+  color: var(--accent);
 }
 
 .toast[data-kind="warning"] {
@@ -1148,7 +1158,7 @@ h2 {
   position-area: bottom;
   inset: auto;
   width: anchor-size(width);
-  margin-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+  margin-bottom: calc(var(--toast-height, 0px) + var(--toast-bottom));
   position-try-fallbacks: --above-check;
   position-visibility: anchors-visible;
 }
@@ -1159,6 +1169,22 @@ h2 {
 }
 
 @media (max-width: 300px) {
+  .toast {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .toast > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .toast .toast-action {
+    margin-inline-end: 0;
+  }
+
   .app-content:is([data-screen="library"], [data-screen="settings"]) .app-main,
   .settings-panel {
     padding-inline: 8px;
@@ -1183,6 +1209,30 @@ h2 {
     max-width: 100%;
     padding-inline: 4px;
     overflow-wrap: anywhere;
+  }
+}
+
+/* Leave at least 38px for the heading and its outline while it still fits. */
+@media (max-height: 136px) {
+  .app-shell {
+    --toast-bottom: 0px;
+  }
+}
+
+/* At 640 × 480 and 500% zoom only 52px remain below the top bar.
+   Fit the focused heading and the 24px dismiss button in 26px each. */
+@media (max-height: 120px) {
+  h1 {
+    font-size: 1.2rem;
+    line-height: 1;
+  }
+
+  .toast {
+    padding-block-start: 0;
+  }
+
+  .toast button:focus-visible {
+    outline-offset: -2px;
   }
 }
 
