@@ -201,6 +201,8 @@ h2 {
   cursor: pointer;
 }
 
+/* Electron handles window dragging separately from DOM hit testing. */
+.app-shell:has(dialog:modal) > .app-header,
 .skip-link,
 .app-name,
 .app-nav-link,
