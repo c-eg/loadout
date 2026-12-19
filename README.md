@@ -50,12 +50,12 @@ Loadout auto-detects these **Built-in Targets** and manages their **Skills Folde
 
 ## Get started
 
-**No release has been published yet.** [GitHub Releases](https://github.com/c-eg/loadout/releases) is the only official download channel. The planned **Windows x64** installer requires no developer tools.
+**No release has been published yet.** [GitHub Releases](https://github.com/c-eg/loadout/releases) is the only official download channel. The planned **Windows x64** installer requires no terminal or developer tools.
 
 ### Download and install on Windows x64
 
 1. Under **Assets** on the latest release, download `Loadout-<version>-Windows-x64.exe`. The **Source code** archives are for developers.
-2. [Check the download](#check-the-download), then double-click the installer in File Explorer. Setup installs for your Windows account without administrator access.
+2. Confirm the file came from [Loadout's releases](https://github.com/c-eg/loadout/releases) and [review the unsigned download warning](#check-the-download). Double-click the installer in File Explorer. Setup installs for your Windows account without administrator access.
 3. Keep the suggested folder (`%LOCALAPPDATA%\Programs\loadout`) or use **Browse** to choose an empty folder you can write to. Reserve it for Loadout because uninstalling removes the installation folder. Select **Install** and finish setup.
 4. Open **Start**, search for **Loadout** and launch it. Setup adds no desktop shortcut and Loadout doesn't start at sign-in.
 
@@ -63,7 +63,7 @@ Loadout auto-detects these **Built-in Targets** and manages their **Skills Folde
 
 The installer is unsigned. Your browser may warn about the download, or [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) may say **Windows protected your PC**. If Windows blocks the installer or you're unsure of its origin, stop. Keep system protections enabled.
 
-To check the file, download `Loadout-<version>-Windows-x64.exe.sha256` from the same release's **Assets** and open it in Notepad. Compare the first 64 characters with the SHA-256 checksum you calculate for the installer, ignoring letter case. **If they differ, don't run the installer.** A match confirms you have the published file, but can't verify the publisher's identity or guarantee the app is safe.
+**Optional verification.** Download `Loadout-<version>-Windows-x64.exe.sha256` from the same release's **Assets** and open it in Notepad. Compare the first 64 characters with the SHA-256 checksum you calculate for the installer, ignoring letter case. **If they differ, don't run the installer.** A match confirms the file's contents against the published checksum, but can't verify the publisher's identity or guarantee the app is safe.
 
 <details>
 <summary>Calculate the checksum with Windows PowerShell</summary>
@@ -80,7 +80,11 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 Loadout opens an empty **Library**. In **Targets**, enable the AI tools you want to use. Return to **Library** to see existing copies under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so even Skills installed by an earlier source build stay in place without being imported or tracked.
 
-Choose **Add your first Skill**, paste a GitHub repository or folder link and select **Find Skill**. Review the files, choose which Targets should receive a copy and select **Install Skill**. With no Targets selected, **Add to Library** saves the Skill in Loadout alone. Public repositories work without signing in.
+Public repositories work without signing in.
+
+1. Choose **Add your first Skill**, paste a GitHub repository or folder link and select **Find Skill**.
+2. If a list appears, select the Skill you want. Review its files and choose which Targets should receive a copy.
+3. Select **Install Skill**. With no Targets selected, choose **Add to Library** to save the Skill in Loadout alone.
 
 ### Upgrade or uninstall on Windows
 
