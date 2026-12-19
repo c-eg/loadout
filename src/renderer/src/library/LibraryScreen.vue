@@ -31,6 +31,11 @@ import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { useToasts } from "../toasts";
+import {
+  useSkillInstalls,
+  type InstallBatch,
+  type InstallJob,
+} from "./skill-installs";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -74,7 +79,7 @@ type ChangeOutcome =
 type LibraryScreenState =
   | { view: "loading" }
   | { view: "loaded"; overview: LibraryOverview; activity: Activity }
-  | { view: "adding"; overview: LibraryOverview }
+  | { view: "adding"; overview: LibraryOverview; review?: InstallJob }
   | { view: "failed"; message: string };
 
 const { visible, gitHubAccess } = defineProps<{
@@ -96,14 +101,43 @@ const announceSwitch = useAnnouncement();
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const adding = computed(() => state.value.view === "adding");
+const {
+  rows: pending,
+  enqueue,
+  remove,
+  acknowledge,
+  backgroundProgress,
+} = useSkillInstalls(
+  onSkillsAdded,
+  () => visible && !adding.value && !modalOpen.value
+);
+const reserved = computed(() => {
+  const names = new Map<string, InstallJob | null>();
+  for (const row of pending.value) names.set(row.skill.name, row.job);
+  if ("overview" in state.value)
+    for (const skill of state.value.overview.skills)
+      names.set(skill.name, null);
+  return names;
+});
+// The manifest is alphabetical. Keep this session's additions where their progress rows were.
+const arrivals = new Map<string, number>();
+let arrival = 0;
+const installedSkills = computed(() => {
+  if (!("overview" in state.value)) return [];
+  const names = new Set(pending.value.map((row) => row.skill.name));
+  return state.value.overview.skills.filter((s) => !names.has(s.name));
+});
 const gettingStarted = computed(
   () =>
     state.value.view === "loaded" &&
+    !pending.value.length &&
     !state.value.overview.skills.length &&
     !state.value.overview.enabledTargets.length
 );
 const populated = computed(
-  () => state.value.view === "loaded" && state.value.overview.skills.length > 0
+  () =>
+    state.value.view === "loaded" &&
+    (state.value.overview.skills.length > 0 || pending.value.length > 0)
 );
 const heading = useTemplateRef("heading");
 const library = useTemplateRef("library");
@@ -160,6 +194,8 @@ const attentionNote = computed(() => {
   if (!("overview" in state.value)) return "";
   const { skills } = state.value.overview;
   const notes = [];
+  if (pending.value.some((row) => row.job.stage.kind === "failed"))
+    notes.push("Installation failed");
   if (skills.some(hasAvailableUpdate)) notes.push("Updates available");
   if (skills.some((skill) => hasDrift(skill)))
     notes.push("Target copies need attention");
@@ -210,7 +246,7 @@ function fallbackFor(focused: Element) {
     if (!visible) return;
     const destination = row?.isConnected ? row : next;
     const action = destination?.querySelector<HTMLButtonElement>(
-      '.skill-disclosure, .unmanaged-actions button, .repository-group > h2 button[aria-expanded="false"]'
+      'button.skill-disclosure, .unmanaged-actions button, .repository-group > h2 button[aria-expanded="false"]'
     );
     if (
       action?.isConnected &&
@@ -263,9 +299,25 @@ watch(state, (current, previous) => {
   if (current.view === "loaded" && previous.overview === current.overview)
     return;
   const focused = document.activeElement;
+  if (current.view === "loaded" && focused?.closest(".pending-skill")) return;
   if (focused) void handOffLostFocus(library.value, fallbackFor(focused));
 });
 
+watch(pending, () => {
+  const row = document.activeElement?.closest<HTMLElement>(".pending-skill");
+  if (!row) return;
+  const name = row.dataset.skill;
+  void handOffLostFocus(library.value, () => {
+    if (!visible || adding.value) return;
+    const installed = Array.from(
+      library.value?.querySelectorAll(".managed-skill-row") ?? []
+    ).find((item) => item.getAttribute("aria-label") === name);
+    const toggle =
+      installed?.querySelector<HTMLButtonElement>(".skill-disclosure");
+    if (toggle) toggle.focus({ preventScroll: true });
+    else focusScreenHeading(heading.value);
+  });
+});
 function readOverview(): Promise<LibraryOverview> {
   managedList.value?.beginRefresh();
   return bridge.getLibraryOverview();
@@ -393,6 +445,7 @@ function revealRowFocus() {
 
 defineExpose({
   adding,
+  backgroundProgress,
   attentionNote,
   revealRowFocus,
   refresh,
@@ -844,23 +897,95 @@ async function cancelAdding() {
     addButton.value?.focus();
 }
 
+async function install(batch: InstallBatch) {
+  if (state.value.view !== "adding") return;
+  const review = state.value.review;
+  if (review && batch.preview === review.batch.preview) remove(review);
+  managedList.value?.resetFilters();
+  state.value = {
+    view: "loaded",
+    overview: state.value.overview,
+    activity: { kind: "idle", feedback: noFeedback },
+  };
+  for (const skill of batch.skills) arrivals.set(skill.name, ++arrival);
+  enqueue(batch);
+  await nextTick();
+  // Clear scroll left over from a long checklist before revealing the new row.
+  const main = library.value?.closest("main");
+  if (visible && main) main.scrollTop = 0;
+  if (inspection.value) {
+    // Set focus before the shell restores the pre-inspection control.
+    if (visible && document.activeElement === document.body)
+      focusScreenHeading(heading.value);
+    showAllSkills();
+    return;
+  }
+  if (visible && document.activeElement === document.body) {
+    const row = Array.from(
+      library.value?.querySelectorAll<HTMLElement>(".pending-skill") ?? []
+    ).find((item) => item.dataset.skill === batch.skills[0]!.name);
+    focusScreenHeading(row ?? heading.value);
+  }
+}
+
+function reviewInstall(job: InstallJob) {
+  if (
+    state.value.view !== "loaded" ||
+    state.value.activity.kind !== "idle" ||
+    job.stage.kind !== "failed"
+  )
+    return;
+  acknowledge(job);
+  state.value = {
+    view: "adding",
+    overview: state.value.overview,
+    review: job,
+  };
+}
+
 async function onSkillsAdded(skills: LibrarySkill[]) {
-  const names = skills.map(({ name }) => name);
+  const names = skills.map((skill) => skill.name);
+  const shown = state.value;
+  function reconcileLater() {
+    // A different action owns the current view. Fill the incoming rows from
+    // the install result until it is safe to refresh Targets and other data.
+    if ("overview" in state.value) {
+      const overview = state.value.overview;
+      const missing = skills.filter(
+        (skill) =>
+          !overview.skills.some((existing) => existing.name === skill.name)
+      );
+      if (missing.length)
+        state.value = {
+          ...state.value,
+          overview: { ...overview, skills: [...overview.skills, ...missing] },
+        };
+    }
+    background.request();
+  }
+  try {
+    const overview = await readOverview();
+    if (
+      state.value === shown &&
+      (shown.view === "adding" ||
+        (shown.view === "loaded" && shown.activity.kind === "idle"))
+    ) {
+      state.value = { ...shown, overview };
+    } else reconcileLater();
+  } catch (error) {
+    if (
+      state.value === shown &&
+      shown.view === "loaded" &&
+      shown.activity.kind === "idle"
+    ) {
+      state.value = {
+        view: "failed",
+        message: "Loadout couldn't open your Library: " + messageOf(error),
+      };
+    } else reconcileLater();
+  }
   completed(`Added ${skillSummary(names)} to your Library.`);
   void refreshWait();
-  // Reveal newly installed Skills even if they don't match the previous filters.
-  managedList.value?.resetFilters();
-  await loadLibrary();
-  // Land on the new Library before the shell tries to restore the control
-  // that was focused before inspecting affected Skills.
-  await nextTick();
-  if (visible && document.activeElement === document.body) {
-    // Focusing the heading alone can retain part of a long checklist's scroll.
-    const main = library.value?.closest("main");
-    if (main) main.scrollTop = 0;
-    focusScreenHeading(heading.value);
-  }
-  if (inspection.value) showAllSkills();
   emit("changed");
 }
 
@@ -882,9 +1007,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       v-if="state.view === 'adding'"
       :visible="visible"
       ref="addSkillFlow"
+      :review="state.review"
+      :reserved="reserved"
       :git-hub-access="gitHubAccess"
       @sign-in="emit('signIn')"
-      @added="onSkillsAdded"
+      @install="install"
       @cancel="cancelAdding"
       @show-targets="emit('showTargets')"
     />
@@ -1054,7 +1181,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       </div>
     </section>
     <section
-      v-else-if="state.view === 'loaded' && state.overview.skills.length === 0"
+      v-else-if="state.view === 'loaded' && !populated"
       class="library-empty"
       aria-labelledby="empty-library-heading"
     >
@@ -1075,11 +1202,19 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
     <!-- A failed reload hides the list until retry. Keep its filters and open rows. -->
     <KeepAlive v-else>
       <ManagedSkillList
-        v-if="'overview' in state && state.overview.skills.length > 0"
+        v-if="
+          'overview' in state &&
+          (state.overview.skills.length > 0 || pending.length)
+        "
+        :pending="pending"
         v-show="state.view === 'loaded'"
         ref="managedList"
         :visible="visible && state.view === 'loaded'"
-        :skills="state.overview.skills"
+        :skills="installedSkills"
+        :arrivals="arrivals"
+        :busy="working"
+        @review="reviewInstall"
+        @dismiss="remove"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
         v-slot="{ skill, enabledTargets, expanded, setExpanded }"

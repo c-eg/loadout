@@ -504,7 +504,8 @@ function createGitHubSourceAdapter(
   }
 
   async function fetchPreviewedRevision(
-    source: SkillSource
+    source: SkillSource,
+    onFileDownloaded?: () => void
   ): Promise<SkillFile[]> {
     if (source.path !== "") {
       assertSafeSkillFilePath(source.path);
@@ -526,15 +527,24 @@ function createGitHubSourceAdapter(
       }
       assertSafeSkillFilePath(entry.path);
     }
-    return downloadInBatches(
-      blobs,
-      async (entry) => ({
-        path: entry.path,
-        content: await downloadFile(source, entry),
-        executable: entry.mode === executableFileMode,
-      }),
-      mode
-    );
+    try {
+      return await downloadInBatches(
+        blobs,
+        async (entry) => {
+          const content = await downloadFile(source, entry);
+          onFileDownloaded?.();
+          return {
+            path: entry.path,
+            content,
+            executable: entry.mode === executableFileMode,
+          };
+        },
+        mode
+      );
+    } finally {
+      // Other files in a failed batch can still finish after we reject.
+      onFileDownloaded = undefined;
+    }
   }
 
   return {

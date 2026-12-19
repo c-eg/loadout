@@ -195,6 +195,36 @@ test("first Skill choices stack below their explanations at 200% with visible ke
   );
 });
 
+test("keeps download progress and keyboard focus visible at maximum zoom", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, zoom: 500, fakeGitHub: true },
+    async ({ page, github }) => {
+      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      const add = page.getByRole("button", { name: "Add to Library" });
+      await add.click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/pdf-tools");
+      await input.press("Enter");
+      await expect(add).toBeEnabled();
+      const pending = gate();
+      github!.pauseResponsesUntil(pending.waiting);
+      try {
+        await add.press("Enter");
+        const bar = page.getByRole("progressbar", {
+          name: "Files downloaded for pdf-tools",
+        });
+        await expect(bar).toBeInViewport({ ratio: 1 });
+        await expectFocusRing(
+          page.getByRole("listitem", { name: "Installing pdf-tools" })
+        );
+      } finally {
+        pending.release();
+      }
+      await expect(libraryRow(page, "pdf-tools")).toBeVisible();
+    }
+  );
+});
+
 test("High Contrast Mode preserves selections, attention, Library actions and both switch states", async () => {
   await withCaptureSession(
     { theme: "light", fakeGitHub: true },

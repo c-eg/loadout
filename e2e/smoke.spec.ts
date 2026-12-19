@@ -99,6 +99,55 @@ function signInEnvironment() {
   return env;
 }
 
+test("guards close, reload and quit during a Skill install", async () => {
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const app = await launchLoadout();
+  const page = await app.firstWindow();
+  await openLibrary(page);
+  await page
+    .getByRole("button", { name: /^Add (your first Skill|to Library)$/ })
+    .click();
+  await page
+    .getByRole("textbox", { name: "GitHub repository" })
+    .fill("acme/pdf-tools");
+  await page.getByRole("button", { name: "Find Skill" }).click();
+  await expect(page.getByRole("region", { name: "pdf-tools" })).toBeVisible();
+  const pending = gate();
+  github.pauseResponsesUntil(pending.waiting);
+  try {
+    await page.getByRole("button", { name: "Add to Library" }).click();
+    const progress = page.getByRole("progressbar", {
+      name: "Files downloaded for pdf-tools",
+    });
+    await expect(progress).toBeVisible();
+    for (const action of ["close", "reload", "quit"]) {
+      const prompt = await app.evaluate(
+        ({ app: electronApp, BrowserWindow, dialog }, request) =>
+          new Promise((resolve) => {
+            const win = BrowserWindow.getAllWindows()[0]!;
+            dialog.showMessageBoxSync = ((...args: unknown[]) => {
+              resolve(args[1]);
+              return 0;
+            }) as typeof dialog.showMessageBoxSync;
+            if (request === "reload") win.webContents.reload();
+            else if (request === "quit") electronApp.quit();
+            else win.close();
+          }),
+        action
+      );
+      expect(prompt).toMatchObject({
+        buttons: ["Keep open", "Leave anyway"],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      await expect(progress).toBeVisible();
+    }
+  } finally {
+    pending.release();
+  }
+  await expect(libraryRow(page, "pdf-tools")).toBeVisible();
+});
+
 test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
   const { env, oldProfile, original, realSkills, before, modified } =
     await seedEarlierProfile(sandbox, github);
@@ -1910,7 +1959,9 @@ test("chooses a first Target by keyboard from a Library-only preview and install
   ).toBeFocused();
   await press("Enter");
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Expand pdf-tools" })
+  ).toBeFocused();
   await page.getByRole("button", { name: "Add Skill" }).click({ trial: true });
 });
 
@@ -2115,15 +2166,20 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   try {
     await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("button", { name: "Installing…" })
+      page.getByRole("listitem", { name: "Installing pdf-tools" })
     ).toBeFocused();
-    await expect(stable).toBeDisabled();
+    await expect(
+      page.getByRole("progressbar", { name: "Files downloaded for pdf-tools" })
+    ).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Add Skill" })).toBeEnabled();
   } finally {
     responses.release();
   }
   await expect(page.getByRole("alert")).toContainText(
     "already has a folder named pdf-tools"
   );
+  await expect(page.getByRole("progressbar")).toHaveCount(0);
+  await page.getByRole("button", { name: "Review pdf-tools" }).press("Enter");
   await expect(install).toBeFocused();
   await expect(stable).toBeChecked();
   await page.keyboard.press("Shift+Tab");
@@ -2135,7 +2191,9 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   await expect(add).toHaveAccessibleDescription("1 Skill selected · 0 Targets");
   await page.keyboard.press("Enter");
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Expand pdf-tools" })
+  ).toBeFocused();
   expect(await filesIn(local)).toEqual({ "notes.md": "Local notes" });
 });
 

@@ -6,9 +6,10 @@ import { SourceUnavailableError, type SourceAdapter } from "./source-adapter";
 
 export async function downloadSkill(
   adapter: SourceAdapter,
-  source: SkillSource
+  source: SkillSource,
+  onFileDownloaded?: () => void
 ) {
-  const files = await adapter.fetchPreviewedRevision(source);
+  const files = await adapter.fetchPreviewedRevision(source, onFileDownloaded);
   const inspection = inspectSkill(
     files.map((file) => file.path),
     files.find((file) => file.path === skillEntryPoint)?.content

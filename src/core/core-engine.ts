@@ -815,18 +815,27 @@ export function createCoreEngine({
       return previewDiscoveredSkills(discovery, await libraryManifest.read());
     },
 
-    async installSkills(requests) {
+    async installSkills(requests, onProgress) {
       // Downloads can take minutes. Let Target choices and other Library
       // changes finish while waiting, then plan against the latest state.
       const downloads: DownloadedSkill[] = [];
       await allowance.runSourceOperation("manual", async (adapter) => {
-        for (const request of requests) {
+        let downloadedFiles = 0;
+        for (const [skillIndex, request] of requests.entries()) {
+          const report = () =>
+            onProgress?.({ kind: "downloading", skillIndex, downloadedFiles });
+          report();
+          const skill = await downloadSkill(adapter, request.source, () => {
+            downloadedFiles++;
+            report();
+          });
           downloads.push({
             ...request,
-            ...(await downloadSkill(adapter, request.source)),
+            ...skill,
           });
         }
       });
+      onProgress?.({ kind: "placing" });
       return runChangesSerially(async () => {
         const snapshot = await writableLibrarySnapshot();
         const { manifest } = snapshot;

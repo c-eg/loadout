@@ -10,11 +10,17 @@ import {
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import PendingSkillRow from "./PendingSkillRow.vue";
+import type { PendingSkill, InstallJob } from "./skill-installs";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import { repositorySections } from "./skill-sections";
 
+defineEmits<{ review: [job: InstallJob]; dismiss: [job: InstallJob] }>();
 const props = defineProps<{
   skills: LibrarySkill[];
+  pending: PendingSkill[];
+  arrivals: ReadonlyMap<string, number>;
+  busy: boolean;
   affectedSkills?: LibrarySkill[];
   enabledTargets: Target[];
   visible: boolean;
@@ -31,21 +37,44 @@ watch(
 );
 
 const status = ref<keyof typeof groups.value>("All");
-const groups = computed(() => {
+function matchesSearch(
+  skill: Pick<LibrarySkill, "name" | "description" | "source">
+) {
   // Uppercasing treats both forms of Greek sigma alike, even mid-query.
   const text = query.value.trim().toUpperCase();
+  return (
+    !text ||
+    [skill.name, skill.description, skill.source.repository].some((field) =>
+      field.toUpperCase().includes(text)
+    )
+  );
+}
+const matchingPending = computed(() =>
+  props.pending.filter(
+    (row) =>
+      matchesSearch(row.skill) &&
+      (!targetId.value ||
+        row.job.batch.requests[row.index]!.targetIds.includes(targetId.value))
+  )
+);
+const incoming = computed(() =>
+  props.affectedSkills || status.value !== "All" ? [] : matchingPending.value
+);
+const firstIncoming = computed(() => {
+  const first = new Map<InstallJob, PendingSkill>();
+  for (const row of incoming.value) {
+    if (!first.has(row.job)) first.set(row.job, row);
+  }
+  return first;
+});
+const groups = computed(() => {
   const matches = props.skills.filter((skill) => {
     if (
       targetId.value &&
       !skill.activeTargets.some((target) => target.id === targetId.value)
     )
       return false;
-    return (
-      !text ||
-      [skill.name, skill.description, skill.source.repository].some((field) =>
-        field.toUpperCase().includes(text)
-      )
-    );
+    return matchesSearch(skill);
   });
   return {
     All: matches,
@@ -60,7 +89,9 @@ const announceResults = useAnnouncement();
 // A confirmation can delay speech beyond the timer. Read the latest count
 // on delivery without announcing background Library refreshes on their own.
 function resultCount() {
-  const count = filteredSkills.value.length;
+  const count = filteredSkills.value.length + incoming.value.length;
+  if (incoming.value.length)
+    return count + (count === 1 ? " Skill shown." : " Skills shown.");
   return count
     ? `${count} managed ${count === 1 ? "Skill" : "Skills"} shown.`
     : "No matching managed Skills.";
@@ -82,7 +113,11 @@ watch([query, targetId, status], ([text], [previous], onCleanup) => {
   else announceResults(resultCount);
 });
 const sections = computed(() =>
-  repositorySections(filteredSkills.value, targetId.value)
+  repositorySections(
+    [...filteredSkills.value, ...incoming.value],
+    targetId.value,
+    props.arrivals
+  )
 );
 const closed = reactive(new Set<string>());
 // A newly discovered Skill can reveal its repository unless the user
@@ -123,17 +158,22 @@ function focusClearFilters() {
 
 const expanded = reactive(new Set<string>());
 watch(
-  () => props.skills,
-  (skills, previous) => {
+  [() => props.skills, () => props.pending],
+  ([skills, pending], [previous, previousPending]) => {
     const installed = new Set(skills.map((skill) => skill.name));
     for (const name of expanded) {
       if (!installed.has(name)) expanded.delete(name);
     }
     const known = new Set(previous.map((skill) => skill.name));
-    for (const section of sections.value) {
-      if (closedDuringRefresh.has(section.key)) continue;
-      if (section.skills.some((skill) => !known.has(skill.name)))
-        closed.delete(section.key);
+    for (const row of previousPending) known.add(row.skill.name);
+    for (const row of pending) {
+      if (!known.has(row.skill.name))
+        closed.delete(row.skill.source.repository.toLowerCase());
+    }
+    for (const skill of skills) {
+      const key = skill.source.repository.toLowerCase();
+      if (!known.has(skill.name) && !closedDuringRefresh.has(key))
+        closed.delete(key);
     }
   }
 );
@@ -225,10 +265,13 @@ defineExpose({
           :aria-pressed="status === label"
           @click="status = label"
         >
-          {{ label }} <span>{{ skills.length }}</span>
+          {{ label }}
+          <span>{{
+            skills.length + (label === "All" ? matchingPending.length : 0)
+          }}</span>
         </button>
         <button
-          v-if="filteredSkills.length"
+          v-if="filteredSkills.length || incoming.length"
           class="toggle-all"
           type="button"
           @click="toggleGroups"
@@ -283,11 +326,20 @@ defineExpose({
         class="skill-list"
         :aria-label="section.label"
       >
-        <slot
+        <template
           v-for="skill in section.skills"
-          :key="skill.name"
-          v-bind="rowProps(skill, expanded)"
-        />
+          :key="'job' in skill ? skill.skill.name : skill.name"
+        >
+          <PendingSkillRow
+            v-if="'job' in skill"
+            :row="skill"
+            :first="firstIncoming.get(skill.job) === skill"
+            :busy="busy"
+            @review="$emit('review', $event)"
+            @dismiss="$emit('dismiss', $event)"
+          />
+          <slot v-else v-bind="rowProps(skill, expanded)" />
+        </template>
       </ul>
     </div>
     <ul v-if="affectedSkills" class="skill-list" aria-label="Skills">
@@ -299,7 +351,7 @@ defineExpose({
     </ul>
     <!-- Keep Clear filters mounted during inspection for the same focus return as a row. -->
     <div
-      v-if="!filteredSkills.length"
+      v-if="!filteredSkills.length && !incoming.length"
       v-show="!affectedSkills"
       class="no-matches"
     >

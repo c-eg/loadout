@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
 import {
+  installProgressChannel,
   loadoutBridgeChannels,
   scheduledCheckFinished,
+  type InstallProgress,
+  type LibrarySkill,
   type LoadoutBridge,
   type LoadoutOperations,
   type ScheduledCheckResult,
@@ -30,6 +33,23 @@ const operations = Object.fromEntries(
 const loadoutBridge: LoadoutBridge = {
   ...operations,
   platform: desktopPlatform(process.platform),
+  async installSkills(requests, onProgress) {
+    if (!onProgress) return operations.installSkills(requests);
+    const id = crypto.randomUUID();
+    const channel = installProgressChannel(id);
+    const notify = (_event: unknown, progress: InstallProgress) =>
+      onProgress(progress);
+    ipcRenderer.on(channel, notify);
+    try {
+      return (await invoke(
+        loadoutBridgeChannels.installSkills,
+        requests,
+        id
+      )) as LibrarySkill[];
+    } finally {
+      ipcRenderer.off(channel, notify);
+    }
+  },
   onScheduledCheck(listener) {
     const notify = (_event: unknown, result: ScheduledCheckResult) =>
       listener(result);

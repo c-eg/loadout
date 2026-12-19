@@ -2,7 +2,7 @@
 import { readdir, readFile, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { InstallSkillRequest } from "./api";
+import type { InstallProgress, InstallSkillRequest } from "./api";
 import { useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder } from "./testing/folder-files";
 import { pdfToolsSkill, skillMarkdown } from "./testing/skill-fixtures";
@@ -88,6 +88,23 @@ async function failSecondPlacement(failRestore: boolean) {
 }
 
 describe("batch placement", () => {
+  it("reports files downloaded across Skills before placing the batch", async () => {
+    const { engine, requests } = await prepareBatch();
+    const progress: InstallProgress[] = [];
+    duringSecondDownload(async () => {
+      expect(progress).toEqual([
+        { kind: "downloading", skillIndex: 0, downloadedFiles: 0 },
+        { kind: "downloading", skillIndex: 0, downloadedFiles: 1 },
+        { kind: "downloading", skillIndex: 1, downloadedFiles: 1 },
+      ]);
+    });
+    await engine.installSkills(requests, (step) => progress.push(step));
+    expect(progress.slice(-2)).toEqual([
+      { kind: "downloading", skillIndex: 1, downloadedFiles: 2 },
+      { kind: "placing" },
+    ]);
+  });
+
   it("preserves edits made to a replacement before a later Target fails", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     const files = { "SKILL.md": pdfToolsSkill };

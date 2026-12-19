@@ -101,6 +101,7 @@ const views = {
   targets: useTemplateRef<InstanceType<typeof TargetsScreen>>("targets"),
   settings: useTemplateRef<InstanceType<typeof SettingsScreen>>("settings"),
 };
+const install = computed(() => views.library.value?.backgroundProgress);
 watchEffect(() => {
   const screen = screens.find(({ id }) => id === currentScreen.value)!;
   const title =
@@ -318,6 +319,21 @@ function refreshOther(changed: "library" | "targets") {
           {{ attention[screen.id] }}
         </span>
       </nav>
+      <template v-if="install">
+        <span class="background-install" aria-hidden="true">
+          {{ install.label
+          }}<template v-if="install.files !== undefined">
+            · {{ Math.floor((install.files * 100) / install.total) }}%</template
+          >
+        </span>
+        <progress
+          v-if="install.files !== undefined"
+          class="install-rail"
+          :aria-label="install.label"
+          :max="install.total"
+          :value="install.files"
+        />
+      </template>
     </header>
     <main
       id="main"

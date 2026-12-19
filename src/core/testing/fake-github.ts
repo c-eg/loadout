@@ -29,7 +29,7 @@ export interface FakeGitHub {
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
   simulateRateLimit(retryAfterSeconds?: number): void;
-  pauseResponsesUntil(resume: Promise<void>): void;
+  pauseResponsesUntil(resume: Promise<void>, treeSha?: string): void;
   revokeAccess(): void;
   close(): Promise<void>;
 }
@@ -152,7 +152,7 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
   let commitCount = 0;
   let rateLimited = false;
   let retryAfter: number | undefined;
-  let paused: Promise<void> | undefined;
+  let paused: { resume: Promise<void>; treeSha?: string } | undefined;
   let revoked = false;
 
   const findRepository = (owner: string, repo: string) =>
@@ -288,8 +288,12 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
 
   const server = createServer(
     async (request: IncomingMessage, response: ServerResponse) => {
-      if (paused) await paused;
       const url = new URL(request.url ?? "/", "http://fake-github");
+      if (
+        paused &&
+        (!paused.treeSha || url.pathname.endsWith("/trees/" + paused.treeSha))
+      )
+        await paused.resume;
       const [area, ...segments] = url.pathname
         .split("/")
         .filter(Boolean)
@@ -363,8 +367,8 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
       };
     },
 
-    pauseResponsesUntil(resume) {
-      paused = resume;
+    pauseResponsesUntil(resume, treeSha) {
+      paused = { resume, treeSha };
     },
     simulateRateLimit(retryAfterSeconds) {
       retryAfter = retryAfterSeconds;
