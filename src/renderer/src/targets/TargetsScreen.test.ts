@@ -9,7 +9,7 @@ import {
   pdfToolsFiles,
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
-import { waitForSwitch } from "../testing/loadout-queries";
+import { expectToast, waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -304,7 +304,7 @@ describe("Targets screen", () => {
       })
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await expectToast(
       "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
     );
     await waitForSwitch("Enable Claude Code", "off");
@@ -378,7 +378,7 @@ describe("Targets screen", () => {
       within(dialog).getByRole("button", { name: "Remove all Managed Skills" })
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await expectToast(
       "Loadout didn't remove any Managed Skills from Claude Code. Its copies of pdf-tools and slides have changes made outside Loadout, so Loadout left them in place."
     );
     expect(
@@ -405,9 +405,7 @@ describe("Targets screen", () => {
       })
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Loadout removed 1 Managed Skill from Cursor."
-    );
+    await expectToast("Loadout removed 1 Managed Skill from Cursor.");
     expect(within(cursorRow).queryByRole("button")).not.toBeInTheDocument();
     unmount();
     await sandbox.installSkill("acme/slides", slidesFiles, [
@@ -615,7 +613,7 @@ describe("Targets screen", () => {
         name: "Disable Target & clean up managed skills",
       })
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
+    await expectToast(
       "Loadout disabled Claude Code and removed 2 Managed Skills from it."
     );
   });

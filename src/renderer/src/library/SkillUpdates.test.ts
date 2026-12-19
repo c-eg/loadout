@@ -24,6 +24,7 @@ import {
 import { renderLoadout } from "../testing/render-loadout";
 import {
   expandManagedSkillRow,
+  expectToast,
   findSkill,
   findManagedSkillRow,
 } from "../testing/loadout-queries";
@@ -88,7 +89,7 @@ async function verifyRetryRecovery() {
     await screen.findByRole("button", { name: "Retry" })
   ).not.toHaveAttribute("aria-disabled", "true");
   await fireEvent.click(
-    screen.getByRole("button", { name: "Dismiss notification" })
+    screen.getByRole("button", { name: /^Dismiss notification: / })
   );
   await fireEvent(window, new Event("focus"));
   await userEvent.setup().tab();
@@ -311,7 +312,7 @@ describe("Library updates", () => {
       await captured.waiting;
       if (dismissed)
         await user.click(
-          screen.getByRole("button", { name: "Dismiss notification" })
+          screen.getByRole("button", { name: /^Dismiss notification: / })
         );
       await returnAfter(10_000);
       await expired.waiting;
@@ -686,7 +687,7 @@ describe("Library updates", () => {
     const user = userEvent.setup();
     await check(user);
     await user.click(
-      await screen.findByRole("button", { name: "Dismiss notification" })
+      await screen.findByRole("button", { name: /^Dismiss notification: / })
     );
     expect(screen.queryByRole("alert")).toBeNull();
     held.release();
@@ -908,7 +909,7 @@ describe("Library updates", () => {
     expect(await screen.findByText("Check again in 1:00")).toBeVisible();
     expect(attempts).toBe(3);
     expect(
-      screen.getByRole("button", { name: "Dismiss notification" })
+      screen.getByRole("button", { name: /^Dismiss notification: / })
     ).toHaveFocus();
   });
 
@@ -952,7 +953,7 @@ describe("Library updates", () => {
     await returnAfter(5000);
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
     await fireEvent.click(
-      screen.getByRole("button", { name: "Dismiss notification" })
+      screen.getByRole("button", { name: /^Dismiss notification: / })
     );
     await returnAfter(15 * 60_000);
     expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
@@ -989,9 +990,8 @@ describe("Library updates", () => {
       within(dialog).getByRole("button", { name: "Remove from Library" })
     );
     await screen.findByText("Your Library is empty");
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Update check finished."
-    );
+    await expectToast("Update check finished.");
+    expect(screen.queryByText("1 update available.")).toBeNull();
   });
 
   it.each(["completed", "limited"])(
@@ -1125,6 +1125,7 @@ describe("Library updates", () => {
       await row.findByRole("button", { name: "Update pdf-tools" })
     );
     await waitFor(() => expect(row.queryByText("Update available")).toBeNull());
+    await expectToast("Updated pdf-tools in your Library.");
     expect(
       row.getByRole("button", { name: "Expand pdf-tools", expanded: false })
     ).toBeVisible();
@@ -1193,6 +1194,7 @@ describe("Library updates", () => {
     pending.release();
     await pending.waiting;
     expect(cancel).toHaveFocus();
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     await user.click(cancel);
     await screen.findByText("All Skills are up to date.");
     const notifications = screen.getByRole("region", { name: "Notifications" });
@@ -1223,6 +1225,7 @@ describe("Library updates", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Update available")).toBeVisible();
     expect(trigger).toHaveFocus();
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -1279,10 +1282,12 @@ describe("Library updates", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Automatic update check failed: GitHub couldn't be reached."
     );
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     sandbox.github.publish(repository, { files: revised });
     finishScheduledCheck(await scheduledResult(engine));
     expect(await screen.findByText("Update available")).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
   });
 
   it("clears a scheduled refresh error when a later check reloads the Library", async () => {
@@ -1354,12 +1359,8 @@ describe("Library updates", () => {
     );
     await findManagedSkillRow("slides");
     pending.release();
-    const notifications = within(
-      screen.getByRole("region", { name: "Notifications" })
-    );
-    expect(await notifications.findByRole("status")).toHaveTextContent(
-      "Update check finished."
-    );
+    await expectToast("Update check finished.");
+    expect(screen.queryByText("All Skills are up to date.")).toBeNull();
   });
 
   it("keeps a fast check quiet through a slow refresh and preserves edits made during the read", async () => {
@@ -1430,7 +1431,7 @@ describe("Library updates", () => {
     fail = true;
     await check(user);
     const notifications = within(
-      screen.getByRole("region", { name: "Notifications" })
+      await screen.findByRole("region", { name: "Notifications" })
     );
     expect(await notifications.findByRole("alert")).toHaveTextContent(
       "Read failed."
@@ -1568,7 +1569,10 @@ describe("Library updates", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Remove from Library" })
     );
-    await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText(/1 Source unavailable\./)).toBeNull()
+    );
+    await expectToast("Removed pdf-tools from your Library.");
     expect(screen.queryByText("Source unavailable")).toBeNull();
     expect(await findManagedSkillRow("slides")).toBeVisible();
   });
@@ -1693,6 +1697,7 @@ describe("Library updates", () => {
     });
     await user.click(within(second).getByRole("button", { name: "Skip" }));
     expect(await screen.findByText("Updated instructions.")).toBeVisible();
+    await expectToast("Updated 2 Skills in your Library.");
     expect(screen.getByText("Also updated.")).toBeVisible();
     expect(
       within(

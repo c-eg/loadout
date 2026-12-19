@@ -192,7 +192,9 @@ describe("Library filters", () => {
     expect(screen.getByText(/1 Source unavailable/)).toBeVisible();
     await user.click(button("Cancel"));
     expect(button("View affected Skills")).toBeVisible();
-    await user.click(button("Dismiss notification"));
+    await user.click(
+      screen.getByRole("button", { name: /^Dismiss notification: / })
+    );
     await user.click(button("Add Skill"));
     await user.click(button("Cancel"));
     expect(screen.queryByText(/1 Source unavailable/)).toBeNull();

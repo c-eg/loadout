@@ -280,7 +280,10 @@ export async function removeAllManagedSkills(
     .click();
   await row.getByRole("menuitem", { name }).click();
   await page.getByRole("alertdialog").getByRole("button", { name }).click();
-  const report = page.getByRole("status");
+  const report = page
+    .getByRole("region", { name: "Notifications" })
+    .getByRole("status")
+    .filter({ hasText: /^Loadout (removed|didn't remove)/ });
   await report.waitFor();
   return (await report.textContent()) ?? "";
 }
@@ -322,16 +325,23 @@ export async function signInWithGitHub(page: Page): Promise<void> {
     .waitFor();
 }
 
+export async function dismissNotifications(page: Page): Promise<void> {
+  const notifications = page.getByRole("region", { name: "Notifications" });
+  const dismiss = notifications
+    .getByRole("button", {
+      name: /^Dismiss notification/,
+    })
+    .first();
+  while (await dismiss.isVisible()) await dismiss.click();
+}
+
 /**
  * Wait for a fresh visible result. A successful check leaves the button
  * unavailable until the cooldown expires.
  */
 export async function checkForUpdates(page: Page): Promise<void> {
+  await dismissNotifications(page);
   const notifications = page.getByRole("region", { name: "Notifications" });
-  const dismiss = notifications.getByRole("button", {
-    name: "Dismiss notification",
-  });
-  if (await dismiss.isVisible()) await dismiss.click();
   await page.getByRole("button", { name: "Check for Updates" }).click();
   await notifications
     .getByRole("status")

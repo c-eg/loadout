@@ -97,6 +97,7 @@ watch(
     @focusin="focused = true"
     @focusout="focused = false"
   >
+    <OutlineIcon :name="toast.kind" class="toast-severity" />
     <div>
       <span
         :role="toast.kind === 'error' ? 'alert' : 'status'"
@@ -123,7 +124,7 @@ watch(
     <button
       type="button"
       class="toast-dismiss"
-      aria-label="Dismiss notification"
+      :aria-label="`Dismiss notification: ${toast.message}`"
       @click="dismiss(toast.id)"
     >
       <OutlineIcon name="close" />

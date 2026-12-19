@@ -14,6 +14,37 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+function notificationRegion() {
+  return screen.queryByRole("region", { name: "Notifications" });
+}
+
+it("keeps the empty stack mounted without a landmark and distinguishes each severity by shape", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  await screen.findByText("Your Library is empty");
+  expect(notificationRegion()).toBeNull();
+  let stack: HTMLElement | undefined;
+  const icons = new Set<string>();
+  for (const kind of ["success", "info", "warning", "error"] as const) {
+    notify({ id: kind, kind, message: `A ${kind} message` });
+    await nextTick();
+    stack ??= screen.getByRole("region", { name: "Notifications" });
+    expect(notificationRegion()).toBe(stack);
+    const dismiss = within(stack).getByRole("button", {
+      name: `Dismiss notification: A ${kind} message`,
+    });
+    const icon = [...stack.querySelectorAll("svg")].find(
+      (element) => !dismiss.contains(element)
+    );
+    expect(icon).toBeVisible();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
+    icons.add(icon!.innerHTML);
+    await fireEvent.click(dismiss);
+    expect(notificationRegion()).toBeNull();
+    expect(stack).toBeInTheDocument();
+  }
+  expect(icons.size).toBe(4);
+});
+
 it("offers keyboard actions without taking focus and restarts the timer for a replacement", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   const user = userEvent.setup();
@@ -66,7 +97,7 @@ it("keeps focus in a replacement without an action and expires it after focus le
   notify({ id: "sync", kind: "success", message: "Synced" });
   await vi.advanceTimersByTimeAsync(5000);
   expect(
-    screen.getByRole("button", { name: "Dismiss notification" })
+    screen.getByRole("button", { name: "Dismiss notification: Synced" })
   ).toHaveFocus();
   add.focus();
   await vi.advanceTimersByTimeAsync(4000);
@@ -79,7 +110,9 @@ it("announces an identical repeat without moving focus or adding another toast",
   await screen.findByText("Your Library is empty");
   const notice = { id: "sync", kind: "success", message: "Synced" } as const;
   notify(notice);
-  const region = within(screen.getByRole("region", { name: "Notifications" }));
+  const region = within(
+    await screen.findByRole("region", { name: "Notifications" })
+  );
   await region.findByText("Synced");
   const dismiss = region.getByRole("button");
   dismiss.focus();
@@ -103,11 +136,11 @@ it("only counts displayed time, pausing while hovered, focused or hidden", async
   await screen.findByText("Your Library is empty");
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-  const region = within(screen.getByRole("region", { name: "Notifications" }));
   for (const kind of ["warning", "error", "success", "info"] as const) {
     notify({ id: kind, kind, message: kind });
   }
   await nextTick();
+  const region = within(screen.getByRole("region", { name: "Notifications" }));
   await vi.advanceTimersByTimeAsync(3999);
   expect(region.getByText("success")).toBeVisible();
   await vi.advanceTimersByTimeAsync(1);
@@ -203,17 +236,17 @@ it("limits visible notifications, replaces duplicates in place and promotes queu
   const add = await screen.findByRole("button", {
     name: "Add your first Skill",
   });
-  const region = within(screen.getByRole("region", { name: "Notifications" }));
   for (const id of ["A", "B", "C", "D"])
     notify({ id, kind: "warning", message: id });
   notify({ id: "B", kind: "error", message: "New B" });
   notify({ id: "D", kind: "info", message: "New D" });
   await nextTick();
+  const region = within(screen.getByRole("region", { name: "Notifications" }));
   expect(region.queryByText("New D")).toBeNull();
   expect(region.getByRole("alert")).toHaveTextContent("New B");
   expect(region.queryByText("B")).toBeNull();
   const dismiss = region.getAllByRole("button", {
-    name: "Dismiss notification",
+    name: /^Dismiss notification: /,
   });
   expect(dismiss).toHaveLength(3);
   add.focus();

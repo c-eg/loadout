@@ -10,6 +10,7 @@ import {
 } from "../../../core/testing/skill-fixtures";
 import {
   expandManagedSkillRow,
+  expectToast,
   findManagedSkillRow,
   managedSkillDetails,
   waitForSwitch,
@@ -196,6 +197,7 @@ describe("resolving a Modified copy", () => {
       within(confirmation).getByRole("button", { name: "Discard changes" })
     );
 
+    await expectToast("Discarded local changes to pdf-tools in Cursor.");
     await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
@@ -217,6 +219,9 @@ describe("resolving a Modified copy", () => {
 
     const row = await findManagedSkillRow("pdf-tools");
     await waitForSwitch("Cursor", "off", row);
+    await expectToast(
+      "Kept the local copy of pdf-tools in Cursor as an Unmanaged Skill."
+    );
     expect(
       within(row).getByRole("switch", { name: "Claude Code" })
     ).toBeChecked();
@@ -279,6 +284,7 @@ describe("resolving a Missing copy", () => {
       })
     );
 
+    await expectToast("Restored pdf-tools in Cursor.");
     await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
@@ -298,6 +304,7 @@ describe("resolving a Missing copy", () => {
       })
     );
 
+    await expectToast("Turned off pdf-tools in Cursor.");
     const row = await findManagedSkillRow("pdf-tools");
     await waitForSwitch("Cursor", "off", row);
     expect(
@@ -343,6 +350,9 @@ describe("turning a Skill off where its copy has local changes", () => {
       within(warning).getByRole("button", { name: "Delete and turn off" })
     );
 
+    await expectToast(
+      "Deleted the Modified copy and turned off pdf-tools in Cursor."
+    );
     await waitForSwitch(
       "Cursor",
       "off",
@@ -405,6 +415,9 @@ describe("removing a Skill from the Library while a copy has local changes", () 
       within(confirmation).getByRole("button", { name: "Remove from Library" })
     );
 
+    await expectToast(
+      "Removed pdf-tools from your Library. The Modified copy in Cursor remains on disk as an Unmanaged Skill."
+    );
     expect(
       within(
         await screen.findByRole("region", { name: "Unmanaged Skills" })

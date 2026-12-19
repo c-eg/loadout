@@ -348,7 +348,7 @@ function refreshOther(changed: "library" | "targets") {
     </main>
     <section
       ref="toastRegion"
-      aria-label="Notifications"
+      :aria-label="notifications.length ? 'Notifications' : undefined"
       class="toasts"
       @focusin="rememberFocus"
     >

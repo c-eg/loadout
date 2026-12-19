@@ -37,6 +37,7 @@ import {
   capturePagePng,
   checkForUpdates,
   disableTarget,
+  dismissNotifications,
   expandSkillRow,
   installSkill,
   libraryRow,
@@ -678,7 +679,13 @@ test("explains a long GitHub wait on hover and focus without widening the check 
     await expect
       .poll(() => window.evaluate(() => innerWidth))
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
-    for (const element of [button, tip, window.locator(".library-actions")]) {
+    const toast = window.getByRole("region", { name: "Notifications" });
+    for (const element of [
+      button,
+      tip,
+      window.locator(".library-actions"),
+      toast,
+    ]) {
       expect(
         await element.evaluate((el) => el.scrollWidth - el.clientWidth),
         `Overflow at ${zoom}`
@@ -687,7 +694,6 @@ test("explains a long GitHub wait on hover and focus without widening the check 
     if (zoom === 1.5) {
       // The focused check keeps its explanation open beside the notification.
       await waitForFontsAndFrame(window);
-      const toast = window.getByRole("region", { name: "Notifications" });
       const explanation = (await tip.boundingBox())!;
       expect(explanation.y + explanation.height).toBeLessThanOrEqual(
         (await toast.boundingBox())!.y
@@ -775,8 +781,8 @@ test("reveals the latest notification in a crowded stack and pauses its expiry w
   });
   const window = await app.firstWindow();
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
-  // Only checks publish notifications today. Reserve the space of two earlier
-  // messages so the real result starts below the stack's visible area.
+  // Reserve enough space to push the result below the visible area even
+  // after checkForUpdates dismisses earlier notifications.
   await window.addStyleTag({
     content: '.toasts::before { content: ""; height: 240px; }',
   });
@@ -818,7 +824,9 @@ test("keeps the last Library action reachable below a persistent notification", 
   const before = await row.boundingBox();
   github.simulateRateLimit();
   await check.press("Enter");
-  const dismiss = window.getByRole("button", { name: "Dismiss notification" });
+  const dismiss = window.getByRole("button", {
+    name: /^Dismiss notification: GitHub/,
+  });
   await expect(dismiss).toBeVisible();
   await waitForFontsAndFrame(window);
   expect(await row.boundingBox()).toEqual(before);
@@ -829,7 +837,13 @@ test("keeps the last Library action reachable below a persistent notification", 
   expect(removeBounds.y + removeBounds.height).toBeLessThanOrEqual(
     (await toast.boundingBox())!.y
   );
+  await remove.click({ trial: true });
   await remove.focus();
+  await window.keyboard.press("Tab");
+  const added = toast.getByRole("button", {
+    name: /^Dismiss notification: Added pdf-tools/,
+  });
+  await expect(added).toBeFocused();
   await window.keyboard.press("Tab");
   await expect(
     toast.getByRole("button", { name: "Sign in with GitHub" })
@@ -838,6 +852,8 @@ test("keeps the last Library action reachable below a persistent notification", 
   await expect(dismiss).toBeFocused();
   await window.keyboard.press("Escape");
   await expect(dismiss).toBeHidden();
+  await expect(added).toBeFocused();
+  await window.keyboard.press("Escape");
   await expect(remove).toBeFocused();
 });
 
@@ -849,6 +865,7 @@ test("returns to the same Library position after inspecting a hidden Source fail
   const search = window.getByRole("searchbox");
   await search.fill("pdf");
   await expect(slides).toBeHidden();
+  await dismissNotifications(window);
   const main = window.getByRole("main");
   await waitForFontsAndFrame(window);
   const originalHeight = await main.evaluate((el) => el.scrollHeight);
@@ -1544,7 +1561,12 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
     window.getByRole("switch", { name: "Enable Claude Code" })
   ).toBeChecked();
   await disableTarget(window, "Claude Code", "clean up");
-  await expect(window.getByRole("status")).toHaveText(
+  await expect(
+    window
+      .getByRole("region", { name: "Notifications" })
+      .getByRole("status")
+      .filter({ hasText: /^Loadout disabled/ })
+  ).toHaveText(
     "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
   );
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);

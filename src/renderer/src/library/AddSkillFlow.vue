@@ -11,6 +11,7 @@ import {
 import type {
   BuiltInTargetId,
   InstallSkillRequest,
+  LibrarySkill,
   SkillPreview,
   SourcePreview,
   Target,
@@ -63,7 +64,7 @@ type AddSkillState =
 
 const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
-  added: [];
+  added: [skills: LibrarySkill[]];
   cancel: [];
 }>();
 
@@ -263,8 +264,10 @@ async function installChosen(
 ) {
   state.value = { step: "installing", preview, enabledTargets };
   try {
-    await bridge.installSkills(requestsFor(installation, choices));
-    emit("added");
+    const installed = await bridge.installSkills(
+      requestsFor(installation, choices)
+    );
+    emit("added", installed);
   } catch (error) {
     showInstallProblem(preview, enabledTargets, installation, error);
   }

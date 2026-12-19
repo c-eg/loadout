@@ -27,6 +27,7 @@ import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
+import { useToasts } from "../toasts";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -81,6 +82,7 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
+const { notify } = useToasts();
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const adding = computed(() => state.value.view === "adding");
@@ -113,6 +115,10 @@ watchEffect((onCleanup) => {
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
+
+function completed(message: string) {
+  notify({ id: `library:${message}`, kind: "success", message });
+}
 
 const availableUpdates = computed(() =>
   state.value.view === "loaded"
@@ -455,6 +461,11 @@ function continueUpdate(requests: SkillUpdateRequest[]) {
       }
       try {
         await bridge.updateSkills(requests);
+        completed(
+          requests.length === 1
+            ? `Updated ${requests[0]!.skillName} in your Library.`
+            : `Updated ${requests.length} Skills in your Library.`
+        );
       } finally {
         void refreshWait();
       }
@@ -500,13 +511,17 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
   void runChange(
     async () => {
       if (!active) {
-        if ((await bridge.checkTargetCopy(reference)) === "modified") {
+        const copy = await bridge.checkTargetCopy(reference);
+        if (copy === "modified") {
           return {
             kind: "choosing",
             choice: { kind: "turn-off-modified-copy", skill, target },
           };
         }
-        return applySkillTargetChange({ ...reference, active });
+        await applySkillTargetChange({ ...reference, active });
+        if (copy === "missing")
+          completed(`Turned off ${skill.name} in ${target.name}.`);
+        return idle;
       }
       const collisions = await bridge.findUnmanagedCollisions(
         [skill.name],
@@ -539,13 +554,18 @@ function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
 
 function deleteModifiedCopy(skill: LibrarySkill, target: Target) {
   void runChange(
-    () =>
-      applySkillTargetChange({
+    async () => {
+      await applySkillTargetChange({
         skillName: skill.name,
         targetId: target.id,
         active: false,
         deleteModifiedCopy: true,
-      }),
+      });
+      completed(
+        `Deleted the Modified copy and turned off ${skill.name} in ${target.name}.`
+      );
+      return idle;
+    },
     describeChangeFailure(skill, target)
   );
 }
@@ -562,6 +582,11 @@ function restoreCopy(
         targetId: target.id,
         overwriteModifiedCopy,
       });
+      completed(
+        overwriteModifiedCopy
+          ? `Discarded local changes to ${skill.name} in ${target.name}.`
+          : `Restored ${skill.name} in ${target.name}.`
+      );
       return idle;
     },
     (message) =>
@@ -576,6 +601,9 @@ function keepLocalCopy(skill: LibrarySkill, target: Target) {
         skillName: skill.name,
         targetId: target.id,
       });
+      completed(
+        `Kept the local copy of ${skill.name} in ${target.name} as an Unmanaged Skill.`
+      );
       return idle;
     },
     describeChangeFailure(skill, target)
@@ -639,7 +667,16 @@ function confirmRemovalFromLibrary(skill: LibrarySkill) {
 function removeFromLibrary(skill: LibrarySkill) {
   void runChange(
     async () => {
-      await bridge.removeSkillFromLibrary(skill.name);
+      const { keptModifiedCopies } = await bridge.removeSkillFromLibrary(
+        skill.name
+      );
+      const targets = keptModifiedCopies.map((target) => target.name);
+      let message = `Removed ${skill.name} from your Library.`;
+      if (targets.length === 1)
+        message += ` The Modified copy in ${targets[0]} remains on disk as an Unmanaged Skill.`;
+      else if (targets.length > 1)
+        message += ` The Modified copies in ${conjunction.format(targets)} remain on disk as Unmanaged Skills.`;
+      completed(message);
       return idle;
     },
     (message) =>
@@ -666,6 +703,9 @@ function removeUnmanagedSkill(skill: UnmanagedSkill) {
   void runChange(
     async () => {
       await bridge.removeUnmanagedSkill(toReference(skill));
+      completed(
+        `Removed the Unmanaged Skill ${skill.name} from ${skill.target.name}.`
+      );
       return idle;
     },
     (message) =>
@@ -695,7 +735,12 @@ async function cancelAdding() {
     addButton.value?.focus();
 }
 
-async function onSkillsAdded() {
+async function onSkillsAdded(skills: LibrarySkill[]) {
+  completed(
+    skills.length === 1
+      ? `Added ${skills[0]!.name} to your Library.`
+      : `Added ${skills.length} Skills to your Library.`
+  );
   void refreshWait();
   // Reveal newly installed Skills even if they don't match the previous filters.
   managedList.value?.resetFilters();

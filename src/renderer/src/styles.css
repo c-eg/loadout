@@ -414,11 +414,11 @@ h2 {
   padding-bottom: var(--library-scroll-room);
 }
 
-/* Reserve room for the stack only while a warning or error persists. */
-.app-shell:has(.toast:is([data-kind="warning"], [data-kind="error"]))
-  .app-content {
-  padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
-  scroll-padding-bottom: calc(var(--toast-height, 0px) + var(--toast-inset));
+/* Keep the last control reachable even with several completion toasts. */
+.app-shell:has(.toast) .app-content {
+  --toast-room: calc(var(--toast-height, 0px) + var(--toast-inset));
+  padding-bottom: max(var(--library-scroll-room), var(--toast-room));
+  scroll-padding-bottom: var(--toast-room);
 }
 
 .app-main {
@@ -982,10 +982,6 @@ h2 {
   background: var(--danger-surface);
 }
 
-.inline-feedback {
-  color: var(--text-muted);
-}
-
 .library-screen,
 .managed-skill-list,
 .add-skill {
@@ -1033,7 +1029,7 @@ h2 {
   bottom: var(--toast-inset);
   right: var(--toast-inset);
   width: min(360px, 100% - 32px);
-  max-height: calc((100vh - var(--top-bar-height)) / 2);
+  max-height: calc((100vh - var(--top-bar-height) - var(--toast-inset)) / 2);
   overflow-y: auto;
   filter: drop-shadow(0 4px 8px rgb(0 0 0 / 12%));
   grid-auto-rows: max-content;
@@ -1052,6 +1048,16 @@ h2 {
   border-radius: 10px;
   background: var(--surface-raised);
   overflow-wrap: anywhere;
+}
+
+.toast-severity {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.toast:is([data-kind="success"], [data-kind="info"]) .toast-severity {
+  color: var(--accent);
 }
 
 .toast[data-kind="warning"] {
@@ -1149,6 +1155,22 @@ h2 {
 }
 
 @media (max-width: 300px) {
+  .toast {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .toast > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .toast .toast-action {
+    margin-inline-end: 0;
+  }
+
   .app-content:is([data-screen="library"], [data-screen="settings"]) .app-main,
   .settings-panel {
     padding-inline: 8px;

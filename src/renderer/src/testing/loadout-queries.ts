@@ -2,6 +2,14 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
 
+export async function expectToast(message: string) {
+  const notifications = within(
+    await screen.findByRole("region", { name: "Notifications" })
+  );
+  expect(await notifications.findByText(message)).toBeVisible();
+  expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
+}
+
 export async function findSkill(user: UserEvent, sourceInput: string) {
   await user.click(
     await screen.findByRole("button", { name: /^Add (your first )?Skill$/ })
