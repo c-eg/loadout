@@ -1,6 +1,7 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
+import pkg from "../package.json" with { type: "json" };
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import {
@@ -238,10 +239,13 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
   await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
 });
 
-test("keeps development endpoint overrides anonymous", async () => {
+test("keeps development endpoint overrides anonymous and shows the Loadout version", async () => {
   const window = await (await launchLoadout()).firstWindow();
   await openSettings(window);
   await expect(window.getByRole("alert")).toContainText("isn't configured");
+  await expect(
+    window.getByText(`Loadout v${pkg.version}`, { exact: true })
+  ).toBeVisible();
 });
 
 test("shows the Loadout brand and adapts the primary action to the system theme", async () => {

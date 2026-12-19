@@ -6,6 +6,7 @@ import {
   shallowRef,
   useTemplateRef,
 } from "vue";
+import { version } from "../../../../package.json";
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
@@ -153,7 +154,10 @@ function openGitHub() {
 
 <template>
   <div class="settings-screen">
-    <h1>Settings</h1>
+    <div class="screen-header">
+      <h1>Settings</h1>
+      <small class="app-version">Loadout v{{ version }}</small>
+    </div>
     <AppearancePanel ref="appearancePanel" />
     <UpdateSettingsPanel ref="updateSettingsPanel" />
     <section class="settings-panel" aria-labelledby="github-heading">
