@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -7,9 +7,7 @@ import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
-import { removePath } from "../src/core/testing/folder-files";
 import {
-  namedSkillFiles,
   pdfToolsFiles,
   pdfToolsSkill,
   skillMarkdown,
@@ -25,8 +23,9 @@ import {
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
-  modifyPdfTools,
   seedClaudeSkill,
+  seedMixedDrift,
+  seedUnmanagedNotes,
 } from "./profiles";
 
 async function seedLibrary(
@@ -35,8 +34,7 @@ async function seedLibrary(
 ) {
   const { homeDir } = sandbox;
   const claude = await sandbox.installClaudeCode();
-  const cursor = join(homeDir, ".cursor");
-  await mkdir(cursor);
+  await sandbox.installCursor();
   const { engine } = await seedClaudeSkill({
     dataDir: join(sandbox.root, "Loadout Development"),
     homeDir,
@@ -61,13 +59,8 @@ async function seedLibrary(
     { source: skills[0]!.source, targetIds: ["claude-code"] },
   ]);
 
-  await modifyPdfTools(claude);
-  await removePath(join(cursor, "skills", "pdf-tools"));
-  await mkdir(join(claude, "notes"));
-  await writeFile(
-    join(claude, "notes", "SKILL.md"),
-    namedSkillFiles("notes")["SKILL.md"]
-  );
+  await seedMixedDrift(homeDir);
+  await seedUnmanagedNotes(claude);
   return engine;
 }
 
@@ -163,12 +156,14 @@ for (const theme of ["light", "dark"] as const) {
       await page
         .getByRole("button", { name: "Check for Updates" })
         .press("Enter");
-      const dismiss = page
-        .getByRole("region", { name: "Notifications" })
-        .getByRole("button", { name: /^Dismiss notification/ });
-      await expect(dismiss).toBeVisible();
-      await scan(page, "Skill Update Check warning toast");
-      await dismiss.click();
+      const notifications = page.getByRole("region", { name: "Notifications" });
+      await expect(
+        notifications.getByRole("button", { name: "Sign in with GitHub" })
+      ).toBeVisible();
+      await scan(page, "GitHub rate limit toast");
+      await notifications
+        .getByRole("button", { name: /^Dismiss notification/ })
+        .click();
 
       await openTargets(page);
       await expect(
@@ -177,9 +172,9 @@ for (const theme of ["light", "dark"] as const) {
       const detected = page.getByRole("region", {
         name: "Detected on this computer",
       });
-      await expect(detected.getByText("Paused", { exact: true })).toHaveCount(
-        2
-      );
+      await expect(
+        detected.getByText("Paused", { exact: true }).filter({ visible: true })
+      ).toHaveCount(2);
       await scan(page, "Detected and Paused Targets");
       const actions = page.getByRole("button", {
         name: "More actions for Claude Code",
@@ -225,22 +220,23 @@ for (const theme of ["light", "dark"] as const) {
 
         await add.click();
         const input = page.getByRole("textbox", { name: "GitHub repository" });
+        async function submitRepository(repository: string) {
+          await input.fill(repository);
+          await input.press("Enter");
+        }
         await expect(input).toBeFocused();
         await scan(page, "Add Skill input");
-        await input.fill("acme/missing");
-        await input.press("Enter");
+        await submitRepository("acme/missing");
         await expect(page.getByRole("alert")).toContainText("acme/missing");
         await scan(page, "Source error");
 
-        await input.fill("acme/pdf-tools");
-        await input.press("Enter");
+        await submitRepository("acme/pdf-tools");
         await expect(
           page.getByRole("region", { name: "pdf-tools" })
         ).toBeVisible();
         await scan(page, "Single Skill preview");
 
-        await input.fill("acme/collection");
-        await input.press("Enter");
+        await submitRepository("acme/collection");
         await expect(page.getByText(/choose at most one/)).toBeVisible();
         await expect(
           page.getByRole("region", { name: "Folders Loadout can't install" })

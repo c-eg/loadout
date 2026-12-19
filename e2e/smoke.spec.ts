@@ -57,6 +57,8 @@ import {
   expectEarlierCopyUnmanaged,
   expectFreshProfile,
   seedEarlierProfile,
+  seedMixedDrift,
+  seedUnmanagedNotes,
 } from "./profiles";
 
 let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
@@ -622,7 +624,7 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
 
 async function openLibraryWithMixedDrift() {
   await sandbox.installClaudeCode();
-  await mkdir(join(homeDir, ".cursor"));
+  await sandbox.installCursor();
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const app = await launchLoadout(
     { ...isolatedEnvironment(), LOADOUT_WINDOW_WIDTH: "640" },
@@ -633,11 +635,7 @@ async function openLibraryWithMixedDrift() {
   await setTargetEnabled(window, "Cursor", true);
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
   await openTargets(window);
-  await writeFile(
-    join(homeDir, ".claude", "skills", "pdf-tools", "notes.md"),
-    "mine"
-  );
-  await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
+  await seedMixedDrift(homeDir);
   await regainFocus(window);
   await openLibrary(window);
   return { app, window, row };
@@ -1511,8 +1509,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
 
 test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes the Skill from the Library over IPC", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
-  await mkdir(join(skillsFolder, "notes"), { recursive: true });
-  await writeFile(join(skillsFolder, "notes", "SKILL.md"), "my notes Skill");
+  await seedUnmanagedNotes(skillsFolder);
   github.publish("acme/pdf-tools", {
     files: {
       "SKILL.md": skillMarkdown(
@@ -1550,9 +1547,8 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
 
 test("cleans up unmodified managed copies when disabling a Target, then leaves its Skills Folder alone while it is disabled", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
-  await mkdir(join(skillsFolder, "notes"), { recursive: true });
-  await writeFile(join(skillsFolder, "notes", "SKILL.md"), "my notes Skill");
-  await mkdir(join(homeDir, ".cursor"));
+  await seedUnmanagedNotes(skillsFolder);
+  await sandbox.installCursor();
   for (const name of ["pdf-tools", "slides"]) {
     github.publish(`acme/${name}`, {
       files: {
@@ -1620,8 +1616,7 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
 
 test("removes all managed skills from an enabled Target on request, keeping it enabled", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
-  await mkdir(join(skillsFolder, "notes"), { recursive: true });
-  await writeFile(join(skillsFolder, "notes", "SKILL.md"), "my notes Skill");
+  await seedUnmanagedNotes(skillsFolder);
   github.publish("acme/pdf-tools", {
     files: {
       "SKILL.md": skillMarkdown(
