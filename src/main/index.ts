@@ -12,6 +12,7 @@ import {
   type FileManager,
 } from "../core";
 import { appId } from "../shared/app-identity";
+import { previewSourceForRenderer } from "../shared/loadout-bridge";
 import {
   desktopPlatform,
   defaultWindowHeight,
@@ -166,6 +167,7 @@ function createMainWindow(
 
   registerLoadoutBridgeHandlers(contents, rendererUrl, {
     ...engine,
+    previewSource: previewSourceForRenderer(engine),
     checkForUpdates: registerWindowUpdateChecks(window, engine),
     async copyGitHubCode() {
       clipboard.writeText(await pendingCode());

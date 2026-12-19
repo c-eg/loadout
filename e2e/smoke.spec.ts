@@ -1510,9 +1510,13 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   });
   await repoInput.fill("acme/missing");
   await firstWindow.getByRole("button", { name: "Find Skill" }).click();
-  await expect(firstWindow.getByRole("alert")).toHaveText(
-    "Loadout couldn't fetch that Skill: There's no public GitHub repository at acme/missing."
+  await expect(repoInput).toBeFocused();
+  await expect(repoInput).toHaveAccessibleDescription(
+    /public repository at acme\/missing.*Check the owner and repository name.*GitHub sign-in is unavailable/
   );
+  await expect(
+    firstWindow.getByRole("button", { name: /sign in/i })
+  ).toHaveCount(0);
 
   await repoInput.fill("acme/pdf-tools");
   await firstWindow.getByRole("button", { name: "Find Skill" }).click();

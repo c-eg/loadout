@@ -36,6 +36,92 @@ async function findActiveTargets(skillName: string): Promise<string[]> {
     );
 }
 
+describe("Recovering from a failed GitHub lookup", () => {
+  it("reports a missing repository without waiting for a slow Target read", async () => {
+    const engine = sandbox.launchEngine();
+    const targets = gate();
+    renderLoadout({
+      ...engine,
+      listTargets: () => targets.waiting.then(engine.listTargets),
+    });
+    try {
+      await findSkill(userEvent.setup(), "acme/missing");
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "acme/missing"
+      );
+    } finally {
+      targets.release();
+    }
+  });
+
+  it.each([
+    ["invalid input", "not a link", /enter a GitHub repository link/i],
+    ["offline", "acme/tools", /check your internet connection/i],
+    ["rate limit", "acme/tools", /rate limit.*wait a while/i],
+  ] as const)(
+    "preserves the %s guidance without offering private access",
+    async (failure, source, reason) => {
+      if (failure === "offline") await sandbox.github.close();
+      if (failure === "rate limit") sandbox.github.simulateRateLimit();
+      renderLoadout(sandbox.launchEngine());
+      await findSkill(userEvent.setup(), source);
+      expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+      expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    }
+  );
+
+  it("keeps rate-limit guidance usable when secure storage is unavailable", async () => {
+    sandbox.account.secretStore.isAvailable = async () => false;
+    sandbox.github.simulateRateLimit();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(userEvent.setup(), "acme/tools");
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/rate limit.*wait a while/i);
+    expect(alert).not.toHaveTextContent(/sign in/i);
+  });
+
+  it("keeps public lookup usable without suggesting private access when secure storage is unavailable", async () => {
+    sandbox.account.secretStore.isAvailable = async () => false;
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/missing");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /acme\/missing.*check the owner and repository name.*sign-in is unavailable/i
+    );
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    expect(screen.queryByText(/sign in with GitHub in Settings/i)).toBeNull();
+    sandbox.github.publish("acme/missing", { files: pdfToolsFiles });
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("heading", { name: "pdf-tools" })
+    ).toHaveFocus();
+  });
+
+  it("keeps the attempted Source focused and clears the error when correcting a typo", async () => {
+    sandbox.github.publish("acme/tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await findSkill(user, "https://github.com/acme/tool");
+    const problem = await screen.findByRole("alert");
+    const input = screen.getByRole("textbox", { name: "GitHub repository" });
+    expect(problem).toHaveTextContent(/public repository at acme\/tool\./);
+    expect(input).toHaveAccessibleDescription(
+      /check the owner and repository name/i
+    );
+    expect(input).toHaveValue("https://github.com/acme/tool");
+    expect(input).toHaveFocus();
+    await user.keyboard("{End}s");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(input).not.toHaveAttribute("aria-describedby");
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("heading", { name: "pdf-tools" })
+    ).toHaveFocus();
+  });
+});
+
 describe("Add Skill", () => {
   it("announces fetching and the preview count without repeating a failed fetch alert", async () => {
     const engine = sandbox.launchEngine();
@@ -63,7 +149,7 @@ describe("Add Skill", () => {
     ).toBeVisible();
     pending.release();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "couldn't fetch"
+      "public repository at acme/missing"
     );
     const input = screen.getByRole("textbox");
     await user.clear(input);
@@ -311,6 +397,7 @@ describe("Add Skill", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't load Targets: Access denied."
     );
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
     const repository = screen.getByRole("textbox", {
       name: "GitHub repository",
     });

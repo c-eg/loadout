@@ -76,6 +76,15 @@ export interface SourcePreview extends LinkedSource {
   rejectedFolders: RejectedSkillFolder[];
 }
 
+export class PublicRepositoryNotFound extends Error {
+  constructor(
+    readonly repository: string,
+    readonly signInAvailable: boolean
+  ) {
+    super(`There's no public GitHub repository at ${repository}.`);
+  }
+}
+
 export interface InstallSkillRequest {
   source: SkillSource;
   targetIds: BuiltInTargetId[];
