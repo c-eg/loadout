@@ -307,15 +307,28 @@ for (const theme of ["light", "dark"] as const) {
       await expectTheme(page, theme);
       await scan(page, "Populated Library");
 
+      const unmanaged = page.getByRole("region", { name: "Unmanaged Skills" });
+      await page.getByRole("button", { name: "Updates available 0" }).click();
+      await expect(
+        page.getByRole("heading", {
+          name: "No managed Skills match your filters",
+        })
+      ).toBeVisible();
+      await expect(unmanaged).toContainText("outside your Library search");
+      await scan(page, "No managed Skills under the selected filters");
+
       await page.getByRole("button", { name: /Needs attention/ }).click();
       await expect(slides).toBeHidden();
       await expect(pdf).toBeVisible();
       await scan(page, "Filtered Library");
-      await page.getByRole("searchbox").fill("slides");
+      await page
+        .getByRole("searchbox", { name: "Search managed Skills" })
+        .fill("slides");
       await expect(
-        page.getByText("No Skills match your filters.")
+        page.getByRole("heading", { name: "No managed Skills match “slides”" })
       ).toBeVisible();
-      await scan(page, "No matching Skills");
+      await expect(unmanaged).toContainText("notes");
+      await scan(page, "No matching managed Skills");
 
       await page.getByRole("button", { name: "Clear filters" }).click();
       await expandSkillRow(pdf);
@@ -325,7 +338,6 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         copies.getByRole("switch", { name: "Cursor" })
       ).toHaveAccessibleDescription("Missing");
-      const unmanaged = page.getByRole("region", { name: "Unmanaged Skills" });
       await expect(unmanaged).toContainText("notes");
       await scan(
         page,

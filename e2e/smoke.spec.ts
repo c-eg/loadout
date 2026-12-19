@@ -999,7 +999,9 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await checkForUpdates(window);
 
   const filters = window.getByRole("group", { name: "Library filters" });
-  const search = filters.getByRole("searchbox");
+  const search = filters.getByRole("searchbox", {
+    name: "Search managed Skills",
+  });
   const target = filters.getByRole("combobox");
   await filters.getByRole("button", { name: "Expand all" }).click();
   await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
@@ -1037,7 +1039,9 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await expect(row).toBeVisible();
   await expect(slides).toBeHidden();
   await search.fill("slides");
-  await expect(window.getByText("No Skills match your filters.")).toBeVisible();
+  await expect(
+    window.getByRole("heading", { name: "No managed Skills match “slides”" })
+  ).toBeVisible();
   await expect(search).toBeFocused();
   await window.getByRole("button", { name: "Clear filters" }).click();
   await expect(search).toHaveValue("");
