@@ -1525,7 +1525,8 @@ h2 {
   border-radius: 9px 9px 0 0;
 }
 
-.skill-row:last-child .skill-header:last-child {
+.last-visible-skill
+  .skill-header:has(.skill-disclosure[aria-expanded="false"]) {
   border-bottom-left-radius: 9px;
   border-bottom-right-radius: 9px;
 }
