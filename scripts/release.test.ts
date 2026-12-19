@@ -1,8 +1,8 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import pkg from "../package.json" with { type: "json" };
+import { createTempFolder } from "./capture-temp-root";
 import { draftRelease, releasePlan } from "./release";
 
 const tag = `v${pkg.version}`;
@@ -16,10 +16,10 @@ beforeEach(async () => {
   gh.mockReset().mockImplementation(async (args) =>
     args[1]?.includes("/commits/") ? sha : ""
   );
-  downloads = await mkdtemp(join(tmpdir(), "loadout-release-"));
+  const folder = await createTempFolder("loadout-release-");
+  downloads = folder.path;
+  return folder.remove;
 });
-
-afterEach(() => rm(downloads, { recursive: true, force: true }));
 
 async function addDownload(file: string) {
   const path = join(downloads, file);
@@ -85,18 +85,19 @@ it.each([windows, linux])(
   }
 );
 
-it.each(["tag moved", "draft exists"])(
-  "leaves releases untouched on a rerun when the %s",
-  async (reason) => {
+it.each([
+  { reason: "tag moved", current: "b".repeat(40), error: "no longer points" },
+  { reason: "draft exists", current: sha, error: "already exists" },
+])(
+  "leaves releases untouched on a rerun when the $reason",
+  async ({ current, error }) => {
     await addDownload(windows);
-    gh.mockImplementation(async (args) => {
-      if (args[1]?.includes("/commits/"))
-        return reason === "tag moved" ? "b".repeat(40) : sha;
-      return `v0.0.1\n${tag}\n`;
-    });
+    gh.mockImplementation(async (args) =>
+      args[1]?.includes("/commits/") ? current : `v0.0.1\n${tag}\n`
+    );
     const plan = releasePlan(tag, "", sha);
     await expect(draftRelease(plan, "success", downloads, gh)).rejects.toThrow(
-      reason === "tag moved" ? "no longer points" : "already exists"
+      error
     );
     expect(gh).not.toHaveBeenCalledWith(expect.arrayContaining(["create"]));
   }

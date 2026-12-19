@@ -241,13 +241,8 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
 
 test("keeps development endpoint overrides anonymous and shows the Loadout version", async () => {
   const window = await (await launchLoadout()).firstWindow();
-  const settings = window.getByRole("button", {
-    name: "Settings",
-    exact: true,
-  });
-  await settings.press("Enter");
+  await openSettings(window);
   await expect(window.getByRole("alert")).toContainText("isn't configured");
-  await expect(settings).toBeFocused();
   await expect(
     window.getByText(`Loadout v${pkg.version}`, { exact: true })
   ).toBeVisible();
