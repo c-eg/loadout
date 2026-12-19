@@ -154,6 +154,8 @@ function revisit() {
 function signInFromLibrary() {
   fromLibrary.value = true;
   focusScreenHeading(gitHubHeading.value);
+  // Resuming an existing code won't trigger the sign-in state watcher.
+  if (state.value.kind === "pending") return revealApproval();
   if (
     ["signed-out", "reauthorize", "denied", "expired"].includes(
       state.value.kind

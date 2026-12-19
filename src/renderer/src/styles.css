@@ -713,8 +713,7 @@ h2 {
 .github-row,
 .github-title,
 .github-account-actions,
-.github-actions,
-.github-code {
+.github-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -782,6 +781,7 @@ h2 {
 }
 
 .github-approval {
+  container-type: inline-size;
   border-top: 1px solid var(--border);
   padding: 16px 18px 18px 47px;
 }
@@ -803,7 +803,7 @@ h2 {
 }
 
 .github-code {
-  gap: 0;
+  display: flex;
   max-width: 100%;
   border-radius: 8px;
   background: var(--surface);
@@ -812,6 +812,8 @@ h2 {
 }
 
 .github-code code {
+  align-content: center;
+  text-align: center;
   padding: 6px 12px;
   font-size: 1.25rem;
   font-weight: 600;
@@ -824,6 +826,18 @@ h2 {
   border-left: 1px solid var(--control-border);
   border-radius: 0 7px 7px 0;
   background: transparent;
+}
+
+@container (width < 250px) {
+  .github-code {
+    flex-direction: column;
+  }
+
+  .github-code button {
+    border-left: 0;
+    border-top: 1px solid var(--control-border);
+    border-radius: 0 0 7px 7px;
+  }
 }
 
 @media (max-width: 620px) {

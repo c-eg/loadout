@@ -20,6 +20,7 @@ import {
   expandSkillRow,
   installSkill,
   libraryRow,
+  openLibrary,
   openSettings,
   openTargets,
   waitForFontsAndFrame,
@@ -128,6 +129,27 @@ async function submitRepository(input: Locator, repository: string) {
   await input.press("Enter");
 }
 
+async function expectCopyControlFits(page: Page, layout: "row" | "stack") {
+  await waitForFontsAndFrame(page);
+  const control = page.locator(".github-code");
+  const copy = page.getByRole("button", { name: "Copy code" });
+  const frame = (await control.boundingBox())!;
+  const button = (await copy.boundingBox())!;
+  // The button should fill its edge of the control up to the 1px border.
+  if (layout === "row") {
+    expect(button.y - frame.y).toBeCloseTo(1, 0);
+    expect(frame.height - button.height).toBeCloseTo(2, 0);
+  } else {
+    expect(button.x - frame.x).toBeCloseTo(1, 0);
+    expect(frame.width - button.width).toBeCloseTo(2, 0);
+  }
+  for (const element of [page.locator(".github-panel"), control]) {
+    expect(
+      await element.evaluate((el) => el.scrollWidth - el.clientWidth)
+    ).toBeLessThanOrEqual(1);
+  }
+}
+
 async function expectAboveNotices(page: Page, button: Locator) {
   await waitForFontsAndFrame(page);
   const notices = page.getByRole("region", { name: "Notifications" });
@@ -158,6 +180,13 @@ for (const theme of ["light", "dark"] as const) {
         });
         await expect(open).toBeVisible();
         const notices = page.getByRole("region", { name: "Notifications" });
+        await expectAboveNotices(page, open);
+        // Resume the same code from the notice with Settings scrolled back up.
+        await page.getByRole("main").evaluate((main) => main.scrollTo(0, 0));
+        await openLibrary(page);
+        await notices
+          .getByRole("button", { name: "Sign in with GitHub" })
+          .press("Enter");
         await expectAboveNotices(page, open);
         await open.click({ trial: true });
         await page.keyboard.press("Tab");
@@ -240,6 +269,7 @@ test("the focused GitHub browser action fits above a notice at maximum zoom", as
         .press("Enter");
       const copy = page.getByRole("button", { name: "Copy code" });
       await expect(copy).toBeFocused();
+      await expectCopyControlFits(page, "stack");
       await page.keyboard.press("Enter");
       const notices = page.getByRole("region", { name: "Notifications" });
       await expect(notices).toContainText(
@@ -454,6 +484,7 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("button", { name: "Copy code" })
         ).toBeFocused();
         await scan(page, "Pending device code");
+        await expectCopyControlFits(page, "row");
         await expect(code).toBeVisible();
 
         approved = true;
