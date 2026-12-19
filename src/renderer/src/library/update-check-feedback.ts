@@ -15,6 +15,7 @@ import type {
   UpdateCheckResult,
 } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { useAnnouncement } from "../announcements";
 import { useToasts, type Toast } from "../toasts";
 import { hasAvailableUpdate } from "./skill-status";
 import { useUpdateCheckWait } from "./update-check-wait";
@@ -157,6 +158,9 @@ export function useUpdateCheckFeedback<
     () =>
       updateCheck.value.kind === "checking" && updateCheck.value.showProgress
   );
+  useAnnouncement(() =>
+    showProgress.value ? "Checking for updates…" : undefined
+  );
   let progressTimer: number | undefined;
   onUnmounted(() => window.clearTimeout(progressTimer));
 
@@ -260,7 +264,7 @@ export function useUpdateCheckFeedback<
         manualApplied: result.kind === "completed" ? result.applied : 0,
         result,
       };
-      afterCheck();
+      afterCheck("manual");
     } catch (error) {
       updateCheck.value = {
         kind: "finished",
@@ -268,7 +272,7 @@ export function useUpdateCheckFeedback<
         manualApplied: 0,
         result: {
           kind: "error",
-          interruption: afterCheck(),
+          interruption: afterCheck("failure"),
           message: `Loadout couldn't check for updates: ${messageOf(error)}`,
         },
       };
@@ -283,7 +287,7 @@ export function useUpdateCheckFeedback<
     if (notice?.kind === "startup") notice = undefined;
     const pending = updateCheck.value;
     if (pending.kind === "checking") return;
-    const interruption = afterCheck();
+    const interruption = afterCheck("scheduled");
     const result: CompletedUpdateCheck | CheckFailure =
       event.kind === "error"
         ? {

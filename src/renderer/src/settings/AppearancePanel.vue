@@ -3,9 +3,12 @@ import { onMounted, shallowRef } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type { Appearance } from "../../../shared/loadout-bridge";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
 
+defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
+const announce = useAnnouncement();
 const labels = {
   system: "System",
   light: "Light",
@@ -45,6 +48,7 @@ async function select(choice: Appearance) {
   try {
     await bridge.setAppearance(choice);
     state.value = { kind: "ready", selected: choice };
+    announce(`Appearance saved. ${labels[choice]}.`);
   } catch (cause) {
     state.value = {
       kind: "save-failed",
@@ -77,9 +81,11 @@ async function select(choice: Appearance) {
           <span>{{ label }}</span>
         </label>
       </div>
-      <LoadingSkeleton v-else-if="state.kind === 'loading'" shape="appearance"
-        >Loading appearance…</LoadingSkeleton
-      >
+      <LoadingSkeleton
+        v-else-if="state.kind === 'loading'"
+        shape="appearance"
+        :visible="visible"
+      />
     </div>
     <p v-if="'error' in state" role="alert" class="error-message">
       {{ state.error }}

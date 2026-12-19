@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, ref, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
+import { useAnnouncement } from "../announcements";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 
@@ -8,6 +9,7 @@ const props = defineProps<{
   skills: LibrarySkill[];
   affectedSkills?: LibrarySkill[];
   enabledTargets: Target[];
+  visible: boolean;
 }>();
 const search = useTemplateRef("search");
 const query = ref("");
@@ -48,6 +50,17 @@ const groups = computed(() => {
 const visibleSkills = computed(
   () => props.affectedSkills ?? groups.value[status.value]
 );
+const announceResults = useAnnouncement();
+// Changes to the underlying Library (including scheduled checks) are silent.
+watch([query, targetId, status], () => {
+  if (!props.visible || props.affectedSkills) return;
+  const count = visibleSkills.value.length;
+  announceResults(
+    count
+      ? `${count} ${count === 1 ? "Skill" : "Skills"} shown.`
+      : "No matching Skills."
+  );
+});
 // Keep original rows mounted so the control that led to the toast can
 // receive focus again. Put hidden rows last to preserve the list dividers.
 const affected = computed(() => new Set(props.affectedSkills));
@@ -196,7 +209,7 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
       </template>
     </ul>
     <div class="no-matches">
-      <span aria-live="polite">{{
+      <span>{{
         visibleSkills.length ? "" : "No Skills match your filters."
       }}</span>
       <button

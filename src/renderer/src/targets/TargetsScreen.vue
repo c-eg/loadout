@@ -13,6 +13,7 @@ import type {
   TargetCleanup,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import { useAnnouncement } from "../announcements";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
@@ -48,6 +49,7 @@ const emit = defineEmits<{
 
 const bridge = useLoadoutBridge();
 const { notify } = useToasts();
+const announceTarget = useAnnouncement();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const targetsScreen = useTemplateRef("targetsScreen");
@@ -231,6 +233,9 @@ function setTargetEnabled(
           choice: { kind: "disable", target: updated },
         };
       }
+      announceTarget(
+        `${updated.name} ${updated.enabled ? "enabled" : "disabled"}.`
+      );
       return { kind: "idle", feedback: noFeedback };
     },
     (message) =>
@@ -325,9 +330,11 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     <p v-if="errorMessage" role="alert" class="error-message">
       {{ errorMessage }}
     </p>
-    <LoadingSkeleton v-if="state.view === 'loading'" shape="targets">
-      Looking for AI tools on this computer…
-    </LoadingSkeleton>
+    <LoadingSkeleton
+      v-if="state.view === 'loading'"
+      shape="targets"
+      :visible="visible"
+    />
     <template v-else-if="state.view === 'loaded'">
       <TargetGroup
         title="Detected on this computer"

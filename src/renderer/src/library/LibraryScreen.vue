@@ -10,6 +10,7 @@ import {
   watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
+import { useAnnouncement } from "../announcements";
 import type {
   ActiveTarget,
   LibrarySkill,
@@ -86,6 +87,8 @@ const emit = defineEmits<{
 
 const bridge = useLoadoutBridge();
 const { notify } = useToasts();
+const announceInspection = useAnnouncement();
+const announceSwitch = useAnnouncement();
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const adding = computed(() => state.value.view === "adding");
@@ -157,6 +160,11 @@ const errorMessage = computed(() => {
 });
 const working = computed(
   () => state.value.view === "loaded" && state.value.activity.kind === "working"
+);
+useAnnouncement(() =>
+  state.value.view === "loaded" && state.value.activity.kind === "working"
+    ? state.value.activity.progress
+    : undefined
 );
 // An error above the list can push a still-focused row action out of view.
 watch(errorMessage, async (message) => {
@@ -271,6 +279,11 @@ const {
   },
   signIn: () => emit("signIn"),
   async inspectionChanged(affected) {
+    announceInspection(
+      affected
+        ? `Showing ${affected.length} affected ${affected.length === 1 ? "Skill" : "Skills"}.`
+        : "Returned to the Library."
+    );
     if (affected) managedList.value?.expandAffected(affected);
     emit("inspectionChanged", !!affected);
     if (!affected) return;
@@ -507,9 +520,14 @@ function decideModifiedCopy(decision: "skip" | "overwrite") {
 }
 
 async function applySkillTargetChange(
-  change: SkillTargetChange
+  change: SkillTargetChange,
+  quietTarget?: Target
 ): Promise<ChangeOutcome> {
   await bridge.setSkillActiveInTarget(change);
+  if (quietTarget)
+    announceSwitch(
+      `${change.skillName} ${change.active ? "active" : "inactive"} in ${quietTarget.name}.`
+    );
   return idle;
 }
 
@@ -530,10 +548,12 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
             choice: { kind: "turn-off-modified-copy", skill, target },
           };
         }
-        await applySkillTargetChange({ ...reference, active });
-        if (copy === "missing")
+        if (copy === "missing") {
+          await applySkillTargetChange({ ...reference, active });
           completed(`Turned off ${skill.name} in ${target.name}.`);
-        return idle;
+          return idle;
+        }
+        return applySkillTargetChange({ ...reference, active }, target);
       }
       const collisions = await bridge.findUnmanagedCollisions(
         [skill.name],
@@ -545,7 +565,7 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
           choice: { kind: "unmanaged-collision", skill, target },
         };
       }
-      return applySkillTargetChange({ ...reference, active });
+      return applySkillTargetChange({ ...reference, active }, target);
     },
     describeChangeFailure(skill, target)
   );
@@ -554,12 +574,15 @@ function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
 function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
   void runChange(
     () =>
-      applySkillTargetChange({
-        skillName: skill.name,
-        targetId: target.id,
-        active: true,
-        overwriteUnmanagedSkill: true,
-      }),
+      applySkillTargetChange(
+        {
+          skillName: skill.name,
+          targetId: target.id,
+          active: true,
+          overwriteUnmanagedSkill: true,
+        },
+        target
+      ),
     describeChangeFailure(skill, target)
   );
 }
@@ -863,10 +886,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
                 <span v-if="wait.kind === 'waiting'" aria-hidden="true">{{
                   wait.countdown
                 }}</span>
-                <span
-                  :class="{ 'visually-hidden': wait.kind === 'waiting' }"
-                  aria-live="polite"
-                >
+                <span :class="{ 'visually-hidden': wait.kind === 'waiting' }">
                   {{
                     wait.kind === "waiting"
                       ? wait.announcement
@@ -918,13 +938,14 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       <p v-if="errorMessage" role="alert" class="error-message">
         {{ errorMessage }}
       </p>
-      <LoadingSkeleton v-if="state.view === 'loading'" shape="library"
-        >Opening your Library…</LoadingSkeleton
-      >
+      <LoadingSkeleton
+        v-if="state.view === 'loading'"
+        shape="library"
+        :visible="visible"
+      />
       <template v-else-if="state.view === 'loaded'">
         <p
           v-if="state.activity.kind === 'working' && state.activity.progress"
-          role="status"
           class="progress-message"
         >
           {{ state.activity.progress }}
@@ -972,6 +993,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         v-if="'overview' in state && state.overview.skills.length > 0"
         v-show="state.view === 'loaded'"
         ref="managedList"
+        :visible="visible && state.view === 'loaded'"
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"

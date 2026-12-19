@@ -1,6 +1,7 @@
 import { onMounted, onUnmounted, shallowRef } from "vue";
 import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { useAnnouncement } from "../announcements";
 
 type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
 type CheckWait =
@@ -23,6 +24,10 @@ export function countdownLabel(seconds: number) {
 export function useUpdateCheckWait() {
   const bridge = useLoadoutBridge();
   const wait = shallowRef<CheckWait>({ kind: "pending" });
+  const announce = useAnnouncement();
+  // A restored or scheduled cooldown is silent. Failure toasts already
+  // include the retry time, so only announce when that wait ends.
+  let origin: "manual" | "failure" | "scheduled" = "scheduled";
   let timer: number | undefined;
   let latest: Promise<UpdateCheckInterruption | undefined>;
   let disposed = false;
@@ -31,8 +36,12 @@ export function useUpdateCheckWait() {
   function displayWait(retryAt: number | undefined, github?: GitHubWait) {
     window.clearTimeout(timer);
     const now = Date.now();
+    const previous = wait.value;
     if (retryAt === undefined || retryAt <= now) {
       wait.value = { kind: "ready" };
+      if (previous.kind === "waiting" && origin !== "scheduled")
+        announce("Check for Updates is available again.");
+      origin = "scheduled";
       return;
     }
     const remaining = retryAt - now;
@@ -43,6 +52,11 @@ export function useUpdateCheckWait() {
       countdown: countdownLabel(Math.ceil(remaining / 1000)),
       announcement: `Check again at ${new Date(retryAt).toLocaleTimeString()}`,
     };
+    if (
+      origin === "manual" &&
+      (previous.kind !== "waiting" || previous.retryAt !== retryAt)
+    )
+      announce(wait.value.announcement);
     timer = window.setTimeout(tick, remaining % 1000 || 1000);
   }
 
@@ -81,7 +95,9 @@ export function useUpdateCheckWait() {
     return read;
   }
 
-  function afterCheck() {
+  function afterCheck(source: typeof origin) {
+    origin = source;
+    announce();
     if (wait.value.kind === "ready") wait.value = { kind: "pending" };
     return refreshWait();
   }

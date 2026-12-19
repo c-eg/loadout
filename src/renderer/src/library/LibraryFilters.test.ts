@@ -16,6 +16,7 @@ import {
   findManagedSkillRow,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import { observeAnnouncements, politeRegion } from "../testing/announcements";
 
 const sandbox = useCoreSandbox();
 
@@ -55,6 +56,33 @@ async function warnAboutSlides() {
 }
 
 describe("Library filters", () => {
+  it("announces every filter change even when consecutive counts match", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/documents", pdfToolsFiles, ["cursor"]);
+    await sandbox.installSkill("studio/presentations", slidesFiles, []);
+    renderLoadout(sandbox.launchEngine());
+    const user = userEvent.setup();
+    const search = await screen.findByRole("searchbox");
+    const messages = observeAnnouncements();
+    await fireEvent.update(search, "pdf");
+    await user.click(button("Clear search"));
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter by Target" }),
+      "Cursor"
+    );
+    await fireEvent.update(search, "pdf");
+    await user.click(button("Needs attention 0"));
+    await user.click(button("Clear filters"));
+    expect(messages).toEqual([
+      "1 Skill shown.",
+      "2 Skills shown.",
+      "1 Skill shown.",
+      "1 Skill shown.",
+      "No matching Skills.",
+      "2 Skills shown.",
+    ]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
   it("inspects only the failed folder by keyboard and returns to a filtered Library", async () => {
     await installWithMixedDrift(sandbox);
     const engine = sandbox.launchEngine();
@@ -91,11 +119,13 @@ describe("Library filters", () => {
     expect(inspect).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(button("Show all Skills")).toHaveFocus();
+    expect(politeRegion()).toHaveTextContent("Showing 1 affected Skill.");
     expect(main.scrollTop).toBe(0);
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("listitem", { name: "slides" })).toBeVisible();
     expect(screen.getByText(/no folder at slides/)).toBeVisible();
     await user.keyboard("{Enter}");
+    expect(politeRegion()).toHaveTextContent("Returned to the Library.");
     expect(search).toHaveValue("pdf");
     expect(target).toHaveDisplayValue("Cursor");
     expect(button("Needs attention 1")).toHaveAttribute("aria-pressed", "true");

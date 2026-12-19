@@ -16,6 +16,7 @@ import {
 } from "./testing/loadout-queries";
 import { installWithMixedDrift } from "./testing/mixed-drift";
 import { renderLoadout } from "./testing/render-loadout";
+import { observeAnnouncements, politeRegion } from "./testing/announcements";
 
 const sandbox = useCoreSandbox();
 
@@ -114,6 +115,33 @@ async function receiveConfirmationWhileAway() {
 }
 
 describe("switching screens", () => {
+  it("announces saved Target and Managed Skill switches without toasts", async () => {
+    await sandbox.installAiTool("cursor");
+    await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
+    const { user, show } = openLoadout();
+    await show("Targets");
+    await screen.findByRole("switch", { name: "Enable Cursor" });
+    const messages = observeAnnouncements();
+    await setTarget(user, "Cursor", "on");
+    await show("Library");
+    const row = await expandManagedSkillRow("pdf-tools");
+    for (const state of ["on", "off"] as const) {
+      await user.click(
+        await within(row).findByRole("switch", { name: "Cursor" })
+      );
+      await waitForSwitch("Cursor", state, row);
+    }
+    await show("Targets");
+    await setTarget(user, "Cursor", "off");
+    expect(messages).toEqual([
+      "Cursor enabled.",
+      "pdf-tools active in Cursor.",
+      "pdf-tools inactive in Cursor.",
+      "Cursor disabled.",
+    ]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("skips the top bar from the first Tab stop while the Library loads", async () => {
     const engine = sandbox.launchEngine();
     const { hold, held } = holdResponses();
@@ -208,22 +236,26 @@ describe("switching screens", () => {
       getUpdateSettings: () => hold(engine.getUpdateSettings),
       getGitHubStatus: () => hold(engine.getGitHubStatus),
     });
-    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
-      /Opening your Library/
-    );
-    await show("Targets");
-    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
-      /Looking for AI tools/
-    );
-    await show("Settings");
-    for (const name of ["Appearance", "Skill updates", "GitHub"]) {
-      const panel = screen.getByRole("region", { name });
-      expect(within(panel).getByRole("status", { busy: false })).toBeVisible();
-    }
-    for (const response of held) response.answer();
+    const region = politeRegion();
+    expect(region.textContent).toBe("");
+    const messages = observeAnnouncements();
     await vi.waitFor(() =>
-      expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0)
+      expect(region).toHaveTextContent("Opening your Library…")
     );
+    expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0);
+    await show("Targets");
+    expect(region).toHaveTextContent("Looking for AI tools on this computer…");
+    await show("Settings");
+    expect(politeRegion()).toBe(region);
+    expect(messages).toEqual([
+      "Opening your Library…",
+      "Looking for AI tools on this computer…",
+      "Loading appearance…",
+      "Loading update settings…",
+      "Checking sign-in…",
+    ]);
+    for (const response of held) response.answer();
+    await vi.waitFor(() => expect(region.textContent).toBe(""));
     expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
   });
 
@@ -322,11 +354,7 @@ describe("switching screens", () => {
       },
     });
     await screen.findByText(/Your Library is empty/);
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument()
-    );
+    await screen.findByText("Detected on this computer");
     const initialReads = reads.mock.calls.length;
     for (const name of ["Targets", "Settings", "Library", "Targets"]) {
       await show(name);
@@ -436,11 +464,7 @@ describe("tab attention dots", () => {
       ...engine,
       listTargets: () => (clash ? clashing : engine).listTargets(),
     });
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument()
-    );
+    await screen.findByText("Detected on this computer");
     expect(tab("Targets")).not.toHaveAccessibleDescription();
     clash = true;
     await fireEvent.focus(window);
@@ -726,11 +750,7 @@ describe("refreshing in the background", () => {
         return hold(() => source.listTargets());
       },
     });
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument()
-    );
+    await screen.findByText("Detected on this computer");
     holding = true;
     await fireEvent.focus(window);
     clash = true;
