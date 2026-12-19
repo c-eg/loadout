@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
+import { gate } from "../../core/testing/gate";
 import {
   pdfToolsFiles,
   pdfToolsLocalChange,
@@ -560,7 +561,21 @@ describe("Add Skill while Targets change", () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.enableTargets("cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const { user, show } = openLoadout();
+    const engine = sandbox.launchEngine();
+    // Return to Add Skill before the refresh that drops Cursor arrives.
+    const cursorDisabled = gate();
+    const { user, show } = openLoadout({
+      ...engine,
+      listTargets: async () => {
+        const targets = await engine.listTargets();
+        if (
+          targets.some((target) => target.id === "cursor" && !target.enabled)
+        ) {
+          await cursorDisabled.waiting;
+        }
+        return targets;
+      },
+    });
     await findSkill(user, "acme/pdf-tools");
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
@@ -569,12 +584,16 @@ describe("Add Skill while Targets change", () => {
     await setTarget(user, "Claude Code", "on");
     await setTarget(user, "Cursor", "off");
     await show("Library");
-    expect(
-      await screen.findByRole("checkbox", { name: "Claude Code" })
-    ).not.toBeChecked();
-    expect(
-      screen.queryByRole("checkbox", { name: "Cursor" })
-    ).not.toBeInTheDocument();
+    cursorDisabled.release();
+    // Claude Code can already be present from the first refresh.
+    await vi.waitFor(() => {
+      expect(
+        screen.getByRole("checkbox", { name: "Claude Code" })
+      ).not.toBeChecked();
+      expect(
+        screen.queryByRole("checkbox", { name: "Cursor" })
+      ).not.toBeInTheDocument();
+    });
     expect(
       screen.getByRole("textbox", { name: "GitHub repository" })
     ).toHaveValue("acme/pdf-tools");

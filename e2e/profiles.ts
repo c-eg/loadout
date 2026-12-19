@@ -6,7 +6,7 @@ import type {
   FakeGitHub,
   FakeRepository,
 } from "../src/core/testing/fake-github";
-import { filesIn } from "../src/core/testing/folder-files";
+import { filesIn, removePath } from "../src/core/testing/folder-files";
 import {
   pdfToolsFiles,
   pdfToolsLocalChange,
@@ -51,6 +51,17 @@ export function modifyPdfTools(skillsFolder: string) {
     join(skillsFolder, "pdf-tools", "reference", "forms.md"),
     pdfToolsLocalChange["reference/forms.md"]
   );
+}
+
+export async function seedMixedDrift(homeDir: string) {
+  await modifyPdfTools(join(homeDir, ".claude", "skills"));
+  await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));
+}
+
+export async function seedUnmanagedNotes(skillsFolder: string) {
+  const notes = join(skillsFolder, "notes");
+  await mkdir(notes, { recursive: true });
+  await writeFile(join(notes, "SKILL.md"), "my notes Skill");
 }
 
 export async function expectFreshProfile(

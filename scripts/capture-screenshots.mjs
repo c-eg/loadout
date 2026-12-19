@@ -50,8 +50,12 @@ const printWindowScript = join(repoRoot, "scripts", "print-window.ps1");
  * device sign-in as @octocat and rejects every other request. Each request URL
  * is recorded in `requests`.
  */
-async function startGitHubGateway(github) {
-  const account = createFakeGitHubAccount(github, gitHubAppClientId);
+async function startGitHubGateway(github, isDeviceApproved) {
+  const account = createFakeGitHubAccount(
+    github,
+    gitHubAppClientId,
+    isDeviceApproved
+  );
   account.device.interval = 1;
   const requests = [];
   const server = createServer(async (incoming, outgoing) => {
@@ -163,6 +167,7 @@ export async function captureNativeWindow(app, page, outputPath) {
  * - `"unavailable"` (the default with `fakeGitHub: true`): endpoint overrides
  *   keep the development build anonymous, so sign-in isn't configured.
  * - `"signed-out"`: sign-in is available through a fake GitHub account.
+ *   Supply `isDeviceApproved` to keep polls pending until it returns true.
  * - `"signed-in"`: as `"signed-out"`, then signs in as @octocat through
  *   Settings and returns to the Library.
  * With `"signed-out"` or `"signed-in"`, scripts/github-account-fixture.cjs is
@@ -233,7 +238,7 @@ export async function launchCaptureSession(options = {}) {
       github = await startFakeGitHub();
     }
     if (githubAccount === "signed-out" || githubAccount === "signed-in") {
-      gateway = await startGitHubGateway(github);
+      gateway = await startGitHubGateway(github, options.isDeviceApproved);
     }
     if (options.setupSandbox) {
       await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });

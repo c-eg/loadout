@@ -27,6 +27,9 @@ export async function createElectronSandbox() {
       await mkdir(config);
       return join(config, "skills");
     },
+    async installCursor() {
+      await mkdir(join(homeDir, ".cursor"));
+    },
     async launch({
       env,
       switches = [],

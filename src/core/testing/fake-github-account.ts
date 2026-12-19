@@ -19,7 +19,8 @@ export async function withAllowance(
 
 export function createFakeGitHubAccount(
   { apiBaseUrl, rawBaseUrl }: FakeGitHub,
-  clientId = "test-app"
+  clientId = "test-app",
+  isDeviceApproved = () => true
 ) {
   let secret: string | undefined;
   const secretStore: SecretStore = {
@@ -86,6 +87,9 @@ export function createFakeGitHubAccount(
       form.get("device_code") === deviceCode &&
       form.get("grant_type") === "urn:ietf:params:oauth:grant-type:device_code"
     ) {
+      if (!isDeviceApproved()) {
+        return Response.json({ error: "authorization_pending" });
+      }
       return Response.json(
         replies.shift() ?? {
           access_token: accessToken,
