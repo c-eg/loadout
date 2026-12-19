@@ -1,13 +1,14 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
 import {
+  namedSkillFiles,
   pdfToolsFiles,
   pdfToolsSkill,
   skillMarkdown,
@@ -101,8 +102,32 @@ async function scan(page: Page, state: string) {
   });
 }
 
+async function scanConfirmation(
+  trigger: Locator,
+  name: string,
+  { key = "Enter", initialFocus = "Cancel", returnFocus = trigger } = {}
+) {
+  const page = trigger.page();
+  await trigger.press(key);
+  const dialog = page.getByRole("alertdialog", { name, exact: true });
+  await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
+  await expect(dialog).toHaveAccessibleDescription(/.+/);
+  await expect(
+    dialog.getByRole("button", { name: initialFocus, exact: true })
+  ).toBeFocused();
+  await scan(page, name);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(returnFocus).toBeFocused();
+}
+
+async function submitRepository(input: Locator, repository: string) {
+  await input.fill(repository);
+  await input.press("Enter");
+}
+
 for (const theme of ["light", "dark"] as const) {
-  test(`axe (${theme}): Library, notifications and Targets`, async () => {
+  test(`axe (${theme}): Library, confirmations, notifications and Targets`, async () => {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();
     try {
@@ -138,19 +163,56 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: "Clear filters" }).click();
       await expandSkillRow(pdf);
       const copies = pdf.getByRole("group", { name: "Active in" });
-      await expect(
-        copies.getByRole("switch", { name: "Claude Code" })
-      ).toHaveAccessibleDescription("Modified");
+      const modified = copies.getByRole("switch", { name: "Claude Code" });
+      await expect(modified).toHaveAccessibleDescription("Modified");
       await expect(
         copies.getByRole("switch", { name: "Cursor" })
       ).toHaveAccessibleDescription("Missing");
-      await expect(
-        page.getByRole("region", { name: "Unmanaged Skills" })
-      ).toContainText("notes");
+      const unmanaged = page.getByRole("region", { name: "Unmanaged Skills" });
+      await expect(unmanaged).toContainText("notes");
       await scan(
         page,
         "Expanded Managed Skill with Drift and Unmanaged Skills"
       );
+
+      await scanConfirmation(
+        modified,
+        "Claude Code's copy of pdf-tools has changes made outside Loadout",
+        { key: "Space" }
+      );
+      await expect(modified).toBeChecked();
+      await scanConfirmation(
+        pdf.getByRole("button", {
+          name: "Discard changes to pdf-tools in Claude Code",
+        }),
+        "Discard the changes to Claude Code's copy of pdf-tools?"
+      );
+      await scanConfirmation(
+        pdf.getByRole("button", { name: /Remove from Library.*pdf-tools/ }),
+        "Remove pdf-tools from your Library?"
+      );
+      await scanConfirmation(
+        unmanaged.getByRole("button", {
+          name: "Remove notes from Claude Code",
+        }),
+        "Remove notes from Claude Code?"
+      );
+
+      github.publish("acme/notes", { files: namedSkillFiles("notes") });
+      await page.getByRole("button", { name: "Add Skill" }).click();
+      await submitRepository(
+        page.getByRole("textbox", { name: "GitHub repository" }),
+        "acme/notes"
+      );
+      await scanConfirmation(
+        page.getByRole("button", { name: "Install Skill" }),
+        "Claude Code already has an Unmanaged Skill named notes",
+        { initialFocus: "Skip that Target" }
+      );
+      await expect(
+        page.getByRole("checkbox", { name: "Claude Code" })
+      ).toBeChecked();
+      await page.getByRole("button", { name: "Cancel" }).click();
 
       github.simulateRateLimit(3600);
       await page
@@ -185,16 +247,11 @@ for (const theme of ["light", "dark"] as const) {
       });
       await expect(cleanup).toBeFocused();
       await scan(page, "Target actions menu");
-      await cleanup.press("Enter");
-      const dialog = page.getByRole("alertdialog", {
-        name: /Remove all Managed Skills from Claude Code/,
-      });
-      await expect(dialog).toBeVisible();
-      await expect(dialog).toHaveAccessibleDescription(/.+/);
-      await expect.soft(page.locator("dialog:modal")).toBeVisible();
-      await scan(page, "Cleanup confirmation");
-      await page.keyboard.press("Escape");
-      await expect(actions).toBeFocused();
+      await scanConfirmation(
+        cleanup,
+        "Remove all Managed Skills from Claude Code?",
+        { returnFocus: actions }
+      );
     } finally {
       await Promise.all([sandbox.close(), github.close()]);
     }
@@ -220,23 +277,19 @@ for (const theme of ["light", "dark"] as const) {
 
         await add.click();
         const input = page.getByRole("textbox", { name: "GitHub repository" });
-        async function submitRepository(repository: string) {
-          await input.fill(repository);
-          await input.press("Enter");
-        }
         await expect(input).toBeFocused();
         await scan(page, "Add Skill input");
-        await submitRepository("acme/missing");
+        await submitRepository(input, "acme/missing");
         await expect(page.getByRole("alert")).toContainText("acme/missing");
         await scan(page, "Source error");
 
-        await submitRepository("acme/pdf-tools");
+        await submitRepository(input, "acme/pdf-tools");
         await expect(
           page.getByRole("region", { name: "pdf-tools" })
         ).toBeVisible();
         await scan(page, "Single Skill preview");
 
-        await submitRepository("acme/collection");
+        await submitRepository(input, "acme/collection");
         await expect(page.getByText(/choose at most one/)).toBeVisible();
         await expect(
           page.getByRole("region", { name: "Folders Loadout can't install" })
