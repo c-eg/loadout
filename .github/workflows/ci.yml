@@ -28,15 +28,16 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+        env:
+          HUSKY: "0"
       - run: pnpm check
-      - name: Download Electron binary
-        run: node --eval "require('electron')"
       - name: Allow Electron's sandbox on Ubuntu
         if: runner.os == 'Linux'
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Split the large smoke spec across workers only for unpackaged CI runs.
       - name: Electron smoke test
         if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm test:e2e
+        run: xvfb-run --auto-servernum pnpm test:e2e --fully-parallel --workers=2
       - name: Electron smoke test
         if: runner.os != 'Linux'
-        run: pnpm test:e2e
+        run: pnpm test:e2e --fully-parallel --workers=2
