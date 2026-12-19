@@ -305,9 +305,7 @@ defineExpose({
             </span></span
           >{{ " " }}
           <span
-            v-if="
-              closed.has(section.key) && (section.updates || section.attention)
-            "
+            v-if="section.updates || section.attention"
             class="skill-group-notices"
           >
             <span v-if="section.updates"

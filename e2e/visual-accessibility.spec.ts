@@ -123,7 +123,27 @@ for (const theme of ["light", "dark"]) {
           page.getByRole("button", { name: /^Check again at/ })
         );
         const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
+        const label = group.getByText("acme/pdf-tools", { exact: true });
+        async function headerLayout() {
+          const header = (await group.boundingBox())!;
+          const text = (await label.boundingBox())!;
+          return { height: header.height, labelTop: text.y - header.y };
+        }
+        const expanded = await headerLayout();
+        await expectContrast(group, "border");
+        const resting = await group.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { border: style.borderTopColor, fill: style.backgroundColor };
+        });
+        await group.hover();
+        await expect(group).toHaveCSS("background-color", resting.fill);
+        await expect(group).not.toHaveCSS("border-top-color", resting.border);
+        await expectContrast(group, "border");
+        await update.hover();
         await group.press("Enter");
+        await expect(group).toHaveAttribute("aria-expanded", "false");
+        await expectFocusRing(group);
+        expect(await headerLayout()).toEqual(expanded);
         await expectContrast(group, "border");
 
         await page.getByRole("button", { name: "Add Skill" }).click();
