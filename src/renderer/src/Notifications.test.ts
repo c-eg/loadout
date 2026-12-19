@@ -204,7 +204,6 @@ it("presents and announces only the latest deferred status and error once after 
   const user = userEvent.setup();
   await user.click(remove);
   expect(screen.getByRole("alertdialog")).toHaveAttribute("open");
-  const region = screen.getByRole("region", { name: "Notifications" });
   const announcements: string[] = [];
   const changes = new MutationObserver((records) => {
     for (const { target, addedNodes } of records) {
@@ -216,15 +215,16 @@ it("presents and announces only the latest deferred status and error once after 
         announcements.push(target.textContent);
     }
   });
-  changes.observe(region, { childList: true, subtree: true });
+  changes.observe(document.body, { childList: true, subtree: true });
   notify({ id: "sync", kind: "info", message: "Outdated" });
   await nextTick();
   notify({ id: "sync", kind: "success", message: "Synced" });
   notify({ id: "fetch", kind: "error", message: "Offline" });
   await nextTick();
-  expect(region.children).toHaveLength(0);
+  expect(notificationRegion()).toBeNull();
   expect(announcements).toEqual([]);
   await user.keyboard("{Escape}");
+  const region = screen.getByRole("region", { name: "Notifications" });
   expect(within(region).getByRole("status")).toHaveTextContent("Synced");
   expect(within(region).getByRole("alert")).toHaveTextContent("Offline");
   changes.disconnect();

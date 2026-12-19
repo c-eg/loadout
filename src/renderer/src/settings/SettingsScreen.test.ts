@@ -11,7 +11,7 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
-import { waitForSwitch } from "../testing/loadout-queries";
+import { expectToast, waitForSwitch } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
 
@@ -211,6 +211,28 @@ describe("GitHub in Settings", () => {
       expect(screen.queryByText(message)).toBeNull();
     }
   );
+
+  it("defers a completed copy until the Target confirmation closes", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const { click, copyGitHubCode, user } = await openSettings();
+    const delayed = gate();
+    copyGitHubCode.mockReturnValueOnce(delayed.waiting);
+    await click("Sign in with GitHub");
+    await click("Copy code");
+    await click("Targets");
+    const toggle = await screen.findByRole("switch", { name: "Enable Cursor" });
+    await user.click(toggle);
+    const dialog = await screen.findByRole("alertdialog");
+    delayed.release();
+    await delayed.waiting;
+    await user.tab();
+    expect(dialog).toHaveAttribute("open");
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+    await user.keyboard("{Escape}");
+    await expectToast("Code copied.");
+    expect(toggle).toHaveFocus();
+  });
 
   it("replaces copy guidance on retry and ignores a late failure from an earlier click", async () => {
     const { click, copyGitHubCode } = await openSettings();

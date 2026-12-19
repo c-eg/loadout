@@ -744,10 +744,9 @@ describe("Library updates", () => {
       await screen.findByRole("switch", { name: "Enable Cursor" })
     );
     await screen.findByRole("alertdialog");
-    const notifications = screen.getByRole("region", { name: "Notifications" });
     held.release();
     await row.findByText("Source unavailable");
-    expect(notifications.children).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
 
     sandbox.github.publish(repository, { files: pdfToolsFiles });
     now += 24 * 3_600_000;
@@ -757,7 +756,7 @@ describe("Library updates", () => {
     );
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
-    expect(notifications.children).toHaveLength(0);
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
   });
 
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {

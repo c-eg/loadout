@@ -403,7 +403,11 @@ describe("removing a Skill from the Library while a copy has local changes", () 
       const user = userEvent.setup();
       renderLoadout(sandbox.launchEngine());
       const row = await expandManagedSkillRow("pdf-tools");
-      await user.click(within(row).getByRole("button", { name: action }));
+      const name =
+        action === "Keep local copy"
+          ? "Keep local copy of pdf-tools in Cursor"
+          : "Remove from Library — pdf-tools";
+      await user.click(within(row).getByRole("button", { name }));
       if (action === "Remove from Library")
         await user.click(
           within(screen.getByRole("alertdialog")).getByRole("button", {
