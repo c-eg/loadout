@@ -233,14 +233,14 @@ describe("Library filters", () => {
     let read: "normal" | "hold" | "fail" = "normal";
     renderLoadout({
       ...engine,
-      async listLibrarySkills() {
+      async getLibraryOverview() {
         if (read === "fail") throw new Error("Cannot read Library");
-        const skills = await engine.listLibrarySkills();
+        const overview = await engine.getLibraryOverview();
         if (read === "hold") {
           captured.release();
           await response.waiting;
         }
-        return skills;
+        return overview;
       },
     });
     const user = userEvent.setup();

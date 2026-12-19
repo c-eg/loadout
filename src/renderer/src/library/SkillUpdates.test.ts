@@ -453,9 +453,9 @@ describe("Library updates", () => {
     let failOverview = false;
     renderLoadout({
       ...engine,
-      async listLibrarySkills() {
+      async getLibraryOverview() {
         if (failOverview) throw new Error("Overview unavailable");
-        return engine.listLibrarySkills();
+        return engine.getLibraryOverview();
       },
     });
     await findManagedSkillRow("pdf-tools");
@@ -1020,9 +1020,9 @@ describe("Library updates", () => {
     let fail = false;
     const { finishScheduledCheck } = renderLoadout({
       ...engine,
-      async listLibrarySkills() {
+      async getLibraryOverview() {
         if (fail) throw new Error("Read failed.");
-        return engine.listLibrarySkills();
+        return engine.getLibraryOverview();
       },
     });
     const row = await findManagedSkillRow("pdf-tools");
@@ -1105,14 +1105,14 @@ describe("Library updates", () => {
         delay = true;
         return result;
       },
-      async listLibrarySkills() {
-        const skills = await engine.listLibrarySkills();
+      async getLibraryOverview() {
+        const overview = await engine.getLibraryOverview();
         if (delay) {
           delay = false;
           captured.release();
           await refresh.waiting;
         }
-        return skills;
+        return overview;
       },
     });
     const row = await expandManagedSkillRow("pdf-tools");
@@ -1149,9 +1149,9 @@ describe("Library updates", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
-      async listLibrarySkills() {
+      async getLibraryOverview() {
         if (fail) throw new Error("Read failed.");
-        return engine.listLibrarySkills();
+        return engine.getLibraryOverview();
       },
     });
     const row = await expandManagedSkillRow("pdf-tools");

@@ -109,6 +109,29 @@ function rendererBridge(): LoadoutBridge {
 describe("Loadout bridge over IPC", () => {
   const sandbox = useCoreSandbox();
 
+  it("reads the whole Library on either side of a queued Target change", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, ["cursor"]);
+    await sandbox.seedTargetFolder("cursor", "notes", { "SKILL.md": "mine" });
+    openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
+    const renderer = rendererBridge();
+    const before = renderer.getLibraryOverview();
+    const disable = renderer.setTargetEnabled("cursor", false);
+    const after = renderer.getLibraryOverview();
+
+    expect(await before).toMatchObject({
+      enabledTargets: [{ id: "cursor" }],
+      skills: [{ name: "pdf-tools", activeTargets: [{ copy: "synced" }] }],
+      unmanagedSkills: [{ name: "notes", target: { id: "cursor" } }],
+    });
+    await disable;
+    expect(await after).toMatchObject({
+      enabledTargets: [],
+      skills: [{ name: "pdf-tools", activeTargets: [{ copy: "not-checked" }] }],
+      unmanagedSkills: [],
+    });
+  });
+
   it("distinguishes a skipped check from joining and completing a running check", async () => {
     openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
     const renderer = rendererBridge();

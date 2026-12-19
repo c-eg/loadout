@@ -60,7 +60,11 @@ describe("Managed Skill rows", () => {
     Object.assign(skill.source, invalid);
     renderLoadout({
       ...sandbox.launchEngine(),
-      listLibrarySkills: async () => [skill],
+      getLibraryOverview: async () => ({
+        skills: [skill],
+        enabledTargets: [],
+        unmanagedSkills: [],
+      }),
     });
     const row = within(await findManagedSkillRow("pdf-tools"));
     expect(row.getByText("pdf-tools")).toBeVisible();

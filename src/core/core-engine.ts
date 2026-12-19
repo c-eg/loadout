@@ -258,6 +258,16 @@ async function describeLibrarySkill(
   };
 }
 
+async function scanUnmanagedSkills(
+  targets: readonly Target[],
+  manifest: LibraryManifest
+): Promise<UnmanagedSkill[]> {
+  const found = await Promise.all(
+    targets.map((target) => findUnmanagedSkills(target, manifest))
+  );
+  return found.flat();
+}
+
 async function describeTarget(
   { preset, paths }: ResolvedBuiltInTarget,
   settings: TargetSettings,
@@ -544,12 +554,20 @@ export function createCoreEngine({
     }
   }
 
+  async function readLibraryPlacements() {
+    const snapshot = await loadTargetSnapshot();
+    const enabledTargets = await listEnabledTargets(snapshot);
+    await catchUpTargets(snapshot, enabledTargets);
+    // Catch-up can change placement hashes, but never adds or removes placements.
+    const manifest = await libraryManifest.read();
+    return { enabledTargets, manifest };
+  }
+
   async function describeLibrarySkills(
     skills: ManagedSkill[],
-    snapshot?: TargetSnapshot
+    enabledTargets: readonly Target[]
   ): Promise<LibrarySkill[]> {
     const updates = await libraryUpdates;
-    const enabledTargets = await listEnabledTargets(snapshot);
     return Promise.all(
       skills.map((skill) =>
         describeLibrarySkill(skill, enabledTargets, updates.summary(skill))
@@ -851,7 +869,7 @@ export function createCoreEngine({
         await placeCopies(plannedCopies, () =>
           libraryManifest.saveSkills(skills)
         );
-        return describeLibrarySkills(skills);
+        return describeLibrarySkills(skills, await listEnabledTargets());
       });
     },
 
@@ -895,12 +913,20 @@ export function createCoreEngine({
       await applyUpdates(requests, "manual").finally(allowance.flush);
     },
 
+    getLibraryOverview() {
+      return runChangesSerially(async () => {
+        const { enabledTargets, manifest } = await readLibraryPlacements();
+        const [skills, unmanagedSkills] = await Promise.all([
+          describeLibrarySkills(manifest.listSkills(), enabledTargets),
+          scanUnmanagedSkills(enabledTargets, manifest),
+        ]);
+        return { skills, enabledTargets, unmanagedSkills };
+      });
+    },
     listLibrarySkills() {
       return runChangesSerially(async () => {
-        const snapshot = await loadTargetSnapshot();
-        await catchUpTargets(snapshot);
-        const manifest = await libraryManifest.read();
-        return describeLibrarySkills(manifest.listSkills(), snapshot);
+        const { enabledTargets, manifest } = await readLibraryPlacements();
+        return describeLibrarySkills(manifest.listSkills(), enabledTargets);
       });
     },
 
@@ -1046,10 +1072,7 @@ export function createCoreEngine({
           listEnabledTargets(),
           libraryManifest.read(),
         ]);
-        const found = await Promise.all(
-          targets.map((target) => findUnmanagedSkills(target, manifest))
-        );
-        return found.flat();
+        return scanUnmanagedSkills(targets, manifest);
       });
     },
 

@@ -335,7 +335,7 @@ describe("Library", () => {
   it("explains why when the Library cannot be opened", async () => {
     renderLoadout({
       ...sandbox.launchEngine(),
-      listLibrarySkills: () => Promise.reject(new Error("permission denied")),
+      getLibraryOverview: () => Promise.reject(new Error("permission denied")),
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -350,10 +350,10 @@ describe("Library", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
-      listLibrarySkills: () => {
+      getLibraryOverview: () => {
         listCalls += 1;
         return listCalls === 1
-          ? engine.listLibrarySkills()
+          ? engine.getLibraryOverview()
           : Promise.reject(new Error("disk read failed"));
       },
     });
