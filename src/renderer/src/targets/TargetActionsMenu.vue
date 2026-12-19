@@ -15,14 +15,24 @@ const emit = defineEmits<{
 const menuId = useId();
 const trigger = useTemplateRef("trigger");
 const menu = useTemplateRef("menu");
-const cleanup = useTemplateRef("cleanup");
 const { open, closeAndRestoreFocus, dismissOnFocusElsewhere } =
   useDismissibleMenu(trigger, menu);
 
-async function openMenu() {
+function menuItems() {
+  if (!menu.value) return [];
+  return [
+    ...menu.value.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not(:disabled)'
+    ),
+  ].filter((item) => getComputedStyle(item).display !== "none");
+}
+
+async function openMenu(start: "first" | "last" = "first") {
   open.value = true;
   await nextTick();
-  cleanup.value?.focus();
+  menuItems()
+    .at(start === "first" ? 0 : -1)
+    ?.focus();
 }
 
 function toggle() {
@@ -31,11 +41,15 @@ function toggle() {
 }
 
 function onMenuKeydown(event: KeyboardEvent) {
-  // All navigation keys lead to the sole action.
-  if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
-    event.preventDefault();
-    cleanup.value?.focus();
-  }
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  event.preventDefault();
+  const items = menuItems();
+  const current = items.findIndex((item) => item === document.activeElement);
+  if (event.key === "Home") items[0]?.focus();
+  else if (event.key === "End") items.at(-1)?.focus();
+  else if (event.key === "ArrowUp")
+    items.at(current > 0 ? current - 1 : -1)?.focus();
+  else (items[current + 1] ?? items[0])?.focus();
 }
 
 // Also while focus is back on the ⋯ button, such as after Shift+Tab.
@@ -63,8 +77,8 @@ function removeManagedSkills() {
       :aria-controls="menuId"
       :disabled="disabled"
       @click="toggle"
-      @keydown.down.prevent="openMenu"
-      @keydown.up.prevent="openMenu"
+      @keydown.down.prevent="openMenu()"
+      @keydown.up.prevent="openMenu('last')"
       @focusout="dismissOnFocusElsewhere"
     >
       <OutlineIcon name="more" />
@@ -82,7 +96,6 @@ function removeManagedSkills() {
     >
       <button
         type="button"
-        ref="cleanup"
         class="target-menu-item target-menu-item-danger"
         role="menuitem"
         tabindex="-1"

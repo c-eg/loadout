@@ -429,6 +429,44 @@ describe("Targets screen", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("wraps through all current Target actions and jumps to either end", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    await user.click(moreActionsFor("Cursor"));
+    const menu = screen.getByRole("menu");
+    // Exercise the menu's public keyboard behavior while cleanup is the
+    // only real choice. Supply just the missing items for a three-item menu.
+    const actions = within(menu).getAllByRole("menuitem");
+    while (actions.length < 3) {
+      const button = document.createElement("button");
+      button.setAttribute("role", "menuitem");
+      button.tabIndex = -1;
+      button.textContent = `Action ${actions.length + 1}`;
+      menu.append(button);
+      actions.push(button);
+    }
+    const [first, second] = actions;
+    const last = actions.at(-1);
+    await user.keyboard("{ArrowDown}");
+    expect(second).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(last).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(first).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(last).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(first).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowUp}");
+    expect(last).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowDown}");
+    expect(first).toHaveFocus();
+  });
+
   it("opens a row's ⋯ menu from the keyboard and closes it on Escape or a click elsewhere, returning focus to its button", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [

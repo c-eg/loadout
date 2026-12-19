@@ -70,8 +70,10 @@ export async function createElectronSandbox() {
 
 export async function expectBrand(app: ElectronApplication, window: Page) {
   const nativeWindow = await app.browserWindow(window);
-  await expect(window).toHaveTitle("Loadout");
-  expect(await nativeWindow.evaluate((win) => win.getTitle())).toBe("Loadout");
+  await expect(window).toHaveTitle("Library — Loadout");
+  await expect
+    .poll(() => nativeWindow.evaluate((win) => win.getTitle()))
+    .toBe("Library — Loadout");
   const iconSize = await app.evaluate(
     ({ nativeImage, app: application }, icon) => {
       const base = application.isPackaged

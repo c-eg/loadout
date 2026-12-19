@@ -104,6 +104,8 @@ h2 {
 
 h1 {
   font-size: 1.6rem;
+  /* Include the focus outline when jumping here at high zoom. */
+  scroll-margin-block: 4px;
 }
 
 h2 {
@@ -134,6 +136,36 @@ h2 {
 .app-shell[data-platform="darwin"] {
   --top-bar-start: calc(var(--traffic-lights-end, 70px) + 14px);
   --top-bar-end: 16px;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 6;
+  top: 6px;
+  right: var(--top-bar-end);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.skip-link:not(:focus) {
+  top: -100vh;
+}
+
+/* Below the bar when there's no room beside the navigation and caption buttons. */
+@media (max-width: 840px) {
+  .skip-link {
+    top: calc(var(--top-bar-height) + 6px);
+    inset-inline: 10px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 4px 8px;
+    line-height: 1.2;
+  }
 }
 
 /* Sized by the room left between the window controls, so the brand can give
@@ -171,6 +203,7 @@ h2 {
 
 /* Electron handles window dragging separately from DOM hit testing. */
 .app-shell:has(dialog:modal) > .app-header,
+.skip-link,
 .app-name,
 .app-nav-link,
 .app-menu {

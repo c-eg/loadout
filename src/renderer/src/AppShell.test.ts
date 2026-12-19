@@ -114,6 +114,43 @@ async function receiveConfirmationWhileAway() {
 }
 
 describe("switching screens", () => {
+  it("skips the top bar from the first Tab stop while the Library loads", async () => {
+    const engine = sandbox.launchEngine();
+    const { hold, held } = holdResponses();
+    const { user } = openLoadout({
+      ...engine,
+      getLibraryOverview: () => hold(engine.getLibraryOverview),
+    });
+    await user.tab();
+    expect(
+      screen.getByRole("link", { name: "Skip to main content" })
+    ).toHaveFocus();
+    await user.keyboard("{Enter}");
+    const heading = within(screen.getByRole("main")).getByRole("heading", {
+      level: 1,
+      name: "Library",
+    });
+    expect(heading).toHaveFocus();
+    held[0]!.answer();
+    await screen.findByRole("button", { name: "Add your first Skill" });
+    expect(heading).toHaveFocus();
+  });
+
+  it("titles the active screen, including an unfinished Add Skill flow", async () => {
+    const { show, click } = openLoadout();
+    expect(document.title).toBe("Library — Loadout");
+    await click("Add your first Skill");
+    expect(document.title).toBe("Add Skill — Loadout");
+    await show("Targets");
+    expect(document.title).toBe("Targets — Loadout");
+    await show("Settings");
+    expect(document.title).toBe("Settings — Loadout");
+    await show("Library");
+    expect(document.title).toBe("Add Skill — Loadout");
+    await click("Cancel");
+    expect(document.title).toBe("Library — Loadout");
+  });
+
   it("focuses a delayed confirmation only when its screen is shown again", async () => {
     const { user, show, trigger } = await receiveConfirmationWhileAway();
     expect(document.querySelector("dialog[open]")).toBeNull();
@@ -795,9 +832,25 @@ describe("menu for a narrow top bar", () => {
       screen.queryByRole("list", { name: "Screens" })
     ).not.toBeInTheDocument();
     expect(
-      await screen.findByRole("heading", { name: "Targets" })
-    ).toBeVisible();
-    expect(menuButton).toHaveFocus();
+      screen.getByRole("heading", { level: 1, name: "Targets" })
+    ).toHaveFocus();
+  });
+
+  it("focuses the active heading even when reselecting Library during Add Skill", async () => {
+    const { user, click } = openLoadout();
+    await click("Add your first Skill");
+    for (const name of ["Settings", "Library", "Library"]) {
+      await user.click(tab("Menu"));
+      const menu = screen.getByRole("list", { name: "Screens" });
+      within(menu).getByRole("button", { name }).focus();
+      await user.keyboard("{Enter}");
+      expect(
+        screen.getByRole("heading", {
+          level: 1,
+          name: name === "Library" ? "Add Skill" : name,
+        })
+      ).toHaveFocus();
+    }
   });
 
   it("closes on Escape or a click elsewhere, returning focus to its button", async () => {

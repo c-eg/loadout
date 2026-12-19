@@ -6,6 +6,7 @@ import {
   onUnmounted,
   shallowRef,
   useTemplateRef,
+  watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
@@ -18,6 +19,7 @@ import type {
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { useModalOpen } from "../dialogs/modal-state";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
@@ -77,10 +79,37 @@ const emit = defineEmits<{
 const bridge = useLoadoutBridge();
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
+const adding = computed(() => state.value.view === "adding");
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
 const showAll = useTemplateRef("showAll");
+const waitTooltip = useTemplateRef("waitTooltip");
+const waitDismissed = shallowRef(false);
+const modalOpen = useModalOpen();
+
+// A hover explanation can be open while focus is on a notification or menu.
+// Only the visible tooltip gets the first Escape.
+watchEffect((onCleanup) => {
+  const tooltip = waitTooltip.value;
+  if (!visible || !tooltip) return;
+  waitDismissed.value = false;
+  const dismissWait = (event: KeyboardEvent) => {
+    // Chromium can still report :hover behind a newly opened dialog.
+    if (
+      event.key !== "Escape" ||
+      modalOpen.value ||
+      getComputedStyle(tooltip).display === "none"
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    waitDismissed.value = true;
+  };
+  document.addEventListener("keydown", dismissWait, true);
+  onCleanup(() => document.removeEventListener("keydown", dismissWait, true));
+});
+
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
@@ -224,7 +253,19 @@ function focusFilters() {
   if (managedList.value) managedList.value.focusSearch();
   else focusScreenHeading(heading.value);
 }
-defineExpose({ attentionNote, refresh, revisit, focusFilters, refreshWait });
+function focusHeading() {
+  if (addSkillFlow.value) addSkillFlow.value.focusHeading();
+  else if (!pendingChoice.value) focusScreenHeading(heading.value);
+}
+defineExpose({
+  adding,
+  attentionNote,
+  refresh,
+  revisit,
+  focusFilters,
+  focusHeading,
+  refreshWait,
+});
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -613,7 +654,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <div class="skeleton-control" />
         </div>
         <div v-else-if="state.view === 'loaded'" class="library-actions">
-          <div class="check-control">
+          <div
+            class="check-control"
+            @mouseenter="waitDismissed = false"
+            @focusin="waitDismissed = false"
+          >
             <!-- Native disabled blurs the control on keyboard activation. -->
             <button
               type="button"
@@ -655,6 +700,8 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             </button>
             <span
               v-if="wait.kind === 'waiting' && wait.github"
+              v-show="!waitDismissed"
+              ref="waitTooltip"
               role="tooltip"
               id="github-wait"
             >

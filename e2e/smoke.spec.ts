@@ -1,6 +1,11 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import {
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from "@playwright/test";
 import pkg from "../package.json" with { type: "json" };
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
@@ -290,6 +295,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   await openLibrary(window);
   const source = window.getByRole("textbox", { name: "GitHub repository" });
   await window.getByRole("button", { name: "Add your first Skill" }).click();
+  await expect(window).toHaveTitle("Add Skill — Loadout");
   await source.fill("acme/pdf-tools");
   await source.press("ControlOrMeta+A");
   await source.pressSequentially("x");
@@ -325,6 +331,14 @@ async function launchNarrowWindowWithSkillSource() {
   );
 }
 
+async function setPageZoom(app: ElectronApplication, page: Page, zoom: number) {
+  const native = await app.browserWindow(page);
+  await native.evaluate(
+    (win, factor) => win.webContents.setZoomFactor(factor),
+    zoom
+  );
+}
+
 function expectPngSize(png: Buffer, width: number, height: number) {
   // PNG dimensions start at bytes 16 and 20. DOM sizes round to whole CSS pixels.
   expect(Math.abs(png.readUInt32BE(16) - width)).toBeLessThanOrEqual(1);
@@ -334,14 +348,10 @@ function expectPngSize(png: Buffer, width: number, height: number) {
 test("captures the viewport and full scrolling page at different zoom levels", async () => {
   const app = await launchNarrowWindowWithSkillSource();
   const window = await app.firstWindow();
-  const nativeWindow = await app.browserWindow(window);
   await openTargets(window);
   const content = window.getByRole("main");
   for (const zoom of [1, 1.5]) {
-    await nativeWindow.evaluate(
-      (win, factor) => win.webContents.setZoomFactor(factor),
-      zoom
-    );
+    await setPageZoom(app, window, zoom);
     await expect.poll(() => window.evaluate(() => devicePixelRatio)).toBe(zoom);
     const size = await content.evaluate((region) => ({
       viewportWidth: innerWidth * devicePixelRatio,
@@ -354,6 +364,68 @@ test("captures the viewport and full scrolling page at different zoom levels", a
     const viewport = await capturePagePng(window, { fullPage: false });
     expectPngSize(viewport, size.viewportWidth, size.viewportHeight);
     expectPngSize(await capturePagePng(window), size.width, size.height);
+  }
+});
+
+test("reveals a non-draggable skip link on the first Tab, even at maximum zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const skip = window.getByRole("link", { name: "Skip to main content" });
+  const heading = window.getByRole("heading", { level: 1, name: "Library" });
+  for (const zoom of [1, 5]) {
+    if (zoom !== 1) {
+      await setPageZoom(app, window, zoom);
+      await window.reload();
+      await expect
+        .poll(() => window.evaluate(() => devicePixelRatio))
+        .toBe(zoom);
+    }
+    await heading.waitFor();
+    await expect(skip).not.toBeInViewport();
+    await window.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(skip).toHaveCSS("-webkit-app-region", "no-drag");
+    await skip.click({ trial: true });
+    await window.keyboard.press("Enter");
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    expect(
+      await heading.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return (
+          el.getBoundingClientRect().bottom +
+            parseFloat(style.outlineOffset) +
+            parseFloat(style.outlineWidth) <=
+          innerHeight
+        );
+      })
+    ).toBe(true);
+    await expect(skip).not.toBeInViewport();
+  }
+});
+
+test("zooms in one step for both = and + on a US keyboard", async () => {
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
+  await window.getByRole("heading", { level: 1, name: "Library" }).waitFor();
+  const native = await app.browserWindow(window);
+  // Playwright's page.keyboard bypasses Electron's input and menu handling.
+  // Send the US equals key through WebContents, with and without Shift.
+  for (const shift of [false, true]) {
+    await native.evaluate((win, shifted) => {
+      const modifier = process.platform === "darwin" ? "meta" : "control";
+      for (const type of ["keyDown", "keyUp"] as const) {
+        win.webContents.sendInputEvent({
+          type,
+          keyCode: "=",
+          modifiers: shifted ? [modifier, "shift"] : [modifier],
+        });
+      }
+    }, shift);
+    await expect
+      .poll(() => native.evaluate((win) => win.webContents.zoomLevel))
+      .toBeCloseTo(shift ? 1 : 0.5);
   }
 });
 
@@ -446,7 +518,8 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     await menu.getByRole("button", { name: screenName }).click();
     await expect(
       window.getByRole("heading", { name: screenName, exact: true })
-    ).toBeVisible();
+    ).toBeFocused();
+    await expect(window).toHaveTitle(`${screenName} — Loadout`);
     await expect(menu).toBeHidden();
   }
 });
@@ -464,9 +537,7 @@ test("keeps Target rows and the cleanup menu within a narrow window at high zoom
     name: "Remove all Managed Skills",
   });
   for (const zoom of [2, 2.5, 3, 5]) {
-    await app.evaluate(({ BrowserWindow }, factor) => {
-      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
-    }, zoom);
+    await setPageZoom(app, window, zoom);
     await expect
       .poll(() => window.evaluate(() => innerWidth))
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
@@ -583,18 +654,26 @@ test("explains a long GitHub wait on hover and focus without widening the check 
   await expect(button).toContainText(/Check again in (60:00|59:\d\d)/);
   await expect(tip).toBeVisible();
   expect(await button.boundingBox()).toEqual(before);
-  await window.getByRole("searchbox").focus();
+  await window.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await expect(tip).toBeHidden();
+  const signIn = window.getByRole("button", { name: "Sign in with GitHub" });
+  await signIn.focus();
   await window.mouse.move(0, 0);
   await expect(tip).toBeHidden();
   await button.hover();
   await expect(tip).toBeVisible();
+  await window.keyboard.press("Escape");
+  await expect(signIn).toBeFocused();
+  await expect(tip).toBeHidden();
+  await window.mouse.move(0, 0);
+  await button.hover();
+  await expect(tip).toBeVisible();
+  await window.mouse.move(0, 0);
   await button.focus();
+  await expect(tip).toBeVisible();
   for (const zoom of [1.5, 2, 3, 5]) {
-    await app.evaluate(
-      ({ BrowserWindow }, factor) =>
-        BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor),
-      zoom
-    );
+    await setPageZoom(app, window, zoom);
     await expect
       .poll(() => window.evaluate(() => innerWidth))
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
@@ -881,9 +960,7 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   const update = row.getByRole("button", { name: "Update", exact: true });
   const countdown = window.getByRole("button", { name: /^Check again at / });
   for (const zoom of [1, 1.25, 1.5]) {
-    await app.evaluate(({ BrowserWindow }, factor) => {
-      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
-    }, zoom);
+    await setPageZoom(app, window, zoom);
     await expect
       .poll(() =>
         row.evaluate(
