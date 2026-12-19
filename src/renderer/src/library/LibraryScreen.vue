@@ -14,8 +14,8 @@ import { sameRevision } from "../../../shared/source-location";
 import type {
   ActiveTarget,
   CompletedUpdateCheck,
-  LibraryOverview,
   LibrarySkill,
+  LibraryOverview,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
