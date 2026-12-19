@@ -44,6 +44,7 @@ const headingId = useId();
           <button
             type="button"
             class="secondary-button"
+            :aria-label="`Open folder for ${skill.name} in ${skill.target.name}`"
             :disabled="busy"
             @click="emit('open', skill)"
           >
@@ -53,6 +54,7 @@ const headingId = useId();
           <button
             type="button"
             class="secondary-button"
+            :aria-label="`Remove ${skill.name} from ${skill.target.name}`"
             :disabled="busy"
             @click="emit('remove', skill)"
           >

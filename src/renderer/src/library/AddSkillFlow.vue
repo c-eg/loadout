@@ -35,8 +35,13 @@ interface CollisionChoice extends UnmanagedCollision {
   overwrite: boolean;
 }
 
+class TargetReadError extends Error {}
+
 type AddSkillState =
-  | { step: "entering-source"; problem?: string }
+  | {
+      step: "entering-source";
+      problem?: { kind: "source" | "targets"; message: string };
+    }
   | { step: "fetching" }
   | {
       step: "previewing";
@@ -66,6 +71,7 @@ const selectedTargetIds = ref<BuiltInTargetId[]>([]);
 const pickedSkillPaths = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
+const problemId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 onMounted(() => repositoryInput.value?.focus());
@@ -103,10 +109,16 @@ useDialogFocusRestoration(() => {
   if (step === "installing") return "working";
   return step === "choosing" ? "choosing" : "idle";
 });
-const problem = computed(() =>
-  state.value.step === "entering-source" || state.value.step === "previewing"
-    ? state.value.problem
-    : undefined
+const problem = computed(() => {
+  if (state.value.step === "entering-source")
+    return state.value.problem?.message;
+  if (state.value.step === "previewing") return state.value.problem;
+  return undefined;
+});
+const fetchFailed = computed(
+  () =>
+    state.value.step === "entering-source" &&
+    state.value.problem?.kind === "source"
 );
 const installLabel = computed(() => {
   if (selectedTargetIds.value.length === 0) {
@@ -127,7 +139,9 @@ async function findSkill() {
   try {
     const [preview, targets] = await Promise.all([
       bridge.previewSource(sourceInput.value),
-      bridge.listTargets(),
+      bridge.listTargets().catch((error: unknown) => {
+        throw new TargetReadError(messageOf(error));
+      }),
     ]);
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
@@ -138,7 +152,16 @@ async function findSkill() {
   } catch (error) {
     state.value = {
       step: "entering-source",
-      problem: `Loadout couldn't fetch that Skill: ${messageOf(error)}`,
+      problem:
+        error instanceof TargetReadError
+          ? {
+              kind: "targets",
+              message: `Loadout couldn't load Targets: ${error.message}`,
+            }
+          : {
+              kind: "source",
+              message: `Loadout couldn't fetch that Skill: ${messageOf(error)}`,
+            },
     };
   }
 }
@@ -301,6 +324,8 @@ async function resolveCollision(overwrite: boolean) {
           :id="sourceInputId"
           ref="repositoryInput"
           v-model="sourceInput"
+          :aria-invalid="fetchFailed || undefined"
+          :aria-describedby="fetchFailed ? problemId : undefined"
           class="text-input"
           type="text"
           placeholder="https://github.com/owner/repo or owner/repo"
@@ -318,7 +343,9 @@ async function resolveCollision(overwrite: boolean) {
         </button>
       </div>
     </form>
-    <p v-if="problem" role="alert" class="error-message">{{ problem }}</p>
+    <p v-if="problem" :id="problemId" role="alert" class="error-message">
+      {{ problem }}
+    </p>
     <p v-if="state.step === 'fetching'" class="progress-message">
       Looking for Skills…
     </p>

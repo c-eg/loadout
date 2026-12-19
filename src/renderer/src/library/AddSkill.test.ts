@@ -42,7 +42,9 @@ describe("Add Skill", () => {
     await user.click(await screen.findByRole("button", { name: "Expand all" }));
     const pdf = await findManagedSkillRow("pdf-tools");
     await user.click(
-      within(pdf).getByRole("button", { name: "Remove from Library" })
+      within(pdf).getByRole("button", {
+        name: "Remove from Library — pdf-tools",
+      })
     );
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
@@ -220,13 +222,44 @@ describe("Add Skill", () => {
 
     await findSkill(user, "acme/notes");
 
+    const error =
+      "Loadout couldn't fetch that Skill: SKILL.md frontmatter needs a description.";
+    expect(await screen.findByRole("alert")).toHaveTextContent(error);
+    const repository = screen.getByRole("textbox", {
+      name: "GitHub repository",
+    });
+    expect(repository).toHaveValue("acme/notes");
+    expect(repository).toHaveAttribute("aria-invalid", "true");
+    expect(repository).toHaveAccessibleDescription(error);
+
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    await user.clear(repository);
+    await user.type(repository, "acme/pdf-tools{Enter}");
+    await screen.findByRole("region", { name: "pdf-tools" });
+    expect(repository).not.toHaveAttribute("aria-invalid");
+    expect(repository).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("keeps a valid repository unmarked if Loadout cannot read Targets", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async listTargets() {
+        throw new Error("Access denied.");
+      },
+    });
+
+    await findSkill(user, "acme/pdf-tools");
+
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Loadout couldn't fetch that Skill: SKILL.md frontmatter needs a description."
+      "Loadout couldn't load Targets: Access denied."
     );
-    expect(
-      screen.getByRole("textbox", { name: "GitHub repository" })
-    ).toHaveValue("acme/notes");
-    expect(screen.getByRole("button", { name: "Find Skill" })).toBeEnabled();
+    const repository = screen.getByRole("textbox", {
+      name: "GitHub repository",
+    });
+    expect(repository).not.toHaveAttribute("aria-invalid");
+    expect(repository).not.toHaveAttribute("aria-describedby");
   });
 
   it("keeps the preview open when installation fails so the user can deselect a conflicting Target and retry", async () => {
@@ -246,6 +279,11 @@ describe("Add Skill", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't install pdf-tools: Cursor already has a folder named pdf-tools"
     );
+    const repository = screen.getByRole("textbox", {
+      name: "GitHub repository",
+    });
+    expect(repository).not.toHaveAttribute("aria-invalid");
+    expect(repository).not.toHaveAttribute("aria-describedby");
     const targetChoice = screen.getByRole("group", { name: "Install into" });
     await user.click(
       within(targetChoice).getByRole("checkbox", { name: "Cursor" })
@@ -666,6 +704,12 @@ describe("Add Skill from a multi-skill Source", () => {
     const rejected = await screen.findByRole("region", {
       name: "Folders Loadout can't install",
     });
+    expect(
+      within(rejected).getByRole("heading", {
+        level: 2,
+        name: "Folders Loadout can't install",
+      })
+    ).toBeVisible();
     expect(listedTexts(within(rejected).getByRole("list"))).toEqual([
       "skills/broken: SKILL.md frontmatter needs a description.",
     ]);
@@ -692,15 +736,19 @@ describe("Add Skill from a multi-skill Source", () => {
 
     await screen.findByRole("group", { name: "Skills in acme/skills" });
     const group = skillChoice("pdf-tools");
-    expect(
-      within(group).getByText("Found in 2 folders — choose at most one")
-    ).toBeInTheDocument();
-    const stableCheckbox = within(group).getByRole("checkbox", {
-      name: "stable/pdf-tools",
+    const folders = within(group).getByRole("list", {
+      name: "pdf-tools folders",
     });
-    const experimentalCheckbox = within(group).getByRole("checkbox", {
-      name: "experimental/pdf-tools",
+    const note = "Found in 2 folders — choose at most one";
+    expect(within(group).getByText(note)).toBeVisible();
+    const stableCheckbox = within(folders).getByRole("checkbox", {
+      name: "stable/pdf-tools (pdf-tools)",
     });
+    const experimentalCheckbox = within(folders).getByRole("checkbox", {
+      name: "experimental/pdf-tools (pdf-tools)",
+    });
+    expect(stableCheckbox).toHaveAccessibleDescription(note);
+    expect(experimentalCheckbox).toHaveAccessibleDescription(note);
     expect(stableCheckbox).not.toBeChecked();
     expect(experimentalCheckbox).not.toBeChecked();
 
@@ -770,6 +818,9 @@ describe("Add Skill from a multi-skill Source", () => {
       name: "stable/pdf-tools",
     });
     expect(within(stable).getByRole("checkbox")).toBeDisabled();
+    expect(within(stable).getByRole("checkbox")).not.toHaveAttribute(
+      "aria-describedby"
+    );
     expect(
       within(stable).getByText("Already in your Library")
     ).toBeInTheDocument();
@@ -838,7 +889,9 @@ describe("Add Skill from a folder link on the default branch", () => {
     expect(within(installed).getByText("acme/skills")).toBeInTheDocument();
     expect(within(installed).getByText("skills/pdf-tools")).toBeInTheDocument();
     expect(
-      within(installed).getByRole("link", { name: "pdf-tools" })
+      within(installed).getByRole("link", {
+        name: "pdf-tools (opens in browser)",
+      })
     ).toHaveAttribute(
       "href",
       "https://github.com/acme/skills/tree/main/skills/pdf-tools"

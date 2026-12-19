@@ -82,7 +82,7 @@ describe("Library filters", () => {
     });
     const main = screen.getByRole("main");
     main.scrollTop = 120;
-    button("Remove from Library").focus();
+    button("Remove from Library — pdf-tools").focus();
     await user.tab();
     expect(inspect).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -97,7 +97,7 @@ describe("Library filters", () => {
     expect(button("Needs attention 1")).toHaveAttribute("aria-pressed", "true");
     expect(button("Collapse pdf-tools")).toBeVisible();
     expect(main.scrollTop).toBe(120);
-    expect(button("Remove from Library")).toHaveFocus();
+    expect(button("Remove from Library — pdf-tools")).toHaveFocus();
   });
 
   it("leaves inspection on recovery even when a different Source fails", async () => {
@@ -173,7 +173,7 @@ describe("Library filters", () => {
   it("retires the warning action when its last affected Skill is removed", async () => {
     const { user, inspect } = await warnAboutSlides();
     await user.click(button("Expand slides"));
-    await user.click(button("Remove from Library"));
+    await user.click(button("Remove from Library — slides"));
     const dialog = screen.getByRole("alertdialog");
     await user.click(
       within(dialog).getByRole("button", { name: "Remove from Library" })
@@ -254,7 +254,7 @@ describe("Library filters", () => {
     await fireEvent.focus(window);
     await captured.waiting;
     await user.click(inspect);
-    await user.click(button("Remove from Library"));
+    await user.click(button("Remove from Library — slides"));
     read = "fail";
     await user.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {

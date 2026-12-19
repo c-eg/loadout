@@ -73,7 +73,7 @@ async function joinCheckAndOpenConfirmation(now?: () => number) {
   await branch.started;
   await check(user);
   const remove = within(row).getByRole("button", {
-    name: "Remove from Library",
+    name: "Remove from Library — pdf-tools",
   });
   await user.click(remove);
   const dialog = await screen.findByRole("alertdialog");
@@ -184,7 +184,9 @@ describe("Library updates", () => {
     const row = within(await expandManagedSkillRow("slides"));
     await check(user);
     await captured.waiting;
-    await user.click(row.getByRole("button", { name: "Remove from Library" }));
+    await user.click(
+      row.getByRole("button", { name: "Remove from Library — slides" })
+    );
     const dialog = await screen.findByRole("alertdialog");
     held.release();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -355,7 +357,7 @@ describe("Library updates", () => {
     await fireEvent.focus(window);
     await captured.waiting;
     await user.click(
-      within(row).getByRole("button", { name: "Remove from Library" })
+      within(row).getByRole("button", { name: "Remove from Library — slides" })
     );
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -1119,7 +1121,9 @@ describe("Library updates", () => {
       "1 update available."
     );
     const row = within(await findManagedSkillRow("pdf-tools"));
-    await user.click(await row.findByRole("button", { name: "Update" }));
+    await user.click(
+      await row.findByRole("button", { name: "Update pdf-tools" })
+    );
     await waitFor(() => expect(row.queryByText("Update available")).toBeNull());
     expect(
       row.getByRole("button", { name: "Expand pdf-tools", expanded: false })
@@ -1180,7 +1184,7 @@ describe("Library updates", () => {
     await check(user);
     const row = await expandManagedSkillRow("pdf-tools");
     const trigger = within(row).getByRole("button", {
-      name: "Remove from Library",
+      name: "Remove from Library — pdf-tools",
     });
     await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog");
@@ -1205,7 +1209,7 @@ describe("Library updates", () => {
     const { finishScheduledCheck } = renderLoadout(engine);
     const row = await expandManagedSkillRow("pdf-tools");
     const trigger = within(row).getByRole("button", {
-      name: "Remove from Library",
+      name: "Remove from Library — pdf-tools",
     });
     await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog");
@@ -1523,9 +1527,9 @@ describe("Library updates", () => {
       expect(row.queryAllByText("Updated instructions.")).toHaveLength(
         autoApplyUpdates ? 1 : 0
       );
-      expect(row.queryAllByRole("button", { name: "Update" })).toHaveLength(
-        autoApplyUpdates ? 0 : 1
-      );
+      expect(
+        row.queryAllByRole("button", { name: "Update pdf-tools" })
+      ).toHaveLength(autoApplyUpdates ? 0 : 1);
     }
   );
 
@@ -1555,7 +1559,9 @@ describe("Library updates", () => {
     expect(recovered.queryByText("Source unavailable")).toBeNull();
     const row = within(await expandManagedSkillRow("pdf-tools"));
     expect(row.getByText("Source unavailable")).toBeVisible();
-    await user.click(row.getByRole("button", { name: "Remove from Library" }));
+    await user.click(
+      row.getByRole("button", { name: "Remove from Library — pdf-tools" })
+    );
     const dialog = await screen.findByRole("alertdialog");
     now += 24 * 3_600_000;
     finishScheduledCheck(await scheduledResult(engine));
@@ -1691,7 +1697,7 @@ describe("Library updates", () => {
     expect(
       within(
         screen.getByRole("group", { name: "pdf-tools in Cursor" })
-      ).getByRole("button", { name: "Discard changes" })
+      ).getByRole("button", { name: "Discard changes to pdf-tools in Cursor" })
     ).toBeVisible();
     expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
     expect(await filesIn(claude)).toEqual(revised);
@@ -1712,9 +1718,17 @@ describe("Library updates", () => {
       await screen.findByRole("listitem", { name: "pdf-tools" })
     );
     expect(await row.findByText("Update available")).toBeVisible();
-    expect(row.queryByRole("link", { name: "View changes" })).toBeNull();
+    expect(
+      row.queryByRole("link", {
+        name: "View changes for pdf-tools (opens in browser)",
+      })
+    ).toBeNull();
     await expandManagedSkillRow("pdf-tools");
-    await user.click(row.getByRole("link", { name: "View changes" }));
+    await user.click(
+      row.getByRole("link", {
+        name: "View changes for pdf-tools (opens in browser)",
+      })
+    );
     await waitFor(() =>
       expect(sandbox.openedUrls).toEqual([
         `https://github.com/acme/tools/compare/${installed.source.commitSha}...${commitSha}`,
@@ -1723,7 +1737,7 @@ describe("Library updates", () => {
     const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       local: "my changes",
     });
-    await user.click(row.getByRole("button", { name: "Update" }));
+    await user.click(row.getByRole("button", { name: "Update pdf-tools" }));
     const prompt = await screen.findByRole("alertdialog", {
       name: /Cursor.*pdf-tools/,
     });
@@ -1733,7 +1747,7 @@ describe("Library updates", () => {
       local: "my changes",
     });
     expect(row.getByText("Update available")).toBeVisible();
-    await user.click(row.getByRole("button", { name: "Update" }));
+    await user.click(row.getByRole("button", { name: "Update pdf-tools" }));
     await user.click(await screen.findByRole("button", { name: "Overwrite" }));
     expect(await row.findByText("Updated instructions.")).toBeVisible();
     expect(row.queryByText("Update available")).toBeNull();

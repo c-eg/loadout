@@ -8,6 +8,7 @@ import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import {
   expandManagedSkillRow,
   findManagedSkillRow,
+  managedSkillDetails,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
@@ -24,7 +25,9 @@ describe("Managed Skill rows", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const row = within(await findManagedSkillRow("pdf-tools"));
-    const link = row.getByRole("link", { name: "pdf-tools" });
+    const link = row.getByRole("link", {
+      name: "pdf-tools (opens in browser)",
+    });
     expect(link).toHaveAttribute("href", "https://github.com/acme/pdf-tools");
     await user.click(link);
     await vi.waitFor(() =>
@@ -71,20 +74,31 @@ describe("Managed Skill rows", () => {
     expect(row.queryByRole("link")).toBeNull();
   });
 
-  it("explains a failed Source launch without opening the row", async () => {
+  it("clears a failed Source launch on retry without opening the row", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
     renderLoadout({
-      ...sandbox.launchEngine(),
-      openSkillSource: async () => {
-        throw new Error("No browser available.");
-      },
+      ...engine,
+      openSkillSource: vi
+        .fn<typeof engine.openSkillSource>(engine.openSkillSource)
+        .mockRejectedValueOnce(new Error("No browser available.")),
     });
     const row = within(await findManagedSkillRow("pdf-tools"));
-    await user.click(row.getByRole("link", { name: "pdf-tools" }));
+    const link = row.getByRole("link", {
+      name: "pdf-tools (opens in browser)",
+    });
+    await user.click(link);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't open the Source: No browser available."
     );
+    expect(link).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(link).toHaveFocus();
     expect(row.getByRole("button", { name: "Expand pdf-tools" })).toBeVisible();
   });
 
@@ -111,7 +125,9 @@ describe("Managed Skill rows", () => {
     const toggle = row.getByRole("switch", { name: "Cursor" });
     await user.click(toggle);
     expect(toggle).toBeDisabled();
-    const link = row.getByRole("link", { name: "pdf-tools" });
+    const link = row.getByRole("link", {
+      name: "pdf-tools (opens in browser)",
+    });
     await user.click(link);
     expect(toggle).toBeDisabled();
     expect(screen.queryByRole("alert")).toBeNull();
@@ -146,13 +162,23 @@ describe("Managed Skill rows", () => {
       name: "Expand pdf-tools",
       expanded: false,
     });
+    const details = managedSkillDetails(toggle);
+    expect(details).not.toBeVisible();
     expect(row.queryByRole("switch")).toBeNull();
     expect(row.queryByText("Fill in and merge PDF forms.")).toBeNull();
     await user.click(row.getByText("1/2 Targets"));
     expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(details).toBeVisible();
+    expect(details).toContainElement(
+      row.getByRole("group", { name: "Active in" })
+    );
+    expect(details).toContainElement(
+      row.getByRole("button", { name: "Remove from Library — pdf-tools" })
+    );
     expect(row.getByRole("switch", { name: "Cursor" })).toBeChecked();
     expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
     await user.click(toggle);
+    expect(details).not.toBeVisible();
     expect(row.queryByRole("group", { name: "Active in" })).toBeNull();
     await user.keyboard("{Enter}");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -338,7 +364,9 @@ describe("when a change can't be made", () => {
     });
 
     await user.click(
-      await screen.findByRole("button", { name: "Open folder" })
+      await screen.findByRole("button", {
+        name: "Open folder for notes in Claude Code",
+      })
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -358,7 +386,7 @@ describe("removing a Skill from the Library", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
-        name: "Remove from Library",
+        name: "Remove from Library — pdf-tools",
       })
     );
     const confirmation = screen.getByRole("alertdialog", {
@@ -391,7 +419,7 @@ describe("removing a Skill from the Library", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
-        name: "Remove from Library",
+        name: "Remove from Library — pdf-tools",
       })
     );
     const confirmation = screen.getByRole("alertdialog", {
@@ -428,7 +456,7 @@ describe("removing a Skill from the Library", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
-        name: "Remove from Library",
+        name: "Remove from Library — pdf-tools",
       })
     );
 
@@ -448,7 +476,7 @@ describe("removing a Skill from the Library", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("button", {
-        name: "Remove from Library",
+        name: "Remove from Library — pdf-tools",
       })
     );
 
@@ -496,7 +524,11 @@ describe("Unmanaged Skills", () => {
     const row = within(await findUnmanagedSkills()).getByRole("listitem", {
       name: "notes in Claude Code",
     });
-    await user.click(within(row).getByRole("button", { name: "Open folder" }));
+    await user.click(
+      within(row).getByRole("button", {
+        name: "Open folder for notes in Claude Code",
+      })
+    );
 
     await vi.waitFor(() => expect(sandbox.openedFolders).toEqual([notes]));
   });
@@ -512,7 +544,7 @@ describe("Unmanaged Skills", () => {
       within(await findUnmanagedSkills()).getByRole("listitem", {
         name: "notes in Claude Code",
       })
-    ).getByRole("button", { name: "Remove" });
+    ).getByRole("button", { name: "Remove notes from Claude Code" });
 
     await user.click(removeButton);
     const firstConfirmation = screen.getByRole("alertdialog", {

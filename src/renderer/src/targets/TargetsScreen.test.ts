@@ -66,11 +66,18 @@ describe("Targets screen", () => {
     expect(
       within(detected).getByRole("switch", { name: "Enable Claude Code" })
     ).not.toBeChecked();
+    const codex = within(detected).getByRole("listitem", {
+      name: "OpenAI Codex",
+    });
+    const note =
+      "Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.";
+    expect(within(codex).getByText(note)).toBeVisible();
     expect(
-      within(detected).getByText(
-        "Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode."
-      )
-    ).toBeInTheDocument();
+      within(codex).getByRole("switch", { name: "Enable OpenAI Codex" })
+    ).toHaveAccessibleDescription(note);
+    expect(
+      within(detected).getByRole("switch", { name: "Enable Claude Code" })
+    ).not.toHaveAttribute("aria-describedby");
     expect(within(others).getByText("Cursor")).toBeInTheDocument();
     expect(within(others).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(others).queryByText("Claude Code")).not.toBeInTheDocument();

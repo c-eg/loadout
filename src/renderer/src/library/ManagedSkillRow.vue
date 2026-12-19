@@ -26,6 +26,7 @@ const emit = defineEmits<{
 
 const sourceUrl = computed(() => gitHubSourceUrl(props.skill.source));
 const expanded = defineModel<boolean>("expanded", { required: true });
+const detailsId = useId();
 const badgePrefix = useId();
 
 const targetCopies = computed(() =>
@@ -71,6 +72,7 @@ function onSwitchChange(target: Target, event: Event) {
         type="button"
         class="skill-disclosure"
         :aria-expanded="expanded"
+        :aria-controls="detailsId"
         :aria-label="`${expanded ? 'Collapse' : 'Expand'} ${skill.name}`"
       >
         <OutlineIcon name="chevron-right" />
@@ -81,7 +83,8 @@ function onSwitchChange(target: Target, event: Event) {
         :href="sourceUrl"
         @click.prevent.stop="emit('viewSource')"
       >
-        <span>{{ skill.name }}</span>
+        <span>{{ skill.name }}</span>{{ " " }}
+        <span class="visually-hidden">(opens in browser)</span>
         <OutlineIcon name="external-link" />
       </a>
       <span v-else class="skill-name">{{ skill.name }}</span>
@@ -95,14 +98,15 @@ function onSwitchChange(target: Target, event: Event) {
         v-if="hasAvailableUpdate(skill)"
         type="button"
         class="secondary-button"
+        :aria-label="`Update ${skill.name}`"
         :disabled="busy || checking"
         @click.stop="emit('update')"
       >
         <OutlineIcon name="update" /> Update
       </button>
     </div>
-    <template v-if="expanded">
-      <div v-if="driftedCopies.length" class="attention-strip">
+    <div :id="detailsId" :hidden="!expanded">
+      <div v-if="expanded && driftedCopies.length" class="attention-strip">
         <p v-if="driftedCopies.length > 1" class="attention-heading">
           {{ driftedCopies.length }} Targets need attention
         </p>
@@ -127,6 +131,7 @@ function onSwitchChange(target: Target, event: Event) {
               <button
                 type="button"
                 class="secondary-button"
+                :aria-label="`Discard changes to ${skill.name} in ${target.name}`"
                 :disabled="busy"
                 @click="emit('discardChanges', target)"
               >
@@ -135,6 +140,7 @@ function onSwitchChange(target: Target, event: Event) {
               <button
                 type="button"
                 class="secondary-button"
+                :aria-label="`Keep local copy of ${skill.name} in ${target.name}`"
                 :disabled="busy"
                 @click="emit('keepLocalCopy', target)"
               >
@@ -145,6 +151,7 @@ function onSwitchChange(target: Target, event: Event) {
               <button
                 type="button"
                 class="secondary-button"
+                :aria-label="`Restore ${skill.name} in ${target.name}`"
                 :disabled="busy"
                 @click="emit('restore', target)"
               >
@@ -153,6 +160,7 @@ function onSwitchChange(target: Target, event: Event) {
               <button
                 type="button"
                 class="secondary-button"
+                :aria-label="`Turn off ${skill.name} in ${target.name}`"
                 :disabled="busy"
                 @click="emit('toggle', target, false)"
               >
@@ -162,7 +170,7 @@ function onSwitchChange(target: Target, event: Event) {
           </div>
         </div>
       </div>
-      <div class="skill-summary">
+      <div v-if="expanded" class="skill-summary">
         <div class="skill-details">
           <p class="skill-description">{{ skill.description }}</p>
           <span class="skill-source">
@@ -178,6 +186,9 @@ function onSwitchChange(target: Target, event: Event) {
               @click.prevent="emit('viewChanges')"
             >
               View changes
+              <span class="visually-hidden"
+                >for {{ skill.name }} (opens in browser)</span
+              >
               <OutlineIcon name="external-link" />
             </a>
           </div>
@@ -234,6 +245,7 @@ function onSwitchChange(target: Target, event: Event) {
             <button
               type="button"
               class="remove-skill"
+              :aria-label="`Remove from Library — ${skill.name}`"
               :disabled="busy"
               @click="emit('remove')"
             >
@@ -243,6 +255,6 @@ function onSwitchChange(target: Target, event: Event) {
           </div>
         </div>
       </div>
-    </template>
+    </div>
   </li>
 </template>

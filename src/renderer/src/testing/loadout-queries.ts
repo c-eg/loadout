@@ -32,6 +32,15 @@ export async function expandManagedSkillRow(name: string) {
   return row;
 }
 
+export function managedSkillDetails(disclosure: HTMLElement) {
+  const id = disclosure.getAttribute("aria-controls");
+  if (!id) throw new Error("Skill disclosure is missing aria-controls");
+  const details = document.getElementById(id);
+  if (!details)
+    throw new Error(`Skill disclosure references missing details #${id}`);
+  return details;
+}
+
 /**
  * Target switches snap back on click and flip only once the change reloads,
  * so the switch reaching `state` marks the change as landed.

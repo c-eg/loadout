@@ -38,8 +38,11 @@ import {
 } from "./update-check-feedback";
 import { countdownLabel } from "./update-check-wait";
 
+type SkillLink = "Source" | "comparison";
 type Feedback =
-  { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
+  | { kind: "none" }
+  | { kind: "error" | "scheduled-error"; message: string }
+  | { kind: "link-error"; skillName: string; link: SkillLink; message: string };
 
 type PendingChoice =
   | {
@@ -312,16 +315,24 @@ async function runChange(
   emit("changed");
 }
 
-async function openSkillLink(
-  skill: LibrarySkill,
-  link: "Source" | "comparison"
-) {
+async function openSkillLink(skill: LibrarySkill, link: SkillLink) {
   const shown = state.value;
+  const feedback = shownFeedback.value;
   try {
     if (link === "Source") {
       await bridge.openSkillSource(skill.name);
     } else if (hasAvailableUpdate(skill)) {
       await bridge.openSkillChanges(skill.name, skill.update.commitSha);
+    } else {
+      return;
+    }
+    if (
+      feedback.kind === "link-error" &&
+      feedback.skillName === skill.name &&
+      feedback.link === link &&
+      shownFeedback.value === feedback
+    ) {
+      settle(noFeedback);
     }
   } catch (error) {
     // A failed browser launch must not interrupt an ongoing change or dialog.
@@ -332,7 +343,9 @@ async function openSkillLink(
     )
       return;
     settle({
-      kind: "error",
+      kind: "link-error",
+      skillName: skill.name,
+      link,
       message: `Loadout couldn't open the ${link}: ${messageOf(error)}`,
     });
   }
@@ -796,10 +809,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
-        v-slot="{ skill, shown, enabledTargets, expanded, setExpanded }"
+        v-slot="{ skill, shown, last, enabledTargets, expanded, setExpanded }"
       >
         <ManagedSkillRow
           v-show="shown"
+          :class="{ 'last-visible-skill': last }"
           :skill="skill"
           :expanded="expanded"
           @update:expanded="setExpanded(skill.name, $event)"

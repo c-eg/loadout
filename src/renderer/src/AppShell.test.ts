@@ -384,7 +384,7 @@ describe("tab attention dots", () => {
     expect(tab("Targets")).not.toHaveAccessibleDescription();
     await user.click(
       within(row).getByRole("button", {
-        name: "Keep local copy",
+        name: "Keep local copy of pdf-tools in Cursor",
       })
     );
     await vi.waitFor(() =>
@@ -793,13 +793,15 @@ describe("icons", () => {
       ...["Add Skill", /^Check again at /, "Update All"].map((name) =>
         screen.getByRole("button", { name })
       ),
-      ...["Update", "Remove from Library"].map((name) =>
+      ...["Update pdf-tools", "Remove from Library — pdf-tools"].map((name) =>
         within(row).getByRole("button", { name })
       ),
       ...["Update available", "Modified", "Missing"].flatMap((badge) =>
         within(row).getAllByText(badge)
       ),
-      within(row).getByRole("link", { name: "View changes" }),
+      within(row).getByRole("link", {
+        name: "View changes for pdf-tools (opens in browser)",
+      }),
     ];
     for (const element of marked) {
       expect(iconStyle(element)).toEqual(crispOutline);
