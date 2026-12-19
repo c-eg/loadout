@@ -143,6 +143,8 @@ for (const theme of ["light", "dark"]) {
         await group.press("Enter");
         await expect(group).toHaveAttribute("aria-expanded", "false");
         await expectFocusRing(group);
+        await expect(group).toHaveCSS("outline-style", "solid");
+        await expect(group).toHaveCSS("outline-width", "2px");
         expect(await headerLayout()).toEqual(expanded);
         await expectContrast(group, "border");
 

@@ -2029,7 +2029,8 @@ h2 {
 }
 
 .repository-group > h2 button:hover {
-  border-color: var(--accent-text);
+  --group-hover: var(--accent-text);
+  border-color: var(--group-hover);
 }
 
 .repository-group > h2 .icon {
@@ -2041,7 +2042,7 @@ h2 {
 }
 
 .repository-group > h2 button:hover .group-chevron {
-  color: var(--accent-text);
+  color: var(--group-hover);
 }
 
 .repository-group > h2 [aria-expanded="true"] .group-chevron {
@@ -2079,7 +2080,7 @@ h2 {
 }
 
 .repository-group > .skill-list {
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .skill-list {
@@ -3263,11 +3264,7 @@ h2 {
   }
 
   .repository-group > h2 button:hover {
-    border-color: Highlight;
-  }
-
-  .repository-group > h2 button:hover .group-chevron {
-    color: Highlight;
+    --group-hover: Highlight;
   }
 
   .copy-badge,
