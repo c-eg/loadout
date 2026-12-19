@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useTemplateRef, watch } from "vue";
+import { computed, reactive, ref, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
@@ -8,7 +8,6 @@ const props = defineProps<{
   skills: LibrarySkill[];
   affectedSkills?: LibrarySkill[];
   enabledTargets: Target[];
-  busy: boolean;
 }>();
 const search = useTemplateRef("search");
 const query = ref("");
@@ -65,21 +64,11 @@ function expandAffected(skills: LibrarySkill[]) {
   expandedDuringInspection.clear();
   for (const skill of skills) expandedDuringInspection.add(skill.name);
 }
-const rows = useTemplateRef("rows");
 const clearButton = useTemplateRef("clearButton");
-// Disabling a row action while it runs can blur it before its row disappears.
-let rowHadFocus = false;
-watch(
-  [() => props.busy, () => visibleSkills.value.length],
-  async ([busy, count], [wasBusy, previousCount]) => {
-    const inRow = rows.value?.contains(document.activeElement);
-    if (!wasBusy && busy) rowHadFocus = !!inRow;
-    if (previousCount && !count && (inRow || (wasBusy && rowHadFocus))) {
-      await nextTick();
-      if (document.activeElement === document.body) clearButton.value?.focus();
-    }
-  }
-);
+function focusClearFilters() {
+  clearButton.value?.focus();
+  return !!clearButton.value;
+}
 
 const expanded = reactive(new Set<string>());
 const activeExpansion = computed(() =>
@@ -129,7 +118,7 @@ function clearFilters() {
 function focusSearch() {
   search.value?.focus({ preventScroll: true });
 }
-defineExpose({ resetFilters, focusSearch, expandAffected });
+defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
 </script>
 
 <template>
@@ -191,12 +180,7 @@ defineExpose({ resetFilters, focusSearch, expandAffected });
         </button>
       </div>
     </div>
-    <ul
-      v-if="visibleSkills.length"
-      ref="rows"
-      class="skill-list"
-      aria-label="Skills"
-    >
+    <ul v-if="visibleSkills.length" class="skill-list" aria-label="Skills">
       <template v-for="skill in renderedSkills" :key="skill.name">
         <slot
           :skill="skill"

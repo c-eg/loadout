@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   computed,
+  nextTick,
   onMounted,
   ref,
   shallowRef,
@@ -19,6 +20,7 @@ import { messageOf } from "../../../shared/error-message";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
+import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import SkillPicker from "./SkillPicker.vue";
@@ -59,7 +61,7 @@ type AddSkillState =
     }
   | { step: "installing"; preview: SourcePreview; enabledTargets: Target[] };
 
-defineProps<{ visible: boolean }>();
+const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{
   added: [];
   cancel: [];
@@ -74,6 +76,9 @@ const sourceInputId = useId();
 const problemId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
+const findButton = useTemplateRef("findButton");
+const installButton = useTemplateRef("installButton");
+const flow = useTemplateRef("flow");
 onMounted(() => repositoryInput.value?.focus());
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -132,6 +137,7 @@ async function findSkill() {
   if (busy.value || sourceInput.value.trim() === "") {
     return;
   }
+  const trigger = document.activeElement;
   state.value = { step: "fetching" };
   // These Targets start ticked. Any changed while the Skill is being found
   // are caught up with once the preview shows.
@@ -149,6 +155,16 @@ async function findSkill() {
     pickedSkillPaths.value =
       skill && isNewToLibrary(skill) ? [skill.source.path] : [];
     state.value = { step: "previewing", preview, enabledTargets };
+    await nextTick();
+    if (
+      visible &&
+      (trigger === repositoryInput.value || trigger === findButton.value) &&
+      document.activeElement === trigger
+    ) {
+      focusScreenHeading(
+        flow.value?.querySelector<HTMLElement>("h2, legend, h3") ?? null
+      );
+    }
   } catch (error) {
     state.value = {
       step: "entering-source",
@@ -166,6 +182,17 @@ async function findSkill() {
   }
 }
 
+function selectTarget(id: BuiltInTargetId, event: Event) {
+  const checkbox = event.target as HTMLInputElement;
+  if (busy.value) {
+    checkbox.checked = selectedTargetIds.value.includes(id);
+    return;
+  }
+  selectedTargetIds.value = checkbox.checked
+    ? [...selectedTargetIds.value, id]
+    : selectedTargetIds.value.filter((selected) => selected !== id);
+}
+
 // Only drop disabled Targets. A new Target is offered unticked, and a
 // selection made while the read was in flight still counts.
 const targetRefresh = useBackgroundRefresh(
@@ -177,6 +204,12 @@ const targetRefresh = useBackgroundRefresh(
       enabledTargets.some((target) => target.id === id)
     );
     state.value = { ...shown, enabledTargets };
+    void handOffLostFocus(flow.value, () => {
+      if (!visible) return;
+      if (installButton.value && !installButton.value.disabled)
+        installButton.value.focus();
+      else findButton.value?.focus();
+    });
   }
 );
 function focusHeading() {
@@ -299,7 +332,7 @@ async function resolveCollision(overwrite: boolean) {
 </script>
 
 <template>
-  <div class="add-skill">
+  <div ref="flow" class="add-skill">
     <header class="screen-header">
       <div>
         <h1 ref="heading">Add Skill</h1>
@@ -311,8 +344,8 @@ async function resolveCollision(overwrite: boolean) {
       <button
         type="button"
         class="secondary-button"
-        :disabled="busy"
-        @click="emit('cancel')"
+        :aria-disabled="busy || undefined"
+        @click="!busy && emit('cancel')"
       >
         Cancel
       </button>
@@ -331,12 +364,15 @@ async function resolveCollision(overwrite: boolean) {
           placeholder="https://github.com/owner/repo or owner/repo"
           autocomplete="off"
           spellcheck="false"
-          :disabled="busy"
+          :readonly="busy"
+          :aria-disabled="busy || undefined"
         />
         <button
+          ref="findButton"
           type="submit"
           class="secondary-button"
-          :disabled="busy || sourceInput.trim() === ''"
+          :disabled="sourceInput.trim() === ''"
+          :aria-disabled="busy || undefined"
         >
           <OutlineIcon name="search" />
           Find Skill
@@ -361,7 +397,7 @@ async function resolveCollision(overwrite: boolean) {
         <fieldset
           v-if="state.enabledTargets.length > 0"
           class="target-choice"
-          :disabled="busy"
+          :aria-disabled="busy || undefined"
         >
           <legend>Install into</legend>
           <label
@@ -370,9 +406,10 @@ async function resolveCollision(overwrite: boolean) {
             class="target-option"
           >
             <input
-              v-model="selectedTargetIds"
               type="checkbox"
-              :value="target.id"
+              :checked="selectedTargetIds.includes(target.id)"
+              :aria-disabled="busy || undefined"
+              @change="selectTarget(target.id, $event)"
             />
             {{ target.name }}
           </label>
@@ -386,7 +423,9 @@ async function resolveCollision(overwrite: boolean) {
           <button
             type="button"
             class="primary-button"
-            :disabled="busy || chosenSkills.length === 0"
+            ref="installButton"
+            :disabled="chosenSkills.length === 0"
+            :aria-disabled="busy || undefined"
             @click="install"
           >
             {{ state.step === "installing" ? "Installing…" : installLabel }}

@@ -45,8 +45,8 @@ const headingId = useId();
             type="button"
             class="secondary-button"
             :aria-label="`Open folder for ${skill.name} in ${skill.target.name}`"
-            :disabled="busy"
-            @click="emit('open', skill)"
+            :aria-disabled="busy || undefined"
+            @click="!busy && emit('open', skill)"
           >
             <OutlineIcon name="folder" />
             Open folder
@@ -55,8 +55,8 @@ const headingId = useId();
             type="button"
             class="secondary-button"
             :aria-label="`Remove ${skill.name} from ${skill.target.name}`"
-            :disabled="busy"
-            @click="emit('remove', skill)"
+            :aria-disabled="busy || undefined"
+            @click="!busy && emit('remove', skill)"
           >
             <OutlineIcon name="trash" />
             Remove

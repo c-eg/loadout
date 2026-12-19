@@ -57,10 +57,11 @@ const statuses = computed(() =>
   )
 );
 
-function onSwitchChange(target: Target, event: Event) {
+function onSwitchChange(target: Target, active: boolean, event: Event) {
   const targetSwitch = event.target as HTMLInputElement;
   const requestedActive = targetSwitch.checked;
-  targetSwitch.checked = !requestedActive;
+  targetSwitch.checked = active;
+  if (props.busy) return;
   emit("toggle", target, requestedActive);
 }
 </script>
@@ -99,8 +100,8 @@ function onSwitchChange(target: Target, event: Event) {
         type="button"
         class="secondary-button"
         :aria-label="`Update ${skill.name}`"
-        :disabled="busy || checking"
-        @click.stop="emit('update')"
+        :aria-disabled="busy || checking || undefined"
+        @click.stop="!busy && !checking && emit('update')"
       >
         <OutlineIcon name="update" /> Update
       </button>
@@ -132,8 +133,8 @@ function onSwitchChange(target: Target, event: Event) {
                 type="button"
                 class="secondary-button"
                 :aria-label="`Discard changes to ${skill.name} in ${target.name}`"
-                :disabled="busy"
-                @click="emit('discardChanges', target)"
+                :aria-disabled="busy || undefined"
+                @click="!busy && emit('discardChanges', target)"
               >
                 Discard changes
               </button>
@@ -141,8 +142,8 @@ function onSwitchChange(target: Target, event: Event) {
                 type="button"
                 class="secondary-button"
                 :aria-label="`Keep local copy of ${skill.name} in ${target.name}`"
-                :disabled="busy"
-                @click="emit('keepLocalCopy', target)"
+                :aria-disabled="busy || undefined"
+                @click="!busy && emit('keepLocalCopy', target)"
               >
                 Keep local copy
               </button>
@@ -152,8 +153,8 @@ function onSwitchChange(target: Target, event: Event) {
                 type="button"
                 class="secondary-button"
                 :aria-label="`Restore ${skill.name} in ${target.name}`"
-                :disabled="busy"
-                @click="emit('restore', target)"
+                :aria-disabled="busy || undefined"
+                @click="!busy && emit('restore', target)"
               >
                 Restore
               </button>
@@ -161,8 +162,8 @@ function onSwitchChange(target: Target, event: Event) {
                 type="button"
                 class="secondary-button"
                 :aria-label="`Turn off ${skill.name} in ${target.name}`"
-                :disabled="busy"
-                @click="emit('toggle', target, false)"
+                :aria-disabled="busy || undefined"
+                @click="!busy && emit('toggle', target, false)"
               >
                 Turn off
               </button>
@@ -207,7 +208,7 @@ function onSwitchChange(target: Target, event: Event) {
           <fieldset
             v-if="enabledTargets.length > 0"
             class="skill-targets"
-            :disabled="busy"
+            :aria-disabled="busy || undefined"
           >
             <legend class="skill-targets-legend">Active in</legend>
             <label
@@ -230,7 +231,8 @@ function onSwitchChange(target: Target, event: Event) {
                   isDrift(copy) ? badgePrefix + target.id : undefined
                 "
                 :checked="!!copy"
-                @change="onSwitchChange(target, $event)"
+                :aria-disabled="busy || undefined"
+                @change="onSwitchChange(target, !!copy, $event)"
               />
             </label>
           </fieldset>
@@ -246,8 +248,8 @@ function onSwitchChange(target: Target, event: Event) {
               type="button"
               class="remove-skill"
               :aria-label="`Remove from Library — ${skill.name}`"
-              :disabled="busy"
-              @click="emit('remove')"
+              :aria-disabled="busy || undefined"
+              @click="!busy && emit('remove')"
             >
               <OutlineIcon name="trash" />
               Remove from Library

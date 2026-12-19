@@ -28,6 +28,7 @@ function menuItems() {
 }
 
 async function openMenu(start: "first" | "last" = "first") {
+  if (disabled) return;
   open.value = true;
   await nextTick();
   menuItems()
@@ -75,7 +76,7 @@ function removeManagedSkills() {
       aria-haspopup="menu"
       :aria-expanded="open"
       :aria-controls="menuId"
-      :disabled="disabled"
+      :aria-disabled="disabled || undefined"
       @click="toggle"
       @keydown.down.prevent="openMenu()"
       @keydown.up.prevent="openMenu('last')"

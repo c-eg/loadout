@@ -5,7 +5,7 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetActionsMenu from "./TargetActionsMenu.vue";
 
-defineProps<{
+const props = defineProps<{
   title: string;
   targets: Target[];
   variant: "detected" | "undetected";
@@ -22,6 +22,7 @@ function onSwitchChange(target: Target, event: Event) {
   const targetSwitch = event.target as HTMLInputElement;
   const requestedEnabled = targetSwitch.checked;
   targetSwitch.checked = target.enabled;
+  if (props.busy) return;
   emit("toggle", target, requestedEnabled);
 }
 
@@ -81,7 +82,7 @@ const notePrefix = useId();
               type="checkbox"
               role="switch"
               :checked="target.enabled"
-              :disabled="busy"
+              :aria-disabled="busy || undefined"
               :aria-label="`Enable ${target.name}`"
               :aria-describedby="
                 target.sharedSkillsNote ? notePrefix + target.id : undefined

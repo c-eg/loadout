@@ -34,6 +34,7 @@ function reload() {
 defineExpose({ reload });
 
 async function save(settings: UpdateSettings, next: UpdateSettings) {
+  if (state.value.kind === "saving") return;
   state.value = { kind: "saving", settings };
   try {
     await bridge.setUpdateSettings(next);
@@ -69,7 +70,7 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
         Update check frequency
         <select
           :value="state.settings.frequency"
-          :disabled="state.kind === 'saving'"
+          :aria-disabled="state.kind === 'saving' || undefined"
           @change="changeFrequency(state.settings, $event)"
         >
           <option value="manual">Manual</option>
@@ -85,7 +86,7 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
             class="target-switch"
             role="switch"
             :checked="state.settings.autoApplyUpdates"
-            :disabled="state.kind === 'saving'"
+            :aria-disabled="state.kind === 'saving' || undefined"
             aria-describedby="auto-apply-help"
             @change="toggleAutoApply(state.settings, $event)"
           />

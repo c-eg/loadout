@@ -5,6 +5,7 @@ import {
   onUnmounted,
   shallowRef,
   useTemplateRef,
+  watch,
 } from "vue";
 import type {
   SetTargetEnabledOptions,
@@ -16,6 +17,7 @@ import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useBackgroundRefresh } from "../background-refresh";
+import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
@@ -49,6 +51,7 @@ const emit = defineEmits<{
 const bridge = useLoadoutBridge();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
+const targetsScreen = useTemplateRef("targetsScreen");
 const noFeedback: Feedback = { kind: "none" };
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -84,6 +87,11 @@ useDialogFocusRestoration(
 
 const shownTargets = computed(() =>
   state.value.view === "loaded" ? state.value.targets : []
+);
+watch(shownTargets, () =>
+  handOffLostFocus(targetsScreen.value, () => {
+    if (visible) focusHeading();
+  })
 );
 const detectedTargets = computed(() =>
   shownTargets.value.filter((target) => target.detected)
@@ -301,7 +309,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
 </script>
 
 <template>
-  <div v-show="visible" class="targets-screen">
+  <div v-show="visible" ref="targetsScreen" class="targets-screen">
     <header>
       <h1 ref="heading">Targets</h1>
       <p class="targets-intro">

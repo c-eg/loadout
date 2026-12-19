@@ -531,6 +531,7 @@ describe("Add Skill while Targets change", () => {
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();
+    screen.getByRole("checkbox", { name: "Cursor" }).focus();
     holding = true;
     await fireEvent.focus(window);
     await engine.setTargetEnabled("cursor", false);
@@ -546,6 +547,9 @@ describe("Add Skill while Targets change", () => {
         screen.queryByRole("checkbox", { name: "Cursor" })
       ).not.toBeInTheDocument()
     );
+    expect(
+      screen.getByRole("button", { name: "Add to Library" })
+    ).toHaveFocus();
   });
 });
 

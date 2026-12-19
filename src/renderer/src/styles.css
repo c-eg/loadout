@@ -84,6 +84,11 @@
   outline-offset: 2px;
 }
 
+/* A countdown already explains why the button is unavailable. */
+[aria-disabled="true"]:focus-visible:not(.check-countdown) {
+  outline-style: dashed;
+}
+
 body {
   margin: 0;
 }
@@ -882,15 +887,10 @@ h2 {
   cursor: pointer;
 }
 
-.target-menu-button:hover:not(:disabled),
+.target-menu-button:hover:not([aria-disabled="true"]),
 .target-menu-button[aria-expanded="true"] {
   background: var(--surface-hover);
   color: var(--text);
-}
-
-.target-menu-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .target-menu-list {
@@ -979,11 +979,6 @@ h2 {
 
 .target-switch:checked::after {
   transform: translateX(18px);
-}
-
-.target-switch:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .error-message {
@@ -1107,9 +1102,12 @@ h2 {
 }
 
 .toast .toast-action[aria-disabled="true"] {
-  opacity: 0.65;
   cursor: default;
   text-decoration: none;
+
+  &:not(:focus) {
+    opacity: 0.65;
+  }
 }
 
 .check-control {
@@ -1304,7 +1302,7 @@ h2 {
   color: var(--danger-text);
 }
 
-.primary-button:hover:not(:disabled) {
+.primary-button:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent-hover);
   background: var(--accent-hover);
 }
@@ -1319,10 +1317,26 @@ h2 {
 
 .primary-button:disabled,
 .secondary-button:disabled,
-.secondary-button[aria-disabled="true"],
 .danger-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Keep keyboard outlines at full contrast while controls are busy. */
+.primary-button[aria-disabled="true"],
+.secondary-button[aria-disabled="true"],
+.target-menu-button[aria-disabled="true"],
+.target-switch[aria-disabled="true"],
+.update-setting select[aria-disabled="true"],
+.text-input[aria-disabled="true"],
+.remove-skill[aria-disabled="true"],
+.target-option:has(input[aria-disabled="true"]),
+.skill-choice-label:has(input[aria-disabled="true"]) {
+  cursor: not-allowed;
+
+  &:not(:focus-within, .check-countdown) {
+    opacity: 0.55;
+  }
 }
 
 /* The cooldown still conveys the time until the next check. */
@@ -1780,9 +1794,7 @@ h2 {
   margin-left: auto;
 }
 
-.skill-targets:disabled .skill-target-option,
-.remove-skill:disabled {
-  opacity: 0.55;
+.skill-targets[aria-disabled="true"] .skill-target-option {
   cursor: not-allowed;
 }
 
@@ -1800,7 +1812,7 @@ h2 {
   font-size: 0.85rem;
 }
 
-.remove-skill:hover:not(:disabled) {
+.remove-skill:hover:not([aria-disabled="true"]) {
   color: var(--danger-text);
   background: var(--danger-surface);
 }

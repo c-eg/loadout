@@ -6,6 +6,7 @@ import {
   onUnmounted,
   shallowRef,
   useTemplateRef,
+  watch,
   watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
@@ -24,6 +25,7 @@ import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
+import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import AddSkillFlow from "./AddSkillFlow.vue";
@@ -84,7 +86,9 @@ const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const adding = computed(() => state.value.view === "adding");
 const heading = useTemplateRef("heading");
+const library = useTemplateRef("library");
 const addSkillFlow = useTemplateRef("addSkillFlow");
+const addButton = useTemplateRef("addButton");
 const managedList = useTemplateRef("managedList");
 const showAll = useTemplateRef("showAll");
 const waitTooltip = useTemplateRef("waitTooltip");
@@ -148,6 +152,14 @@ const errorMessage = computed(() => {
 const working = computed(
   () => state.value.view === "loaded" && state.value.activity.kind === "working"
 );
+// An error above the list can push a still-focused row action out of view.
+watch(errorMessage, async (message) => {
+  const focused = document.activeElement;
+  if (!message || !focused || !library.value?.contains(focused)) return;
+  await nextTick();
+  if (visible && document.activeElement === focused)
+    focused.scrollIntoView?.({ block: "nearest" });
+});
 const pendingChoice = computed(() =>
   visible &&
   state.value.view === "loaded" &&
@@ -155,10 +167,72 @@ const pendingChoice = computed(() =>
     ? state.value.activity.choice
     : undefined
 );
-useDialogFocusRestoration(
-  () => (state.value.view === "loaded" ? state.value.activity.kind : "idle"),
-  () => focusScreenHeading(heading.value)
+
+// Remember the next row before Vue detaches the old one. In an inspection
+// the list can also contain hidden rows from the user's original filters.
+function fallbackFor(focused: Element) {
+  const row = focused.closest<HTMLElement>(".skill-row");
+  const next = row?.nextElementSibling;
+  const section = row?.closest(".unmanaged-skills");
+  return () => {
+    if (!visible) return;
+    const destination = row?.isConnected ? row : next;
+    const action = destination?.querySelector<HTMLButtonElement>(
+      ".skill-disclosure, .unmanaged-actions button"
+    );
+    if (
+      action?.isConnected &&
+      destination instanceof HTMLElement &&
+      destination.style.display !== "none"
+    ) {
+      action.focus();
+      return;
+    }
+    if (
+      focused.matches('[role="switch"]') &&
+      managedList.value?.focusClearFilters()
+    )
+      return;
+    focusScreenHeading(
+      section?.isConnected ? section.querySelector("h2") : heading.value
+    );
+  };
+}
+
+// The dialog owns restoration while it is open. Capture its fallback before
+// the first question takes focus, including when more questions follow.
+let dialogFallback: (() => void) | undefined;
+function phase() {
+  return state.value.view === "loaded" ? state.value.activity.kind : "idle";
+}
+useDialogFocusRestoration(phase, () =>
+  dialogFallback ? dialogFallback() : focusScreenHeading(heading.value)
 );
+watch(phase, async (current, previous) => {
+  if (previous === "idle") {
+    const focused = document.activeElement;
+    if (focused && library.value?.contains(focused))
+      dialogFallback = fallbackFor(focused);
+  }
+  if (current === "idle") {
+    await nextTick();
+    dialogFallback = undefined;
+  }
+});
+
+// Read focus immediately before replacing the overview. A pending operation
+// can finish long after the user has moved to another control or screen.
+watch(state, (current, previous) => {
+  if (
+    previous.view !== "loaded" ||
+    (current.view !== "loaded" && current.view !== "failed")
+  )
+    return;
+  if (current.view === "loaded" && previous.overview === current.overview)
+    return;
+  const focused = document.activeElement;
+  if (focused) void handOffLostFocus(library.value, fallbackFor(focused));
+});
 
 function readOverview(): Promise<LibraryOverview> {
   return bridge.getLibraryOverview();
@@ -352,6 +426,7 @@ async function openSkillLink(skill: LibrarySkill, link: SkillLink) {
 }
 
 function updateSkills(skills: LibrarySkill[]) {
+  if (working.value || checking.value) return;
   const requests = skills
     .filter(hasAvailableUpdate)
     .map(({ name, update }) => ({
@@ -606,13 +681,13 @@ function removeUnmanagedSkill(skill: UnmanagedSkill) {
 }
 
 function startAdding() {
-  if (state.value.view !== "loaded") {
+  if (state.value.view !== "loaded" || state.value.activity.kind !== "idle") {
     return;
   }
   state.value = { view: "adding", overview: state.value.overview };
 }
 
-function cancelAdding() {
+async function cancelAdding() {
   if (state.value.view !== "adding") {
     return;
   }
@@ -622,6 +697,9 @@ function cancelAdding() {
     overview: state.value.overview,
     activity: { kind: "idle", feedback: noFeedback },
   };
+  await nextTick();
+  if (visible && document.activeElement === document.body)
+    addButton.value?.focus();
 }
 
 async function onSkillsAdded() {
@@ -629,6 +707,11 @@ async function onSkillsAdded() {
   // Reveal newly installed Skills even if they don't match the previous filters.
   managedList.value?.resetFilters();
   await loadLibrary();
+  // Land on the new Library before the shell tries to restore the control
+  // that was focused before inspecting affected Skills.
+  await nextTick();
+  if (visible && document.activeElement === document.body)
+    focusScreenHeading(heading.value);
   if (inspection.value) showAllSkills();
   emit("changed");
 }
@@ -641,7 +724,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
 </script>
 
 <template>
-  <div v-show="visible" class="library-screen">
+  <div v-show="visible" ref="library" class="library-screen">
     <AddSkillFlow
       v-if="state.view === 'adding'"
       :visible="visible"
@@ -677,8 +760,8 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
               type="button"
               class="secondary-button check-button"
               :class="{ 'check-countdown': wait.kind === 'waiting' }"
-              :disabled="working || !state.overview.skills.length"
-              :aria-disabled="checkUnavailable || undefined"
+              :disabled="!state.overview.skills.length"
+              :aria-disabled="working || checkUnavailable || undefined"
               :aria-describedby="
                 wait.kind === 'waiting' && wait.github
                   ? 'github-wait'
@@ -731,7 +814,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             v-if="availableUpdates.length"
             type="button"
             class="secondary-button"
-            :disabled="working || checking"
+            :aria-disabled="working || checking || undefined"
             @click="updateSkills(availableUpdates)"
           >
             <OutlineIcon name="update" />
@@ -739,9 +822,10 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           </button>
           <button
             v-if="state.overview.skills.length"
+            ref="addButton"
             type="button"
             class="primary-button"
-            :disabled="working"
+            :aria-disabled="working || undefined"
             @click="startAdding"
           >
             <OutlineIcon name="add" />
@@ -784,9 +868,10 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       <h2 id="empty-library-heading">Your Library is empty</h2>
       <p>Add a Skill from GitHub and choose which AI tools can use it.</p>
       <button
+        ref="addButton"
         type="button"
         class="primary-button"
-        :disabled="working"
+        :aria-disabled="working || undefined"
         @click="startAdding"
       >
         <OutlineIcon name="add" />
@@ -805,7 +890,6 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         v-if="'overview' in state && state.overview.skills.length > 0"
         v-show="state.view === 'loaded'"
         ref="managedList"
-        :busy="working"
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
