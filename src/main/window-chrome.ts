@@ -98,6 +98,21 @@ export function createLoadoutWindow(
   }
 
   refits.set(window, refit);
+  // On US keyboards = and + share a key. Handle both here and suppress
+  // the menu shortcut so a single key press never zooms twice.
+  contents.on("before-input-event", (event, input) => {
+    if (
+      input.type !== "keyDown" ||
+      (input.key !== "=" && input.key !== "+") ||
+      input.alt ||
+      input.isComposing ||
+      input.meta !== (platform === "darwin") ||
+      input.control !== (platform !== "darwin")
+    )
+      return;
+    event.preventDefault();
+    zoomIn(window);
+  });
   // Chromium can restore an earlier zoom level for the page.
   contents.on("did-finish-load", refit);
   nativeTheme.on("updated", refit);
@@ -105,12 +120,17 @@ export function createLoadoutWindow(
   return window;
 }
 
-function zoom(change: (level: number) => number) {
-  return (_item: unknown, window: BaseWindow | undefined) => {
-    if (!(window instanceof BrowserWindow)) return;
-    window.webContents.zoomLevel = change(window.webContents.zoomLevel);
-    refits.get(window)?.();
-  };
+function zoom(
+  window: BaseWindow | undefined,
+  change: (level: number) => number
+) {
+  if (!(window instanceof BrowserWindow)) return;
+  window.webContents.zoomLevel = change(window.webContents.zoomLevel);
+  refits.get(window)?.();
+}
+
+function zoomIn(window: BaseWindow | undefined) {
+  zoom(window, (level) => level + 0.5);
 }
 
 // Same steps and shortcuts as Electron's zoom roles, which can't tell Loadout
@@ -119,17 +139,17 @@ const zoomItems: MenuItemConstructorOptions[] = [
   {
     label: "Actual Size",
     accelerator: "CommandOrControl+0",
-    click: zoom(() => 0),
+    click: (_item, window) => zoom(window, () => 0),
   },
   {
     label: "Zoom In",
     accelerator: "CommandOrControl+Plus",
-    click: zoom((level) => level + 0.5),
+    click: (_item, window) => zoomIn(window),
   },
   {
     label: "Zoom Out",
     accelerator: "CommandOrControl+-",
-    click: zoom((level) => level - 0.5),
+    click: (_item, window) => zoom(window, (level) => level - 0.5),
   },
 ];
 

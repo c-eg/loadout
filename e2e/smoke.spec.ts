@@ -290,6 +290,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   await openLibrary(window);
   const source = window.getByRole("textbox", { name: "GitHub repository" });
   await window.getByRole("button", { name: "Add your first Skill" }).click();
+  await expect(window).toHaveTitle("Add Skill — Loadout");
   await source.fill("acme/pdf-tools");
   await source.press("ControlOrMeta+A");
   await source.pressSequentially("x");
@@ -354,6 +355,70 @@ test("captures the viewport and full scrolling page at different zoom levels", a
     const viewport = await capturePagePng(window, { fullPage: false });
     expectPngSize(viewport, size.viewportWidth, size.viewportHeight);
     expectPngSize(await capturePagePng(window), size.width, size.height);
+  }
+});
+
+test("reveals a non-draggable skip link on the first Tab, even at maximum zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const skip = window.getByRole("link", { name: "Skip to main content" });
+  const heading = window.getByRole("heading", { level: 1, name: "Library" });
+  for (const zoom of [1, 5]) {
+    if (zoom !== 1) {
+      await app.evaluate(({ BrowserWindow }, factor) => {
+        BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
+      }, zoom);
+      await window.reload();
+      await expect
+        .poll(() => window.evaluate(() => devicePixelRatio))
+        .toBe(zoom);
+    }
+    await heading.waitFor();
+    await expect(skip).not.toBeInViewport();
+    await window.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(skip).toHaveCSS("-webkit-app-region", "no-drag");
+    await skip.click({ trial: true });
+    await window.keyboard.press("Enter");
+    await expect(heading).toBeFocused();
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    expect(
+      await heading.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return (
+          el.getBoundingClientRect().bottom +
+            parseFloat(style.outlineOffset) +
+            parseFloat(style.outlineWidth) <=
+          innerHeight
+        );
+      })
+    ).toBe(true);
+    await expect(skip).not.toBeInViewport();
+  }
+});
+
+test("zooms in one step for both = and + on a US keyboard", async () => {
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
+  await window.getByRole("heading", { level: 1, name: "Library" }).waitFor();
+  const native = await app.browserWindow(window);
+  // Playwright's page.keyboard bypasses Electron's input and menu handling.
+  // Send the US equals key through WebContents, with and without Shift.
+  for (const shift of [false, true]) {
+    await native.evaluate((win, shifted) => {
+      const modifier = process.platform === "darwin" ? "meta" : "control";
+      for (const type of ["keyDown", "keyUp"] as const) {
+        win.webContents.sendInputEvent({
+          type,
+          keyCode: "=",
+          modifiers: shifted ? [modifier, "shift"] : [modifier],
+        });
+      }
+    }, shift);
+    await expect
+      .poll(() => native.evaluate((win) => win.webContents.zoomLevel))
+      .toBeCloseTo(shift ? 1 : 0.5);
   }
 });
 
@@ -446,7 +511,8 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     await menu.getByRole("button", { name: screenName }).click();
     await expect(
       window.getByRole("heading", { name: screenName, exact: true })
-    ).toBeVisible();
+    ).toBeFocused();
+    await expect(window).toHaveTitle(`${screenName} — Loadout`);
     await expect(menu).toBeHidden();
   }
 });
@@ -583,12 +649,24 @@ test("explains a long GitHub wait on hover and focus without widening the check 
   await expect(button).toContainText(/Check again in (60:00|59:\d\d)/);
   await expect(tip).toBeVisible();
   expect(await button.boundingBox()).toEqual(before);
-  await window.getByRole("searchbox").focus();
+  await window.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await expect(tip).toBeHidden();
+  const search = window.getByRole("searchbox");
+  await search.focus();
   await window.mouse.move(0, 0);
   await expect(tip).toBeHidden();
   await button.hover();
   await expect(tip).toBeVisible();
+  await window.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await expect(tip).toBeHidden();
+  await window.mouse.move(0, 0);
+  await button.hover();
+  await expect(tip).toBeVisible();
+  await window.mouse.move(0, 0);
   await button.focus();
+  await expect(tip).toBeVisible();
   for (const zoom of [1.5, 2, 3, 5]) {
     await app.evaluate(
       ({ BrowserWindow }, factor) =>

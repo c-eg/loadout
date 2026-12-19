@@ -8,6 +8,7 @@ import {
   useId,
   useTemplateRef,
   watch,
+  watchEffect,
 } from "vue";
 import { topBarHeight } from "../../shared/window-chrome";
 import { useModalOpen } from "./dialogs/modal-state";
@@ -93,6 +94,19 @@ const views = {
   targets: useTemplateRef<InstanceType<typeof TargetsScreen>>("targets"),
   settings: useTemplateRef("settings"),
 };
+watchEffect(() => {
+  const screen = screens.find(({ id }) => id === currentScreen.value)!;
+  const title =
+    screen.id === "library" && views.library.value?.adding
+      ? "Add Skill"
+      : screen.label;
+  document.title = `${title} — Loadout`;
+});
+
+function focusMain() {
+  views[currentScreen.value].value?.focusHeading();
+}
+
 const scrollPositions: Partial<Record<ScreenId, number>> = {};
 const attention = computed<Record<ScreenId, string>>(() => ({
   library: views.library.value?.attentionNote ?? "",
@@ -115,9 +129,10 @@ const {
   dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
 } = useDismissibleMenu(menuButton, menuList);
 
-function chooseFromMenu(id: ScreenId) {
-  closeMenu();
-  void show(id);
+async function chooseFromMenu(id: ScreenId) {
+  menuOpen.value = false;
+  await show(id);
+  focusMain();
 }
 
 // The menu can't tell whether the tabs fit again, so resizing closes it.
@@ -214,6 +229,9 @@ function refreshOther(changed: "library" | "targets") {
     :data-platform="platform"
     :style="{ '--top-bar-height': `${topBarHeight}px` }"
   >
+    <a class="skip-link" href="#main" @click.prevent="focusMain">
+      Skip to main content
+    </a>
     <header class="app-header">
       <button
         ref="home"
@@ -300,6 +318,7 @@ function refreshOther(changed: "library" | "targets") {
       </nav>
     </header>
     <main
+      id="main"
       ref="content"
       class="app-content"
       :data-screen="currentScreen"

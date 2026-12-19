@@ -779,6 +779,34 @@ describe("Library updates", () => {
     expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
   });
 
+  it("dismisses a GitHub wait on Escape and explains it again on fresh focus or hover", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.simulateRateLimit(3600);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await check(user);
+    const tip = await screen.findByRole("tooltip");
+    const button = screen.getByRole("button", { name: /^Check again at/ });
+    await user.keyboard("{Escape}");
+    expect(button).toHaveFocus();
+    expect(tip).not.toBeVisible();
+    expect(button).toHaveAccessibleDescription(/GitHub.*rate limit/i);
+    await user.tab();
+    await user.tab({ shift: true });
+    expect(button).toHaveFocus();
+    expect(tip).toBeVisible();
+
+    const search = screen.getByRole("searchbox");
+    await user.click(search);
+    await user.hover(button);
+    await user.keyboard("{Escape}");
+    expect(search).toHaveFocus();
+    expect(tip).not.toBeVisible();
+    await user.unhover(button);
+    await user.hover(button);
+    expect(tip).toBeVisible();
+  });
+
   it("explains a long anonymous wait and offers explicit Retry after signing in through Settings", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const { request } = sandbox.account;

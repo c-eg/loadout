@@ -6,6 +6,7 @@ import {
   onUnmounted,
   shallowRef,
   useTemplateRef,
+  watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
@@ -77,10 +78,25 @@ const emit = defineEmits<{
 const bridge = useLoadoutBridge();
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
+const adding = computed(() => state.value.view === "adding");
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
 const showAll = useTemplateRef("showAll");
+const waitTooltip = useTemplateRef("waitTooltip");
+const waitDismissed = shallowRef(false);
+
+// A pointer can be over the wait while focus is anywhere in the window.
+watchEffect((onCleanup) => {
+  if (!visible || !waitTooltip.value) return;
+  waitDismissed.value = false;
+  function dismissWait(event: KeyboardEvent) {
+    if (event.key === "Escape") waitDismissed.value = true;
+  }
+  document.addEventListener("keydown", dismissWait);
+  onCleanup(() => document.removeEventListener("keydown", dismissWait));
+});
+
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
@@ -224,7 +240,19 @@ function focusFilters() {
   if (managedList.value) managedList.value.focusSearch();
   else focusScreenHeading(heading.value);
 }
-defineExpose({ attentionNote, refresh, revisit, focusFilters, refreshWait });
+function focusHeading() {
+  if (addSkillFlow.value) addSkillFlow.value.focusHeading();
+  else if (!pendingChoice.value) focusScreenHeading(heading.value);
+}
+defineExpose({
+  adding,
+  attentionNote,
+  refresh,
+  revisit,
+  focusFilters,
+  focusHeading,
+  refreshWait,
+});
 
 function settle(feedback: Feedback) {
   if (state.value.view !== "loaded") {
@@ -613,7 +641,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           <div class="skeleton-control" />
         </div>
         <div v-else-if="state.view === 'loaded'" class="library-actions">
-          <div class="check-control">
+          <div
+            class="check-control"
+            @mouseenter="waitDismissed = false"
+            @focusin="waitDismissed = false"
+          >
             <!-- Native disabled blurs the control on keyboard activation. -->
             <button
               type="button"
@@ -655,6 +687,8 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             </button>
             <span
               v-if="wait.kind === 'waiting' && wait.github"
+              v-show="!waitDismissed"
+              ref="waitTooltip"
               role="tooltip"
               id="github-wait"
             >

@@ -17,6 +17,7 @@ import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
 const emit = defineEmits<{ accountChanged: [] }>();
+const heading = useTemplateRef("heading");
 const gitHubHeading = useTemplateRef("gitHubHeading");
 const bridge = useLoadoutBridge();
 const appearancePanel = useTemplateRef("appearancePanel");
@@ -83,7 +84,10 @@ function signInFromLibrary() {
   )
     start();
 }
-defineExpose({ revisit, signInFromLibrary });
+function focusHeading() {
+  focusScreenHeading(heading.value);
+}
+defineExpose({ revisit, signInFromLibrary, focusHeading });
 
 onMounted(() => {
   window.addEventListener("focus", refreshAccount);
@@ -155,7 +159,7 @@ function openGitHub() {
 <template>
   <div class="settings-screen">
     <div class="screen-header">
-      <h1>Settings</h1>
+      <h1 ref="heading">Settings</h1>
       <small class="app-version">Loadout v{{ version }}</small>
     </div>
     <AppearancePanel ref="appearancePanel" />

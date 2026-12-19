@@ -20,6 +20,7 @@ import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { focusScreenHeading } from "../screen-heading";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
 import { isNewToLibrary } from "./skill-source";
@@ -66,6 +67,7 @@ const pickedSkillPaths = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
+const heading = useTemplateRef("heading");
 onMounted(() => repositoryInput.value?.focus());
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -154,7 +156,10 @@ const targetRefresh = useBackgroundRefresh(
     state.value = { ...shown, enabledTargets };
   }
 );
-defineExpose({ refreshTargets: targetRefresh.request });
+function focusHeading() {
+  if (state.value.step !== "choosing") focusScreenHeading(heading.value);
+}
+defineExpose({ refreshTargets: targetRefresh.request, focusHeading });
 
 function showInstallProblem(
   preview: SourcePreview,
@@ -274,7 +279,7 @@ async function resolveCollision(overwrite: boolean) {
   <div class="add-skill">
     <header class="screen-header">
       <div>
-        <h1>Add Skill</h1>
+        <h1 ref="heading">Add Skill</h1>
         <p class="screen-intro">
           Paste a GitHub repository link or a folder on its default branch. For
           private repositories, sign in with GitHub in Settings.

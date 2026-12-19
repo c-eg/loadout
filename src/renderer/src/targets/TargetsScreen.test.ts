@@ -429,6 +429,42 @@ describe("Targets screen", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("wraps through all current Target actions and jumps to either end", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    await user.click(moreActionsFor("Cursor"));
+    const menu = screen.getByRole("menu");
+    const first = within(menu).getByRole("menuitem");
+    // Cleanup is the only action today. Add two choices to the open menu.
+    function addAction(label: string) {
+      const button = document.createElement("button");
+      button.setAttribute("role", "menuitem");
+      button.tabIndex = -1;
+      button.textContent = label;
+      menu.append(button);
+      return button;
+    }
+    const second = addAction("Second");
+    const last = addAction("Last");
+    await user.keyboard("{ArrowDown}");
+    expect(second).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(last).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(first).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(last).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(first).toHaveFocus();
+    last.remove();
+    await user.keyboard("{Escape}{ArrowUp}");
+    expect(second).toHaveFocus();
+    await user.keyboard("{Escape}{ArrowDown}");
+    expect(first).toHaveFocus();
+  });
+
   it("opens a row's ⋯ menu from the keyboard and closes it on Escape or a click elsewhere, returning focus to its button", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
