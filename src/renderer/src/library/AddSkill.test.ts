@@ -227,11 +227,16 @@ describe("Add Skill", () => {
       await screen.findByRole("heading", { name: "Library only", level: 2 })
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: "pdf-tools" })).toHaveFocus();
-    for (const name of ["Choose Targets", "Add to Library"]) {
-      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription(
-        "No Targets are enabled. This Skill won’t be installed in an AI tool yet."
-      );
-    }
+    const explanation =
+      "No Targets are enabled. This Skill won’t be installed in an AI tool yet.";
+    expect(
+      screen.getByRole("button", { name: "Choose Targets" })
+    ).toHaveAccessibleDescription(explanation);
+    expect(
+      screen.getByRole("button", { name: "Add to Library" })
+    ).toHaveAccessibleDescription(
+      `1 Skill selected · 0 Targets ${explanation}`
+    );
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
     expect(
@@ -775,18 +780,18 @@ describe("Add Skill from a multi-skill Source", () => {
     ]);
   });
 
-  it("groups same-named folders under one Skill heading and lets the user switch between them or uncheck both", async () => {
+  it("chooses or skips a folder independently for each competing Skill name", async () => {
     await sandbox.enableTargets("claude-code");
     sandbox.github.publish("acme/skills", {
       files: {
-        "stable/pdf-tools/SKILL.md": skillMarkdown(
-          "name: pdf-tools\ndescription: Stable PDF tools."
-        ),
+        "stable/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
         "experimental/pdf-tools/SKILL.md": skillMarkdown(
           "name: pdf-tools\ndescription: Experimental PDF tools."
         ),
         "experimental/pdf-tools/scripts/beta.py": "print('beta')",
-        "skills/release-notes/SKILL.md": releaseNotesSkill,
+        "draft/notes/SKILL.md": releaseNotesSkill,
+        "published/notes/SKILL.md": releaseNotesSkill,
+        "slides/SKILL.md": slidesFiles["SKILL.md"],
       },
     });
     const user = userEvent.setup();
@@ -794,49 +799,51 @@ describe("Add Skill from a multi-skill Source", () => {
 
     await findSkill(user, "acme/skills");
 
-    await screen.findByRole("group", { name: "Skills in acme/skills" });
-    const group = skillChoice("pdf-tools");
-    const folders = within(group).getByRole("list", {
-      name: "pdf-tools folders",
-    });
-    const note = "Found in 2 folders — choose at most one";
-    expect(within(group).getByText(note)).toBeVisible();
-    const stableCheckbox = within(folders).getByRole("checkbox", {
+    const pdf = await screen.findByRole("radiogroup", { name: "pdf-tools" });
+    const notes = screen.getByRole("radiogroup", { name: "release-notes" });
+    expect(pdf).toHaveAccessibleDescription(
+      "Choose one folder or skip this Skill"
+    );
+    const stable = within(pdf).getByRole("radio", {
       name: "stable/pdf-tools (pdf-tools)",
     });
-    const experimentalCheckbox = within(folders).getByRole("checkbox", {
+    const experimental = within(pdf).getByRole("radio", {
       name: "experimental/pdf-tools (pdf-tools)",
     });
-    expect(stableCheckbox).toHaveAccessibleDescription(note);
-    expect(experimentalCheckbox).toHaveAccessibleDescription(note);
-    expect(stableCheckbox).not.toBeChecked();
-    expect(experimentalCheckbox).not.toBeChecked();
-
-    await user.click(stableCheckbox);
-    expect(stableCheckbox).toBeChecked();
-    expect(experimentalCheckbox).not.toBeChecked();
-
-    await user.click(experimentalCheckbox);
-    expect(stableCheckbox).not.toBeChecked();
-    expect(experimentalCheckbox).toBeChecked();
-
-    await user.click(experimentalCheckbox);
-    expect(stableCheckbox).not.toBeChecked();
-    expect(experimentalCheckbox).not.toBeChecked();
+    const published = within(notes).getByRole("radio", {
+      name: "published/notes (release-notes)",
+    });
+    const slides = screen.getByRole("checkbox", { name: "slides" });
+    const skipPdf = within(pdf).getByRole("radio", { name: "Skip pdf-tools" });
+    const skipNotes = within(notes).getByRole("radio", {
+      name: "Skip release-notes",
+    });
+    expect(within(pdf).getByRole("note")).toHaveTextContent("scripts/beta.py");
+    expect(screen.getAllByRole("radio", { checked: false })).toHaveLength(6);
     expect(
       screen.getByRole("button", { name: "Install Skill" })
     ).toBeDisabled();
 
-    await user.click(experimentalCheckbox);
-    await user.click(
-      within(screen.getByRole("group", { name: /^Skills in / })).getByRole(
-        "checkbox",
-        { name: "release-notes" }
-      )
-    );
+    await user.click(stable);
+    await user.click(published);
+    await user.click(slides);
+    await user.click(experimental);
+    expect(stable).not.toBeChecked();
+    expect(experimental).toBeChecked();
+    await user.click(skipPdf);
+    expect(skipPdf).toBeChecked();
+    expect(experimental).not.toBeChecked();
+    expect(published).toBeChecked();
+    expect(slides).toBeChecked();
+
+    await user.click(experimental);
+    await user.click(skipNotes);
+    expect(published).not.toBeChecked();
+    expect(skipPdf).not.toBeChecked();
+    expect(experimental).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
-    for (const name of ["pdf-tools", "release-notes"]) {
+    for (const name of ["pdf-tools", "slides"]) {
       expect(await findActiveTargets(name)).toEqual(["Claude Code"]);
     }
     const installed = await findManagedSkillRow("pdf-tools");
@@ -846,6 +853,107 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(
       within(installed).getByText("experimental/pdf-tools")
     ).toBeInTheDocument();
+    expect(await filesIn(sandbox.skillsFolderOf("claude-code"))).toEqual({
+      "pdf-tools/SKILL.md": skillMarkdown(
+        "name: pdf-tools\ndescription: Experimental PDF tools."
+      ),
+      "pdf-tools/scripts/beta.py": "print('beta')",
+      "slides/SKILL.md": slidesFiles["SKILL.md"],
+    });
+  });
+
+  it("keeps the chosen folder and focus on a failed install, then allows retry", async () => {
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/collection", {
+      files: {
+        "beta/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "stable/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "stable/pdf-tools/reference/forms.md":
+          pdfToolsFiles["reference/forms.md"],
+      },
+    });
+    const user = userEvent.setup();
+    const pending = gate();
+    const engine = sandbox.launchEngine();
+    let fail = true;
+    renderLoadout({
+      ...engine,
+      async installSkills(requests) {
+        if (!fail) return engine.installSkills(requests);
+        await pending.waiting;
+        throw new Error("Folder unavailable");
+      },
+    });
+    await findSkill(user, "acme/collection");
+    const stable = await screen.findByRole("radio", { name: /^stable\// });
+    expect(stable).toHaveAccessibleDescription("Fill in and merge PDF forms.");
+    const files = screen.getByText("2 files");
+    expect(files).toHaveAccessibleName("2 files in stable/pdf-tools");
+    await user.click(files);
+    expect(screen.getByText("reference/forms.md")).toBeVisible();
+    await user.click(stable);
+    const install = screen.getByRole("button", { name: "Install Skill" });
+    await user.click(install);
+    expect(install).toHaveFocus();
+    expect(stable).toHaveAttribute("aria-disabled", "true");
+    pending.release();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Folder unavailable"
+    );
+    expect(install).toHaveFocus();
+    expect(stable).toBeChecked();
+    expect(screen.getByText("reference/forms.md")).toBeVisible();
+    fail = false;
+    await user.keyboard("{Enter}");
+    expect(await expandManagedSkillRow("pdf-tools")).toHaveTextContent(
+      "stable/pdf-tools"
+    );
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      pdfToolsFiles
+    );
+  });
+
+  it("summarises the selected Skills and Targets and announces each count change once", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/collection", {
+      files: {
+        "beta/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "stable/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "slides/SKILL.md": slidesFiles["SKILL.md"],
+      },
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/collection");
+    const main = within(screen.getByRole("main"));
+    const action = await main.findByRole("button", { name: "Install Skill" });
+    expect(politeRegion()).toHaveTextContent("Found 2 Skills in 3 folders.");
+    expect(action).toBeDisabled();
+    expect(action).toHaveAccessibleDescription("0 Skills selected · 2 Targets");
+    const messages = observeAnnouncements();
+    await user.click(main.getByRole("radio", { name: /^beta\// }));
+    await user.click(main.getByRole("radio", { name: /^stable\// }));
+    expect(action).toBeEnabled();
+    expect(action).toHaveAccessibleName("Install Skill");
+    await user.click(main.getByRole("checkbox", { name: "Cursor" }));
+    const slides = main.getByRole("checkbox", { name: "slides" });
+    await user.click(slides);
+    expect(action).toHaveAccessibleName("Install 2 Skills");
+    await user.click(main.getByRole("checkbox", { name: "Claude Code" }));
+    expect(action).toHaveAccessibleName("Add to Library");
+    expect(action).toBeEnabled();
+    await user.click(main.getByRole("radio", { name: "Skip pdf-tools" }));
+    await user.click(slides);
+    expect(action).toBeDisabled();
+    expect(main.getByText("0 Skills selected · 0 Targets")).toBeVisible();
+    expect(messages).toEqual([
+      "1 Skill selected · 2 Targets",
+      "1 Skill selected · 1 Target",
+      "2 Skills selected · 1 Target",
+      "2 Skills selected · 0 Targets",
+      "1 Skill selected · 0 Targets",
+      "0 Skills selected · 0 Targets",
+    ]);
   });
 
   it("shows Library statuses for each folder in a duplicate-name group when one folder is already installed", async () => {
@@ -871,9 +979,8 @@ describe("Add Skill from a multi-skill Source", () => {
 
     await screen.findByRole("group", { name: /^Skills in / });
     const group = skillChoice("pdf-tools");
-    expect(
-      within(group).queryByText(/choose at most one/)
-    ).not.toBeInTheDocument();
+    expect(within(group).queryByRole("radiogroup")).not.toBeInTheDocument();
+    expect(within(group).queryByText("Skip pdf-tools")).not.toBeInTheDocument();
     const stable = within(group).getByRole("listitem", {
       name: "stable/pdf-tools",
     });

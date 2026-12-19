@@ -1806,6 +1806,10 @@ h2 {
     scroll-margin-top: 48px;
   }
 
+  .no-targets-note + .form-actions {
+    padding-inline: 20px;
+  }
+
   .no-targets-note + .form-actions button {
     width: 100%;
     scroll-margin-block: 8px;
@@ -2590,11 +2594,18 @@ h2 {
   border-top: 1px solid var(--border);
 }
 
-.skill-choice-label {
+.skill-choice-label,
+.target-option {
   display: flex;
+  min-height: 24px;
   align-items: center;
   gap: 10px;
   cursor: pointer;
+}
+
+.skill-choice .skill-folder {
+  white-space: normal;
+  overflow: visible;
 }
 
 .skill-choice-label:has(input:disabled) {
@@ -2608,6 +2619,7 @@ h2 {
 .skill-group-header {
   display: flex;
   flex-wrap: wrap;
+  justify-content: space-between;
   align-items: baseline;
   gap: 6px 10px;
 }
@@ -2628,10 +2640,84 @@ h2 {
 }
 
 .skill-variant {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr) fit-content(30%);
+  align-items: center;
+  gap: 6px 16px;
   padding: 12px 14px;
+  font-size: 0.9rem;
+}
+
+.skill-variant .skill-folder {
+  color: var(--text);
+}
+
+.skill-variant input[type="radio"] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  scroll-margin-block: 22px;
+}
+
+.skill-variant .skill-files {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.skill-variant:has(.skill-files[open]) {
+  align-items: start;
+}
+
+.skill-variant :is(.safety-notice, .in-library-note, .name-conflict-note) {
+  grid-column: 1 / -1;
+}
+
+.skill-variant:has(input:checked) {
+  background: var(--accent-soft);
+  border-inline-start: 3px solid var(--accent);
+  padding-inline-start: 11px;
+}
+
+.skill-variant:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .skill-variant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Arrow keys scroll the radio into view. Allow for the details below it. */
+  .skill-variant input[type="radio"] {
+    scroll-margin-block-end: min(6rem, 35vh);
+  }
+
+  .skill-files summary {
+    scroll-margin-block-end: min(5rem, 30vh);
+  }
+
+  .skill-variant :is(.skill-description, .skill-files) {
+    grid-area: auto;
+    margin-inline-start: 34px;
+  }
+}
+
+@media (max-width: 400px) {
+  .skill-choice,
+  .skill-variant {
+    padding-inline: 7px;
+  }
+
+  .skill-variant:has(input:checked) {
+    padding-inline-start: 4px;
+  }
+}
+
+@media (max-width: 300px) {
+  .skill-variant :is(.skill-description, .skill-files) {
+    margin-inline-start: 0;
+  }
 }
 
 .skill-variant + .skill-variant {
@@ -2686,13 +2772,6 @@ h2 {
   color: var(--text-muted);
 }
 
-.target-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-}
-
 .no-targets-note {
   padding: 16px 20px;
 }
@@ -2703,8 +2782,15 @@ h2 {
 
 .form-actions {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  font-weight: 600;
 }
 
 .dialog::backdrop {

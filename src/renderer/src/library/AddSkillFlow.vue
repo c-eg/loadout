@@ -73,14 +73,17 @@ const emit = defineEmits<{
 
 const bridge = useLoadoutBridge();
 const announcePreview = useAnnouncement();
+const announceSelection = useAnnouncement();
 const fetching = "Looking for Skills…";
 const sourceInput = ref("");
 const selectedTargetIds = ref<BuiltInTargetId[]>([]);
-const pickedSkillPaths = ref<string[]>([]);
+// A missing name is undecided, null is an explicit Skip, and "" is the root.
+const folderChoices = shallowRef(new Map<string, string | null>());
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
 const problemId = useId();
 const libraryOnlyId = useId();
+const summaryId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 const findButton = useTemplateRef("findButton");
@@ -107,8 +110,8 @@ const installableSkills = computed(
   () => shownPreview.value?.skills.filter(isNewToLibrary) ?? []
 );
 const chosenSkills = computed(() =>
-  installableSkills.value.filter((skill) =>
-    pickedSkillPaths.value.includes(skill.source.path)
+  installableSkills.value.filter(
+    (skill) => folderChoices.value.get(skill.name) === skill.source.path
   )
 );
 const busy = computed(
@@ -140,6 +143,18 @@ const installLabel = computed(() => {
   const count = chosenSkills.value.length;
   return count > 1 ? `Install ${count} Skills` : "Install Skill";
 });
+const selectionSummary = computed(() => {
+  const skills = chosenSkills.value.length;
+  const targets = selectedTargetIds.value.length;
+  return `${skills} ${skills === 1 ? "Skill" : "Skills"} selected · ${targets} ${targets === 1 ? "Target" : "Targets"}`;
+});
+watch(
+  () => (visible && shownPreview.value ? selectionSummary.value : undefined),
+  (summary, previous) => {
+    // The initial preview already announces the results of the lookup.
+    announceSelection(previous ? summary : undefined);
+  }
+);
 
 async function findSkill() {
   if (busy.value || sourceInput.value.trim() === "") {
@@ -162,15 +177,18 @@ async function findSkill() {
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets.map((target) => target.id);
-    pickedSkillPaths.value =
-      skill && isNewToLibrary(skill) ? [skill.source.path] : [];
+    folderChoices.value = new Map(
+      skill && isNewToLibrary(skill) ? [[skill.name, skill.source.path]] : []
+    );
     state.value = { step: "previewing", preview, enabledTargets };
-    const count = preview.skills.length;
+    const count = new Set(preview.skills.map(({ name }) => name)).size;
+    const folders = preview.skills.length;
     const rejected = preview.rejectedFolders.length;
     const libraryOnly =
       !enabledTargets.length && installableSkills.value.length > 0;
     announcePreview(
-      `Found ${count} ${count === 1 ? "Skill" : "Skills"}.` +
+      `Found ${count} ${count === 1 ? "Skill" : "Skills"}` +
+        (folders > count ? ` in ${folders} folders.` : ".") +
         (rejected
           ? ` ${rejected} ${rejected === 1 ? "folder" : "folders"} rejected.`
           : "") +
@@ -429,7 +447,7 @@ async function resolveCollision(overwrite: boolean) {
       <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />
       <SkillPicker
         v-else
-        v-model="pickedSkillPaths"
+        v-model="folderChoices"
         :preview="state.preview"
         :disabled="busy"
       />
@@ -475,12 +493,15 @@ async function resolveCollision(overwrite: boolean) {
           </button>
         </div>
         <div class="form-actions">
+          <span :id="summaryId">{{ selectionSummary }}</span>
           <button
             type="button"
             class="primary-button"
             ref="installButton"
             :aria-describedby="
-              state.enabledTargets.length ? undefined : libraryOnlyId
+              state.enabledTargets.length
+                ? summaryId
+                : `${summaryId} ${libraryOnlyId}`
             "
             :disabled="chosenSkills.length === 0"
             :aria-disabled="busy || undefined"

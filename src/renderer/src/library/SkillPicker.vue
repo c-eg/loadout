@@ -14,7 +14,7 @@ type SkillChoiceEntry =
       kind: "group";
       name: string;
       skills: SkillPreview[];
-      installableCount: number;
+      competing: boolean;
     };
 
 const props = defineProps<{
@@ -22,10 +22,12 @@ const props = defineProps<{
   disabled: boolean;
 }>();
 
-const pickedSkillPaths = defineModel<string[]>({ required: true });
+const folderChoices = defineModel<Map<string, string | null>>({
+  required: true,
+});
 
 const rejectedHeadingId = useId();
-const notePrefix = `${useId()}-note-`;
+const groupPrefix = `${useId()}-group-`;
 
 const entries = computed<SkillChoiceEntry[]>(() => {
   const byName = new Map<string, SkillPreview[]>();
@@ -46,38 +48,19 @@ const entries = computed<SkillChoiceEntry[]>(() => {
       kind: "group",
       name,
       skills,
-      installableCount: skills.filter(isNewToLibrary).length,
+      competing: skills.filter(isNewToLibrary).length > 1,
     };
   });
 });
 
-function isPicked(skill: SkillPreview): boolean {
-  return pickedSkillPaths.value.includes(skill.source.path);
+function choose(name: string, path: string | null) {
+  if (props.disabled) return;
+  folderChoices.value = new Map(folderChoices.value).set(name, path);
 }
 
-function toggleSkill(skill: SkillPreview, event: Event) {
-  if (props.disabled || !isNewToLibrary(skill)) {
-    (event.target as HTMLInputElement).checked = isPicked(skill);
-    return;
-  }
-  const { path } = skill.source;
-  if (pickedSkillPaths.value.includes(path)) {
-    pickedSkillPaths.value = pickedSkillPaths.value.filter(
-      (pickedPath) => pickedPath !== path
-    );
-    return;
-  }
-  const sameNamePaths = new Set(
-    props.preview.skills
-      .filter((candidate) => candidate.name === skill.name)
-      .map((candidate) => candidate.source.path)
-  );
-  pickedSkillPaths.value = [
-    ...pickedSkillPaths.value.filter(
-      (pickedPath) => !sameNamePaths.has(pickedPath)
-    ),
-    path,
-  ];
+function selectFolder(skill: SkillPreview, event: Event) {
+  const input = event.target as HTMLInputElement;
+  choose(skill.name, input.checked ? skill.source.path : null);
 }
 </script>
 
@@ -110,10 +93,13 @@ function toggleSkill(skill: SkillPreview, event: Event) {
           <label class="skill-choice-label">
             <input
               type="checkbox"
-              :checked="isPicked(entry.skill)"
+              :checked="
+                folderChoices.get(entry.skill.name) === entry.skill.source.path
+              "
               :disabled="!isNewToLibrary(entry.skill)"
               :aria-disabled="disabled || undefined"
-              @change="toggleSkill(entry.skill, $event)"
+              @click="disabled && $event.preventDefault()"
+              @change="selectFolder(entry.skill, $event)"
             />
             <span class="skill-name">{{ entry.skill.name }}</span>
           </label>
@@ -123,37 +109,67 @@ function toggleSkill(skill: SkillPreview, event: Event) {
           <div class="skill-group-header">
             <span class="skill-name">{{ entry.name }}</span>
             <span
-              v-if="entry.installableCount > 1"
-              :id="notePrefix + index"
+              v-if="entry.competing"
+              :id="groupPrefix + index"
               class="skill-group-note"
             >
-              Found in {{ entry.skills.length }} folders — choose at most one
+              Choose one folder or skip this Skill
             </span>
           </div>
-          <ul class="skill-variants" :aria-label="`${entry.name} folders`">
-            <li
-              v-for="skill in entry.skills"
-              :key="skill.source.path"
-              class="skill-variant"
-              :aria-label="skill.source.path"
-            >
-              <label class="skill-choice-label">
-                <input
-                  type="checkbox"
-                  :aria-label="`${skill.source.path} (${entry.name})`"
-                  :aria-describedby="
-                    entry.installableCount > 1 ? notePrefix + index : undefined
-                  "
-                  :checked="isPicked(skill)"
-                  :disabled="!isNewToLibrary(skill)"
-                  :aria-disabled="disabled || undefined"
-                  @change="toggleSkill(skill, $event)"
+          <div
+            :role="entry.competing ? 'radiogroup' : undefined"
+            :aria-label="entry.competing ? entry.name : undefined"
+            :aria-describedby="
+              entry.competing ? groupPrefix + index : undefined
+            "
+          >
+            <ul class="skill-variants" :aria-label="`${entry.name} folders`">
+              <li
+                v-for="(skill, folder) in entry.skills"
+                :key="skill.source.path"
+                class="skill-variant"
+                :aria-label="skill.source.path"
+              >
+                <label class="skill-choice-label">
+                  <input
+                    :type="entry.competing ? 'radio' : 'checkbox'"
+                    :name="groupPrefix + index"
+                    :aria-label="`${skill.source.path} (${entry.name})`"
+                    :aria-describedby="
+                      entry.competing
+                        ? `${groupPrefix}${index}-${folder}`
+                        : undefined
+                    "
+                    :checked="
+                      folderChoices.get(entry.name) === skill.source.path
+                    "
+                    :disabled="!isNewToLibrary(skill)"
+                    :aria-disabled="disabled || undefined"
+                    @click="disabled && $event.preventDefault()"
+                    @change="selectFolder(skill, $event)"
+                  />
+                  <code class="skill-folder">{{ skill.source.path }}</code>
+                </label>
+                <SkillChoiceDetails
+                  :skill="skill"
+                  :description-id="`${groupPrefix}${index}-${folder}`"
                 />
-                <code class="skill-folder">{{ skill.source.path }}</code>
-              </label>
-              <SkillChoiceDetails :skill="skill" />
-            </li>
-          </ul>
+              </li>
+              <li v-if="entry.competing" class="skill-variant">
+                <label class="skill-choice-label">
+                  <input
+                    type="radio"
+                    :name="groupPrefix + index"
+                    :checked="folderChoices.get(entry.name) === null"
+                    :aria-disabled="disabled || undefined"
+                    @click="disabled && $event.preventDefault()"
+                    @change="choose(entry.name, null)"
+                  />
+                  Skip {{ entry.name }}
+                </label>
+              </li>
+            </ul>
+          </div>
         </li>
       </template>
     </ul>
