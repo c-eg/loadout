@@ -23,6 +23,11 @@ import {
 } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
 import {
+  observeAnnouncements,
+  politeRegion,
+  waitForAnnouncer,
+} from "../testing/announcements";
+import {
   expandManagedSkillRow,
   expectToast,
   findDismissNotification,
@@ -128,6 +133,72 @@ async function interruptMixedCheck() {
 describe("Library updates", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("defers feedback through a confirmation and drops obsolete progress and deadlines", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const pending = renderWithDelayedCheckResult();
+    const user = userEvent.setup();
+    const row = await expandManagedSkillRow("pdf-tools");
+    const messages = observeAnnouncements();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Check for Updates" })
+    );
+    await fireEvent.click(
+      within(row).getByRole("button", { name: /^Remove from Library/ })
+    );
+    const dialog = screen.getByRole("alertdialog");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(screen.getByRole("button", { name: "Checking…" })).toBeVisible();
+    expect(messages).toEqual([]);
+    pending.release();
+    await vi.waitFor(() =>
+      expect(screen.getByText(/^Check again in /)).toBeVisible()
+    );
+    expect(messages).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(
+      screen.getByRole("button", { name: "Check for Updates" })
+    ).toBeVisible();
+    expect(messages).toEqual([]);
+    vi.useRealTimers();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "All Skills are up to date."
+    );
+    await waitForAnnouncer();
+    expect(messages).toEqual(["Check for Updates is available again."]);
+  });
+
+  it("keeps update progress inline and speaks it only in the shell", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    const pending = gate();
+    renderLoadout({
+      ...engine,
+      async updateSkills(requests) {
+        await pending.waiting;
+        return engine.updateSkills(requests);
+      },
+    });
+    const button = await screen.findByRole("button", { name: "Update All" });
+    const messages = observeAnnouncements();
+    await fireEvent.click(button);
+    const progress = within(screen.getByRole("main")).getByText(
+      "Updating Skills…"
+    );
+    expect(progress).toBeVisible();
+    expect(progress).not.toHaveAttribute("role");
+    await waitFor(() =>
+      expect(politeRegion()).toHaveTextContent("Updating Skills…")
+    );
+    pending.release();
+    await waitFor(() => expect(progress).not.toBeInTheDocument());
+    expect(politeRegion().textContent).toBe("");
+    expect(messages).toEqual(["Updating Skills…"]);
   });
 
   it("retires an applied update from a warning while keeping the affected Skill inspectable", async () => {
@@ -525,6 +596,8 @@ describe("Library updates", () => {
     const button = await screen.findByRole("button", {
       name: "Check for Updates",
     });
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     await fireEvent.click(button);
     await screen.findByRole("status");
@@ -532,8 +605,9 @@ describe("Library updates", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAccessibleName(/^Check again at /);
     const announcement = within(button).getByText(/^Check again at /);
-    expect(announcement).toHaveAttribute("aria-live", "polite");
+    expect(button.querySelector("[aria-live]")).toBeNull();
     const spoken = announcement.textContent!;
+    expect(messages).toEqual([spoken]);
     const requests = sandbox.github.branchRequests.length;
     await vi.advanceTimersByTimeAsync(1000);
     expect(button).toHaveTextContent("Check again in 0:59");
@@ -544,6 +618,7 @@ describe("Library updates", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(button).toHaveAccessibleName("Check for Updates");
     expect(button).not.toHaveAttribute("aria-disabled");
+    expect(messages).toEqual([spoken, "Check for Updates is available again."]);
     expect(sandbox.github.branchRequests).toHaveLength(requests);
   });
 
@@ -553,8 +628,10 @@ describe("Library updates", () => {
     const engine = sandbox.launchEngine();
     const first = renderLoadout(engine);
     await findManagedSkillRow("pdf-tools");
+    const messages = observeAnnouncements();
     first.finishScheduledCheck(await scheduledResult(engine));
     expect(await screen.findByText("Check again in 1:00")).toBeVisible();
+    expect(messages).toEqual([]);
     const requests = sandbox.github.branchRequests.length;
     first.unmount();
     vi.setSystemTime(Date.now() + 30_000);
@@ -744,6 +821,7 @@ describe("Library updates", () => {
       await screen.findByRole("switch", { name: "Enable Cursor" })
     );
     await screen.findByRole("alertdialog");
+    const messages = observeAnnouncements();
     held.release();
     await row.findByText("Source unavailable");
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
@@ -757,6 +835,7 @@ describe("Library updates", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+    expect(messages).toEqual([]);
   });
 
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {
@@ -879,11 +958,13 @@ describe("Library updates", () => {
       /internet connection.*Checked 0 of 1 Skill.*retry at 11:30:00/i
     );
     const retry = await screen.findByRole("button", { name: "Retry" });
+    const messages = observeAnnouncements();
     await returnAfter(9999);
     expect(retry).toHaveAttribute("aria-disabled", "true");
     await returnAfter(1);
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
     expect(alert).toHaveTextContent(/you can retry now/i);
+    expect(messages).toEqual([]);
     expect(attempts).toBe(1);
     retry.focus();
     await userEvent.setup().keyboard("{Enter}");
@@ -902,6 +983,50 @@ describe("Library updates", () => {
     expect(await screen.findByText("Check again in 1:00")).toBeVisible();
     expect(attempts).toBe(3);
     expect(await findDismissNotification()).toHaveFocus();
+  });
+
+  it("announces the end of a manual wait if the retry toast was dismissed", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    disconnectGitHub(sandbox);
+    vi.useFakeTimers({
+      toFake: ["Date", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    renderLoadout(sandbox.launchEngine());
+    const user = userEvent.setup();
+    await check(user);
+    await screen.findByRole("alert");
+    await user.click(
+      screen.getByRole("button", { name: /^Dismiss notification/ })
+    );
+    await vi.advanceTimersByTimeAsync(40);
+    const messages = observeAnnouncements();
+    await returnAfter(10_000);
+    expect(messages).toEqual(["Check for Updates is available again."]);
+  });
+
+  it("does not announce availability if the Library emptied during cooldown", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    renderLoadout(sandbox.launchEngine());
+    const user = userEvent.setup();
+    const row = await expandManagedSkillRow("pdf-tools");
+    await check(user);
+    await screen.findByRole("status");
+    await user.click(
+      within(row).getByRole("button", { name: /^Remove from Library/ })
+    );
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Remove from Library",
+      })
+    );
+    await screen.findByText("Your Library is empty");
+    const messages = observeAnnouncements();
+    await returnAfter(60_000);
+    expect(
+      screen.getByRole("button", { name: "Check for Updates" })
+    ).toBeDisabled();
+    expect(messages).toEqual([]);
   });
 
   it("restores a manual interruption across restart without retrying on expiry, dismissal or focus", async () => {
@@ -1444,11 +1569,11 @@ describe("Library updates", () => {
     const request = vi.fn<typeof engine.checkForUpdates>(
       engine.checkForUpdates
     );
+    vi.useFakeTimers();
     renderLoadout({ ...engine, checkForUpdates: request });
     const button = await screen.findByRole("button", {
       name: "Check for Updates",
     });
-    vi.useFakeTimers();
     await fireEvent.click(button);
     expect(button).toHaveAttribute("aria-disabled", "true");
     button.click();
@@ -1458,6 +1583,7 @@ describe("Library updates", () => {
     expect(screen.queryByText(/Checking for updates/)).toBeNull();
     await vi.advanceTimersByTimeAsync(1);
     expect(button).toHaveAccessibleName("Checking…");
+    expect(politeRegion()).toHaveTextContent("Checking for updates…");
     vi.useRealTimers();
     await branch.started;
     await expandManagedSkillRow("pdf-tools");
@@ -1522,6 +1648,26 @@ describe("Library updates", () => {
       ).toHaveLength(autoApplyUpdates ? 0 : 1);
     }
   );
+
+  it("stays silent when a scheduled check resolves the last inspected failure", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const user = userEvent.setup();
+    await check(user);
+    await user.click(
+      await screen.findByRole("button", { name: "View affected Skills" })
+    );
+    const showAll = screen.getByRole("button", { name: "Show all Skills" });
+    const messages = observeAnnouncements();
+    sandbox.github.publish(repository, { files: pdfToolsFiles });
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    await waitFor(() => expect(showAll).not.toBeInTheDocument());
+    expect(messages).toEqual([]);
+  });
 
   it("updates a warning after partial scheduled recovery and clears it after removal behind a dialog", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);

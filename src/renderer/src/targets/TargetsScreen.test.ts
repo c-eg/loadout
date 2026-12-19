@@ -11,6 +11,7 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { expectToast, waitForSwitch } from "../testing/loadout-queries";
+import { observeAnnouncements } from "../testing/announcements";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -25,8 +26,9 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   await vi.waitFor(
     () =>
       expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument(),
+        screen.queryByRole("region", { name: "Detected on this computer" }) ??
+          screen.queryByRole("alert")
+      ).toBeInTheDocument(),
     { timeout: 3000 }
   );
   return rendered;
@@ -299,6 +301,7 @@ describe("Targets screen", () => {
     );
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Claude Code holds 2 Managed Skills");
+    const messages = observeAnnouncements();
     await user.click(
       within(dialog).getByRole("button", {
         name: "Disable Target & clean up managed skills",
@@ -309,6 +312,7 @@ describe("Targets screen", () => {
       "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
     );
     await waitForSwitch("Enable Claude Code", "off");
+    expect(messages).toEqual([]);
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
     ).toEqual(["notes", "slides"]);

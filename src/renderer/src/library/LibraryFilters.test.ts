@@ -16,6 +16,11 @@ import {
   findManagedSkillRow,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import {
+  observeAnnouncements,
+  politeRegion,
+  waitForAnnouncer,
+} from "../testing/announcements";
 
 const sandbox = useCoreSandbox();
 
@@ -55,6 +60,119 @@ async function warnAboutSlides() {
 }
 
 describe("Library filters", () => {
+  it("filters immediately but announces once after each pause in typing, even for equal counts", async () => {
+    await installPair();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    await fireEvent.update(search, "p");
+    expect(button("All 2")).toBeVisible();
+    await vi.advanceTimersByTimeAsync(200);
+    await fireEvent.update(search, "pd");
+    expect(button("All 1")).toBeVisible();
+    await vi.advanceTimersByTimeAsync(299);
+    expect(messages).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(messages).toEqual(["1 Skill shown."]);
+
+    await fireEvent.update(search, "pdf");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages).toEqual(["1 Skill shown.", "1 Skill shown."]);
+    await fireEvent.update(search, "pdfx");
+    expect(screen.getByText("No Skills match your filters.")).toBeVisible();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages.at(-1)).toBe("No matching Skills.");
+  });
+
+  it("announces Target, status and clear actions immediately instead of a pending search count", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/documents", pdfToolsFiles, ["cursor"]);
+    await sandbox.installSkill("studio/presentations", slidesFiles, []);
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await fireEvent.update(search, "pdf");
+    await fireEvent.click(button("Clear search"));
+    expect(messages).toEqual(["2 Skills shown."]);
+    await fireEvent.update(search, "p");
+    await fireEvent.update(
+      screen.getByRole("combobox", { name: "Filter by Target" }),
+      "cursor"
+    );
+    expect(messages.at(-1)).toBe("1 Skill shown.");
+    await fireEvent.update(search, "pdf");
+    await fireEvent.click(button("Needs attention 0"));
+    expect(messages.at(-1)).toBe("No matching Skills.");
+    await fireEvent.click(button("Clear filters"));
+    expect(messages.at(-1)).toBe("2 Skills shown.");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages).toEqual([
+      "2 Skills shown.",
+      "1 Skill shown.",
+      "No matching Skills.",
+      "2 Skills shown.",
+    ]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("reads the latest result count after a confirmation delays speech", async () => {
+    await installPair();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+      ],
+    });
+    await fireEvent.update(search, "p");
+    expect(button("All 2")).toBeVisible();
+    await fireEvent.click(button("Expand pdf-tools"));
+    await fireEvent.click(button("Remove from Library — pdf-tools"));
+    const dialog = screen.getByRole("alertdialog");
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages).toEqual([]);
+    await fireEvent.click(
+      within(dialog).getByRole("button", { name: "Remove from Library" })
+    );
+    await screen.findByRole("button", { name: "All 1" });
+    await vi.advanceTimersByTimeAsync(40);
+    expect(messages).toEqual(["1 Skill shown."]);
+  });
+
+  it("drops pending search counts on navigation, Add Skill and inspection", async () => {
+    await warnAboutSlides();
+    const search = screen.getByRole("searchbox");
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await fireEvent.update(search, "p");
+    await fireEvent.click(button("Targets"));
+    await fireEvent.click(button("Library"));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages).toEqual([]);
+
+    await fireEvent.update(search, "pd");
+    await fireEvent.click(button("Add Skill"));
+    await fireEvent.click(button("Cancel"));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages).toEqual([]);
+
+    await fireEvent.update(search, "pdf");
+    await fireEvent.click(button("View affected Skills"));
+    await vi.advanceTimersByTimeAsync(300);
+    expect(messages).toEqual(["Showing 1 affected Skill."]);
+  });
+
   it("inspects only the failed folder by keyboard and returns to a filtered Library", async () => {
     await installWithMixedDrift(sandbox);
     const engine = sandbox.launchEngine();
@@ -91,11 +209,13 @@ describe("Library filters", () => {
     expect(inspect).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(button("Show all Skills")).toHaveFocus();
+    expect(politeRegion()).toHaveTextContent("Showing 1 affected Skill.");
     expect(main.scrollTop).toBe(0);
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByRole("listitem", { name: "slides" })).toBeVisible();
     expect(screen.getByText(/no folder at slides/)).toBeVisible();
     await user.keyboard("{Enter}");
+    expect(politeRegion()).toHaveTextContent("Returned to the Library.");
     expect(search).toHaveValue("pdf");
     expect(target).toHaveDisplayValue("Cursor");
     expect(button("Needs attention 1")).toHaveAttribute("aria-pressed", "true");

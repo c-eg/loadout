@@ -17,6 +17,8 @@ import {
   findSkill,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import { observeAnnouncements, politeRegion } from "../testing/announcements";
+import { gate } from "../../../core/testing/gate";
 
 const sandbox = useCoreSandbox();
 
@@ -35,6 +37,45 @@ async function findActiveTargets(skillName: string): Promise<string[]> {
 }
 
 describe("Add Skill", () => {
+  it("announces fetching and the preview count without repeating a failed fetch alert", async () => {
+    const engine = sandbox.launchEngine();
+    const user = userEvent.setup();
+    const pending = gate();
+    sandbox.github.publish("acme/tools", {
+      files: {
+        "pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "slides/SKILL.md": slidesFiles["SKILL.md"],
+      },
+    });
+    renderLoadout({
+      ...engine,
+      async previewSource(source) {
+        await pending.waiting;
+        return engine.previewSource(source);
+      },
+    });
+    await screen.findByText("Your Library is empty");
+    const messages = observeAnnouncements();
+    await findSkill(user, "acme/missing");
+    expect(politeRegion()).toHaveTextContent("Looking for Skills…");
+    expect(
+      within(screen.getByRole("main")).getByText("Looking for Skills…")
+    ).toBeVisible();
+    pending.release();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "couldn't fetch"
+    );
+    const input = screen.getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "acme/tools{Enter}");
+    await screen.findByRole("group", { name: /Skills in acme/i });
+    expect(messages).toEqual([
+      "Looking for Skills…",
+      "Looking for Skills…",
+      "Found 2 Skills.",
+    ]);
+  });
+
   it("starts a reinstalled Skill collapsed without closing other rows", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     await sandbox.installSkill("acme/slides", slidesFiles, []);

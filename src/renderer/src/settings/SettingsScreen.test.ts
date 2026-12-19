@@ -12,6 +12,11 @@ import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
 import { expectToast, waitForSwitch } from "../testing/loadout-queries";
+import {
+  observeAnnouncements,
+  politeRegion,
+  waitForAnnouncer,
+} from "../testing/announcements";
 
 const sandbox = useCoreSandbox();
 
@@ -63,8 +68,12 @@ it("restores the saved Appearance and explains a failed change", async () => {
     },
   });
   await user.click(screen.getByRole("button", { name: "Settings" }));
-  await user.click(await screen.findByRole("radio", { name: "Dark" }));
+  const dark = await screen.findByRole("radio", { name: "Dark" });
+  await waitForAnnouncer();
+  const messages = observeAnnouncements();
+  await user.click(dark);
   expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
+  expect(messages).toEqual([]);
   expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
   expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled();
 });
@@ -107,12 +116,26 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   expect(toggle).toHaveAccessibleDescription(
     /automatically.*Library.*managed.*enabled Targets.*skip.*Modified/i
   );
+  const dark = await screen.findByRole("radio", { name: "Dark" });
+  await waitForAnnouncer();
+  const messages = observeAnnouncements();
+  await user.click(dark);
+  await waitFor(() =>
+    expect(politeRegion()).toHaveTextContent("Appearance saved. Dark.")
+  );
   for (const label of ["Manual", "Every 6 hours"]) {
     await user.selectOptions(frequency, label);
     await waitFor(() => expect(frequency).toHaveDisplayValue(label));
   }
   await user.click(toggle);
   await waitForSwitch("Auto-apply updates", "on");
+  expect(messages).toEqual([
+    "Appearance saved. Dark.",
+    "Update check frequency saved. Manual.",
+    "Update check frequency saved. Every 6 hours.",
+    "Auto-apply updates enabled.",
+  ]);
+  expect(screen.queryByRole("status")).toBeNull();
   await click("Library");
   await click("Settings");
   expect(
@@ -142,6 +165,40 @@ it("keeps auto-apply off if the setting can't be saved", async () => {
 });
 
 describe("GitHub in Settings", () => {
+  it("announces sign-in steps once and keeps the device code out of the live region", async () => {
+    const engine = sandbox.launchEngine();
+    const start = gate();
+    const cancel = gate();
+    renderLoadout({
+      ...engine,
+      startGitHubSignIn: () => start.waiting.then(engine.startGitHubSignIn),
+      cancelGitHubSignIn: () => cancel.waiting.then(engine.cancelGitHubSignIn),
+    });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const signIn = await screen.findByRole("button", {
+      name: "Sign in with GitHub",
+    });
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
+    await user.click(signIn);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(politeRegion()).toHaveTextContent("Requesting a one-time code…");
+    start.release();
+    await screen.findByText("WDJB-MJHT");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(politeRegion()).toHaveTextContent("Cancelling…");
+    cancel.release();
+    await screen.findByRole("button", { name: "Sign in with GitHub" });
+    await expectToast("Sign-in cancelled.");
+    expect(messages).toEqual([
+      "Requesting a one-time code…",
+      "Your GitHub one-time code is ready.",
+      "Cancelling…",
+    ]);
+  });
+
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -188,6 +245,9 @@ describe("GitHub in Settings", () => {
     async (action, message) => {
       const { click } = await openSettings();
       await click("Sign in with GitHub");
+      await screen.findByRole("button", { name: action });
+      await waitForAnnouncer();
+      const messages = observeAnnouncements();
       await click(action);
       const region = within(
         await screen.findByRole("region", { name: "Notifications" })
@@ -204,6 +264,7 @@ describe("GitHub in Settings", () => {
       await click(action);
       observer.disconnect();
       expect(announced).toHaveBeenCalled();
+      expect(messages).toEqual([]);
       expect(region.getByRole("status")).toHaveTextContent(message);
       expect(screen.getByRole("button", { name: action })).toHaveFocus();
       expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
@@ -326,10 +387,12 @@ describe("GitHub in Settings", () => {
       await screen.findByRole("listitem", { name: "pdf-tools" })
     ).toBeVisible();
     await click("Settings");
+    const messages = observeAnnouncements();
     await click("Sign out");
     expect(
       await screen.findByRole("button", { name: "Sign in with GitHub" })
     ).toBeEnabled();
     expect(await sandbox.account.secretStore.read()).toBeUndefined();
+    expect(messages).toEqual(["Signing out…", "Signed out of GitHub."]);
   });
 });

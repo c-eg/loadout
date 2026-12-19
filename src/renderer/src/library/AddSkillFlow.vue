@@ -18,6 +18,7 @@ import type {
   UnmanagedCollision,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import { useAnnouncement } from "../announcements";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
@@ -69,6 +70,8 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
+const announcePreview = useAnnouncement();
+const fetching = "Looking for Skills…";
 const sourceInput = ref("");
 const selectedTargetIds = ref<BuiltInTargetId[]>([]);
 const pickedSkillPaths = ref<string[]>([]);
@@ -140,6 +143,7 @@ async function findSkill() {
   }
   const trigger = document.activeElement;
   state.value = { step: "fetching" };
+  announcePreview(fetching);
   // These Targets start ticked. Any changed while the Skill is being found
   // are caught up with once the preview shows.
   targetRefresh.clearPending();
@@ -156,6 +160,14 @@ async function findSkill() {
     pickedSkillPaths.value =
       skill && isNewToLibrary(skill) ? [skill.source.path] : [];
     state.value = { step: "previewing", preview, enabledTargets };
+    const count = preview.skills.length;
+    const rejected = preview.rejectedFolders.length;
+    announcePreview(
+      `Found ${count} ${count === 1 ? "Skill" : "Skills"}.` +
+        (rejected
+          ? ` ${rejected} ${rejected === 1 ? "folder" : "folders"} rejected.`
+          : "")
+    );
     await nextTick();
     if (
       visible &&
@@ -167,6 +179,7 @@ async function findSkill() {
       );
     }
   } catch (error) {
+    announcePreview();
     state.value = {
       step: "entering-source",
       problem:
@@ -386,7 +399,7 @@ async function resolveCollision(overwrite: boolean) {
       {{ problem }}
     </p>
     <p v-if="state.step === 'fetching'" class="progress-message">
-      Looking for Skills…
+      {{ fetching }}
     </p>
     <template v-if="'preview' in state">
       <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />

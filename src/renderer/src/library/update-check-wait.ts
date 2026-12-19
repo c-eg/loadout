@@ -3,11 +3,13 @@ import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
+type WaitOrigin = "manual" | "failure" | "silent";
 type CheckWait =
-  | { kind: "pending" }
+  | { kind: "pending"; origin: WaitOrigin }
   | { kind: "ready" }
   | {
       kind: "waiting";
+      origin: WaitOrigin;
       retryAt: number;
       github?: GitHubWait;
       countdown: string;
@@ -22,7 +24,7 @@ export function countdownLabel(seconds: number) {
 
 export function useUpdateCheckWait() {
   const bridge = useLoadoutBridge();
-  const wait = shallowRef<CheckWait>({ kind: "pending" });
+  const wait = shallowRef<CheckWait>({ kind: "pending", origin: "silent" });
   let timer: number | undefined;
   let latest: Promise<UpdateCheckInterruption | undefined>;
   let disposed = false;
@@ -38,6 +40,7 @@ export function useUpdateCheckWait() {
     const remaining = retryAt - now;
     wait.value = {
       kind: "waiting",
+      origin: wait.value.kind === "ready" ? "silent" : wait.value.origin,
       retryAt,
       github,
       countdown: countdownLabel(Math.ceil(remaining / 1000)),
@@ -81,8 +84,11 @@ export function useUpdateCheckWait() {
     return read;
   }
 
-  function afterCheck() {
-    if (wait.value.kind === "ready") wait.value = { kind: "pending" };
+  function afterCheck(origin: WaitOrigin) {
+    wait.value =
+      wait.value.kind === "waiting"
+        ? { ...wait.value, origin }
+        : { kind: "pending", origin };
     return refreshWait();
   }
 

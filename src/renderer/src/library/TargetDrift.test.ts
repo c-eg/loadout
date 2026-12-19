@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
-import { filesIn } from "../../../core/testing/folder-files";
+import { filesIn, removePath } from "../../../core/testing/folder-files";
 import {
   pdfToolsFiles,
   pdfToolsLocalChange,
@@ -17,6 +17,7 @@ import {
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { installWithMixedDrift } from "../testing/mixed-drift";
+import { observeAnnouncements } from "../testing/announcements";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -265,6 +266,19 @@ describe("resolving a Modified copy", () => {
 });
 
 describe("resolving a Missing copy", () => {
+  it("speaks only the Turn off toast when a copy disappears after opening the Library", async () => {
+    await installInClaudeCodeAndCursor();
+    renderLoadout(sandbox.launchEngine());
+    const row = await expandManagedSkillRow("pdf-tools");
+    const toggle = within(row).getByRole("switch", { name: "Cursor" });
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
+    const messages = observeAnnouncements();
+    await userEvent.click(toggle);
+    await expectToast("Turned off pdf-tools in Cursor.");
+    await waitForSwitch("Cursor", "off", row);
+    expect(messages).toEqual([]);
+  });
+
   it("badges a copy deleted outside Loadout as Missing and re-copies it from the Library on Restore", async () => {
     await installInClaudeCodeAndCursor();
     await rm(sandbox.skillFolderIn("cursor", "pdf-tools"), { recursive: true });

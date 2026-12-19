@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import {
   pdfToolsFiles,
@@ -16,8 +16,23 @@ import {
 } from "./testing/loadout-queries";
 import { installWithMixedDrift } from "./testing/mixed-drift";
 import { renderLoadout } from "./testing/render-loadout";
+import { observeAnnouncements, politeRegion } from "./testing/announcements";
 
 const sandbox = useCoreSandbox();
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function controlFrames() {
+  vi.useFakeTimers({
+    toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+  });
+  return async () => {
+    vi.advanceTimersToNextFrame();
+    await setImmediate();
+  };
+}
 
 // Delay the response independently of when the engine takes its snapshot.
 function holdResponses() {
@@ -114,6 +129,77 @@ async function receiveConfirmationWhileAway() {
 }
 
 describe("switching screens", () => {
+  it("delivers independent preference saves once after a modal closes", async () => {
+    await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { user, show } = openLoadout({
+      ...engine,
+      setAppearance: (choice) => hold(() => engine.setAppearance(choice)),
+      setUpdateSettings: (next) => hold(() => engine.setUpdateSettings(next)),
+    });
+    await show("Settings");
+    await user.click(await screen.findByRole("radio", { name: "Dark" }));
+    await user.click(
+      await screen.findByRole("switch", { name: "Auto-apply updates" })
+    );
+    await show("Library");
+    const row = await expandManagedSkillRow("pdf-tools");
+    const trigger = within(row).getByRole("button", {
+      name: /^Remove from Library/,
+    });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("alertdialog");
+    const messages = observeAnnouncements();
+    for (const { answer, answered } of held) {
+      answer();
+      await answered;
+    }
+    await setImmediate();
+    expect(messages).toEqual([]);
+    const nextFrame = controlFrames();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await nextFrame();
+    expect(messages).toEqual([]);
+    await nextFrame();
+    expect(messages).toEqual([
+      "Appearance saved. Dark.",
+      "Auto-apply updates enabled.",
+    ]);
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+    await nextFrame();
+    await nextFrame();
+    expect(messages).toHaveLength(2);
+  });
+
+  it("announces saved Target and Managed Skill switches without toasts", async () => {
+    await sandbox.installAiTool("cursor");
+    await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
+    const { user, show } = openLoadout();
+    await show("Targets");
+    await screen.findByRole("switch", { name: "Enable Cursor" });
+    const messages = observeAnnouncements();
+    await setTarget(user, "Cursor", "on");
+    await show("Library");
+    const row = await expandManagedSkillRow("pdf-tools");
+    for (const state of ["on", "off"] as const) {
+      await user.click(
+        await within(row).findByRole("switch", { name: "Cursor" })
+      );
+      await waitForSwitch("Cursor", state, row);
+    }
+    await show("Targets");
+    await setTarget(user, "Cursor", "off");
+    expect(messages).toEqual([
+      "Cursor enabled.",
+      "pdf-tools active in Cursor.",
+      "pdf-tools inactive in Cursor.",
+      "Cursor disabled.",
+    ]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("skips the top bar from the first Tab stop while the Library loads", async () => {
     const engine = sandbox.launchEngine();
     const { hold, held } = holdResponses();
@@ -197,9 +283,26 @@ describe("switching screens", () => {
     }
   );
 
+  it("withdraws startup progress if the Library opens before the region is ready", async () => {
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const nextFrame = controlFrames();
+    openLoadout({
+      ...engine,
+      getLibraryOverview: () => hold(engine.getLibraryOverview),
+    });
+    const messages = observeAnnouncements();
+    await nextFrame();
+    held[0]!.answer();
+    await screen.findByRole("button", { name: "Add your first Skill" });
+    await nextFrame();
+    expect(messages).toEqual([]);
+  });
+
   it("reports initial loading on each screen until the data arrives", async () => {
     const engine = sandbox.launchEngine();
     const { held, hold } = holdResponses();
+    const nextFrame = controlFrames();
     const { show } = openLoadout({
       ...engine,
       getLibraryOverview: () => hold(engine.getLibraryOverview),
@@ -208,22 +311,27 @@ describe("switching screens", () => {
       getUpdateSettings: () => hold(engine.getUpdateSettings),
       getGitHubStatus: () => hold(engine.getGitHubStatus),
     });
-    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
-      /Opening your Library/
-    );
+    const region = politeRegion();
+    expect(region.textContent).toBe("");
+    const messages = observeAnnouncements();
+    await nextFrame();
+    expect(region.textContent).toBe("");
+    await nextFrame();
+    expect(region).toHaveTextContent("Opening your Library…");
+    expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0);
     await show("Targets");
-    expect(screen.getByRole("status", { busy: false })).toHaveTextContent(
-      /Looking for AI tools/
-    );
+    expect(region).toHaveTextContent("Looking for AI tools on this computer…");
     await show("Settings");
-    for (const name of ["Appearance", "Skill updates", "GitHub"]) {
-      const panel = screen.getByRole("region", { name });
-      expect(within(panel).getByRole("status", { busy: false })).toBeVisible();
-    }
+    expect(politeRegion()).toBe(region);
+    expect(messages).toEqual([
+      "Opening your Library…",
+      "Looking for AI tools on this computer…",
+      "Loading appearance…",
+      "Loading update settings…",
+      "Checking sign-in…",
+    ]);
     for (const response of held) response.answer();
-    await vi.waitFor(() =>
-      expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0)
-    );
+    await vi.waitFor(() => expect(region.textContent).toBe(""));
     expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
   });
 
@@ -322,11 +430,7 @@ describe("switching screens", () => {
       },
     });
     await screen.findByText(/Your Library is empty/);
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument()
-    );
+    await screen.findByText("Detected on this computer");
     const initialReads = reads.mock.calls.length;
     for (const name of ["Targets", "Settings", "Library", "Targets"]) {
       await show(name);
@@ -436,11 +540,7 @@ describe("tab attention dots", () => {
       ...engine,
       listTargets: () => (clash ? clashing : engine).listTargets(),
     });
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument()
-    );
+    await screen.findByText("Detected on this computer");
     expect(tab("Targets")).not.toHaveAccessibleDescription();
     clash = true;
     await fireEvent.focus(window);
@@ -726,11 +826,7 @@ describe("refreshing in the background", () => {
         return hold(() => source.listTargets());
       },
     });
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument()
-    );
+    await screen.findByText("Detected on this computer");
     holding = true;
     await fireEvent.focus(window);
     clash = true;

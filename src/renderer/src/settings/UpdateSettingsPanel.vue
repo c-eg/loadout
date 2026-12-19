@@ -3,9 +3,14 @@ import { onMounted, shallowRef } from "vue";
 import type { UpdateSettings } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
 
+defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
+const announceFrequency = useAnnouncement();
+const announceAutoApply = useAnnouncement();
+const frequencies = { manual: "Manual", "6h": "Every 6 hours", daily: "Daily" };
 type State =
   | { kind: "loading" }
   | { kind: "load-failed"; error: string }
@@ -39,6 +44,14 @@ async function save(settings: UpdateSettings, next: UpdateSettings) {
   try {
     await bridge.setUpdateSettings(next);
     state.value = { kind: "ready", settings: next };
+    if (settings.frequency !== next.frequency)
+      announceFrequency(
+        `Update check frequency saved. ${frequencies[next.frequency]}.`
+      );
+    if (settings.autoApplyUpdates !== next.autoApplyUpdates)
+      announceAutoApply(
+        `Auto-apply updates ${next.autoApplyUpdates ? "enabled" : "disabled"}.`
+      );
   } catch (cause) {
     state.value = {
       kind: "save-failed",
@@ -73,9 +86,13 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
           :aria-disabled="state.kind === 'saving' || undefined"
           @change="changeFrequency(state.settings, $event)"
         >
-          <option value="manual">Manual</option>
-          <option value="6h">Every 6 hours</option>
-          <option value="daily">Daily</option>
+          <option
+            v-for="(label, value) in frequencies"
+            :key="value"
+            :value="value"
+          >
+            {{ label }}
+          </option>
         </select>
       </label>
       <div>
@@ -98,9 +115,11 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
         </p>
       </div>
     </template>
-    <LoadingSkeleton v-else-if="state.kind === 'loading'" shape="updates"
-      >Loading update settings…</LoadingSkeleton
-    >
+    <LoadingSkeleton
+      v-else-if="state.kind === 'loading'"
+      shape="updates"
+      :visible="visible"
+    />
     <p v-if="'error' in state" role="alert" class="error-message">
       {{ state.error }}
     </p>

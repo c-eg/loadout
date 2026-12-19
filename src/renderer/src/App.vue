@@ -11,6 +11,7 @@ import {
   watchEffect,
 } from "vue";
 import { topBarHeight } from "../../shared/window-chrome";
+import { provideAnnouncer } from "./announcements";
 import { useModalOpen } from "./dialogs/modal-state";
 import { useDismissibleMenu } from "./dismissible-menu";
 import OutlineIcon from "./icons/OutlineIcon.vue";
@@ -32,6 +33,7 @@ type ScreenId = (typeof screens)[number]["id"];
 const { platform } = useLoadoutBridge();
 const { visible: visibleToasts, getToast } = useToasts();
 const modalOpen = useModalOpen();
+const announcements = provideAnnouncer(modalOpen);
 // Keep timers and live regions mounted for unchanged toasts. The store can
 // still retire or replace them, but only present new messages after close.
 const notifications = computed<Toast[]>((previous = []) =>
@@ -92,7 +94,7 @@ watch(notifications, async () => {
 const views = {
   library: useTemplateRef<InstanceType<typeof LibraryScreen>>("library"),
   targets: useTemplateRef<InstanceType<typeof TargetsScreen>>("targets"),
-  settings: useTemplateRef("settings"),
+  settings: useTemplateRef<InstanceType<typeof SettingsScreen>>("settings"),
 };
 watchEffect(() => {
   const screen = screens.find(({ id }) => id === currentScreen.value)!;
@@ -341,11 +343,17 @@ function refreshOther(changed: "library" | "targets") {
         />
         <SettingsScreen
           v-show="currentScreen === 'settings'"
+          :visible="currentScreen === 'settings'"
           ref="settings"
           @account-changed="views.library.value?.refreshWait()"
         />
       </div>
     </main>
+    <div class="visually-hidden" aria-live="polite">
+      <div v-for="{ id, message } in announcements" :key="id">
+        {{ message }}
+      </div>
+    </div>
     <section
       ref="toastRegion"
       :aria-label="notifications.length ? 'Notifications' : undefined"

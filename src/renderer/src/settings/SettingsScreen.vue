@@ -11,6 +11,7 @@ import type { GitHubStatus } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { handOffLostFocus } from "../focus-handoff";
 import { focusScreenHeading } from "../screen-heading";
@@ -18,6 +19,7 @@ import { useToasts } from "../toasts";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
+defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ accountChanged: [] }>();
 const heading = useTemplateRef("heading");
 const gitHubHeading = useTemplateRef("gitHubHeading");
@@ -33,6 +35,28 @@ type State =
       kind: "loading" | "starting" | "signing-out" | "cancelling";
     };
 const state = shallowRef<State>({ kind: "loading" });
+const announceAccount = useAnnouncement();
+const progress = {
+  starting: "Requesting a one-time code…",
+  cancelling: "Cancelling…",
+  "signing-out": "Signing out…",
+};
+// Polls can return the same pending code many times. Announce its arrival
+// once, without copying the code into another part of the document.
+watch(
+  () => state.value.kind,
+  (kind, previous) => {
+    if (kind === "starting" || kind === "cancelling" || kind === "signing-out")
+      announceAccount(progress[kind]);
+    else if (kind === "pending")
+      announceAccount("Your GitHub one-time code is ready.");
+    else if (kind === "signed-in" && previous !== "loading")
+      announceAccount("Signed in to GitHub.");
+    else if (kind === "signed-out" && previous === "signing-out")
+      announceAccount("Signed out of GitHub.");
+    else announceAccount();
+  }
+);
 let timer: number | undefined;
 let revision = 0;
 
@@ -144,7 +168,7 @@ function signOut() {
   });
 }
 
-function codeAction(
+function useCodeActionToast(
   id: "github-copy" | "github-open",
   operation: () => Promise<void>,
   success: string,
@@ -170,14 +194,14 @@ function codeAction(
   };
 }
 
-const copyCode = codeAction(
+const copyCode = useCodeActionToast(
   "github-copy",
   bridge.copyGitHubCode,
   "Code copied.",
   "Select the code to copy it manually."
 );
 
-const openGitHub = codeAction(
+const openGitHub = useCodeActionToast(
   "github-open",
   bridge.openGitHubVerification,
   "Enter the code in your browser.",
@@ -191,23 +215,25 @@ const openGitHub = codeAction(
       <h1 ref="heading">Settings</h1>
       <small class="app-version">Loadout v{{ version }}</small>
     </div>
-    <AppearancePanel ref="appearancePanel" />
-    <UpdateSettingsPanel ref="updateSettingsPanel" />
+    <AppearancePanel ref="appearancePanel" :visible="visible" />
+    <UpdateSettingsPanel ref="updateSettingsPanel" :visible="visible" />
     <section
       ref="gitHubPanel"
       class="settings-panel"
       aria-labelledby="github-heading"
     >
       <h2 ref="gitHubHeading" id="github-heading">GitHub</h2>
-      <LoadingSkeleton v-if="state.kind === 'loading'" shape="github"
-        >Checking sign-in…</LoadingSkeleton
-      >
-      <p v-else-if="state.kind === 'signing-out'" role="status">Signing out…</p>
+      <LoadingSkeleton
+        v-if="state.kind === 'loading'"
+        shape="github"
+        :visible="visible"
+      />
+      <p v-else-if="state.kind === 'signing-out'">{{ progress[state.kind] }}</p>
       <template
         v-else-if="state.kind === 'signed-in' || state.kind === 'storage-error'"
       >
         <template v-if="state.kind === 'signed-in'">
-          <strong role="status">Signed in as @{{ state.login }}</strong>
+          <strong>Signed in as @{{ state.login }}</strong>
           <p class="screen-intro">
             To read a private repository, both you and the Loadout GitHub App
             need access. Signing out keeps your Managed Skills on this computer.
@@ -225,9 +251,9 @@ const openGitHub = codeAction(
           </button>
         </div>
       </template>
-      <p v-else-if="state.kind === 'cancelling'" role="status">Cancelling…</p>
+      <p v-else-if="state.kind === 'cancelling'">{{ progress[state.kind] }}</p>
       <div v-else-if="state.kind === 'starting'" class="github-actions">
-        <p role="status">Requesting a one-time code…</p>
+        <p>{{ progress.starting }}</p>
         <button
           ref="accountAction"
           type="button"

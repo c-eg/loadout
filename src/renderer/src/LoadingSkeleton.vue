@@ -1,12 +1,22 @@
 <script setup lang="ts">
-defineProps<{
-  shape: "library" | "targets" | "appearance" | "updates" | "github";
+import { useAnnouncement } from "./announcements";
+
+const messages = {
+  library: "Opening your Library…",
+  targets: "Looking for AI tools on this computer…",
+  appearance: "Loading appearance…",
+  updates: "Loading update settings…",
+  github: "Checking sign-in…",
+};
+const { shape, visible } = defineProps<{
+  shape: keyof typeof messages;
+  visible: boolean;
 }>();
+useAnnouncement(() => (visible ? messages[shape] : undefined));
 </script>
 
 <template>
-  <div class="skeleton" :data-shape="shape" role="status">
-    <span class="visually-hidden"><slot /></span>
+  <div class="skeleton" :data-shape="shape" aria-hidden="true">
     <template v-if="shape === 'library' || shape === 'targets'">
       <div v-if="shape === 'library'" class="library-filters">
         <div class="library-filter-row">

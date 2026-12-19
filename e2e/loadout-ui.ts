@@ -319,10 +319,7 @@ export async function installSkill(
 export async function signInWithGitHub(page: Page): Promise<void> {
   await openSettings(page);
   await page.getByRole("button", { name: "Sign in with GitHub" }).click();
-  await page
-    .getByRole("status")
-    .filter({ hasText: /^Signed in as @/ })
-    .waitFor();
+  await page.getByText(/^Signed in as @/).waitFor();
 }
 
 export async function dismissNotifications(page: Page): Promise<void> {
