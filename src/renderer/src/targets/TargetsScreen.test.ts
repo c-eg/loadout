@@ -39,6 +39,12 @@ function moreActionsFor(targetName: string) {
   return screen.getByRole("button", { name: `More actions for ${targetName}` });
 }
 
+function expectNoMoreActions(row: HTMLElement) {
+  expect(
+    within(row).queryByRole("button", { name: /^More actions/ })
+  ).not.toBeInTheDocument();
+}
+
 async function chooseRemoveAllManagedSkills(
   user: ReturnType<typeof userEvent.setup>,
   targetName: string
@@ -65,6 +71,47 @@ async function disableAndDeleteUnchanged(
 }
 
 describe("Targets screen", () => {
+  it("opens the selected Skills Folder even when the Target is off and empty", async () => {
+    await sandbox.enableTargets("claude-code");
+    const claude = sandbox.skillsFolderOf("claude-code");
+    const cursor = sandbox.skillsFolderOf("cursor");
+    await mkdir(claude, { recursive: true });
+    await mkdir(cursor, { recursive: true });
+    await openTargetsScreen();
+    const user = userEvent.setup();
+    const openCursor = screen.getByRole("button", {
+      name: `${cursor} · Open Skills Folder for Cursor`,
+    });
+    openCursor.focus();
+    await user.keyboard("{Enter}");
+    await vi.waitFor(() => expect(sandbox.openedFolders).toEqual([cursor]));
+    expect(openCursor).toHaveFocus();
+    expect(
+      screen.getByRole("switch", { name: "Enable Cursor" })
+    ).not.toBeChecked();
+    await user.click(screen.getByText(claude));
+    await vi.waitFor(() =>
+      expect(sandbox.openedFolders).toEqual([cursor, claude])
+    );
+  });
+
+  it("explains a missing Skills Folder without creating it", async () => {
+    await sandbox.installAiTool("cursor");
+    await openTargetsScreen();
+    const user = userEvent.setup();
+    const folder = sandbox.skillsFolderOf("cursor");
+    await user.click(screen.getByText(folder));
+    await expectToast(
+      "Loadout couldn't open the Cursor Skills Folder: The folder doesn't exist yet."
+    );
+    expect(await readdir(join(sandbox.homeDir, ".cursor"))).toEqual([]);
+    expect(sandbox.openedFolders).toEqual([]);
+    await mkdir(folder);
+    await user.click(screen.getByText(folder));
+    await vi.waitFor(() => expect(sandbox.openedFolders).toEqual([folder]));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("counts enabled detections after switching and after an AI tool disappears", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installAiTool("claude-code");
@@ -145,6 +192,9 @@ describe("Targets screen", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(within(others).getAllByRole("listitem")).toHaveLength(6);
     expect(within(others).getByText("Cursor")).toBeVisible();
+    expect(
+      within(others).queryByRole("button", { name: /Open Skills Folder/ })
+    ).toBeNull();
     expect(within(others).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(others).queryByText("Claude Code")).not.toBeInTheDocument();
     await user.keyboard(" ");
@@ -392,9 +442,9 @@ describe("Targets screen", () => {
     expect(trigger).toHaveFocus();
     await vi.waitFor(() => expect(messages).toEqual(["Claude Code disabled."]));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    const row = within(screen.getByRole("listitem", { name: "Claude Code" }));
-    expect(row.getByText("1 Managed Skill")).toBeVisible();
-    expect(row.queryByRole("button")).not.toBeInTheDocument();
+    const row = screen.getByRole("listitem", { name: "Claude Code" });
+    expect(within(row).getByText("1 Managed Skill")).toBeVisible();
+    expectNoMoreActions(row);
     expect(await filesIn(skillsFolder)).toEqual(before);
     expect(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
@@ -610,7 +660,7 @@ describe("Targets screen", () => {
     let { unmount } = await openTargetsScreen();
     const cursorRow = await screen.findByRole("listitem", { name: "Cursor" });
     const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
-    expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
+    expectNoMoreActions(claudeRow);
 
     await chooseRemoveAllManagedSkills(user, "Cursor");
     await user.click(
@@ -620,7 +670,7 @@ describe("Targets screen", () => {
     );
 
     await expectToast("Loadout removed 1 Managed Skill from Cursor.");
-    expect(within(cursorRow).queryByRole("button")).not.toBeInTheDocument();
+    expectNoMoreActions(cursorRow);
     unmount();
     await sandbox.installSkill("acme/slides", slidesFiles, [
       "claude-code",
@@ -632,7 +682,7 @@ describe("Targets screen", () => {
     ));
     for (const name of ["Claude Code", "Cursor"]) {
       const row = await screen.findByRole("listitem", { name });
-      expect(within(row).queryByRole("button")).not.toBeInTheDocument();
+      expectNoMoreActions(row);
     }
     unmount();
     await sandbox.launchEngine().setTargetEnabled("cursor", true);
@@ -879,14 +929,14 @@ describe("Targets screen", () => {
       `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
     );
     expect(within(claudeRow).queryByRole("switch")).not.toBeInTheDocument();
-    expect(within(claudeRow).queryByRole("button")).not.toBeInTheDocument();
+    expectNoMoreActions(claudeRow);
 
     expect(within(opencodeRow).getByText("Paused")).toBeInTheDocument();
     expect(opencodeRow).toHaveTextContent(
       `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
     );
     expect(within(opencodeRow).queryByRole("switch")).not.toBeInTheDocument();
-    expect(within(opencodeRow).queryByRole("button")).not.toBeInTheDocument();
+    expectNoMoreActions(opencodeRow);
   });
 
   it("flags undetected Paused Targets even with the other tools collapsed", async () => {

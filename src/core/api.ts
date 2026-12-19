@@ -261,6 +261,7 @@ export interface GitHubAccount {
 
 export interface CoreEngine extends GitHubAccount {
   listTargets(): Promise<Target[]>;
+  openTargetSkillsFolder(targetId: BuiltInTargetId): Promise<void>;
   setTargetEnabled(
     targetId: string,
     enabled: boolean,

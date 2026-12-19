@@ -30,7 +30,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 ## Supported AI tools
 
-Each **Target** points to the folder where Loadout places Skills for an AI tool. Open **Targets** to see detected tools first. If a folder path is shortened, select **Full path** to see exactly where copies go.
+Each **Target** points to the folder where Loadout places Skills for an AI tool. In **Targets**, select a detected tool's path to open its Skills Folder in your file manager, even when the Target is disabled. If a path is shortened, select **Full path** to see exactly where copies go.
 
 | AI tool            | Default Skills Folder                                        | Notes                                                                           |
 | ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |

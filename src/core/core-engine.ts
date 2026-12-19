@@ -51,6 +51,7 @@ import {
 import { downloadSkill } from "./sources/download-skill";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
+import { isMissingPathError } from "./storage/missing-path";
 import {
   builtInTargetPresets,
   isToolOwnedFolder,
@@ -690,6 +691,24 @@ export function createCoreEngine({
         await catchUpTargets(snapshot);
         return describeAllTargets(snapshot);
       });
+    },
+
+    async openTargetSkillsFolder(targetId) {
+      const { paths } = resolveTargetById(resolveBuiltInTargets(), targetId);
+      if (!(await anyTargetMarkerExists(paths.detectionPaths))) {
+        throw new Error("This AI tool is no longer detected.");
+      }
+      // The OS opener can also launch files. Only hand it an existing directory.
+      const folder = await stat(paths.skillsFolder).catch((error: unknown) => {
+        if (isMissingPathError(error)) {
+          throw new Error("The folder doesn't exist yet.", { cause: error });
+        }
+        throw error;
+      });
+      if (!folder.isDirectory()) {
+        throw new Error("The path points to a file instead of a folder.");
+      }
+      await fileManager.openFolder(paths.skillsFolder);
     },
 
     setTargetEnabled(targetId, enabled, options) {

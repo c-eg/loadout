@@ -9,15 +9,19 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
+import OutlineIcon from "../icons/OutlineIcon.vue";
 
-const { path, targetName, visible } = defineProps<{
+const { path, targetName, visible, canOpen } = defineProps<{
   path: string;
   targetName: string;
   visible: boolean;
+  canOpen: boolean;
 }>();
+const emit = defineEmits<{ open: [] }>();
 const pathId = useId();
 const measure = useTemplateRef("measure");
 const text = useTemplateRef("text");
+const opener = useTemplateRef("opener");
 const button = useTemplateRef("button");
 const display = ref<"fits" | "short" | "full">("fits");
 const label = computed(() =>
@@ -37,13 +41,18 @@ const shortPath = computed(() => {
   return [...start, "…", ...end].join(separator);
 });
 
+const shownPath = computed(() =>
+  display.value === "short" ? shortPath.value : path
+);
+
 function checkFit() {
   const line = measure.value;
   if (!line?.clientWidth) return; // The screen or group is hidden.
   if (line.scrollWidth > line.clientWidth && shortPath.value !== path) {
     if (display.value === "fits") display.value = "short";
   } else {
-    if (document.activeElement === button.value) text.value?.focus();
+    if (document.activeElement === button.value)
+      (opener.value ?? text.value)?.focus();
     display.value = "fits";
   }
 }
@@ -58,6 +67,19 @@ onMounted(() => {
 // A Tab immediately after opening the screen or group can precede the
 // first ResizeObserver notification. Include the new controls in that Tab.
 watch([() => path, () => visible], () => nextTick(checkFit));
+
+function openFolder(event: MouseEvent) {
+  // Dragging across a path to copy it can also dispatch a click.
+  const selection = window.getSelection();
+  if (
+    event.detail &&
+    selection &&
+    !selection.isCollapsed &&
+    opener.value?.contains(selection.anchorNode)
+  )
+    return;
+  emit("open");
+}
 
 async function toggle() {
   display.value = display.value === "short" ? "full" : "short";
@@ -75,9 +97,18 @@ async function toggle() {
       :data-path="path"
       aria-hidden="true"
     />
-    <code :id="pathId" ref="text" tabindex="-1">{{
-      display === "short" ? shortPath : path
-    }}</code>
+    <button
+      v-if="canOpen"
+      ref="opener"
+      type="button"
+      class="target-open-folder"
+      :aria-label="`${shownPath} · Open Skills Folder for ${targetName}`"
+      @click="openFolder"
+    >
+      <OutlineIcon name="folder" />
+      <code :id="pathId">{{ shownPath }}</code>
+    </button>
+    <code v-else :id="pathId" ref="text" tabindex="-1">{{ shownPath }}</code>
     <button
       v-if="display !== 'fits'"
       ref="button"

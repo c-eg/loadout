@@ -2,6 +2,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { messageOf } from "../../shared/error-message";
 import type { TargetCopyState } from "../api";
+import { isMissingPathError } from "../storage/missing-path";
 import { hashSkillFiles } from "../skills/skill-content-hash";
 import {
   moveFolder,
@@ -9,17 +10,6 @@ import {
   removeSkillFolder,
   workingFolderFor,
 } from "../skills/skill-folder";
-
-const missingPathCodes = new Set(["ENOENT", "ENOTDIR"]);
-
-function isMissingPathError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    missingPathCodes.has(error.code)
-  );
-}
 
 // Loadout only ever places real files and folders, so anything else (such as a
 // folder link) means the copy was changed outside Loadout.

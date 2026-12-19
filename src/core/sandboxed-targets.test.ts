@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
@@ -10,6 +10,37 @@ import {
 } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
+
+it("reports a missing Skills Folder when a file blocks its parent directory", async () => {
+  await sandbox.installAiTool("cursor");
+  const root = join(sandbox.rootDir, "sandbox");
+  await mkdir(root);
+  await writeFile(join(root, "cursor"), "not a directory");
+  await expect(
+    launchDevelopment().openTargetSkillsFolder("cursor")
+  ).rejects.toThrow("The folder doesn't exist yet.");
+  expect(sandbox.openedFolders).toEqual([]);
+});
+
+it("opens only a detected Target's sandbox directory and never launches a file", async () => {
+  const engine = launchDevelopment();
+  const parent = join(sandbox.rootDir, "sandbox", "cursor");
+  const folder = join(parent, "skills");
+  await mkdir(parent, { recursive: true });
+  await writeFile(folder, "not a directory");
+  await sandbox.installAiTool("cursor");
+  await expect(engine.openTargetSkillsFolder("cursor")).rejects.toThrow(
+    /file instead/
+  );
+  await removePath(folder);
+  await mkdir(folder);
+  await engine.openTargetSkillsFolder("cursor");
+  await sandbox.hideAiTool("cursor");
+  await expect(engine.openTargetSkillsFolder("cursor")).rejects.toThrow(
+    /no longer detected/
+  );
+  expect(sandbox.openedFolders).toEqual([folder]);
+});
 
 it("blocks a Library-only install while a real Skills Folder points into the development Library", async () => {
   const library = join(sandbox.dataDir, "library");
