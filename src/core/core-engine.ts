@@ -46,7 +46,7 @@ import {
 import { isValidSkillName } from "./skills/skill-inspector";
 import {
   openGitHubAllowance,
-  type GitHubAllowance,
+  type CreateSourceAdapter,
 } from "./library/github-allowance-file";
 import { downloadSkill } from "./sources/download-skill";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
@@ -71,10 +71,7 @@ export interface CoreEngineOptions {
   now?: () => number;
   dataDir: string;
   host: HostEnvironment;
-  createSourceAdapter(
-    allowance: GitHubAllowance,
-    mode: "check" | "manual"
-  ): SourceAdapter;
+  createSourceAdapter: CreateSourceAdapter;
   gitHub: GitHubAccount;
   fileManager: FileManager;
   openExternal(url: string): Promise<void>;
@@ -373,12 +370,10 @@ export function createCoreEngine({
     join(dataDir, "github-allowance.json"),
     gitHub,
     now,
+    createSourceAdapter,
     saveCheckData
   );
-  const sourceAdapter = createSourceAdapter(allowance, "manual");
   const libraryUpdates = createLibraryUpdates(
-    sourceAdapter,
-    createSourceAdapter(allowance, "check"),
     allowance,
     libraryManifest,
     {
@@ -589,10 +584,11 @@ export function createCoreEngine({
 
   async function applyUpdates(
     requests: SkillUpdateRequest[],
-    mode: "manual" | "automatic"
+    mode: "manual" | "automatic",
+    adapter: SourceAdapter
   ) {
     const updates = await libraryUpdates;
-    const downloads = await updates.download(requests, mode);
+    const downloads = await updates.download(requests, mode, adapter);
     if (!downloads.length) return 0;
     return runChangesSerially(async () => {
       if (
@@ -775,9 +771,10 @@ export function createCoreEngine({
     },
 
     async previewSource(sourceInput) {
-      const discovery = await sourceAdapter
-        .discoverSkills(sourceInput)
-        .finally(allowance.flush);
+      const discovery = await allowance.runSourceOperation(
+        "manual",
+        (adapter) => adapter.discoverSkills(sourceInput)
+      );
       return previewDiscoveredSkills(discovery, await libraryManifest.read());
     },
 
@@ -785,16 +782,14 @@ export function createCoreEngine({
       // Downloads can take minutes. Let Target choices and other Library
       // changes finish while waiting, then plan against the latest state.
       const downloads: DownloadedSkill[] = [];
-      try {
+      await allowance.runSourceOperation("manual", async (adapter) => {
         for (const request of requests) {
           downloads.push({
             ...request,
-            ...(await downloadSkill(sourceAdapter, request.source)),
+            ...(await downloadSkill(adapter, request.source)),
           });
         }
-      } finally {
-        await allowance.flush();
-      }
+      });
       return runChangesSerially(async () => {
         const snapshot = await writableLibrarySnapshot();
         const { manifest } = snapshot;
@@ -857,23 +852,20 @@ export function createCoreEngine({
 
     async checkSkillForUpdate(skillName) {
       const { source } = await requireLibrarySkill(skillName);
-      return !!(await sourceAdapter
-        .createUpdateCheck()(source)
-        .finally(allowance.flush));
+      const update = await allowance.runSourceOperation("manual", (adapter) =>
+        adapter.createUpdateCheck()(source)
+      );
+      return !!update;
     },
 
     async getUpdateCheckState() {
       return (await libraryUpdates).getCheckState();
     },
     async checkForUpdates() {
-      return (await libraryUpdates)
-        .check("manual", applyUpdates)
-        .finally(allowance.flush);
+      return (await libraryUpdates).check("manual", applyUpdates);
     },
     async checkForUpdatesIfDue() {
-      return (await libraryUpdates)
-        .check("scheduled", applyUpdates)
-        .finally(allowance.flush);
+      return (await libraryUpdates).check("scheduled", applyUpdates);
     },
 
     async openSkillSource(skillName) {
@@ -886,13 +878,15 @@ export function createCoreEngine({
     async openSkillChanges(skillName, commitSha) {
       const skill = await requireLibrarySkill(skillName);
       (await libraryUpdates).requireUpdate(skill, commitSha);
-      const compareUrl = sourceAdapter.compareUrl?.(skill.source, commitSha);
+      const compareUrl = allowance.compareUrl?.(skill.source, commitSha);
       if (!compareUrl) throw new Error("This Source has no comparison page.");
       await openExternal(compareUrl);
     },
 
     async updateSkills(requests) {
-      await applyUpdates(requests, "manual").finally(allowance.flush);
+      await allowance.runSourceOperation("manual", (adapter) =>
+        applyUpdates(requests, "manual", adapter)
+      );
     },
 
     listLibrarySkills() {

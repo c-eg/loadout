@@ -1,6 +1,6 @@
 import {
   GitHubRateLimitError,
-  type GitHubAllowance,
+  type GitHubRequestAllowance,
 } from "../library/github-allowance-file";
 import { readGitHubObservation } from "./github-rate-limit";
 import { messageOf } from "../../shared/error-message";
@@ -199,12 +199,13 @@ async function downloadInBatches<T, R>(
     try {
       results.push(...(await Promise.all(pending)));
     } catch (error) {
+      // Let every request report its allowance before the operation finishes.
+      // Manual downloads still surface the original failure.
+      const settled = await Promise.allSettled(pending);
       if (mode === "check") {
         // A missing file must not hide a later limit or interruption from
         // another request already in flight.
-        const failures = (await Promise.allSettled(pending)).filter(
-          (item) => item.status === "rejected"
-        );
+        const failures = settled.filter((item) => item.status === "rejected");
         const interruption =
           failures.find(
             ({ reason }) => reason instanceof GitHubRateLimitError
@@ -301,7 +302,7 @@ export function createGitHubConnection(
   return {
     gitHub: session.account,
     createSourceAdapter: (
-      allowance: GitHubAllowance,
+      allowance: GitHubRequestAllowance,
       mode: "check" | "manual"
     ) =>
       createGitHubSourceAdapter(
@@ -324,7 +325,7 @@ function createGitHubSourceAdapter(
     request = (url, init) => fetch(url, init),
   }: GitHubSourceAdapterOptions,
   session: ReturnType<typeof createGitHubSession>,
-  allowance: GitHubAllowance,
+  allowance: GitHubRequestAllowance,
   mode: "check" | "manual",
   anonymous: object,
   branchCaches: WeakMap<object, Map<string, BranchSnapshot>>
