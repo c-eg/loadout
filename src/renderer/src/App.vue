@@ -55,7 +55,10 @@ onMounted(() => {
         "--toast-height",
         `${entry.contentRect.height}px`
       );
-      if (entry.contentRect.height) views.settings.value?.revealApproval();
+      if (entry.contentRect.height) {
+        views.settings.value?.revealApproval();
+        views.library.value?.revealRowFocus();
+      }
     }
   });
   observer.observe(toastRegion.value);

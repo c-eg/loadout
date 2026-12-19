@@ -1902,6 +1902,13 @@ h2 {
   margin-left: auto;
 }
 
+/* Leave room for the focus ring above a notification, including rounding at zoom. */
+.skill-disclosure,
+.copy-notice-actions button,
+.skill-target-option .target-switch {
+  scroll-margin-block: 5px;
+}
+
 .skill-summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(275px, 42%);
@@ -2058,6 +2065,26 @@ h2 {
 
   .skill-header .secondary-button {
     margin-left: auto;
+  }
+}
+
+@media (max-width: 400px) {
+  .copy-notice,
+  .skill-summary {
+    padding-inline: min(6vw, 14px);
+  }
+
+  .copy-notice-actions {
+    flex-direction: column;
+    margin-left: 0;
+  }
+
+  .copy-notice-actions .secondary-button {
+    min-height: 34px;
+  }
+
+  .skill-target-option {
+    flex-wrap: wrap;
   }
 }
 

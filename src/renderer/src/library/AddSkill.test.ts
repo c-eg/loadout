@@ -208,10 +208,10 @@ describe("Add Skill", () => {
     ).toBeInTheDocument();
     expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
     expect(
-      within(installed).getByRole("switch", { name: "Claude Code" })
+      within(installed).getByRole("switch", { name: "Claude Code — pdf-tools" })
     ).toBeChecked();
     expect(
-      within(installed).getByRole("switch", { name: "Cursor" })
+      within(installed).getByRole("switch", { name: "Cursor — pdf-tools" })
     ).not.toBeChecked();
   });
 
@@ -470,7 +470,9 @@ describe("Library", () => {
     expect(within(installed).getByText("acme/pdf-tools")).toBeInTheDocument();
     for (const targetName of ["Claude Code", "Cursor"]) {
       expect(
-        within(installed).getByRole("switch", { name: targetName })
+        within(installed).getByRole("switch", {
+          name: `${targetName} — pdf-tools`,
+        })
       ).toBeChecked();
     }
   });

@@ -119,7 +119,9 @@ async function receiveConfirmationWhileAway() {
       hold(() => engine.setSkillActiveInTarget(change)),
   });
   const row = await expandManagedSkillRow("pdf-tools");
-  const trigger = within(row).getByRole("switch", { name: "Cursor" });
+  const trigger = within(row).getByRole("switch", {
+    name: "Cursor — pdf-tools",
+  });
   await user.click(trigger);
   await show("Settings");
   const check = held[0]!;
@@ -188,9 +190,9 @@ describe("switching screens", () => {
     const row = await expandManagedSkillRow("pdf-tools");
     for (const state of ["on", "off"] as const) {
       await user.click(
-        await within(row).findByRole("switch", { name: "Cursor" })
+        await within(row).findByRole("switch", { name: "Cursor — pdf-tools" })
       );
-      await waitForSwitch("Cursor", state, row);
+      await waitForSwitch("Cursor — pdf-tools", state, row);
       // Wait for both Targets refreshes so the initial zero can't satisfy
       // the final check while the disable confirmation would still open.
       await cursor.findByText(
@@ -286,7 +288,7 @@ describe("switching screens", () => {
       );
       if (moved) tab("Targets").focus();
       finishSave();
-      await waitForSwitch("Cursor", "off", row);
+      await waitForSwitch("Cursor — pdf-tools", "off", row);
       expect(moved ? tab("Targets") : trigger).toHaveFocus();
     }
   );
@@ -459,7 +461,9 @@ describe("switching screens", () => {
     await waitForSwitch("Enable Claude Code", "on");
     await show("Library");
     expect(
-      await within(row).findByRole("switch", { name: "Claude Code" })
+      await within(row).findByRole("switch", {
+        name: "Claude Code — pdf-tools",
+      })
     ).not.toBeChecked();
   });
 
@@ -479,7 +483,7 @@ describe("switching screens", () => {
     expect(
       await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
-        { name: "Claude Code" }
+        { name: "Claude Code — pdf-tools" }
       )
     ).not.toBeChecked();
   });
@@ -608,7 +612,7 @@ describe("Add Skill while Targets change", () => {
     expect(
       await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
-        { name: "Claude Code" }
+        { name: "Claude Code — pdf-tools" }
       )
     ).not.toBeChecked();
   });
@@ -693,7 +697,7 @@ describe("refreshing in the background", () => {
 
     await sandbox.enableTargets("cursor");
     await fireEvent.focus(window);
-    await within(row).findByRole("switch", { name: "Cursor" });
+    await within(row).findByRole("switch", { name: "Cursor — pdf-tools" });
     expect(getLibraryOverview).toHaveBeenCalledTimes(2);
 
     publishPdfToolsUpdate();
@@ -759,10 +763,12 @@ describe("refreshing in the background", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(row).toBeInTheDocument();
     expect(row).toBeVisible();
-    expect(within(row).queryByRole("switch", { name: "Cursor" })).toBeNull();
+    expect(
+      within(row).queryByRole("switch", { name: "Cursor — pdf-tools" })
+    ).toBeNull();
     await fireEvent.focus(window);
     expect(
-      await within(row).findByRole("switch", { name: "Cursor" })
+      await within(row).findByRole("switch", { name: "Cursor — pdf-tools" })
     ).toBeVisible();
   });
 
@@ -894,7 +900,7 @@ describe("refreshing in the background", () => {
     expect(
       await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
-        { name: "Claude Code" }
+        { name: "Claude Code — pdf-tools" }
       )
     ).not.toBeChecked();
   });

@@ -1004,7 +1004,7 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await filters.getByRole("button", { name: "Expand all" }).click();
   await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
   await expect(slides.getByText("Build slide decks.")).toBeVisible();
-  await setSwitch(slides, "Cursor", false);
+  await setSwitch(slides, "Cursor — slides", false);
   await search.fill("FORMS");
   await expect(slides).toBeHidden();
   await search.press("Tab");
@@ -1256,6 +1256,126 @@ test("returns focus to the Skill switch after checking for local changes", async
   await window.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+async function openZoomedDrift() {
+  const { app, window, row } = await openLibraryWithMixedDrift();
+  await dismissNotifications(window);
+  const native = await app.browserWindow(window);
+  await native.evaluate((win) => win.setSize(640, 480));
+  await setPageZoom(app, window, 2);
+  await expect.poll(() => window.evaluate(() => innerWidth)).toBe(320);
+  await row.getByRole("button", { name: "Expand pdf-tools" }).press("Enter");
+  await expect(row.getByText("2 Targets need attention")).toBeVisible();
+  await waitForFontsAndFrame(window);
+  return { app, window, row };
+}
+
+test("stacks the original Drift actions at 200% and fits the expanded controls through 500% zoom", async () => {
+  const { app, window, row } = await openZoomedDrift();
+  const copies = row.getByRole("group", { name: "Active in" });
+  for (const target of ["Claude Code", "Cursor"]) {
+    const warning = row.getByRole("group", { name: `pdf-tools in ${target}` });
+    const message = (await warning.getByRole("paragraph").boundingBox())!;
+    const actions = warning.getByRole("button");
+    await expect(actions).toHaveCount(2);
+    let bottom = message.y + message.height;
+    for (const action of await actions.all()) {
+      const box = (await action.boundingBox())!;
+      expect(box.y).toBeGreaterThan(bottom);
+      expect(box.x).toBeCloseTo(message.x, 0);
+      expect(box.width).toBeCloseTo(message.width, 0);
+      expect(box.height).toBeGreaterThanOrEqual(24);
+      bottom = box.y + box.height;
+    }
+    const toggle = copies.getByRole("switch", {
+      name: `${target} — pdf-tools`,
+      exact: true,
+    });
+    await expect(toggle).toBeChecked();
+    const box = (await toggle.boundingBox())!;
+    expect(Math.min(box.height, box.width)).toBeGreaterThanOrEqual(24);
+  }
+  for (const element of [window.getByRole("main"), row]) {
+    expect(
+      await element.evaluate((el) => el.scrollWidth - el.clientWidth)
+    ).toBe(0);
+  }
+
+  const parts = row.getByRole("group").or(copies.locator("label"));
+  for (const zoom of [2, 3, 4, 5]) {
+    if (zoom > 2) await setPageZoom(app, window, zoom);
+    await expect
+      .poll(() => window.evaluate(() => innerWidth))
+      .toBeLessThanOrEqual(Math.ceil(640 / zoom));
+    const frame = (await row.boundingBox())!;
+    for (const part of await parts.all()) {
+      const box = (await part.boundingBox())!;
+      expect(
+        box.x + box.width,
+        `Drift controls at ${zoom * 100}%`
+      ).toBeLessThanOrEqual(frame.x + frame.width);
+      expect(await part.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(
+        0
+      );
+    }
+  }
+});
+
+test("keeps Drift keyboard focus above notifications in forced colours at 200% zoom", async () => {
+  const { window, row } = await openZoomedDrift();
+  await window.emulateMedia({
+    forcedColors: "active",
+    reducedMotion: "reduce",
+  });
+  github.simulateRateLimit(3600);
+  await checkForUpdates(window);
+  const notices = window.getByRole("region", { name: "Notifications" });
+  await expect(notices.getByRole("alert")).toBeVisible();
+  const disclosure = row.getByRole("button", { name: "Collapse pdf-tools" });
+  await disclosure.focus();
+  await window.keyboard.press("Tab");
+  await expect(row.getByRole("link")).toBeFocused();
+  const modified = row.getByRole("group", { name: "pdf-tools in Claude Code" });
+  const missing = row.getByRole("group", { name: "pdf-tools in Cursor" });
+  const off = row.getByRole("button", { name: "Turn off pdf-tools in Cursor" });
+  const claude = row.getByRole("switch", { name: "Claude Code — pdf-tools" });
+  const cursor = row.getByRole("switch", { name: "Cursor — pdf-tools" });
+  for (const action of [
+    modified.getByRole("button", { name: /^Discard changes/ }),
+    modified.getByRole("button", { name: /^Keep local copy/ }),
+    missing.getByRole("button", { name: /^Restore/ }),
+    off,
+    claude,
+    cursor,
+  ]) {
+    await window.keyboard.press("Tab");
+    await expect(action).toBeFocused();
+    await expect(action).toHaveCSS("outline-style", "solid");
+    await waitForFontsAndFrame(window);
+    const box = (await action.boundingBox())!;
+    // Include the 2px focus outline and its 2px offset at both edges.
+    expect(box.y - 4).toBeGreaterThanOrEqual(
+      (await window.getByRole("main").boundingBox())!.y
+    );
+    expect(box.y + box.height + 4).toBeLessThanOrEqual(
+      (await notices.boundingBox())!.y
+    );
+    await action.click({ trial: true });
+  }
+  await window.keyboard.press("Shift+Tab");
+  await expect(claude).toBeFocused();
+  await window.keyboard.press("Space");
+  const dialog = window.getByRole("alertdialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await window.keyboard.press("Escape");
+  await expect(claude).toBeFocused();
+  await window.keyboard.press("Shift+Tab");
+  await expect(off).toBeFocused();
+  await window.keyboard.press("Enter");
+  await expect(cursor).not.toBeChecked();
+  await expect(disclosure).toBeFocused();
+  await disclosure.click({ trial: true });
 });
 
 test("distinguishes Modified and Missing copies in both themes", async () => {
@@ -1599,9 +1719,9 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
   await expandSkillRow(row);
   await expect(row.getByRole("switch", { name: "Claude Code" })).toBeChecked();
-  await setSwitch(row, "Claude Code", false);
+  await setSwitch(row, "Claude Code — pdf-tools", false);
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes"]);
-  await setSwitch(row, "Claude Code", true);
+  await setSwitch(row, "Claude Code — pdf-tools", true);
   expect((await readdir(skillsFolder)).toSorted()).toEqual([
     "notes",
     "pdf-tools",

@@ -366,9 +366,20 @@ function focusHeading() {
   if (addSkillFlow.value) addSkillFlow.value.focusHeading();
   else if (!pendingChoice.value) focusScreenHeading(heading.value);
 }
+
+// A Drift action can hand focus back to the row before the completion
+// notification has been measured. Use the updated scroll padding then.
+function revealRowFocus() {
+  if (!visible) return;
+  library.value
+    ?.querySelector(".managed-skill-row :focus-visible")
+    ?.scrollIntoView({ block: "nearest" });
+}
+
 defineExpose({
   adding,
   attentionNote,
+  revealRowFocus,
   refresh,
   revisit,
   focusFilters,
