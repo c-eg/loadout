@@ -959,6 +959,7 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   await expandSkillRow(row);
   github.simulateRateLimit(3600);
   await checkForUpdates(window);
+  const topBar = window.getByRole("banner", { includeHidden: true });
   const session = await window.context().newCDPSession(window);
   async function exposed() {
     const { nodes } = await session.send("Accessibility.getFullAXTree");
@@ -982,6 +983,7 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   };
   try {
     await expect.poll(exposed).toEqual(shell);
+    await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
     await row
       .getByRole("button", { name: /^Remove from Library/ })
       .press("Enter");
@@ -991,8 +993,10 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
       dismiss: false,
       dialog: true,
     });
+    await expect(topBar).toHaveCSS("-webkit-app-region", "no-drag");
     await window.keyboard.press("Escape");
     await expect.poll(exposed).toEqual(shell);
+    await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
   } finally {
     await session.detach();
   }
