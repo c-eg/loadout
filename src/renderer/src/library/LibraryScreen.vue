@@ -6,21 +6,15 @@ import {
   onUnmounted,
   shallowRef,
   useTemplateRef,
-  watch,
-  watchEffect,
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
-import { sameRevision } from "../../../shared/source-location";
 import type {
   ActiveTarget,
-  CompletedUpdateCheck,
   LibrarySkill,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
   UnmanagedSkill,
-  UpdateCheckInterruption,
-  UpdateCheckResult,
 } from "../../../shared/loadout-bridge";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
@@ -29,14 +23,17 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
-import { useToasts } from "../toasts";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
-import { countdownLabel, useUpdateCheckWait } from "./update-check-wait";
+import {
+  reserveMessage,
+  useUpdateCheckFeedback,
+} from "./update-check-feedback";
+import { countdownLabel } from "./update-check-wait";
 
 interface LibraryOverview {
   skills: LibrarySkill[];
@@ -46,27 +43,6 @@ interface LibraryOverview {
 
 type Feedback =
   { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
-
-interface CheckFailure {
-  kind: "error";
-  message: string;
-  interruption: Promise<UpdateCheckInterruption | undefined>;
-}
-
-type UpdateCheck =
-  | { kind: "idle" }
-  | { kind: "checking"; showProgress: boolean }
-  | {
-      kind: "finished";
-      manual: true;
-      manualApplied: number;
-      result: UpdateCheckResult | CheckFailure;
-    }
-  | {
-      kind: "finished";
-      manual: false;
-      result: CompletedUpdateCheck | CheckFailure;
-    };
 
 type PendingChoice =
   | {
@@ -104,25 +80,12 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
-const { notify, dismiss, getToast } = useToasts();
-const checkToastId = "skill-update-check";
 const checkLabel = "Check for Updates";
-const { wait, refreshWait, afterCheck, tick } = useUpdateCheckWait();
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const managedList = useTemplateRef("managedList");
-let restoreFailure: "startup" | ReturnType<typeof getToast> = "startup";
-const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
-const checking = computed(() => updateCheck.value.kind !== "idle");
-const checkUnavailable = computed(
-  () => checking.value || wait.value.kind !== "ready"
-);
-const showProgress = computed(
-  () => updateCheck.value.kind === "checking" && updateCheck.value.showProgress
-);
-let progressTimer: number | undefined;
-onUnmounted(() => window.clearTimeout(progressTimer));
+const showAll = useTemplateRef("showAll");
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 const noFeedback: Feedback = { kind: "none" };
 const idle: ChangeOutcome = { kind: "idle", feedback: noFeedback };
@@ -183,9 +146,44 @@ async function readOverview(): Promise<LibraryOverview> {
   };
 }
 
+const {
+  wait,
+  refreshWait,
+  tick,
+  checking,
+  refreshingCheck,
+  checkUnavailable,
+  showProgress,
+  checkForUpdates,
+  inspection,
+  showAllSkills,
+} = useUpdateCheckFeedback({
+  skills: () =>
+    state.value.view === "loaded" ? state.value.overview.skills : undefined,
+  idle: () =>
+    state.value.view === "loaded" && state.value.activity.kind === "idle",
+  readOverview,
+  applyOverview(overview) {
+    if (state.value.view === "loaded")
+      state.value = { ...state.value, overview };
+  },
+  scheduledError(message) {
+    if (message) settle({ kind: "scheduled-error", message });
+    else if (shownFeedback.value.kind === "scheduled-error") settle(noFeedback);
+  },
+  signIn: () => emit("signIn"),
+  async inspectionChanged(affected) {
+    if (affected) managedList.value?.expandAffected(affected);
+    emit("inspectionChanged", !!affected);
+    if (!affected) return;
+    await nextTick();
+    showAll.value?.focus({ preventScroll: true });
+  },
+});
+
 const background = useBackgroundRefresh(
   () =>
-    updateCheck.value.kind !== "finished" &&
+    !refreshingCheck.value &&
     state.value.view === "loaded" &&
     state.value.activity.kind === "idle"
       ? state.value
@@ -220,18 +218,9 @@ function retryLoading() {
   void loadLibrary();
 }
 
-async function restoreCheckFeedback() {
-  const interruption = await refreshWait();
-  if (!interruption?.manual || !restoreFailure) return;
-  // A later read can recover a missing Retry action, but dismissal is final.
-  if (restoreFailure === "startup" || restoreFailure === getToast(checkToastId))
-    showInterruption(interruption);
-  restoreFailure = undefined;
-}
-
 function refresh() {
   tick();
-  void restoreCheckFeedback();
+  void refreshWait();
   if (state.value.view === "failed") {
     retryLoading();
     return;
@@ -295,397 +284,6 @@ async function runChange(
   await loadLibrary(outcome.feedback);
   emit("changed");
 }
-
-function coverage(checked: number, total: number) {
-  return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
-}
-
-let visibleFailure:
-  | {
-      toast: ReturnType<typeof getToast>;
-      interruption: UpdateCheckInterruption;
-    }
-  | undefined;
-
-// Account changes and deadline expiry can change the action on an existing
-// notification. Never restore a dismissed notification or announce each tick.
-watch(
-  [
-    () => wait.value.kind === "waiting" && wait.value.retryAt,
-    () => wait.value.kind === "waiting" && wait.value.github?.anonymous,
-    () => wait.value.kind === "waiting" && wait.value.github?.reason,
-  ],
-  () => {
-    if (
-      visibleFailure &&
-      !checking.value &&
-      visibleFailure.toast === getToast(checkToastId) &&
-      wait.value.kind !== "pending"
-    )
-      showInterruption(visibleFailure.interruption);
-  }
-);
-
-const reserveMessage =
-  "Loadout paused this check to reserve five GitHub requests for other operations.";
-
-function showInterruption(interruption: UpdateCheckInterruption) {
-  const { checked, total, reason, retryAt } = interruption;
-  const waiting = wait.value.kind === "waiting" ? wait.value : undefined;
-  const github =
-    (reason !== "network" && reason !== "failed") || waiting?.github;
-  const explanation =
-    reason === "failed"
-      ? "Loadout couldn't finish checking for updates."
-      : reason === "oversized"
-        ? `This Library needs more than one GitHub allowance window. ${reserveMessage}`
-        : reason === "reserve"
-          ? reserveMessage
-          : github
-            ? "GitHub's rate limit interrupted this check."
-            : "GitHub couldn't be reached. Check your internet connection.";
-  const time = new Date(waiting?.retryAt ?? retryAt).toLocaleTimeString();
-  const recovery = !waiting
-    ? "You can retry now."
-    : `You can retry at ${time}.`;
-  notify({
-    id: checkToastId,
-    kind: "error",
-    message: [
-      explanation,
-      coverage(checked, total),
-      ...outcomeMessages(interruption),
-      recovery,
-    ].join(" "),
-    secondaryAction: interruption.unavailable
-      ? {
-          label: "View affected Skills",
-          dismissOnRun: false,
-          disabled: () =>
-            state.value.view !== "loaded" ||
-            state.value.activity.kind !== "idle",
-          run: () =>
-            inspect(
-              interruption.skills.filter(
-                (skill) => skill.unavailableReason !== undefined
-              )
-            ),
-        }
-      : undefined,
-    action: waiting?.github?.anonymous
-      ? {
-          label: "Sign in with GitHub",
-          dismissOnRun: false,
-          run: () => emit("signIn"),
-        }
-      : {
-          label: "Retry",
-          dismissOnRun: false,
-          disabled: () =>
-            checkUnavailable.value ||
-            state.value.view !== "loaded" ||
-            state.value.activity.kind !== "idle" ||
-            !state.value.overview.skills.length,
-          run: checkForUpdates,
-        },
-  });
-  visibleFailure = { toast: getToast(checkToastId), interruption };
-}
-
-async function checkForUpdates() {
-  if (checkUnavailable.value || state.value.view !== "loaded") return;
-  restoreFailure = undefined;
-  updateCheck.value = { kind: "checking", showProgress: false };
-  progressTimer = window.setTimeout(() => {
-    updateCheck.value = { kind: "checking", showProgress: true };
-  }, 200);
-  try {
-    const result = await bridge.checkForUpdates();
-    updateCheck.value = {
-      kind: "finished",
-      manual: true,
-      manualApplied: result.kind === "completed" ? result.applied : 0,
-      result,
-    };
-    afterCheck();
-  } catch (error) {
-    updateCheck.value = {
-      kind: "finished",
-      manual: true,
-      manualApplied: 0,
-      result: {
-        kind: "error",
-        interruption: afterCheck(),
-        message: `Loadout couldn't check for updates: ${messageOf(error)}`,
-      },
-    };
-  } finally {
-    window.clearTimeout(progressTimer);
-  }
-}
-
-const unsubscribe = bridge.onScheduledCheck((event) => {
-  // The latest check can resolve earlier failures or pending updates, but
-  // cannot undo changes already made by the manual check behind a dialog.
-  restoreFailure = undefined;
-  const pending = updateCheck.value;
-  if (pending.kind === "checking") return;
-  const interruption = afterCheck();
-  const result: CompletedUpdateCheck | CheckFailure =
-    event.kind === "error"
-      ? {
-          kind: "error",
-          interruption,
-          message: `Automatic update check failed: ${event.message}`,
-        }
-      : event;
-  updateCheck.value =
-    pending.kind === "finished" &&
-    pending.manual &&
-    pending.result.kind !== "skipped"
-      ? { ...pending, result }
-      : { kind: "finished", manual: false, result };
-});
-onUnmounted(unsubscribe);
-
-function sourceUnavailable(skill: LibrarySkill) {
-  return skill.update?.kind === "unavailable";
-}
-
-function appliedMessage(count: number) {
-  return `${count} ${count === 1 ? "Skill" : "Skills"} updated automatically.`;
-}
-
-function matchingSkills(
-  skills: LibrarySkill[],
-  snapshot: CompletedUpdateCheck["skills"]
-) {
-  // A user can remove, replace or update a Skill before closing a dialog.
-  // Keep automatic changes, but only advertise updates and failures that remain.
-  const sources = new Map(snapshot.map(({ name, source }) => [name, source]));
-  return skills.filter(({ name, source }) => {
-    const previous = sources.get(name);
-    return previous && sameRevision(previous, source);
-  });
-}
-
-function remainingFailures(
-  skills: LibrarySkill[],
-  failed: CompletedUpdateCheck["skills"]
-) {
-  return matchingSkills(skills, failed).filter(sourceUnavailable);
-}
-
-const inspection = shallowRef<LibrarySkill[]>();
-const showAll = useTemplateRef("showAll");
-
-async function inspect(failed: CompletedUpdateCheck["skills"]) {
-  if (state.value.view !== "loaded") return;
-  const affected = remainingFailures(state.value.overview.skills, failed);
-  if (!affected.length) return;
-  inspection.value = affected;
-  managedList.value?.expandAffected(affected);
-  emit("inspectionChanged", true);
-  await nextTick();
-  showAll.value?.focus({ preventScroll: true });
-}
-
-function showAllSkills() {
-  inspection.value = undefined;
-  emit("inspectionChanged", false);
-}
-
-let warning:
-  | { result: CompletedUpdateCheck; affected: LibrarySkill[]; applied: number }
-  | undefined;
-watch(
-  () =>
-    state.value.view === "loaded" ? state.value.overview.skills : undefined,
-  (skills) => {
-    // Only a new warning action can add failures to an open inspection.
-    if (skills && inspection.value) {
-      const remaining = remainingFailures(skills, inspection.value);
-      if (remaining.length) inspection.value = remaining;
-      else showAllSkills();
-    }
-    // A dismissed, acted-on or replaced warning must never reappear on refresh.
-    const toast = getToast(checkToastId);
-    if (skills && visibleFailure && visibleFailure.toast === toast) {
-      const snapshot = visibleFailure.interruption.skills;
-      if (
-        skills.length !== snapshot.length ||
-        matchingSkills(skills, snapshot).length !== skills.length
-      ) {
-        // A removal, replacement or manual Update can change coverage even
-        // while the deadline stays the same. Ignore superseded reads.
-        void refreshWait().then((current) => {
-          if (current && toast === getToast(checkToastId) && !checking.value)
-            showInterruption(current);
-        });
-      }
-    }
-    if (!warning || toast?.kind !== "warning") {
-      warning = undefined;
-      return;
-    }
-    if (!skills) {
-      if (toast.action) notify({ ...toast, action: undefined });
-      return;
-    }
-    const affected = remainingFailures(skills, warning.affected);
-    if (!affected.length) {
-      dismiss(checkToastId);
-      warning = undefined;
-    } else if (!toast.action || affected.length !== warning.affected.length) {
-      showCheckResult(skills, warning.result, warning.applied, affected);
-    }
-  }
-);
-
-function outcomeMessages({
-  applied,
-  available,
-  unavailable,
-}: Pick<CompletedUpdateCheck, "applied" | "available" | "unavailable">) {
-  const messages = [];
-  if (applied) messages.push(appliedMessage(applied));
-  if (available)
-    messages.push(
-      `${available} ${available === 1 ? "update" : "updates"} available.`
-    );
-  if (unavailable)
-    messages.push(
-      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
-    );
-  return messages;
-}
-
-function showCheckResult(
-  skills: LibrarySkill[],
-  result: CompletedUpdateCheck,
-  applied = result.applied,
-  affected = remainingFailures(
-    skills,
-    result.skills.filter((skill) => skill.unavailableReason !== undefined)
-  )
-) {
-  const id = checkToastId;
-  const { checked } = result;
-  const current = matchingSkills(skills, result.skills);
-  const available = Math.min(
-    result.available,
-    current.filter(hasAvailableUpdate).length
-  );
-  const unavailable = affected.length;
-  const messages = [];
-  if (unavailable) messages.push(coverage(checked, result.skills.length));
-  messages.push(...outcomeMessages({ applied, available, unavailable }));
-  if (messages.length) {
-    notify({
-      id,
-      kind: unavailable ? "warning" : available ? "info" : "success",
-      message: messages.join(" "),
-      action: unavailable
-        ? { label: "View affected Skills", run: () => inspect(affected) }
-        : undefined,
-    });
-    if (unavailable) warning = { result, affected, applied };
-    return;
-  }
-
-  if (
-    !skills.length ||
-    checked !== result.skills.length ||
-    current.length !== skills.length ||
-    result.available ||
-    skills.some((skill) => skill.update)
-  ) {
-    // A Skill may have been added or replaced while this check was running.
-    notify({ id, kind: "info", message: "Update check finished." });
-  } else {
-    notify({
-      id,
-      kind: "success",
-      message: result.resumed
-        ? "No updates found across all batches."
-        : "All Skills are up to date.",
-    });
-  }
-}
-
-// Never interrupt a local change or a confirmation dialog when a check finishes.
-watchEffect(async (onCleanup) => {
-  const check = updateCheck.value;
-  const shown = state.value;
-  if (
-    check.kind !== "finished" ||
-    shown.view !== "loaded" ||
-    shown.activity.kind !== "idle"
-  )
-    return;
-  // A local change invalidates this snapshot. Read again when idle.
-  let stale = false;
-  onCleanup(() => {
-    stale = true;
-  });
-  try {
-    const { result, manual } = check;
-    const [overview, interruption] = await Promise.all([
-      readOverview(),
-      result.kind === "error" ? result.interruption : undefined,
-    ]);
-    if (stale) return;
-    state.value = { ...shown, overview };
-    if (
-      result.kind !== "skipped" &&
-      shown.activity.feedback.kind === "scheduled-error"
-    )
-      settle(noFeedback);
-    if (result.kind === "error") {
-      if (interruption) {
-        // A later scheduled interruption replaces the pending status, but
-        // changes made by the joined check still need to be reported.
-        showInterruption(
-          manual && check.manualApplied
-            ? {
-                ...interruption,
-                applied: check.manualApplied + interruption.applied,
-              }
-            : interruption
-        );
-      } else if (!manual) {
-        dismiss(checkToastId, "error");
-        settle({ kind: "scheduled-error", message: result.message });
-      } else {
-        const message = check.manualApplied
-          ? `${appliedMessage(check.manualApplied)} ${result.message}`
-          : result.message;
-        notify({ id: checkToastId, kind: "error", message });
-        restoreFailure = getToast(checkToastId);
-      }
-    } else if (result.kind === "completed") {
-      if (manual)
-        showCheckResult(
-          overview.skills,
-          result,
-          check.manualApplied || result.applied
-        );
-      else if (!overview.skills.some(sourceUnavailable)) dismiss(checkToastId);
-      else if (getToast(checkToastId)?.kind === "warning")
-        showCheckResult(overview.skills, result);
-      else dismiss(checkToastId, "error");
-    }
-  } catch (error) {
-    if (stale) return;
-    const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
-    if (check.manual) {
-      notify({ id: checkToastId, kind: "error", message });
-      if (check.result.kind === "error")
-        restoreFailure = getToast(checkToastId);
-    } else settle({ kind: "scheduled-error", message });
-  }
-  updateCheck.value = { kind: "idle" };
-});
 
 async function openSkillLink(
   skill: LibrarySkill,
@@ -997,7 +595,6 @@ async function onSkillsAdded() {
 
 onMounted(() => {
   window.addEventListener("focus", refresh);
-  void restoreCheckFeedback();
   void loadLibrary();
 });
 onUnmounted(() => window.removeEventListener("focus", refresh));
