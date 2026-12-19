@@ -20,16 +20,18 @@ function act(action: NonNullable<Toast["action"]>) {
   if (action.dismissOnRun !== false) dismiss(toast.id);
   action.run();
 }
-// Establish the live region before inserting its message.
-const mounted = ref(false);
+const liveRegionReady = ref(false);
 const announcement = ref(0);
 const element = useTemplateRef("element");
 const inView = ref(!window.IntersectionObserver || !window.ResizeObserver);
 onMounted(async () => {
-  mounted.value = true;
   const item = element.value;
   const region = item?.parentElement;
-  if (!window.IntersectionObserver || !window.ResizeObserver || !region) return;
+  if (!window.IntersectionObserver || !window.ResizeObserver || !region) {
+    liveRegionReady.value = true;
+    return;
+  }
+  if (toast.kind === "error") liveRegionReady.value = true;
   // At high zoom a single message can exceed the stack. Count time when
   // as much of it as fits is visible, allowing for subpixel rounding.
   let observer: IntersectionObserver | undefined;
@@ -44,6 +46,10 @@ onMounted(async () => {
     const threshold = (0.99 * visible) / height;
     observer = new IntersectionObserver(
       (entries) => {
+        // Chromium has rendered the empty status by the first observation,
+        // even for an offscreen toast. Until then show its text immediately
+        // outside the live region, without announcing it twice.
+        liveRegionReady.value = true;
         const entry = entries.at(-1);
         if (entry) inView.value = entry.intersectionRatio >= threshold;
       },
@@ -116,11 +122,16 @@ watch(
   >
     <OutlineIcon :name="toast.kind" class="toast-severity" />
     <div>
+      <span v-if="!liveRegionReady" aria-hidden="true">{{
+        toast.message
+      }}</span>
       <span
         :role="toast.kind === 'error' ? 'alert' : 'status'"
         aria-atomic="true"
       >
-        <span v-if="mounted" :key="announcement">{{ toast.message }}</span>
+        <span v-if="liveRegionReady" :key="announcement">{{
+          toast.message
+        }}</span>
       </span>
       <template
         v-for="(action, index) in [toast.action, toast.secondaryAction]"

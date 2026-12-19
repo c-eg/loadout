@@ -822,6 +822,69 @@ test("expires a completion taller than the stack at high zoom", async () => {
   await expect(stack).toBeHidden({ timeout: 1000 });
 });
 
+test("shows a notification while its empty status is first rendered", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const firstFrame = await window.locator(".toasts").evaluateHandle((stack) => {
+    const sample = { visible: "", status: "" };
+    const observer = new MutationObserver(() => {
+      const status = stack.querySelector('[role="status"]');
+      if (!status) return;
+      observer.disconnect();
+      requestAnimationFrame(() => {
+        sample.visible = status.parentElement!.innerText;
+        sample.status = status.textContent;
+      });
+    });
+    observer.observe(stack, { childList: true });
+    return sample;
+  });
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  const message = "Added pdf-tools to your Library.";
+  await expect(window.getByRole("status")).toHaveText(message);
+  await waitForFontsAndFrame(window);
+  expect(await firstFrame.jsonValue()).toEqual({
+    visible: message,
+    status: "",
+  });
+});
+
+test("keeps Settings focus and notification dismissal visible at 500% zoom", async () => {
+  github.publish("acme/slides", { files: slidesFiles });
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await installSkill(window, "acme/slides", "slides");
+  await row.getByRole("button", { name: /^Expand / }).press("Enter");
+  await row.getByRole("button", { name: "Remove from Library" }).press("Enter");
+  await window
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove from Library" })
+    .press("Enter");
+  await expect(row).toHaveCount(0);
+
+  await setPageZoom(app, window, 5);
+  await waitForFontsAndFrame(window);
+  await openSettings(window);
+  const heading = window.getByRole("heading", {
+    name: "Settings",
+    exact: true,
+  });
+  await expect(heading).toBeFocused();
+  const stack = window.getByRole("region", { name: "Notifications" });
+  const bounds = (await heading.boundingBox())!;
+  expect
+    .soft(bounds.y + bounds.height)
+    .toBeLessThanOrEqual((await stack.boundingBox())!.y);
+  const dismiss = stack
+    .getByRole("button", { name: /^Dismiss notification/ })
+    .first();
+  await dismiss.focus();
+  expect((await dismiss.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await expect(dismiss).toBeInViewport({ ratio: 1, timeout: 1000 });
+  await dismiss.click({ trial: true });
+});
+
 test("keeps the last Library action reachable below a persistent notification", async () => {
   await sandbox.installClaudeCode();
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
