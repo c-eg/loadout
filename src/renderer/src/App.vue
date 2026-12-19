@@ -50,11 +50,13 @@ const toastRegion = useTemplateRef("toastRegion");
 onMounted(() => {
   if (!window.ResizeObserver || !toastRegion.value) return;
   const observer = new ResizeObserver(([entry]) => {
-    if (entry)
+    if (entry) {
       content.value?.style.setProperty(
         "--toast-height",
         `${entry.contentRect.height}px`
       );
+      if (entry.contentRect.height) views.settings.value?.revealApproval();
+    }
   });
   observer.observe(toastRegion.value);
   onBeforeUnmount(() => observer.disconnect());
@@ -168,6 +170,11 @@ async function signInFromLibrary() {
 async function showTargetsFromLibrary() {
   await show("targets");
   views.targets.value?.focusHeading();
+}
+
+async function returnToLibrary() {
+  await show("library");
+  views.library.value?.focusHeading();
 }
 
 let libraryPosition:
@@ -346,6 +353,7 @@ function refreshOther(changed: "library" | "targets") {
           :visible="currentScreen === 'settings'"
           ref="settings"
           @account-changed="views.library.value?.refreshWait()"
+          @return-to-library="returnToLibrary"
         />
       </div>
     </main>

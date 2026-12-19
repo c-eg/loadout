@@ -22,6 +22,11 @@ export const outlineIcons = {
   more: [circle(5, 12, 1), circle(12, 12, 1), circle(19, 12, 1)],
   add: ["M12 5v14", "M5 12h14"],
   clock: [circle(12, 12, 9), "M12 7v5l3 2"],
+  branch: [circle(6, 18, 3), circle(18, 6, 3), "M6 3v12m12-6a9 9 0 0 1-9 9"],
+  copy: [
+    "M10 8h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z",
+    "M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2",
+  ],
   refresh: ["M20 12a8 8 0 1 1-2.34-5.66L20 8.5", "M20 4v4.5h-4.5"],
   update: [circle(12, 12, 9), "M12 16V8", "m8.5 11.5 3.5-3.5 3.5 3.5"],
   search: [circle(11, 11, 7), "m20 20-4-4"],

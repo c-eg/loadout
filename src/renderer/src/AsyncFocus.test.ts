@@ -84,7 +84,7 @@ it("keeps a Target switch focused and blocks the actions menu while saving", asy
   expect(menu).toHaveFocus();
 });
 
-it("moves from GitHub sign-in to Cancel, the primary action and the panel heading", async () => {
+it("moves from GitHub sign-in to Cancel, then lets the user copy before opening the browser", async () => {
   const user = userEvent.setup();
   const pending = gate();
   const engine = sandbox.launchEngine();
@@ -102,8 +102,10 @@ it("moves from GitHub sign-in to Cancel, the primary action and the panel headin
   expect(button("Cancel")).toHaveFocus();
   pending.release();
   expect(
-    await screen.findByRole("button", { name: "Open GitHub in browser" })
+    await screen.findByRole("button", { name: "Copy code" })
   ).toHaveFocus();
+  await user.tab();
+  expect(button("Open GitHub in browser")).toHaveFocus();
   await user.click(button("Cancel"));
   await screen.findByText(/sign-in cancelled/i);
   expect(screen.getByRole("heading", { name: "GitHub" })).toHaveFocus();

@@ -929,7 +929,13 @@ describe("Library updates", () => {
     ).toBeNull();
     expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30:00/);
     expect(attempts).toBe(1);
-    await fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Return to Library" })
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Library" })
+    ).toHaveFocus();
+    expect(attempts).toBe(1);
     await fireEvent.click(retry);
     expect(await screen.findByText("All Skills are up to date.")).toBeVisible();
     expect(attempts).toBe(2);
