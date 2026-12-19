@@ -158,14 +158,13 @@ const errorMessage = computed(() => {
   }
   return shownFeedback.value.kind !== "none" ? shownFeedback.value.message : "";
 });
-const working = computed(
-  () => state.value.view === "loaded" && state.value.activity.kind === "working"
-);
-useAnnouncement(() =>
+const workingActivity = computed(() =>
   state.value.view === "loaded" && state.value.activity.kind === "working"
-    ? state.value.activity.progress
+    ? state.value.activity
     : undefined
 );
+const working = computed(() => !!workingActivity.value);
+useAnnouncement(() => workingActivity.value?.progress);
 // An error above the list can push a still-focused row action out of view.
 watch(errorMessage, async (message) => {
   const focused = document.activeElement;
@@ -282,7 +281,7 @@ const {
     announceInspection(
       affected
         ? `Showing ${affected.length} affected ${affected.length === 1 ? "Skill" : "Skills"}.`
-        : "Returned to the Library."
+        : undefined
     );
     if (affected) managedList.value?.expandAffected(affected);
     emit("inspectionChanged", !!affected);
@@ -291,6 +290,13 @@ const {
     showAll.value?.focus({ preventScroll: true });
   },
 });
+
+// A scheduled check can end inspection on its own. Speak the return only
+// when the user chooses Show all Skills.
+function leaveInspection() {
+  showAllSkills();
+  announceInspection("Returned to the Library.");
+}
 
 const background = useBackgroundRefresh(
   () =>
@@ -944,18 +950,15 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :visible="visible"
       />
       <template v-else-if="state.view === 'loaded'">
-        <p
-          v-if="state.activity.kind === 'working' && state.activity.progress"
-          class="progress-message"
-        >
-          {{ state.activity.progress }}
+        <p v-if="workingActivity?.progress" class="progress-message">
+          {{ workingActivity.progress }}
         </p>
         <div v-if="inspection">
           <button
             ref="showAll"
             type="button"
             class="secondary-button"
-            @click="showAllSkills"
+            @click="leaveInspection"
           >
             Show all Skills
           </button>

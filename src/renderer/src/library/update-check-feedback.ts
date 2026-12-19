@@ -190,6 +190,36 @@ export function useUpdateCheckFeedback<
     return owner === getToast(checkToastId) ? notice : undefined;
   }
 
+  const announceWait = useAnnouncement();
+  watch(wait, (next, previous) => {
+    if (
+      next.kind === "waiting" &&
+      previous.kind === "waiting" &&
+      previous.retryAt === next.retryAt &&
+      previous.origin === next.origin
+    )
+      return;
+
+    // Failure toasts include the deadline and, if retained, the retry action.
+    if (next.kind === "waiting" && next.origin === "manual")
+      return announceWait(next.announcement);
+    if (
+      next.kind === "ready" &&
+      previous.kind === "waiting" &&
+      previous.origin !== "silent"
+    ) {
+      const current = currentNotice();
+      const check = updateCheck.value;
+      if (
+        library.skills()?.length &&
+        !(current?.kind === "failure" && current.interruption) &&
+        !(check.kind === "finished" && check.result.kind === "error")
+      )
+        return announceWait("Check for Updates is available again.");
+    }
+    announceWait();
+  });
+
   function inspectInterruption() {
     const current = currentNotice();
     if (current?.kind === "failure" && current.interruption)
@@ -287,7 +317,7 @@ export function useUpdateCheckFeedback<
     if (notice?.kind === "startup") notice = undefined;
     const pending = updateCheck.value;
     if (pending.kind === "checking") return;
-    const interruption = afterCheck("scheduled");
+    const interruption = afterCheck("silent");
     const result: CompletedUpdateCheck | CheckFailure =
       event.kind === "error"
         ? {
@@ -439,6 +469,7 @@ export function useUpdateCheckFeedback<
   }
 
   watch(library.skills, (skills) => {
+    if (!skills?.length) announceWait();
     // Only following a new warning can add Skills to an open inspection.
     if (skills && inspection.value) {
       const remaining = remainingFailures(skills, inspection.value);

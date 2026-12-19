@@ -115,6 +115,44 @@ async function receiveConfirmationWhileAway() {
 }
 
 describe("switching screens", () => {
+  it("delivers independent preference saves once after a modal closes", async () => {
+    await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const { user, show } = openLoadout({
+      ...engine,
+      setAppearance: (choice) => hold(() => engine.setAppearance(choice)),
+      setUpdateSettings: (next) => hold(() => engine.setUpdateSettings(next)),
+    });
+    await show("Settings");
+    await user.click(await screen.findByRole("radio", { name: "Dark" }));
+    await user.click(
+      await screen.findByRole("switch", { name: "Auto-apply updates" })
+    );
+    await show("Library");
+    const row = await expandManagedSkillRow("pdf-tools");
+    const trigger = within(row).getByRole("button", {
+      name: /^Remove from Library/,
+    });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("alertdialog");
+    const messages = observeAnnouncements();
+    for (const { answer, answered } of held) {
+      answer();
+      await answered;
+    }
+    await setImmediate();
+    expect(messages).toEqual([]);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(messages).toEqual([
+      "Appearance saved. Dark.",
+      "Auto-apply updates enabled.",
+    ]);
+    await user.click(trigger);
+    await user.keyboard("{Escape}");
+    expect(messages).toHaveLength(2);
+  });
+
   it("announces saved Target and Managed Skill switches without toasts", async () => {
     await sandbox.installAiTool("cursor");
     await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
