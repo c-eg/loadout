@@ -23,6 +23,7 @@ import {
   openLibrary,
   openSettings,
   openTargets,
+  regainFocus,
   waitForFontsAndFrame,
 } from "./loadout-ui";
 import {
@@ -284,6 +285,47 @@ test("the focused GitHub browser action fits above a notice at maximum zoom", as
 });
 
 for (const theme of ["light", "dark"] as const) {
+  test(`axe (${theme}): detected AI tools and Skills Folder disclosures`, async () => {
+    await withCaptureSession(
+      { theme, width: 640, height: 480, zoom: 200, fakeGitHub: true },
+      async ({ page, homeDir }) => {
+        await openTargets(page);
+        await expectTheme(page, theme);
+        const others = page.getByRole("button", {
+          name: /Other supported AI tools/,
+        });
+        await expect(others).toHaveAttribute("aria-expanded", "true");
+        await expect(others).toHaveAccessibleName(
+          "Other supported AI tools 8 not detected"
+        );
+        await expect(page.getByText(/No supported AI tools/)).toBeVisible();
+        await scan(page, "No detected tools");
+
+        await others.press("Space");
+        await mkdir(join(homeDir, ".codex"));
+        await regainFocus(page);
+        const codex = page.getByRole("switch", { name: "Enable OpenAI Codex" });
+        await expect(codex).toHaveAccessibleDescription(
+          /Shared folder Also read by Cursor/
+        );
+        await expect(others).toHaveAttribute("aria-expanded", "false");
+        await scan(page, "Shared Skills Folder and collapsed supported tools");
+
+        await page
+          .getByRole("button", { name: "Full path for OpenAI Codex" })
+          .press("Enter");
+        await others.press("Enter");
+        await page
+          .getByRole("button", { name: "Full path for Claude Code" })
+          .press("Space");
+        await expect(
+          page.getByRole("button", { name: /^Short path for /, expanded: true })
+        ).toHaveCount(2);
+        await scan(page, "Full paths in both groups");
+      }
+    );
+  });
+
   test(`axe (${theme}): Library, confirmations, notifications and Targets`, async () => {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();

@@ -1,10 +1,11 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
-import { screen, within } from "@testing-library/vue";
+import { fireEvent, screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
+import { gate } from "../../../core/testing/gate";
 import {
   namedSkillFiles,
   pdfToolsFiles,
@@ -50,9 +51,45 @@ async function chooseRemoveAllManagedSkills(
 }
 
 describe("Targets screen", () => {
-  it("lists detected AI tools separately from read-only undetected tools, with their skills folders", async () => {
+  it("counts enabled detections after switching and after an AI tool disappears", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+
+    const heading = screen.getByRole("heading", {
+      name: /Detected on this computer/i,
+    });
+    expect(heading).toHaveTextContent("1 of 2 enabled");
+    const cursor = screen.getByRole("listitem", { name: "Cursor" });
+    expect(within(cursor).getByText("1 Managed Skill")).toBeVisible();
+    expect(moreActionsFor("Cursor")).toBeVisible();
+
+    await user.click(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    );
+    await waitForSwitch("Enable Claude Code", "on");
+    expect(heading).toHaveTextContent("2 of 2 enabled");
+
+    await sandbox.hideAiTool("cursor");
+    await fireEvent.focus(window);
+    await vi.waitFor(() => expect(heading).toHaveTextContent("1 of 1 enabled"));
+    expect(screen.queryByRole("switch", { name: "Enable Cursor" })).toBeNull();
+
+    await sandbox.hideAiTool("claude-code");
+    await fireEvent.focus(window);
+    await vi.waitFor(() => expect(heading).toHaveTextContent("0 of 0 enabled"));
+    expect(
+      screen.getByRole("button", { name: /^Other supported AI tools/ })
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("listitem")).toHaveLength(8);
+  });
+
+  it("labels shared readers and reveals the other Skills Folders on request", async () => {
     await sandbox.installAiTool("claude-code");
     await mkdir(join(sandbox.homeDir, ".codex"));
+    const user = userEvent.setup();
 
     await openTargetsScreen();
 
@@ -74,16 +111,65 @@ describe("Targets screen", () => {
     });
     const note =
       "Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.";
+    expect(within(codex).getByText("Shared folder")).toBeVisible();
     expect(within(codex).getByText(note)).toBeVisible();
     expect(
       within(codex).getByRole("switch", { name: "Enable OpenAI Codex" })
-    ).toHaveAccessibleDescription(note);
+    ).toHaveAccessibleDescription(`Shared folder ${note}`);
     expect(
       within(detected).getByRole("switch", { name: "Enable Claude Code" })
     ).not.toHaveAttribute("aria-describedby");
-    expect(within(others).getByText("Cursor")).toBeInTheDocument();
+    const toggle = within(others).getByRole("button", {
+      name: /^Other supported AI tools/,
+      expanded: false,
+    });
+    expect(toggle).toHaveAccessibleName(/6 not detected$/);
+    expect(within(others).queryByRole("list")).toBeNull();
+    toggle.focus();
+    await user.keyboard("{Enter}");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(others).getAllByRole("listitem")).toHaveLength(6);
+    expect(within(others).getByText("Cursor")).toBeVisible();
     expect(within(others).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(others).queryByText("Claude Code")).not.toBeInTheDocument();
+    await user.keyboard(" ");
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(others).queryByRole("list")).toBeNull();
+  });
+
+  it("keeps the user's disclosure choice while the list of detected tools refreshes", async () => {
+    await sandbox.enableTargets("cursor");
+    const engine = sandbox.launchEngine();
+    const refresh = gate();
+    let waiting = false;
+    await openTargetsScreen({
+      ...engine,
+      async listTargets() {
+        if (waiting) await refresh.waiting;
+        return engine.listTargets();
+      },
+    });
+    const toggle = screen.getByRole("button", {
+      name: /Other supported AI tools/,
+      expanded: false,
+    });
+    waiting = true;
+    await sandbox.installAiTool("claude-code");
+    await fireEvent.focus(window);
+    await userEvent.setup().click(toggle);
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAccessibleName(/7 not detected/);
+    refresh.release();
+    await vi.waitFor(() =>
+      expect(toggle).toHaveAccessibleName(/6 not detected/)
+    );
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeVisible();
   });
 
   it("enables a detected Target and keeps it enabled after Loadout restarts", async () => {
@@ -456,6 +542,7 @@ describe("Targets screen", () => {
     const others = await screen.findByRole("region", {
       name: "Other supported AI tools",
     });
+    await user.click(within(others).getByRole("button", { expanded: false }));
     expect(
       within(
         within(others).getByRole("listitem", { name: "Cursor" })
@@ -697,6 +784,27 @@ describe("Targets screen", () => {
     expect(within(opencodeRow).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("flags undetected Paused Targets even with the other tools collapsed", async () => {
+    await sandbox.enableTargets("cursor");
+    await openTargetsScreen(
+      sandbox.launchEngineWithEnv({
+        OPENCODE_CONFIG_DIR: join(sandbox.homeDir, ".claude", "skills"),
+      })
+    );
+    const others = screen.getByRole("button", {
+      name: /^Other supported AI tools/,
+      expanded: false,
+    });
+    expect(others).toHaveAccessibleName(/7 not detected · 2 paused/);
+    await userEvent.setup().click(others);
+    for (const name of ["OpenCode", "Claude Code"]) {
+      const row = screen.getByRole("listitem", { name });
+      expect(within(row).getByText("Paused")).toBeVisible();
+      expect(row).toHaveTextContent("Change or unset OPENCODE_CONFIG_DIR");
+      expect(within(row).queryByRole("switch")).toBeNull();
+    }
+  });
+
   it("shows both built-in Targets as paused when one Skills Folder sits inside another, even when undetected", async () => {
     const outerFolder = join(sandbox.homeDir, ".claude", "skills");
     await openTargetsScreen(
@@ -706,6 +814,16 @@ describe("Targets screen", () => {
     const others = await screen.findByRole("region", {
       name: "Other supported AI tools",
     });
+    expect(
+      screen.getByText("No supported AI tools were found on this computer.")
+    ).toBeVisible();
+    expect(
+      within(others).getByRole("button", {
+        name: /8 not detected/,
+        expanded: true,
+      })
+    ).toBeVisible();
+    expect(within(others).getAllByRole("listitem")).toHaveLength(8);
     const claudeRow = within(others).getByRole("listitem", {
       name: "Claude Code",
     });

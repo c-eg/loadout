@@ -46,6 +46,7 @@ import {
   openTargets,
   regainFocus,
   removeAllManagedSkills,
+  revealTargetPath,
   setAppearance,
   setSwitch,
   setTargetEnabled,
@@ -148,6 +149,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
     packaged,
     join(sandbox.root, "Loadout Desktop")
   );
+  await revealTargetPath(window, "Claude Code");
   await expect(window.getByText(realSkills, { exact: true })).toBeVisible();
   await setTargetEnabled(window, "Claude Code", true);
   await openLibrary(window);
@@ -166,6 +168,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await openSettings(restarted);
   await expect(restarted.getByRole("radio", { name: "Light" })).toBeChecked();
   await openTargets(restarted);
+  await revealTargetPath(restarted, "Claude Code");
   await expect(restarted.getByText(realSkills, { exact: true })).toBeVisible();
   await expect(
     restarted.getByRole("switch", { name: "Enable Claude Code" })
@@ -308,6 +311,10 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   await expect(source).toHaveValue("acme/pdf-tools");
 
   await openTargets(window);
+  await window
+    .getByRole("button", { name: /Other supported AI tools/ })
+    .click();
+  await waitForFontsAndFrame(window);
   const scrolled = await content.evaluate((region) => {
     region.scrollTo(0, region.scrollHeight);
     return region.scrollTop;
@@ -353,10 +360,14 @@ test("captures the viewport and full scrolling page at different zoom levels", a
   const app = await launchNarrowWindowWithSkillSource();
   const window = await app.firstWindow();
   await openTargets(window);
+  await window
+    .getByRole("button", { name: /Other supported AI tools/ })
+    .click();
   const content = window.getByRole("main");
   for (const zoom of [1, 1.5]) {
     await setPageZoom(app, window, zoom);
     await expect.poll(() => window.evaluate(() => devicePixelRatio)).toBe(zoom);
+    await waitForFontsAndFrame(window);
     const size = await content.evaluate((region) => ({
       viewportWidth: innerWidth * devicePixelRatio,
       viewportHeight: innerHeight * devicePixelRatio,
@@ -525,6 +536,102 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     ).toBeFocused();
     await expect(window).toHaveTitle(`${screenName} — Loadout`);
     await expect(menu).toBeHidden();
+  }
+});
+
+test("reveals exact Skills Folders with a common prefix in both Target groups at high zoom", async () => {
+  const prefix = join(
+    homeDir,
+    "Workspaces",
+    "Shared development environment",
+    "Team tools"
+  );
+  const claude = join(prefix, ".claude");
+  const opencode = join(prefix, "opencode");
+  await mkdir(claude, { recursive: true });
+  const app = await launchLoadout(
+    {
+      ...isolatedEnvironment(),
+      CLAUDE_CONFIG_DIR: claude,
+      OPENCODE_CONFIG_DIR: opencode,
+      LOADOUT_WINDOW_WIDTH: "640",
+      LOADOUT_WINDOW_HEIGHT: "480",
+    },
+    ["--force-device-scale-factor=1"]
+  );
+  const page = await app.firstWindow();
+  await openTargets(page);
+  const otherTools = page.getByRole("button", {
+    name: /Other supported AI tools/,
+  });
+  const main = page.getByRole("main");
+
+  async function inspectPath(name: string, folder: string, suffix: string) {
+    const row = page.getByRole("listitem", { name, exact: true });
+    const path = row.getByRole("code");
+    const full = row.getByRole("button", {
+      name: "Full path for " + name,
+      expanded: false,
+    });
+    const short = row.getByRole("button", {
+      name: "Short path for " + name,
+      expanded: true,
+    });
+    await expect(full).toBeVisible();
+    await expect(path).toContainText(join("…", suffix, "skills"));
+    expect((await path.innerText()).startsWith(homeDir.slice(0, 2))).toBe(true);
+    await full.press("Enter");
+    await expect(short).toBeFocused();
+    await expect(short).toBeInViewport({ ratio: 1 });
+    await expect(short).toHaveCSS("outline-style", "solid");
+    await expect(path).toHaveJSProperty("textContent", join(folder, "skills"));
+    await expect(path).toHaveCSS("user-select", "text");
+    await expect(short).toHaveAccessibleDescription(join(folder, "skills"));
+    expect(await path.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true
+    );
+    const overflow = await main
+      .or(page.getByRole("listitem"))
+      .evaluateAll((rows) => rows.map((el) => el.scrollWidth - el.clientWidth));
+    expect(Math.max(...overflow)).toBe(0);
+    await page.keyboard.press("Space");
+    await expect(full).toBeFocused();
+    await expect(full).toBeInViewport({ ratio: 1 });
+    await expect(path).toContainText(join("…", suffix, "skills"));
+    await full.click({ trial: true });
+  }
+
+  for (const zoom of [2, 1.25]) {
+    await setPageZoom(app, page, zoom);
+    await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
+    await inspectPath("Claude Code", claude, ".claude");
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("switch", { name: "Enable Claude Code" })
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(otherTools).toBeFocused();
+    await page.keyboard.press("Space");
+    if (zoom === 2) {
+      await page.keyboard.press("Tab");
+      await expect(
+        page.getByRole("button", { name: "Full path for OpenAI Codex" })
+      ).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      const antigravity = page.getByRole("listitem", {
+        name: "Google Antigravity",
+      });
+      await expect(antigravity.getByRole("code")).toContainText(
+        join("…", ".gemini", "config", "skills")
+      );
+    }
+    await expect(otherTools).toHaveAttribute("aria-expanded", "true");
+    await expect(otherTools).toBeFocused();
+    await expect(otherTools).toHaveCSS("outline-style", "solid");
+    await inspectPath("OpenCode", opencode, "opencode");
+    await otherTools.press("Enter");
+    await expect(otherTools).toHaveAttribute("aria-expanded", "false");
+    await expect(otherTools).toBeFocused();
   }
 });
 
@@ -1321,6 +1428,7 @@ test("opens the main window and lists Targets detected by the Core Engine over I
     name: "Detected on this computer",
   });
   await expect(detected.getByText("Claude Code")).toBeVisible();
+  await revealTargetPath(window, "Claude Code");
   await expect(detected.getByText(skillsFolder)).toBeVisible();
 });
 

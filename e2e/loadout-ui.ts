@@ -176,6 +176,15 @@ export async function setSwitch(
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }
 
+/** A temporary home may be long enough for the Target to shorten its path. */
+export async function revealTargetPath(page: Page, targetName: string) {
+  const row = page.getByRole("listitem", { name: targetName, exact: true });
+  await row.waitFor();
+  await waitForFontsAndFrame(page);
+  const full = row.getByRole("button", { name: `Full path for ${targetName}` });
+  if (await full.isVisible()) await full.click();
+}
+
 export interface TruncatedTargetPath {
   target: string;
   path: string;
@@ -184,10 +193,8 @@ export interface TruncatedTargetPath {
 }
 
 /**
- * Lists the Targets on the open Targets screen whose Skills Folder path is
- * cut off, measured from the layout (`scrollWidth` beyond `clientWidth`).
- * Rows end long paths with an ellipsis on purpose, so only checks that need
- * the full path should treat these as failures.
+ * Check shortened paths against their full one-line width. Older builds
+ * clip the visible code element itself instead of offering Full path.
  */
 export async function truncatedTargetPaths(
   page: Page
@@ -195,14 +202,16 @@ export async function truncatedTargetPaths(
   await waitForFontsAndFrame(page);
   return page.locator(".target-row").evaluateAll((rows) =>
     rows.flatMap((row) => {
-      const path = row.querySelector<HTMLElement>(".target-path");
+      const path = row.querySelector<HTMLElement>(
+        '.target-path:has([aria-expanded="false"]) .target-path-measure, code.target-path'
+      );
       if (!path || path.scrollWidth <= path.clientWidth) {
         return [];
       }
       return [
         {
           target: row.getAttribute("aria-label") ?? "",
-          path: path.textContent ?? "",
+          path: path.dataset.path ?? path.textContent ?? "",
           scrollWidth: path.scrollWidth,
           clientWidth: path.clientWidth,
         },

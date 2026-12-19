@@ -13,6 +13,7 @@ import {
   openLibrary,
   openSettings,
   openTargets,
+  revealTargetPath,
   setAppearance,
 } from "./loadout-ui";
 
@@ -66,6 +67,7 @@ export async function checkPackagedApp(executablePath: string) {
     await expectNativeControls(app, page);
 
     await openTargets(page);
+    await revealTargetPath(page, "Claude Code");
     await expect(
       page
         .getByRole("region", { name: "Detected on this computer" })

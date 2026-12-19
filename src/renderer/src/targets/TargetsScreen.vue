@@ -319,8 +319,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     <header>
       <h1 ref="heading">Targets</h1>
       <p class="targets-intro">
-        Choose which detected AI tools are enabled to receive Skills from
-        Loadout.
+        Enable an AI tool to install Skills in its folder.
       </p>
     </header>
     <p v-if="errorMessage" role="alert" class="error-message">
@@ -334,6 +333,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     <template v-else-if="state.view === 'loaded'">
       <TargetGroup
         title="Detected on this computer"
+        :visible="visible"
         :targets="detectedTargets"
         variant="detected"
         empty-message="No supported AI tools were found on this computer."
@@ -344,8 +344,11 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         "
       />
       <TargetGroup
+        v-if="otherTargets.length"
         title="Other supported AI tools"
+        :visible="visible"
         :targets="otherTargets"
+        :expand-by-default="!detectedTargets.length"
         variant="undetected"
       />
     </template>
