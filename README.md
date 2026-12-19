@@ -25,9 +25,9 @@ It works with Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Goo
 ## What you get
 
 - **No Git or terminal required.** Loadout fetches Skills from GitHub directly over HTTPS. Paste a repository or subfolder URL, inspect the files, and install.
-- **One Library, every AI tool.** Keep a canonical local **Library** and toggle each **Skill** per **Target**. Loadout writes clean, atomic copies—never symlinks—so it works the same on Windows, macOS, and Linux with zero elevated privileges.
+- **One Library, every AI tool.** Keep a canonical local **Library** and toggle each **Skill** per **Target**. Loadout writes copies without requiring symlinks or administrator access.
 - **Drift-safe by default.** Edited a Skill copy inside an AI tool? Loadout detects **Modified** and **Missing** copies and never silently overwrites or deletes your local changes.
-- **Updates on your terms.** Check for updates manually, every 6 hours, or daily. Review the GitHub diff before applying, or opt in to automatic updates for unmodified copies.
+- **Skill updates on your terms.** Check for Skill updates manually, every 6 hours, or daily. Review the GitHub diff before applying, or opt in to automatic updates for unmodified copies.
 - **Built-in guardrails.** Flags bundled scripts before you install, surfaces **Unmanaged Skills** already in your folders, and pauses **Targets** automatically if an environment variable or folder link causes two tools to overlap.
 - **Public by default, private when you want it.** Public GitHub repositories work without an account. Sign in with GitHub when you need private repositories or higher API rate limits, with short-lived tokens encrypted in your OS keychain.
 - **At home on your desktop.** Follows your system's light or dark theme, or pick one in **Settings**, with a unified top bar and native window controls.
@@ -50,32 +50,60 @@ Loadout auto-detects these **Built-in Targets** and manages their **Skills Folde
 
 ## Get started
 
-Packaged installers are not published yet. You can [run Loadout from source](#run-from-source) on Windows, macOS or Linux.
+**No release has been published yet.** [GitHub Releases](https://github.com/c-eg/loadout/releases) is the only official download channel. The planned **Windows x64** installer requires no terminal or developer tools.
 
-### Linux x64 AppImage
+### Download and install on Windows x64
 
-If you have a test build, save `Loadout-<version>-linux-x86_64.AppImage` in a folder where you can run programs. You need a file manager that can launch executables, working [AppImage mounting via FUSE](https://github.com/AppImage/type2-runtime) and a desktop that allows [Electron's sandbox](https://docs.appimage.org/user-guide/troubleshooting/electron-sandboxing.html) to create unprivileged user namespaces. Some distributions, including Ubuntu 24.04 with standard AppArmor restrictions, may block launch. Keep system protections enabled.
+1. Under **Assets** on the latest release, download `Loadout-<version>-Windows-x64.exe`. The **Source code** archives are for developers.
+2. Confirm the file came from [Loadout's releases](https://github.com/c-eg/loadout/releases) and [review the unsigned download warning](#check-the-download). Double-click the installer in File Explorer. Setup installs for your Windows account without administrator access.
+3. Keep the suggested folder (`%LOCALAPPDATA%\Programs\loadout`) or use **Browse** to choose an empty folder you can write to. Reserve it for Loadout because uninstalling removes the installation folder. Select **Install** and finish setup.
+4. Open **Start**, search for **Loadout** and launch it. Setup adds no desktop shortcut and Loadout doesn't start at sign-in.
 
-1. Check where the download came from. The build is unsigned. A matching checksum confirms the file matches the supplied digest but cannot authenticate the publisher. Stop if you don't trust the source.
-2. Right-click the file and open **Properties → Permissions**. In Thunar, select **Allow this file to run as a program**. Other file managers may use different wording or warn about running untrusted software.
-3. Close Properties and double-click the file. Loadout opens directly. You don't need a terminal, Git or developer tools.
+#### Check the download
 
-The first launch starts a fresh Library. Enable a Target to see existing copies as Unmanaged Skills. To upgrade, quit Loadout, replace the AppImage and allow the new file to run. To uninstall, quit and delete the AppImage. Your [profile](#development-profiles-and-targets) and Skills in Targets stay in place for a later reinstall.
+The installer is unsigned. Your browser may warn about the download. If [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) says **Windows protected your PC** because the app is unrecognized, select **More info**. Choose **Run anyway** only if you trust the download, it came from Loadout's GitHub Releases and the filename matches the release asset.
 
-### Run from source
+If **Run anyway** is unavailable, Windows reports a threat or you're unsure of the source, **stop**. Keep system protections enabled.
 
-Requires **Node.js 24** and **pnpm 10**.
+**Optional verification.** Download `Loadout-<version>-Windows-x64.exe.sha256` from the same release's **Assets** and open it in Notepad. Compare the first 64 characters with the SHA-256 checksum you calculate for the installer, ignoring letter case. **If they differ, don't run the installer.** A match confirms the file's contents against the published checksum, but can't verify the publisher's identity or guarantee the app is safe.
 
-```sh
-git clone https://github.com/c-eg/loadout.git
-cd loadout
-pnpm install
-pnpm dev
+<details>
+<summary>Calculate the checksum with Windows PowerShell</summary>
+
+In File Explorer, open the folder containing the installer. Type `powershell` in the address bar and press **Enter**. Replace `0.1.0` with the downloaded version and run [Get-FileHash](https://learn.microsoft.com/powershell/module/microsoft.powershell.utility/get-filehash).
+
+```powershell
+(Get-FileHash .\Loadout-0.1.0-Windows-x64.exe -Algorithm SHA256).Hash
 ```
 
-Source builds use [sandboxed Skills Folders](#development-profiles-and-targets) by default. To install Skills where your AI tools can use them, opt in to real Targets.
+</details>
 
-On Linux, the unpackaged Electron binary in `node_modules` also needs permission to create unprivileged user namespaces. See the [sandbox setup notes](./docs/agents/build-and-ci.md#automated-smoke).
+### First launch
+
+Loadout opens an empty **Library**. In **Targets**, enable the AI tools you want to use. Return to **Library** to see existing copies under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so even Skills installed by an earlier source build stay in place without being imported or tracked.
+
+Public repositories work without signing in.
+
+1. Choose **Add your first Skill**, paste a GitHub repository or folder link and select **Find Skill**.
+2. If a list appears, select the Skill you want. Review its files and choose which Targets should receive a copy.
+3. Select **Install Skill**. With no Targets selected, choose **Add to Library** to save the Skill in Loadout alone.
+
+### Upgrade or uninstall on Windows
+
+- **Upgrade manually.** Quit Loadout, [download and check the newer installer](#download-and-install-on-windows-x64) and run it. Setup offers your current folder. Keep it or choose a new empty folder, then launch Loadout from **Start**.
+- **Uninstall.** Quit Loadout. In Windows **Settings → Apps → Installed apps**, find **Loadout**, select **… → Uninstall** and follow the prompts. This removes the app and its Start shortcut.
+
+Both actions preserve your Library, Source details, settings, enabled Targets and all Skills in their folders, including **Modified** and **Unmanaged** copies. Reinstalling under the same Windows account reuses your profile.
+
+### Remove local data as well
+
+Start **before uninstalling**. Back up anything you want to keep, especially Skills stored only in the Library.
+
+1. If signed in, open Loadout's **Settings → GitHub → Sign out**. This clears the saved account on this computer. You can also [revoke access on GitHub](https://github.com/settings/apps/authorizations).
+2. **Optional** — To clean up copies while Loadout still tracks them, open **Targets**. Choose **… → Remove all Managed Skills** and confirm for each Target you want to clean up. This option appears on enabled Targets with Managed Skills. It removes only **Synced** copies (those that still match what Loadout placed there). **Modified** and **Unmanaged** Skills stay in place. Skip this step to keep every copy.
+3. [Uninstall Loadout](#upgrade-or-uninstall-on-windows). In File Explorer's address bar, enter `%APPDATA%` and delete only the **Loadout Desktop** folder. This deletes your Library, settings and tracking records. In `%LOCALAPPDATA%`, you can also delete the **loadout-updater** installer cache if present.
+
+Deleting the profile leaves all remaining Target files in place. After reinstalling, those Skills appear as **Unmanaged** when you enable their Targets. **Never delete an entire Skills Folder** to remove Loadout.
 
 ## GitHub access
 
@@ -103,6 +131,23 @@ Loadout maintains a single canonical **Library** and copies Skills strictly one 
 - [`SKILL.md` format and tool extensions](./docs/research/skill-format-and-deviations.md)
 
 ## Development
+
+### Run from source
+
+Requires **Node.js 24** and **pnpm 10**.
+
+```sh
+git clone https://github.com/c-eg/loadout.git
+cd loadout
+pnpm install
+pnpm dev
+```
+
+Source builds use [sandboxed Skills Folders](#development-profiles-and-targets) by default. To install Skills where your AI tools can use them, opt in to real Targets.
+
+On Linux, the unpackaged Electron binary in `node_modules` also needs permission to create unprivileged user namespaces. See the [sandbox setup notes](./docs/agents/build-and-ci.md#automated-smoke).
+
+### Commands
 
 ```sh
 pnpm dev          # run the app with hot reload

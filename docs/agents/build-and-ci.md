@@ -90,7 +90,9 @@ To check another build, set `LOADOUT_EXECUTABLE` in the test runner's environmen
 
 ### Linux AppImage
 
-Use a disposable Linux x64 desktop or VM as a regular user. Follow the [desktop requirements and graphical instructions](../../README.md#linux-x64-appimage). The static AppImage runtime still needs access to `/dev/fuse` and a working mount helper. A container without FUSE or a runner that blocks user namespaces cannot verify the download. Builder's default launcher can silently disable Chromium's sandbox when its `unshare` probe fails. Keep the executable bit on `scripts/AppRun`, which replaces that launcher.
+Use a disposable Linux x64 desktop or VM as a regular user. Only add Linux instructions to the README once the candidate passes verification and the release includes it.
+
+You need a file manager that can launch executables, [AppImage mounting via FUSE](https://github.com/AppImage/type2-runtime) (`/dev/fuse` and a working mount helper) and a desktop that allows [Electron's sandbox](https://docs.appimage.org/user-guide/troubleshooting/electron-sandboxing.html) to create unprivileged user namespaces. Some distributions, including Ubuntu 24.04 with standard AppArmor restrictions, may block launch. Keep system protections enabled. Builder's default launcher can silently disable Chromium's sandbox when its `unshare` probe fails. Keep the executable bit on `scripts/AppRun`, which replaces that launcher.
 
 For **on-demand verification only**, the runner also needs Node.js 24, the pinned pnpm, Bash, `desktop-file-utils`, Xvfb, xauth and an executable temporary directory. Start in a clean checkout with the usual Electron desktop libraries installed.
 
@@ -104,7 +106,11 @@ Collect only `dist/Loadout-<version>-linux-x86_64.AppImage`. No tag or publishin
 
 The script builds a temporary `0.0.0-test` predecessor from the same bundles. Playwright seeds an earlier profile and a Claude Code Skills Folder, verifies a fresh Library and Unmanaged copy, then replaces, deletes and reinstalls the AppImage. It checks the running versions, Library files, Source metadata, Appearance, enabled Target, Modified and Unmanaged files, and the untouched earlier profile. The Core Engine seeds Skills offline against a local fake GitHub while the app is closed.
 
-**Graphical check**. Download the candidate into a disposable desktop account and follow the README from a file with no execute bit. Confirm the warning, the permission change, launch by double-click, Loadout branding and working window controls. Record the desktop, runtime and results with the build. File managers may display a generic icon for the download.
+**Graphical check**
+
+1. Save the unsigned candidate in a folder where you can run programs. Check its origin and checksum. Start with no execute bit. File managers may display a generic icon or warn about untrusted software.
+2. Right-click the file and open **Properties → Permissions**. In Thunar, select **Allow this file to run as a program**. Close Properties and double-click the file. Confirm Loadout opens directly with the expected branding and working window controls.
+3. Check the [first launch](../../README.md#first-launch). To upgrade, quit Loadout, replace the AppImage and allow the new file to run. To uninstall, quit and delete the AppImage. Confirm the profile and Skills in Targets survive upgrading and reinstalling. Record the desktop, runtime, warnings and results with the build.
 
 **Local verification, 2026-12-18**. Loadout 0.1.0 on Ubuntu 24.04.5 x86_64 under WSL 2, Openbox, Thunar 4.18.8 and Xvfb. FUSE 3 worked without libfuse2. User namespaces were available. A local HTTP download matched the built file's SHA-256. Thunar warned about untrusted programs, allowed execution in Properties and opened Loadout by double-click with no Git, Node.js or pnpm on PATH. The Library opened with the Fold and native controls, and Close quit the app. All three packaged tests passed, including a fresh launch of the candidate with an earlier profile present. A separate run with user namespaces denied to the extracted payload aborted at Chromium's sandbox check. This environment did not exercise stock Ubuntu Desktop's AppArmor policy.
 
@@ -127,11 +133,15 @@ Use a disposable **standard user** account with no developer tools. A hosted Win
 Quit Loadout before upgrading or uninstalling so the installer can replace or remove its files without interrupting work in progress.
 
 1. Before installing, put a disposable earlier source-run profile in `%APPDATA%\loadout` with a recognizable Library, no credentials and a matching Skill in a detected Target. Keep a copy of the earlier profile and the Target files outside AppData for comparison.
-2. Open the baseline installer in File Explorer. Expect the Loadout icon and a folder picker defaulting to `%LOCALAPPDATA%\Programs\Loadout` without an administrator prompt. Confirm that setup rejects a folder containing a test file and leaves the file intact. Use **Browse** to choose a dedicated, writable folder and click **Install**. Open **Start → Loadout** and check for an empty Library. Check the Midnight Blue Fold on the launcher and taskbar, and try the window controls. Check that Loadout adds no desktop shortcut or startup app.
+2. Open the baseline installer in File Explorer. Expect the Loadout icon and a folder picker defaulting to `%LOCALAPPDATA%\Programs\loadout` without an administrator prompt. Confirm that setup rejects a folder containing a test file and leaves the file intact. Use **Browse** to choose a dedicated, writable folder and click **Install**. Open **Start → Loadout** and check for an empty Library. Check the Midnight Blue Fold on the launcher and taskbar, and try the window controls. Check that Loadout adds no desktop shortcut or startup app.
 3. Enable the test Target. Confirm the pre-existing Skill appears as Unmanaged. Install a public Skill there, change its copy outside Loadout, change Appearance and quit. Open the newer installer and check that it offers the previous folder. Choose another empty folder, install and relaunch from Start. Check that the shortcut points to the new folder and the old executable is gone. Check for one shortcut and one entry in **Settings → Apps → Installed apps**. Verify the Source, Target, Appearance and both copies. Compare the earlier profile and pre-existing Skill with the backups.
 4. Quit and choose **Uninstall** for Loadout in Installed apps. Check that the Start entry and installed binaries disappear. Confirm the packaged profile in `%APPDATA%\Loadout Desktop` and all Target files remain. Compare the earlier profile and pre-existing Skill with the backups again. NSIS can leave a cached installer in `%LOCALAPPDATA%\loadout-updater`. Reinstall the newer version and verify the same Library and settings.
 
 The installer is unsigned. A browser download can trigger a [Microsoft Defender SmartScreen warning](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) or be blocked by policy. Verify the source and compare the SHA-256 checksum with the release before opening it. A match checks the file against the published bytes and does not authenticate the publisher. If Windows blocks it or the source is in doubt, stop. Leave system protections enabled.
+
+**Guide verification, 2026-12-19**. On Windows 11 Pro, the [Windows-only verification run](https://github.com/c-eg/loadout/issues/74#issuecomment-7856390814) supplied `Loadout-0.1.0-Windows-x64.exe` and its `.exe.sha256` file. The [README command](../../README.md#check-the-download) matched the checksum. The installer was unsigned and opened at **Choose Install Location** with the default folder above, **Browse** and **Install**. Setup was cancelled before installation.
+
+The packaged app extracted from that installer passed the smoke test on a hidden desktop. With temporary profiles and Target files, first launch showed an earlier copy as Unmanaged after enabling its Target. Keyboard cleanup rejected a changed Skill count, returned focus to the Target menu button and succeeded on retry. It removed only Synced copies. With the profile set aside, both the Modified and Unmanaged copies appeared as Unmanaged. The linked run covers automated installation, Start, upgrade, removal and reinstall. Interactive installation as a standard user, browser warnings, Windows Settings removal and live GitHub sign-in still need manual checks.
 
 ### Manual GitHub check
 
@@ -139,7 +149,7 @@ Use a disposable OS account with strong storage available. Quit Loadout, then la
 
 ```powershell
 $profileDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP (New-Guid))
-& "$env:LOCALAPPDATA\Programs\Loadout\Loadout.exe" "--user-data-dir=$($profileDir.FullName)"
+& "$env:LOCALAPPDATA\Programs\loadout\Loadout.exe" "--user-data-dir=$($profileDir.FullName)"
 ```
 
 1. In Settings choose **Sign in with GitHub**. Enter the code at [GitHub's device page](https://github.com/login/device) and review the app and permissions. Keep credentials and codes out of logs, screenshots and CI.
