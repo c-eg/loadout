@@ -17,7 +17,7 @@ import {
 // the translucent Update available badge changes color when the row is hovered.
 async function expectContrast(
   locator: Locator,
-  part: "text" | "border" | "fill" | "thumb" = "text"
+  part: "text" | "placeholder" | "border" | "fill" | "thumb" = "text"
 ) {
   const { outside, inside, ink } = await locator.evaluate((element, target) => {
     const canvas = document.createElement("canvas");
@@ -47,6 +47,8 @@ async function expectContrast(
       paint(style.borderTopColor);
     } else if (target === "thumb") {
       paint(getComputedStyle(element, "::after").backgroundColor);
+    } else if (target === "placeholder") {
+      paint(getComputedStyle(element, "::placeholder").color);
     } else if (target === "text") {
       paint(style.color);
     }
@@ -61,7 +63,9 @@ async function expectContrast(
   await expect(locator).toHaveCSS("opacity", "1");
   expect
     .soft(ratio, `${locator} ${part}`)
-    .toBeGreaterThanOrEqual(part === "text" ? 4.5 : 3);
+    .toBeGreaterThanOrEqual(
+      part === "text" || part === "placeholder" ? 4.5 : 3
+    );
 }
 
 async function showUpdate(page: Page, github: FakeGitHub) {
@@ -72,6 +76,11 @@ async function showUpdate(page: Page, github: FakeGitHub) {
   const badge = row.getByText("Update available", { exact: true });
   await expect(badge).toBeVisible();
   return { row, badge };
+}
+
+async function expectSwitchContrast(toggle: Locator) {
+  await expectContrast(toggle, "fill");
+  await expectContrast(toggle, "thumb");
 }
 
 for (const theme of ["light", "dark"]) {
@@ -90,10 +99,9 @@ for (const theme of ["light", "dark"]) {
           "border"
         );
         await expectContrast(filters.getByRole("combobox"), "border");
-        await expectContrast(
-          filters.getByRole("searchbox").locator(".."),
-          "border"
-        );
+        const search = filters.getByRole("searchbox");
+        await expectContrast(search.locator(".."), "border");
+        await expectContrast(search, "placeholder");
         await expectContrast(
           page.getByRole("button", { name: "Update All" }),
           "border"
@@ -106,10 +114,9 @@ for (const theme of ["light", "dark"]) {
         );
 
         await page.getByRole("button", { name: "Add Skill" }).click();
-        await expectContrast(
-          page.getByRole("textbox", { name: "GitHub repository" }),
-          "border"
-        );
+        const source = page.getByRole("textbox", { name: "GitHub repository" });
+        await expectContrast(source, "border");
+        await expectContrast(source, "placeholder");
         await openSettings(page);
         await expectContrast(
           page.getByRole("combobox", { name: "Update check frequency" }),
@@ -117,8 +124,7 @@ for (const theme of ["light", "dark"]) {
         );
         await expectContrast(page.getByRole("radiogroup"), "border");
         const toggle = page.getByRole("switch", { checked: false });
-        await expectContrast(toggle, "fill");
-        await expectContrast(toggle, "thumb");
+        await expectSwitchContrast(toggle);
       }
     );
   });
@@ -150,13 +156,11 @@ test("High Contrast Mode preserves selections, attention, badges and both switch
       await expectContrast(choice, "fill");
       await expectContrast(choice);
       const toggle = page.getByRole("switch", { name: "Auto-apply updates" });
-      await expectContrast(toggle, "fill");
-      await expectContrast(toggle, "thumb");
+      await expectSwitchContrast(toggle);
       await toggle.click();
       await expect(toggle).toBeChecked();
       await expect(toggle).toBeEnabled();
-      await expectContrast(toggle, "fill");
-      await expectContrast(toggle, "thumb");
+      await expectSwitchContrast(toggle);
     }
   );
 });
@@ -170,6 +174,24 @@ test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
       await input.fill("acme/pdf-tools");
       const find = page.getByRole("button", { name: "Find Skill" });
       const win = await app.browserWindow(page);
+      const frequency = page.getByRole("combobox", {
+        name: "Update check frequency",
+      });
+      // Native selects can clip their value without reporting scroll overflow.
+      const valueWidth = () =>
+        frequency.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return (
+            el.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight)
+          );
+        });
+      await openSettings(page);
+      await frequency.selectOption({ label: "Every 6 hours" });
+      await expect(frequency).toHaveValue("6h");
+      const fullWidth = await valueWidth();
+      await showScreen(page, "Library");
       async function checkFit() {
         const overflow = await page
           .locator("main, main :visible")
@@ -205,6 +227,7 @@ test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
         await openSettings(page);
         await expect(page.getByRole("radiogroup")).toBeVisible();
         await checkFit();
+        expect.soft(await valueWidth()).toBeGreaterThanOrEqual(fullWidth - 1);
         await showScreen(page, "Library");
       }
     }

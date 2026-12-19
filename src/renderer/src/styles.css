@@ -88,6 +88,10 @@ body {
   margin: 0;
 }
 
+input::placeholder {
+  color: var(--text-muted);
+}
+
 code {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
@@ -1072,17 +1076,21 @@ h2 {
   border-color: var(--danger-text);
 }
 
-.toast button {
+.toast button,
+.library-search button {
   display: grid;
   place-items: center;
   min-width: 24px;
   min-height: 24px;
-  padding: 3px;
   background: transparent;
   border: 0;
   color: inherit;
-  font: inherit;
   cursor: pointer;
+}
+
+.toast button {
+  padding: 3px;
+  font: inherit;
 }
 
 .toast .toast-dismiss {
@@ -1175,6 +1183,23 @@ h2 {
     max-width: 100%;
     padding-inline: 4px;
     overflow-wrap: anywhere;
+  }
+}
+
+/* At 500% zoom the native select needs almost the whole window to
+   display "Every 6 hours" and its arrow. Keep room for the focus ring. */
+@media (max-width: 160px) {
+  .app-content[data-screen="settings"] .app-main {
+    padding-inline: 0;
+  }
+
+  .settings-screen > .screen-header,
+  .settings-panel {
+    padding-inline: 5px;
+  }
+
+  .update-setting select {
+    padding-inline: 1px;
   }
 }
 
@@ -1464,16 +1489,8 @@ h2 {
 }
 
 .library-search button {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  min-height: 24px;
   padding: 4px;
-  border: 0;
   border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
 }
 
 .library-search button:hover {
