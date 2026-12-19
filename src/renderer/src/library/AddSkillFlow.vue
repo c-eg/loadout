@@ -240,7 +240,7 @@ async function findSkill() {
       document.activeElement === trigger
     ) {
       focusScreenHeading(
-        flow.value?.querySelector<HTMLElement>("h2, legend, h3") ?? null
+        flow.value?.querySelector<HTMLElement>("h2, h3") ?? null
       );
     }
   } catch (error) {

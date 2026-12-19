@@ -1259,7 +1259,9 @@ describe("Add Skill when the Library already has a Skill with that name", () => 
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Install|Add to Library/ })
+      screen.queryByRole("button", {
+        name: /Install|Add to Library|Select all/,
+      })
     ).not.toBeInTheDocument();
   });
 });
