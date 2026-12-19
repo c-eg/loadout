@@ -70,6 +70,11 @@ function unexpired(entry: Allowance | undefined, time: number): Allowance {
 
 type RequestMode = "check" | "manual";
 
+interface SourceOperation {
+  changed: boolean;
+  finished: boolean;
+}
+
 export interface GitHubRequestAllowance {
   beforeRequest(login: string | undefined, mode: RequestMode): () => void;
   observe(
@@ -158,7 +163,7 @@ export function openGitHubAllowance(
       throw new GitHubReserveError(key, end);
   }
 
-  const requests: GitHubRequestAllowance = {
+  const requests = {
     beforeRequest(login, mode) {
       const key = login?.toLowerCase() ?? "";
       const time = now();
@@ -178,7 +183,7 @@ export function openGitHubAllowance(
         else inFlight.delete(key);
       };
     },
-    async observe(observation, login) {
+    async observe(observation, login, scope?: SourceOperation) {
       const { remaining, limit, limited, resource } = observation;
       const resetAt = count(observation.resetAt, lastDate) || undefined;
       const exhausted = remaining === 0;
@@ -249,25 +254,38 @@ export function openGitHubAllowance(
         next.estimateUntil = limited ? next.retryAt : time + minute;
       entries.set(key, next);
       dirty = true;
+      // A manual batch can fail before sibling requests report their limits.
+      if (scope?.finished) await flush();
+      else if (scope) scope.changed = true;
       return limited ? next.retryAt : undefined;
     },
-  };
+  } satisfies GitHubRequestAllowance;
 
-  const adapters = {
-    manual: createSourceAdapter(requests, "manual"),
-    check: createSourceAdapter(requests, "check"),
-  };
   return {
     current,
-    compareUrl: adapters.manual.compareUrl,
+    compareUrl: createSourceAdapter(requests, "manual").compareUrl,
     async runSourceOperation<T>(
       mode: RequestMode,
       operation: (adapter: SourceAdapter) => Promise<T>
     ): Promise<T> {
+      const scope = { changed: false, finished: false };
+      const adapter = createSourceAdapter(
+        {
+          beforeRequest: requests.beforeRequest,
+          observe: (observation, login) =>
+            requests.observe(observation, login, scope),
+        },
+        mode
+      );
       try {
-        return await operation(adapters[mode]);
+        return await operation(adapter);
       } finally {
-        await flush();
+        // Include responses received during a save without waiting for the network.
+        do {
+          scope.changed = false;
+          await flush();
+        } while (scope.changed);
+        scope.finished = true;
       }
     },
     preflight(entry: Awaited<ReturnType<typeof current>>, branches: number) {

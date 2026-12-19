@@ -199,13 +199,12 @@ async function downloadInBatches<T, R>(
     try {
       results.push(...(await Promise.all(pending)));
     } catch (error) {
-      // Let every request report its allowance before the operation finishes.
-      // Manual downloads still surface the original failure.
-      const settled = await Promise.allSettled(pending);
       if (mode === "check") {
         // A missing file must not hide a later limit or interruption from
         // another request already in flight.
-        const failures = settled.filter((item) => item.status === "rejected");
+        const failures = (await Promise.allSettled(pending)).filter(
+          (item) => item.status === "rejected"
+        );
         const interruption =
           failures.find(
             ({ reason }) => reason instanceof GitHubRateLimitError

@@ -1,4 +1,4 @@
-﻿import { mkdir } from "node:fs/promises";
+﻿import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import {
@@ -10,6 +10,7 @@ import {
 } from "./testing/core-sandbox";
 import { withAllowance } from "./testing/fake-github-account";
 import { removePath } from "./testing/folder-files";
+import { gate } from "./testing/gate";
 import { namedSkillFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
@@ -98,30 +99,54 @@ it("retains the latest GitHub wait after a scheduled check, an individual lookup
   });
 });
 
-it("keeps the first install error and saves a later GitHub wait from the same batch", async () => {
+it("reports an install failure before a sibling finishes and saves both GitHub waits", async () => {
   const repository = "acme/alpha";
   sandbox.github.publish(repository, {
     files: { ...namedSkillFiles("alpha"), guide: "new" },
   });
   const { source } = await previewOnlySkill(sandbox.launchEngine(), repository);
   const { request } = sandbox.account;
+  const started = gate();
+  const held = gate();
   sandbox.account.request = async (url, init) => {
     if (!url.startsWith("https://raw.githubusercontent.com/"))
-      return request(url, init);
-    if (url.endsWith("/guide")) return new Response(null, { status: 503 });
-    await request(url, init);
+      return withAllowance(await request(url, init), 0, 60);
+    if (url.endsWith("/guide")) {
+      await started.waiting;
+      return new Response(null, { status: 503 });
+    }
+    started.release();
+    await held.waiting;
     return new Response(null, {
       status: 429,
       headers: { "Retry-After": "90" },
     });
   };
   const launch = () => sandbox.launchEngine(undefined, () => 0);
+  try {
+    await expect(
+      launch().installSkills([{ source, targetIds: [] }])
+    ).rejects.toThrow(/503/);
+    const failed = launch();
+    expect(await failed.getUpdateCheckState()).toMatchObject({
+      reason: "github",
+      retryAt: 60_000,
+    });
+    expect(await failed.listLibrarySkills()).toEqual([]);
+  } finally {
+    held.release();
+  }
+  await expect
+    .poll(() => launch().getUpdateCheckState())
+    .toMatchObject({
+      reason: "github",
+      retryAt: 90_000,
+    });
+  expect(await launch().listLibrarySkills()).toEqual([]);
   await expect(
-    launch().installSkills([{ source, targetIds: [] }])
-  ).rejects.toThrow(/503/);
-  expect(await launch().getUpdateCheckState()).toMatchObject({
-    reason: "github",
-    retryAt: 90_000,
+    lstat(join(sandbox.dataDir, "library", "alpha"))
+  ).rejects.toMatchObject({
+    code: "ENOENT",
   });
 });
 
