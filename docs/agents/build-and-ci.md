@@ -31,7 +31,7 @@ On Windows, run `Get-FileHash .\Loadout-<version>-Windows-x64.exe -Algorithm SHA
 
 If a job fails, start with its step log. For a failed Playwright check, look for `Playwright-<OS>-attempt-<number>` under **Artifacts**. The workflow keeps available error reports and traces for three days. Extract the ZIP and open a trace locally with `pnpm exec playwright show-trace path/to/trace.zip`. Failures before Playwright starts have only the job log. [Signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) can download both test builds and diagnostics.
 
-Routine pushes and pull requests run no packaging jobs. A tagged release workflow can call `uses: ./.github/workflows/package.yml` after validating the tag, pass the boolean `include_linux` and depend on the entire call succeeding before using those artifacts. Checkout uses the caller's commit. The packaging jobs need only read access to repository contents.
+Branch pushes and pull requests run no packaging jobs. The [draft release workflow](../../.github/workflows/release.yml) calls this same read-only workflow at the tagged commit.
 
 ### Verification record
 
@@ -42,6 +42,24 @@ Record the run URL and attempt, commit SHA, version, OS, filenames, SHA-256 valu
 - **Each selected platform** — [Sign in and out of GitHub](#manual-github-check) by hand with strong storage, using the installed executable or downloaded AppImage.
 
 For [#74](https://github.com/c-eg/loadout/issues/74), record the [first Windows-only run after merge](../research/manual-workflow-validation.md) before closing the issue.
+
+## Prepare and publish a release
+
+1. Check the reviewed commit's `package.json` version and [verify its downloads](#verify-downloads-on-demand). Use the exact version prefixed with `v` for the tag, for example `v0.1.0` for `0.1.0`.
+2. **Choose platforms before tagging.** Windows x64 is always included. For Windows alone, leave the repository Actions variable `LOADOUT_LINUX_TAG` unset. For Linux too, first record the candidate's passing [verification results](#verification-record) in [#74](https://github.com/c-eg/loadout/issues/74), including installation, launch, upgrade, reinstall and data preservation. Then go to **Settings → Secrets and variables → Actions → Variables** and set `LOADOUT_LINUX_TAG` to the exact tag, such as `v0.1.0`. A different nonempty value stops the run. The manual workflow checkbox applies only to that test run. macOS is deferred to [#72](https://github.com/c-eg/loadout/issues/72).
+3. Tag the verified commit and push just that tag. Substitute the actual tag and commit SHA in both commands.
+
+   ```sh
+   git tag v0.1.0 COMMIT_SHA
+   git push origin refs/tags/v0.1.0
+   ```
+
+4. Open **Actions → Draft release**. A version mismatch stops before packaging. Each selected job checks the installed version and the label beside the **Settings** heading. The draft job waits for all selected jobs, downloads their final artifacts and rechecks each SHA-256. Keep the variable unchanged through any retries. If Linux fails, fix it or deliberately remove the variable and rerun **all jobs** for Windows alone. Remove the variable after the successful run.
+5. Open [Releases](https://github.com/c-eg/loadout/releases) and edit the **Draft**. Confirm the tag and commit, review the generated notes and list only the supported downloads. Expect `Loadout-<version>-Windows-x64.exe` and, if selected, `Loadout-<version>-linux-x86_64.AppImage`, each with its own `.sha256`. Compare the downloaded assets with the **tagged run's** hashes and complete the [manual checks](#verification-record). Only a maintainer should choose **Publish release**.
+
+If an upload is interrupted, check Releases for a partial draft before retrying. The workflow refuses to replace an existing draft or published release. Keep an incomplete draft unpublished, review it and discard only the incomplete draft before retrying. Leave the tag in place.
+
+Run `pnpm exec vitest run scripts/release.test.ts` to rehearse with temporary downloads and a simulated GitHub CLI. This covers tag and platform failures, missing or changed files, reruns and both draft asset lists without creating a tag or release.
 
 ## Packaged desktop checks
 

@@ -556,6 +556,16 @@ h2 {
   gap: 24px;
 }
 
+.settings-screen > .screen-header {
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+
+.app-version {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 .settings-panel {
   display: grid;
   gap: 14px;

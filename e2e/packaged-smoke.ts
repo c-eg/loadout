@@ -72,6 +72,12 @@ export async function checkPackagedApp(executablePath: string) {
         .getByText(skillsFolder)
     ).toBeVisible();
     await openSettings(page);
+    const version = await app.evaluate(({ app: application }) =>
+      application.getVersion()
+    );
+    await expect(
+      page.getByText(`Loadout v${version}`, { exact: true })
+    ).toBeVisible();
     // Either development endpoint would disable sign-in, even before
     // requesting a device code. Check the status over the packaged preload.
     expect(await page.evaluate(() => window.loadout.getGitHubStatus())).toEqual(
