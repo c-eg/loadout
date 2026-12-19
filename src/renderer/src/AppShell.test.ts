@@ -179,7 +179,9 @@ describe("switching screens", () => {
     await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
     const { user, show } = openLoadout();
     await show("Targets");
-    await screen.findByRole("switch", { name: "Enable Cursor" });
+    const cursor = within(
+      await screen.findByRole("listitem", { name: "Cursor" })
+    );
     const messages = observeAnnouncements();
     await setTarget(user, "Cursor", "on");
     await show("Library");
@@ -189,6 +191,11 @@ describe("switching screens", () => {
         await within(row).findByRole("switch", { name: "Cursor" })
       );
       await waitForSwitch("Cursor", state, row);
+      // Wait for both Targets refreshes so the initial zero can't satisfy
+      // the final check while the disable confirmation would still open.
+      await cursor.findByText(
+        state === "on" ? "1 Managed Skill" : "0 Managed Skills"
+      );
     }
     await show("Targets");
     await setTarget(user, "Cursor", "off");
