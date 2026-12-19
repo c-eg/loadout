@@ -221,6 +221,10 @@ it("freezes the picker during install and hands focus to the Library", async () 
   await user.click(install);
   expectBusy(install);
   expect(install).toHaveFocus();
+  const selectAll = button("Select all");
+  expectBusy(selectAll);
+  await user.click(selectAll);
+  expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
   const target = screen.getByRole("checkbox", { name: "Cursor" });
   for (const choice of [skill, target]) {
     expectBusy(choice);

@@ -2077,7 +2077,8 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-.managed-skill-row .secondary-button {
+.managed-skill-row .secondary-button,
+.skill-checklist-header .secondary-button {
   padding: 5px 10px;
   font-size: 0.83rem;
 }
@@ -2582,19 +2583,19 @@ h2 {
   font-size: 0.9rem;
 }
 
-.skill-checklist {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
+.skill-checklist-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
-.skill-checklist legend {
-  margin-bottom: 8px;
-  padding: 0;
+.skill-checklist-header h2 {
   font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .skill-choices {
