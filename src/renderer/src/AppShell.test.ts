@@ -545,7 +545,7 @@ describe("tab attention dots", () => {
     await user.click(
       within(
         await screen.findByRole("alertdialog", { name: "Disable Cursor?" })
-      ).getByRole("button", { name: "Disable Target (keep files)" })
+      ).getByRole("button", { name: "Disable and keep files" })
     );
     await vi.waitFor(() =>
       expect(tab("Library")).not.toHaveAccessibleDescription()

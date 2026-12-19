@@ -22,6 +22,7 @@ import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { useToasts } from "../toasts";
+import DisableTargetDialog from "./DisableTargetDialog.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetGroup from "./TargetGroup.vue";
 
@@ -255,14 +256,6 @@ function onToggle(target: Target, enabled: boolean) {
   );
 }
 
-function describeHeldSkills(target: Target) {
-  return `${target.name} holds ${formatManagedSkillCount(target.managedSkillCount)} from your Library.`;
-}
-
-function describeCleanupScope(lead: string, tail = "") {
-  return `${lead} the copies that still match what Loadout placed there. Unmanaged Skills and copies with changes made outside Loadout stay where they are, ${tail ? `every Skill stays in your Library, and ${tail}` : "and every Skill stays in your Library."}`;
-}
-
 function describeRemoval({ target, removedSkills }: TargetCleanup) {
   const removed = formatManagedSkillCount(removedSkills.length);
   if (target.enabled) {
@@ -352,25 +345,13 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         variant="undetected"
       />
     </template>
-    <ConfirmationDialog
+    <DisableTargetDialog
       v-if="pendingChoice?.kind === 'disable'"
-      :title="`Disable ${pendingChoice.target.name}?`"
-      alternative-label="Disable Target (keep files)"
-      confirm-label="Disable Target & clean up managed skills"
-      default-choice="alternative"
-      @alternative="setTargetEnabled(pendingChoice.target, false)"
-      @confirm="removeManagedSkills(pendingChoice.target, true)"
+      :target="pendingChoice.target"
+      @keep="setTargetEnabled(pendingChoice.target, false)"
+      @delete-unchanged="removeManagedSkills(pendingChoice.target, true)"
       @cancel="settle(noFeedback)"
-    >
-      <p>
-        {{ describeHeldSkills(pendingChoice.target) }} Keep its files to leave
-        its Skills Folder exactly as it is. Loadout won't touch that folder
-        until you enable {{ pendingChoice.target.name }} again.
-      </p>
-      <p>
-        {{ describeCleanupScope("Clean up to also delete") }}
-      </p>
-    </ConfirmationDialog>
+    />
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'remove-managed-skills'"
       :title="`Remove all Managed Skills from ${pendingChoice.target.name}?`"
@@ -379,13 +360,12 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
       @cancel="settle(noFeedback)"
     >
       <p>
-        {{ describeHeldSkills(pendingChoice.target) }}
-        {{
-          describeCleanupScope(
-            "Loadout will delete",
-            `${pendingChoice.target.name} stays enabled.`
-          )
-        }}
+        {{ pendingChoice.target.name }} holds
+        {{ formatManagedSkillCount(pendingChoice.target.managedSkillCount) }}
+        from your Library. Loadout will delete the copies that still match what
+        Loadout placed there. Unmanaged Skills and copies with changes made
+        outside Loadout stay where they are, every Skill stays in your Library,
+        and {{ pendingChoice.target.name }} stays enabled.
       </p>
     </ConfirmationDialog>
   </div>

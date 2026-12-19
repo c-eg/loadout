@@ -50,6 +50,20 @@ async function chooseRemoveAllManagedSkills(
   );
 }
 
+async function disableAndDeleteUnchanged(
+  user: ReturnType<typeof userEvent.setup>,
+  dialog: HTMLElement
+) {
+  await user.click(
+    within(dialog).getByRole("radio", { name: "Delete unchanged copies" })
+  );
+  await user.click(
+    within(dialog).getByRole("button", {
+      name: "Disable and delete unchanged copies",
+    })
+  );
+}
+
 describe("Targets screen", () => {
   it("counts enabled detections after switching and after an AI tool disappears", async () => {
     await sandbox.enableTargets("cursor");
@@ -251,7 +265,7 @@ describe("Targets screen", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
   });
 
-  it("wraps focus in both directions and restores the Target switch on Escape even after focus leaves", async () => {
+  it("keeps disable choices pending, wraps focus through the selected radio and forgets deletion on Escape", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -262,22 +276,46 @@ describe("Targets screen", () => {
     await user.click(trigger);
     const dialog = within(await screen.findByRole("alertdialog"));
     const cancel = dialog.getByRole("button", { name: "Cancel" });
-    const cleanup = dialog.getByRole("button", {
-      name: /clean up managed skills/,
+    const keep = dialog.getByRole("radio", { name: "Keep all files" });
+    const remove = dialog.getByRole("radio", {
+      name: "Delete unchanged copies",
     });
-    await user.tab({ shift: true });
-    expect(cancel).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(remove).toHaveFocus();
+    expect(remove).toBeChecked();
+    expect(keep).not.toBeChecked();
+    const cleanup = dialog.getByRole("button", {
+      name: "Disable and delete unchanged copies",
+    });
+    expect(trigger).toBeChecked();
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
     await user.tab({ shift: true });
     expect(cleanup).toHaveFocus();
+    await user.tab();
+    expect(remove).toHaveFocus();
     await user.tab();
     expect(cancel).toHaveFocus();
     screen.getByRole("button", { name: "Settings" }).focus();
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(trigger).toHaveFocus();
+    expect(trigger).toBeChecked();
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+
+    await user.keyboard(" ");
+    const fresh = await screen.findByRole("radio", { name: "Keep all files" });
+    expect(fresh).toHaveFocus();
+    expect(fresh).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: "Disable and keep files" })
+    ).toBeVisible();
   });
 
-  it("asks before disabling a Target holding Managed Skills, defaulting to keeping its files, and Cancel leaves it enabled", async () => {
+  it("opens the disable dialog with Keep all files selected and focused, and Cancel leaves the Target enabled", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -285,30 +323,39 @@ describe("Targets screen", () => {
     const user = userEvent.setup();
     const { unmount } = await openTargetsScreen();
 
-    await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
-    );
-
+    const trigger = screen.getByRole("switch", { name: "Enable Claude Code" });
+    await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog", {
       name: "Disable Claude Code?",
     });
-    expect(dialog).toHaveTextContent("Claude Code holds 1 Managed Skill");
+    expect(dialog).toHaveAccessibleDescription(
+      "Loadout will stop managing 1 Skill in Claude Code until you enable it again. Your Library stays intact."
+    );
+    const choices = within(dialog).getByRole("radiogroup", {
+      name: "What happens to the files?",
+    });
+    const keep = within(choices).getByRole("radio", { name: "Keep all files" });
+    expect(keep).toBeChecked();
+    expect(keep).toHaveFocus();
+    expect(keep).toHaveAccessibleDescription(
+      "Leave the Claude Code Skills Folder as it is."
+    );
+    const remove = within(choices).getByRole("radio", {
+      name: "Delete unchanged copies",
+    });
+    expect(remove).not.toBeChecked();
+    expect(remove).toHaveAccessibleDescription(
+      "Delete only copies that still match what Loadout installed. Modified copies and Unmanaged Skills stay."
+    );
     expect(
-      within(dialog).getByRole("button", {
-        name: "Disable Target (keep files)",
-      })
-    ).toHaveFocus();
-    expect(
-      within(dialog).getByRole("button", {
-        name: "Disable Target & clean up managed skills",
-      })
-    ).toBeInTheDocument();
+      within(dialog).getByRole("button", { name: "Disable and keep files" })
+    ).toBeVisible();
+    await user.click(remove);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("switch", { name: "Enable Claude Code" })
-    ).toBeChecked();
+    expect(trigger).toHaveFocus();
+    expect(trigger).toBeChecked();
     unmount();
     await openTargetsScreen();
     expect(
@@ -332,19 +379,26 @@ describe("Targets screen", () => {
     const user = userEvent.setup();
     await openTargetsScreen();
 
+    const trigger = screen.getByRole("switch", { name: "Enable Claude Code" });
+    await user.click(trigger);
+    const messages = observeAnnouncements();
+    await user.keyboard("{ArrowDown}{ArrowUp}");
+    expect(screen.getByRole("radio", { name: "Keep all files" })).toBeChecked();
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
-    );
-    await user.click(
-      await screen.findByRole("button", { name: "Disable Target (keep files)" })
+      screen.getByRole("button", { name: "Disable and keep files" })
     );
 
     await waitForSwitch("Enable Claude Code", "off");
+    expect(trigger).toHaveFocus();
+    await vi.waitFor(() => expect(messages).toEqual(["Claude Code disabled."]));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     const row = within(screen.getByRole("listitem", { name: "Claude Code" }));
     expect(row.getByText("1 Managed Skill")).toBeVisible();
     expect(row.queryByRole("button")).not.toBeInTheDocument();
     expect(await filesIn(skillsFolder)).toEqual(before);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
     const engine = sandbox.launchEngine();
     const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
       files: { ...pdfToolsFiles, "new.md": "new" },
@@ -363,7 +417,7 @@ describe("Targets screen", () => {
     ).toEqual({ ...pdfToolsFiles, "new.md": "new" });
   });
 
-  it("disables a Target after cleaning up its unmodified managed copies, reporting the Modified copies it kept", async () => {
+  it("disables a Target and deletes only Synced copies, keeping Modified and Unmanaged files and the Library intact", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -376,28 +430,26 @@ describe("Targets screen", () => {
         "notes.md": "mine",
       }
     );
-    await sandbox.seedTargetFolder("claude-code", "notes", {
+    const unmanaged = await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
     const user = userEvent.setup();
     await openTargetsScreen();
 
-    await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
-    );
+    const trigger = screen.getByRole("switch", { name: "Enable Claude Code" });
+    await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("Claude Code holds 2 Managed Skills");
-    const messages = observeAnnouncements();
-    await user.click(
-      within(dialog).getByRole("button", {
-        name: "Disable Target & clean up managed skills",
-      })
+    expect(dialog).toHaveAccessibleDescription(
+      /stop managing 2 Skills in Claude Code/
     );
+    const messages = observeAnnouncements();
+    await disableAndDeleteUnchanged(user, dialog);
 
     await expectToast(
       "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
     );
     await waitForSwitch("Enable Claude Code", "off");
+    expect(trigger).toHaveFocus();
     expect(messages).toEqual([]);
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
@@ -406,35 +458,82 @@ describe("Targets screen", () => {
       ...slidesFiles,
       "notes.md": "mine",
     });
+    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my notes Skill" });
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+    expect(await filesIn(join(sandbox.dataDir, "library", "slides"))).toEqual(
+      slidesFiles
+    );
   });
 
-  it("keeps a Target enabled and explains why when cleaning it up fails", async () => {
+  it("restores the switch during disable cleanup and allows keeping files after a failure", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
     const user = userEvent.setup();
+    const pending = gate();
     await openTargetsScreen({
       ...sandbox.launchEngine(),
-      removeManagedSkillsFromTarget: () =>
-        Promise.reject(new Error("the folder is locked")),
+      async removeManagedSkillsFromTarget() {
+        await pending.waiting;
+        throw new Error("the folder is locked");
+      },
     });
 
-    await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    const trigger = screen.getByRole("switch", { name: "Enable Claude Code" });
+    await user.click(trigger);
+    await disableAndDeleteUnchanged(
+      user,
+      await screen.findByRole("alertdialog")
     );
-    await user.click(
-      await screen.findByRole("button", {
-        name: "Disable Target & clean up managed skills",
-      })
-    );
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-disabled", "true");
+    await user.keyboard(" ");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    pending.release();
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't disable Claude Code: the folder is locked"
     );
+    expect(trigger).toHaveFocus();
+    expect(trigger).toBeChecked();
+    await user.keyboard(" ");
     expect(
-      screen.getByRole("switch", { name: "Enable Claude Code" })
-    ).toBeChecked();
+      await screen.findByRole("radio", { name: "Keep all files" })
+    ).toHaveFocus();
+    await user.click(
+      screen.getByRole("button", { name: "Disable and keep files" })
+    );
+    await waitForSwitch("Enable Claude Code", "off");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+  });
+
+  it("returns focus to the Targets heading if the tool disappears before disable cleanup", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    await openTargetsScreen();
+    const trigger = screen.getByRole("switch", { name: "Enable Cursor" });
+    await user.click(trigger);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Disable Cursor?",
+    });
+    const hidden = await sandbox.hideAiTool("cursor");
+    await disableAndDeleteUnchanged(user, dialog);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "couldn't disable Cursor"
+    );
+    expect(trigger).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
+    expect(
+      await filesIn(join(hidden.movedFolder, "skills", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
   });
 
   it("names every Modified copy left in a Target", async () => {
@@ -676,7 +775,12 @@ describe("Targets screen", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Disable Claude Code?",
     });
-    expect(dialog).toHaveTextContent("Claude Code holds 1 Managed Skill");
+    expect(dialog).toHaveAccessibleDescription(
+      /stop managing 1 Skill in Claude Code/
+    );
+    const keep = within(dialog).getByRole("radio", { name: "Keep all files" });
+    expect(keep).toHaveFocus();
+    expect(keep).toBeChecked();
     expect(
       screen.getByRole("switch", { name: "Enable Claude Code" })
     ).toBeChecked();
@@ -696,15 +800,13 @@ describe("Targets screen", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Disable Claude Code?",
     });
-    expect(dialog).toHaveTextContent("Claude Code holds 1 Managed Skill");
+    expect(dialog).toHaveAccessibleDescription(
+      /stop managing 1 Skill in Claude Code/
+    );
 
     await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
 
-    await user.click(
-      within(dialog).getByRole("button", {
-        name: "Disable Target & clean up managed skills",
-      })
-    );
+    await disableAndDeleteUnchanged(user, dialog);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Claude Code's Managed Skills changed while this dialog was open."
@@ -723,15 +825,18 @@ describe("Targets screen", () => {
     const retryDialog = await screen.findByRole("alertdialog", {
       name: "Disable Claude Code?",
     });
-    expect(retryDialog).toHaveTextContent("Claude Code holds 2 Managed Skills");
-    await user.click(
-      within(retryDialog).getByRole("button", {
-        name: "Disable Target & clean up managed skills",
-      })
+    expect(retryDialog).toHaveAccessibleDescription(
+      /stop managing 2 Skills in Claude Code/
     );
+    expect(
+      within(retryDialog).getByRole("radio", { name: "Keep all files" })
+    ).toBeChecked();
+    await disableAndDeleteUnchanged(user, retryDialog);
     await expectToast(
       "Loadout disabled Claude Code and removed 2 Managed Skills from it."
     );
+    await waitForSwitch("Enable Claude Code", "off");
+    expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
   });
 
   it("explains why when Loadout cannot look for AI tools", async () => {

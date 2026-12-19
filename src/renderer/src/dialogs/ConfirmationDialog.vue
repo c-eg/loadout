@@ -5,6 +5,7 @@ import { useModalDialog } from "./modal-state";
 type ConfirmationDialogProps = {
   title: string;
   confirmLabel: string;
+  confirmStyle?: "primary" | "danger";
   cancelLabel?: string;
 } & (
   | {
@@ -21,6 +22,7 @@ type ConfirmationDialogProps = {
 const {
   title,
   confirmLabel,
+  confirmStyle = "danger",
   cancelLabel = "Cancel",
   alternativeLabel,
   defaultChoice = "cancel",
@@ -44,7 +46,8 @@ function wrapTab(event: KeyboardEvent) {
   const stops = [...dialog.value.querySelectorAll<HTMLElement>("*")].filter(
     (element) =>
       element.tabIndex >= 0 &&
-      !element.matches(":disabled") &&
+      // Only the selected radio is a Tab stop in the file choices.
+      !element.matches(':disabled, input[type="radio"]:not(:checked)') &&
       element.checkVisibility?.({ visibilityProperty: true }) !== false
   );
   const first = stops[0];
@@ -71,9 +74,11 @@ function wrapTab(event: KeyboardEvent) {
     <div :id="messageId" class="dialog-message">
       <slot />
     </div>
+    <!-- Choices supply their own safe autofocus and accessible descriptions. -->
+    <slot name="choices" />
     <div class="dialog-actions">
       <button
-        :autofocus="defaultChoice === 'cancel'"
+        :autofocus="!$slots.choices && defaultChoice === 'cancel'"
         type="button"
         class="secondary-button"
         @click="emit('cancel')"
@@ -93,7 +98,11 @@ function wrapTab(event: KeyboardEvent) {
       >
         {{ alternativeLabel }}
       </button>
-      <button type="button" class="danger-button" @click="emit('confirm')">
+      <button
+        type="button"
+        :class="`${confirmStyle}-button`"
+        @click="emit('confirm')"
+      >
         {{ confirmLabel }}
       </button>
     </div>
