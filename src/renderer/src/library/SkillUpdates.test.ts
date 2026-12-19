@@ -805,6 +805,13 @@ describe("Library updates", () => {
     await user.unhover(button);
     await user.hover(button);
     expect(tip).toBeVisible();
+    const signIn = screen.getByRole("button", { name: "Sign in with GitHub" });
+    signIn.focus();
+    await user.keyboard("{Escape}");
+    expect(tip).not.toBeVisible();
+    expect(signIn).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(signIn).not.toBeInTheDocument();
   });
 
   it("explains a long anonymous wait and offers explicit Retry after signing in through Settings", async () => {

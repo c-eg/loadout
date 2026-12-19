@@ -436,18 +436,19 @@ describe("Targets screen", () => {
     await openTargetsScreen();
     await user.click(moreActionsFor("Cursor"));
     const menu = screen.getByRole("menu");
-    const first = within(menu).getByRole("menuitem");
-    // Cleanup is the only action today. Add two choices to the open menu.
-    function addAction(label: string) {
+    // Exercise the menu's public keyboard behavior while cleanup is the
+    // only real choice. Supply just the missing items for a three-item menu.
+    const actions = within(menu).getAllByRole("menuitem");
+    while (actions.length < 3) {
       const button = document.createElement("button");
       button.setAttribute("role", "menuitem");
       button.tabIndex = -1;
-      button.textContent = label;
+      button.textContent = `Action ${actions.length + 1}`;
       menu.append(button);
-      return button;
+      actions.push(button);
     }
-    const second = addAction("Second");
-    const last = addAction("Last");
+    const [first, second] = actions;
+    const last = actions.at(-1);
     await user.keyboard("{ArrowDown}");
     expect(second).toHaveFocus();
     await user.keyboard("{End}");
@@ -458,10 +459,11 @@ describe("Targets screen", () => {
     expect(last).toHaveFocus();
     await user.keyboard("{Home}");
     expect(first).toHaveFocus();
-    last.remove();
-    await user.keyboard("{Escape}{ArrowUp}");
-    expect(second).toHaveFocus();
-    await user.keyboard("{Escape}{ArrowDown}");
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowUp}");
+    expect(last).toHaveFocus();
+    await user.tab({ shift: true });
+    await user.keyboard("{ArrowDown}");
     expect(first).toHaveFocus();
   });
 

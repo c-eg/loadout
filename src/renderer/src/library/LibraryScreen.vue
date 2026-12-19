@@ -86,15 +86,21 @@ const showAll = useTemplateRef("showAll");
 const waitTooltip = useTemplateRef("waitTooltip");
 const waitDismissed = shallowRef(false);
 
-// A pointer can be over the wait while focus is anywhere in the window.
+// A hover explanation can be open while focus is on a notification or menu.
+// Only the visible tooltip gets the first Escape.
 watchEffect((onCleanup) => {
-  if (!visible || !waitTooltip.value) return;
+  const tooltip = waitTooltip.value;
+  if (!visible || !tooltip) return;
   waitDismissed.value = false;
-  function dismissWait(event: KeyboardEvent) {
-    if (event.key === "Escape") waitDismissed.value = true;
-  }
-  document.addEventListener("keydown", dismissWait);
-  onCleanup(() => document.removeEventListener("keydown", dismissWait));
+  const dismissWait = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || getComputedStyle(tooltip).display === "none")
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    waitDismissed.value = true;
+  };
+  document.addEventListener("keydown", dismissWait, true);
+  onCleanup(() => document.removeEventListener("keydown", dismissWait, true));
 });
 
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });

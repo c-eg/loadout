@@ -160,8 +160,9 @@ h2 {
 @media (max-width: 840px) {
   .skip-link {
     top: calc(var(--top-bar-height) + 6px);
-    right: 8px;
-    max-width: calc(100vw - 16px);
+    inset-inline: 10px;
+    width: fit-content;
+    margin-inline: auto;
     padding: 4px 8px;
     line-height: 1.2;
   }

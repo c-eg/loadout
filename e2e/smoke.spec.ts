@@ -1,6 +1,11 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test, type ElectronApplication } from "@playwright/test";
+import {
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from "@playwright/test";
 import pkg from "../package.json" with { type: "json" };
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
@@ -326,6 +331,14 @@ async function launchNarrowWindowWithSkillSource() {
   );
 }
 
+async function setPageZoom(app: ElectronApplication, page: Page, zoom: number) {
+  const native = await app.browserWindow(page);
+  await native.evaluate(
+    (win, factor) => win.webContents.setZoomFactor(factor),
+    zoom
+  );
+}
+
 function expectPngSize(png: Buffer, width: number, height: number) {
   // PNG dimensions start at bytes 16 and 20. DOM sizes round to whole CSS pixels.
   expect(Math.abs(png.readUInt32BE(16) - width)).toBeLessThanOrEqual(1);
@@ -335,14 +348,10 @@ function expectPngSize(png: Buffer, width: number, height: number) {
 test("captures the viewport and full scrolling page at different zoom levels", async () => {
   const app = await launchNarrowWindowWithSkillSource();
   const window = await app.firstWindow();
-  const nativeWindow = await app.browserWindow(window);
   await openTargets(window);
   const content = window.getByRole("main");
   for (const zoom of [1, 1.5]) {
-    await nativeWindow.evaluate(
-      (win, factor) => win.webContents.setZoomFactor(factor),
-      zoom
-    );
+    await setPageZoom(app, window, zoom);
     await expect.poll(() => window.evaluate(() => devicePixelRatio)).toBe(zoom);
     const size = await content.evaluate((region) => ({
       viewportWidth: innerWidth * devicePixelRatio,
@@ -365,9 +374,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
   const heading = window.getByRole("heading", { level: 1, name: "Library" });
   for (const zoom of [1, 5]) {
     if (zoom !== 1) {
-      await app.evaluate(({ BrowserWindow }, factor) => {
-        BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
-      }, zoom);
+      await setPageZoom(app, window, zoom);
       await window.reload();
       await expect
         .poll(() => window.evaluate(() => devicePixelRatio))
@@ -530,9 +537,7 @@ test("keeps Target rows and the cleanup menu within a narrow window at high zoom
     name: "Remove all Managed Skills",
   });
   for (const zoom of [2, 2.5, 3, 5]) {
-    await app.evaluate(({ BrowserWindow }, factor) => {
-      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
-    }, zoom);
+    await setPageZoom(app, window, zoom);
     await expect
       .poll(() => window.evaluate(() => innerWidth))
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
@@ -652,14 +657,14 @@ test("explains a long GitHub wait on hover and focus without widening the check 
   await window.keyboard.press("Escape");
   await expect(button).toBeFocused();
   await expect(tip).toBeHidden();
-  const search = window.getByRole("searchbox");
-  await search.focus();
+  const signIn = window.getByRole("button", { name: "Sign in with GitHub" });
+  await signIn.focus();
   await window.mouse.move(0, 0);
   await expect(tip).toBeHidden();
   await button.hover();
   await expect(tip).toBeVisible();
   await window.keyboard.press("Escape");
-  await expect(search).toBeFocused();
+  await expect(signIn).toBeFocused();
   await expect(tip).toBeHidden();
   await window.mouse.move(0, 0);
   await button.hover();
@@ -668,11 +673,7 @@ test("explains a long GitHub wait on hover and focus without widening the check 
   await button.focus();
   await expect(tip).toBeVisible();
   for (const zoom of [1.5, 2, 3, 5]) {
-    await app.evaluate(
-      ({ BrowserWindow }, factor) =>
-        BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor),
-      zoom
-    );
+    await setPageZoom(app, window, zoom);
     await expect
       .poll(() => window.evaluate(() => innerWidth))
       .toBeLessThanOrEqual(Math.ceil(640 / zoom));
@@ -959,9 +960,7 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   const update = row.getByRole("button", { name: "Update", exact: true });
   const countdown = window.getByRole("button", { name: /^Check again at / });
   for (const zoom of [1, 1.25, 1.5]) {
-    await app.evaluate(({ BrowserWindow }, factor) => {
-      BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(factor);
-    }, zoom);
+    await setPageZoom(app, window, zoom);
     await expect
       .poll(() =>
         row.evaluate(
