@@ -168,7 +168,7 @@ function signOut() {
   });
 }
 
-function codeAction(
+function useCodeActionToast(
   id: "github-copy" | "github-open",
   operation: () => Promise<void>,
   success: string,
@@ -194,14 +194,14 @@ function codeAction(
   };
 }
 
-const copyCode = codeAction(
+const copyCode = useCodeActionToast(
   "github-copy",
   bridge.copyGitHubCode,
   "Code copied.",
   "Select the code to copy it manually."
 );
 
-const openGitHub = codeAction(
+const openGitHub = useCodeActionToast(
   "github-open",
   bridge.openGitHubVerification,
   "Enter the code in your browser.",

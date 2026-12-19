@@ -534,12 +534,12 @@ function decideModifiedCopy(decision: "skip" | "overwrite") {
 
 async function applySkillTargetChange(
   change: SkillTargetChange,
-  quietTarget?: Target
+  announceIn?: Target
 ): Promise<ChangeOutcome> {
   await bridge.setSkillActiveInTarget(change);
-  if (quietTarget)
+  if (announceIn)
     announceSwitch(
-      `${change.skillName} ${change.active ? "active" : "inactive"} in ${quietTarget.name}.`
+      `${change.skillName} ${change.active ? "active" : "inactive"} in ${announceIn.name}.`
     );
   return idle;
 }

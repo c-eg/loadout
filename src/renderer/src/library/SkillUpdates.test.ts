@@ -22,7 +22,11 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
-import { observeAnnouncements, politeRegion } from "../testing/announcements";
+import {
+  observeAnnouncements,
+  politeRegion,
+  waitForAnnouncer,
+} from "../testing/announcements";
 import {
   expandManagedSkillRow,
   expectToast,
@@ -163,6 +167,7 @@ describe("Library updates", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "All Skills are up to date."
     );
+    await waitForAnnouncer();
     expect(messages).toEqual(["Check for Updates is available again."]);
   });
 
@@ -187,7 +192,9 @@ describe("Library updates", () => {
     );
     expect(progress).toBeVisible();
     expect(progress).not.toHaveAttribute("role");
-    expect(politeRegion()).toHaveTextContent("Updating Skills…");
+    await waitFor(() =>
+      expect(politeRegion()).toHaveTextContent("Updating Skills…")
+    );
     pending.release();
     await waitFor(() => expect(progress).not.toBeInTheDocument());
     expect(politeRegion().textContent).toBe("");
@@ -589,6 +596,7 @@ describe("Library updates", () => {
     const button = await screen.findByRole("button", {
       name: "Check for Updates",
     });
+    await waitForAnnouncer();
     const messages = observeAnnouncements();
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     await fireEvent.click(button);
@@ -980,7 +988,9 @@ describe("Library updates", () => {
   it("announces the end of a manual wait if the retry toast was dismissed", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     disconnectGitHub(sandbox);
-    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.useFakeTimers({
+      toFake: ["Date", "requestAnimationFrame", "cancelAnimationFrame"],
+    });
     renderLoadout(sandbox.launchEngine());
     const user = userEvent.setup();
     await check(user);
@@ -988,6 +998,7 @@ describe("Library updates", () => {
     await user.click(
       screen.getByRole("button", { name: /^Dismiss notification/ })
     );
+    await vi.advanceTimersByTimeAsync(40);
     const messages = observeAnnouncements();
     await returnAfter(10_000);
     expect(messages).toEqual(["Check for Updates is available again."]);
@@ -1558,11 +1569,11 @@ describe("Library updates", () => {
     const request = vi.fn<typeof engine.checkForUpdates>(
       engine.checkForUpdates
     );
+    vi.useFakeTimers();
     renderLoadout({ ...engine, checkForUpdates: request });
     const button = await screen.findByRole("button", {
       name: "Check for Updates",
     });
-    vi.useFakeTimers();
     await fireEvent.click(button);
     expect(button).toHaveAttribute("aria-disabled", "true");
     button.click();

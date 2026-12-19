@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import {
   pdfToolsFiles,
@@ -19,6 +19,20 @@ import { renderLoadout } from "./testing/render-loadout";
 import { observeAnnouncements, politeRegion } from "./testing/announcements";
 
 const sandbox = useCoreSandbox();
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function controlFrames() {
+  vi.useFakeTimers({
+    toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+  });
+  return async () => {
+    vi.advanceTimersToNextFrame();
+    await setImmediate();
+  };
+}
 
 // Delay the response independently of when the engine takes its snapshot.
 function holdResponses() {
@@ -143,13 +157,19 @@ describe("switching screens", () => {
     }
     await setImmediate();
     expect(messages).toEqual([]);
+    const nextFrame = controlFrames();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await nextFrame();
+    expect(messages).toEqual([]);
+    await nextFrame();
     expect(messages).toEqual([
       "Appearance saved. Dark.",
       "Auto-apply updates enabled.",
     ]);
     await user.click(trigger);
     await user.keyboard("{Escape}");
+    await nextFrame();
+    await nextFrame();
     expect(messages).toHaveLength(2);
   });
 
@@ -263,9 +283,26 @@ describe("switching screens", () => {
     }
   );
 
+  it("withdraws startup progress if the Library opens before the region is ready", async () => {
+    const engine = sandbox.launchEngine();
+    const { held, hold } = holdResponses();
+    const nextFrame = controlFrames();
+    openLoadout({
+      ...engine,
+      getLibraryOverview: () => hold(engine.getLibraryOverview),
+    });
+    const messages = observeAnnouncements();
+    await nextFrame();
+    held[0]!.answer();
+    await screen.findByRole("button", { name: "Add your first Skill" });
+    await nextFrame();
+    expect(messages).toEqual([]);
+  });
+
   it("reports initial loading on each screen until the data arrives", async () => {
     const engine = sandbox.launchEngine();
     const { held, hold } = holdResponses();
+    const nextFrame = controlFrames();
     const { show } = openLoadout({
       ...engine,
       getLibraryOverview: () => hold(engine.getLibraryOverview),
@@ -277,9 +314,10 @@ describe("switching screens", () => {
     const region = politeRegion();
     expect(region.textContent).toBe("");
     const messages = observeAnnouncements();
-    await vi.waitFor(() =>
-      expect(region).toHaveTextContent("Opening your Library…")
-    );
+    await nextFrame();
+    expect(region.textContent).toBe("");
+    await nextFrame();
+    expect(region).toHaveTextContent("Opening your Library…");
     expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0);
     await show("Targets");
     expect(region).toHaveTextContent("Looking for AI tools on this computer…");

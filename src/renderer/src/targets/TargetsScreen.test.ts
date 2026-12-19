@@ -26,8 +26,9 @@ async function openTargetsScreen(bridge = sandbox.launchEngine()) {
   await vi.waitFor(
     () =>
       expect(
-        screen.queryByText("Looking for AI tools on this computer…")
-      ).not.toBeInTheDocument(),
+        screen.queryByRole("region", { name: "Detected on this computer" }) ??
+          screen.queryByRole("alert")
+      ).toBeInTheDocument(),
     { timeout: 3000 }
   );
   return rendered;

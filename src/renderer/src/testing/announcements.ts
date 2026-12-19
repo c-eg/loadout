@@ -1,5 +1,11 @@
 import { expect } from "vitest";
 
+// Let the shell paint before simulating input or taking over the clock.
+export async function waitForAnnouncer() {
+  await new Promise(requestAnimationFrame);
+  await new Promise(requestAnimationFrame);
+}
+
 export function politeRegion() {
   const regions = document.querySelectorAll('[aria-live="polite"]');
   expect(regions).toHaveLength(1);
