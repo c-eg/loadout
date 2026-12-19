@@ -682,9 +682,15 @@ describe("Add Skill from a multi-skill Source", () => {
     ).toBeInTheDocument();
   });
 
-  it("installs several picked Skills together", async () => {
+  it("selects all available Skills for installation and allows individual changes", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish("acme/skills", {
+      files: {
+        ...acmeSkillsFiles,
+        "skills/slides/SKILL.md": slidesFiles["SKILL.md"],
+      },
+    });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/skills");
@@ -692,12 +698,21 @@ describe("Add Skill from a multi-skill Source", () => {
       name: /^Skills in /,
     });
 
-    await user.click(
-      within(checklist).getByRole("checkbox", { name: "pdf-tools" })
-    );
-    await user.click(
+    const selectAll = within(checklist).getByRole("button", {
+      name: "Select all",
+    });
+    await user.click(selectAll);
+    expect(
+      within(checklist).getByRole("checkbox", { name: "slides" })
+    ).not.toBeChecked();
+    const pdf = within(checklist).getByRole("checkbox", { name: "pdf-tools" });
+    expect(pdf).toBeChecked();
+    expect(
       within(checklist).getByRole("checkbox", { name: "release-notes" })
-    );
+    ).toBeChecked();
+    await user.click(pdf);
+    expect(pdf).not.toBeChecked();
+    await user.click(selectAll);
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
     await expectToast("Added 2 Skills to your Library.");
@@ -1244,7 +1259,9 @@ describe("Add Skill when the Library already has a Skill with that name", () => 
       )
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /Install|Add to Library/ })
+      screen.queryByRole("button", {
+        name: /Install|Add to Library|Select all/,
+      })
     ).not.toBeInTheDocument();
   });
 });

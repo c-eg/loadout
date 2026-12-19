@@ -664,6 +664,7 @@ for (const theme of ["light", "dark"] as const) {
             "stable/pdf-tools/SKILL.md": pdfToolsSkill,
             "beta/pdf-tools/SKILL.md": pdfToolsSkill,
             "slides/SKILL.md": slidesFiles["SKILL.md"],
+            "notes/SKILL.md": namedSkillFiles("notes")["SKILL.md"],
             "broken/SKILL.md": skillMarkdown("name: broken"),
           },
         });
@@ -696,6 +697,8 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Single Skill preview with no enabled Targets");
 
         await submitRepository(input, "acme/collection");
+        const selectAll = page.getByRole("button", { name: "Select all" });
+        await expect(selectAll).toBeVisible();
         const folders = page.getByRole("radiogroup", { name: "pdf-tools" });
         await expect(folders).toHaveAccessibleDescription(
           "Choose one folder or skip this Skill"
@@ -719,12 +722,22 @@ for (const theme of ["light", "dark"] as const) {
           folders.getByText("SKILL.md").filter({ visible: true })
         ).toBeVisible();
         await scan(page, "Selected folder with expanded files");
-        await folders.getByRole("radio", { name: "Skip pdf-tools" }).check();
-        await page.getByRole("checkbox", { name: "slides" }).check();
+        const skip = folders.getByRole("radio", { name: "Skip pdf-tools" });
+        await skip.check();
+        await selectAll.press("Enter");
+        await expect(selectAll).toBeFocused();
+        await expect(selectAll).toBeDisabled();
+        await expect(skip).toBeChecked();
+        await expect(
+          page.getByRole("checkbox", { name: "slides" })
+        ).toBeChecked();
+        await expect(
+          page.getByRole("checkbox", { name: "notes" })
+        ).toBeChecked();
         await expect(
           page.getByRole("button", { name: "Add to Library" })
         ).toBeEnabled();
-        await scan(page, "Skipped folders and an independent Skill");
+        await scan(page, "Skipped folders and all independent Skills selected");
       }
     );
   });
