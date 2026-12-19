@@ -8,6 +8,7 @@ import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import {
   expandManagedSkillRow,
   findManagedSkillRow,
+  managedSkillDetails,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
@@ -73,22 +74,31 @@ describe("Managed Skill rows", () => {
     expect(row.queryByRole("link")).toBeNull();
   });
 
-  it("explains a failed Source launch without opening the row", async () => {
+  it("clears a failed Source launch on retry without opening the row", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
     renderLoadout({
-      ...sandbox.launchEngine(),
-      openSkillSource: async () => {
-        throw new Error("No browser available.");
-      },
+      ...engine,
+      openSkillSource: vi
+        .fn<typeof engine.openSkillSource>(engine.openSkillSource)
+        .mockRejectedValueOnce(new Error("No browser available.")),
     });
     const row = within(await findManagedSkillRow("pdf-tools"));
-    await user.click(
-      row.getByRole("link", { name: "pdf-tools (opens in browser)" })
-    );
+    const link = row.getByRole("link", {
+      name: "pdf-tools (opens in browser)",
+    });
+    await user.click(link);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't open the Source: No browser available."
     );
+    expect(link).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(link).toHaveFocus();
     expect(row.getByRole("button", { name: "Expand pdf-tools" })).toBeVisible();
   });
 
@@ -152,10 +162,7 @@ describe("Managed Skill rows", () => {
       name: "Expand pdf-tools",
       expanded: false,
     });
-    const details = document.getElementById(
-      toggle.getAttribute("aria-controls")!
-    );
-    expect(details).toBeInTheDocument();
+    const details = managedSkillDetails(toggle);
     expect(details).not.toBeVisible();
     expect(row.queryByRole("switch")).toBeNull();
     expect(row.queryByText("Fill in and merge PDF forms.")).toBeNull();

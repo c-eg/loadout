@@ -800,7 +800,7 @@ describe("icons", () => {
         within(row).getAllByText(badge)
       ),
       within(row).getByRole("link", {
-        name: "View changes (opens in browser)",
+        name: "View changes for pdf-tools (opens in browser)",
       }),
     ];
     for (const element of marked) {

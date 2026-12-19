@@ -1719,11 +1719,15 @@ describe("Library updates", () => {
     );
     expect(await row.findByText("Update available")).toBeVisible();
     expect(
-      row.queryByRole("link", { name: "View changes (opens in browser)" })
+      row.queryByRole("link", {
+        name: "View changes for pdf-tools (opens in browser)",
+      })
     ).toBeNull();
     await expandManagedSkillRow("pdf-tools");
     await user.click(
-      row.getByRole("link", { name: "View changes (opens in browser)" })
+      row.getByRole("link", {
+        name: "View changes for pdf-tools (opens in browser)",
+      })
     );
     await waitFor(() =>
       expect(sandbox.openedUrls).toEqual([

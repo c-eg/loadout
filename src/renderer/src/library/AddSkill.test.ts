@@ -240,6 +240,28 @@ describe("Add Skill", () => {
     expect(repository).not.toHaveAttribute("aria-describedby");
   });
 
+  it("keeps a valid repository unmarked if Loadout cannot read Targets", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async listTargets() {
+        throw new Error("Access denied.");
+      },
+    });
+
+    await findSkill(user, "acme/pdf-tools");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't load Targets: Access denied."
+    );
+    const repository = screen.getByRole("textbox", {
+      name: "GitHub repository",
+    });
+    expect(repository).not.toHaveAttribute("aria-invalid");
+    expect(repository).not.toHaveAttribute("aria-describedby");
+  });
+
   it("keeps the preview open when installation fails so the user can deselect a conflicting Target and retry", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {

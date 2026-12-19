@@ -11,6 +11,7 @@ import {
 import {
   expandManagedSkillRow,
   findManagedSkillRow,
+  managedSkillDetails,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { installWithMixedDrift } from "../testing/mixed-drift";
@@ -78,9 +79,7 @@ describe("showing Target copies that drifted from the Library", () => {
     ).toHaveAccessibleDescription("Missing");
     expect(row.getByText("2 Targets need attention")).toBeVisible();
     const disclosure = row.getByRole("button", { name: "Collapse pdf-tools" });
-    const details = document.getElementById(
-      disclosure.getAttribute("aria-controls")!
-    );
+    const details = managedSkillDetails(disclosure);
     expect(details).toContainElement(
       row.getByRole("group", { name: "Active in" })
     );

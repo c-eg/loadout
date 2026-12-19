@@ -186,7 +186,9 @@ function onSwitchChange(target: Target, event: Event) {
               @click.prevent="emit('viewChanges')"
             >
               View changes
-              <span class="visually-hidden">(opens in browser)</span>
+              <span class="visually-hidden"
+                >for {{ skill.name }} (opens in browser)</span
+              >
               <OutlineIcon name="external-link" />
             </a>
           </div>
