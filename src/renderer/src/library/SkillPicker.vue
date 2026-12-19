@@ -55,8 +55,9 @@ function isPicked(skill: SkillPreview): boolean {
   return pickedSkillPaths.value.includes(skill.source.path);
 }
 
-function toggleSkill(skill: SkillPreview) {
-  if (!isNewToLibrary(skill)) {
+function toggleSkill(skill: SkillPreview, event: Event) {
+  if (props.disabled || !isNewToLibrary(skill)) {
+    (event.target as HTMLInputElement).checked = isPicked(skill);
     return;
   }
   const { path } = skill.source;
@@ -85,7 +86,7 @@ function toggleSkill(skill: SkillPreview) {
   <fieldset
     v-if="entries.length > 0"
     class="skill-checklist"
-    :disabled="disabled"
+    :aria-disabled="disabled || undefined"
   >
     <legend v-if="preview.path">
       Skills in the <code>{{ preview.path }}</code> folder of
@@ -111,7 +112,8 @@ function toggleSkill(skill: SkillPreview) {
               type="checkbox"
               :checked="isPicked(entry.skill)"
               :disabled="!isNewToLibrary(entry.skill)"
-              @change="toggleSkill(entry.skill)"
+              :aria-disabled="disabled || undefined"
+              @change="toggleSkill(entry.skill, $event)"
             />
             <span class="skill-name">{{ entry.skill.name }}</span>
           </label>
@@ -144,7 +146,8 @@ function toggleSkill(skill: SkillPreview) {
                   "
                   :checked="isPicked(skill)"
                   :disabled="!isNewToLibrary(skill)"
-                  @change="toggleSkill(skill)"
+                  :aria-disabled="disabled || undefined"
+                  @change="toggleSkill(skill, $event)"
                 />
                 <code class="skill-folder">{{ skill.source.path }}</code>
               </label>

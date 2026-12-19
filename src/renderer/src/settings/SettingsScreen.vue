@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import {
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
   shallowRef,
   useTemplateRef,
+  watch,
 } from "vue";
 import { version } from "../../../../package.json";
 import type { GitHubStatus } from "../../../shared/loadout-bridge";
@@ -19,6 +21,8 @@ import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 const emit = defineEmits<{ accountChanged: [] }>();
 const heading = useTemplateRef("heading");
 const gitHubHeading = useTemplateRef("gitHubHeading");
+const gitHubPanel = useTemplateRef("gitHubPanel");
+const accountAction = useTemplateRef("accountAction");
 const bridge = useLoadoutBridge();
 const appearancePanel = useTemplateRef("appearancePanel");
 const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
@@ -31,6 +35,18 @@ const state = shallowRef<State>({ kind: "loading" });
 const feedback = ref("");
 let timer: number | undefined;
 let revision = 0;
+
+watch(
+  () => state.value.kind,
+  async () => {
+    const focused = document.activeElement;
+    if (!focused || !gitHubPanel.value?.contains(focused)) return;
+    await nextTick();
+    if (focused.isConnected || document.activeElement !== document.body) return;
+    if (accountAction.value) accountAction.value.focus();
+    else focusScreenHeading(gitHubHeading.value);
+  }
+);
 
 async function update(operation: () => Promise<State>) {
   const current = ++revision;
@@ -164,7 +180,11 @@ function openGitHub() {
     </div>
     <AppearancePanel ref="appearancePanel" />
     <UpdateSettingsPanel ref="updateSettingsPanel" />
-    <section class="settings-panel" aria-labelledby="github-heading">
+    <section
+      ref="gitHubPanel"
+      class="settings-panel"
+      aria-labelledby="github-heading"
+    >
       <h2 ref="gitHubHeading" id="github-heading">GitHub</h2>
       <LoadingSkeleton v-if="state.kind === 'loading'" shape="github"
         >Checking sign-in…</LoadingSkeleton
@@ -182,7 +202,12 @@ function openGitHub() {
         </template>
         <p v-else role="alert" class="error-message">{{ state.message }}</p>
         <div class="github-actions">
-          <button class="secondary-button" type="button" @click="signOut">
+          <button
+            ref="accountAction"
+            class="secondary-button"
+            type="button"
+            @click="signOut"
+          >
             Sign out
           </button>
         </div>
@@ -190,7 +215,12 @@ function openGitHub() {
       <p v-else-if="state.kind === 'cancelling'" role="status">Cancelling…</p>
       <div v-else-if="state.kind === 'starting'" class="github-actions">
         <p role="status">Requesting a one-time code…</p>
-        <button type="button" class="secondary-button" @click="cancel">
+        <button
+          ref="accountAction"
+          type="button"
+          class="secondary-button"
+          @click="cancel"
+        >
           Cancel
         </button>
       </div>
@@ -209,7 +239,12 @@ function openGitHub() {
           <span role="status" class="inline-feedback">{{ feedback }}</span>
         </div>
         <div class="github-actions">
-          <button type="button" class="primary-button" @click="openGitHub">
+          <button
+            ref="accountAction"
+            type="button"
+            class="primary-button"
+            @click="openGitHub"
+          >
             Open GitHub in browser
             <OutlineIcon name="external-link" />
           </button>
@@ -258,7 +293,12 @@ function openGitHub() {
           access private repositories.
         </p>
         <div class="github-actions">
-          <button type="button" class="primary-button" @click="start">
+          <button
+            ref="accountAction"
+            type="button"
+            class="primary-button"
+            @click="start"
+          >
             Sign in with GitHub
           </button>
         </div>

@@ -124,12 +124,12 @@ describe("Managed Skill rows", () => {
     const row = within(await expandManagedSkillRow("pdf-tools"));
     const toggle = row.getByRole("switch", { name: "Cursor" });
     await user.click(toggle);
-    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
     const link = row.getByRole("link", {
       name: "pdf-tools (opens in browser)",
     });
     await user.click(link);
-    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("alert")).toBeNull();
     await user.click(link);
     await vi.waitFor(() =>
