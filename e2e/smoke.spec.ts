@@ -2008,13 +2008,14 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   expect(await readFile(copy, "utf8")).toBe(revisedPdfToolsFiles["SKILL.md"]);
   expect(await visible()).toBe(false);
   const exe = await app.evaluate(() => process.execPath);
-  const relaunch = () =>
+  const relaunch = (...args: string[]) =>
     runHidden(
       exe,
       [
         ...preload,
         join(import.meta.dirname, "../out/main/index.js"),
         `--user-data-dir=${sandbox.root}`,
+        ...args,
       ],
       10000,
       env
@@ -2066,6 +2067,11 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   const closed = app.waitForEvent("close");
   await app.evaluate(({ app: desktop }) => desktop.emit("test-tray-menu", 2));
   await closed;
+  // A stale Windows Run entry cannot opt a damaged profile back in.
+  await writeFile(join(userDataDir, "window-settings.json"), "{");
+  const before = github.branchRequests.length;
+  await relaunch("--loadout-sign-in");
+  expect(github.branchRequests).toHaveLength(before);
 });
 
 test("checks on launch and refreshes an open Library after waking and regaining focus", async () => {

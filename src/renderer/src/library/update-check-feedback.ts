@@ -16,6 +16,7 @@ import { sameRevision } from "../../../shared/source-location";
 import type {
   CompletedUpdateCheck,
   BackgroundCheck,
+  CheckOutcome,
   LibrarySkill,
   UpdateCheckInterruption,
   UpdateCheckResult,
@@ -273,27 +274,31 @@ export function useUpdateCheckFeedback<
         finishBackground();
         return;
       }
-      updateCheck.value = {
-        kind: "finished",
-        manual: "library",
-        manualApplied: result.kind === "completed" ? result.applied : 0,
-        result,
-      };
-      afterCheck("manual");
+      finishManual("library", result);
     } catch (error) {
-      updateCheck.value = {
-        kind: "finished",
-        manual: "library",
-        manualApplied: 0,
-        result: {
-          kind: "error",
-          interruption: afterCheck("failure"),
-          message: `Loadout couldn't check for updates: ${messageOf(error)}`,
-        },
-      };
+      finishManual("library", { kind: "error", message: messageOf(error) });
     } finally {
       window.clearTimeout(progressTimer);
     }
+  }
+
+  function finishManual(source: "library" | "tray", result: CheckOutcome) {
+    const interruption = afterCheck(
+      result.kind === "error" ? "failure" : "manual"
+    );
+    updateCheck.value = {
+      kind: "finished",
+      manual: source,
+      manualApplied: result.kind === "completed" ? result.applied : 0,
+      result:
+        result.kind === "error"
+          ? {
+              kind: "error",
+              interruption,
+              message: `Loadout couldn't check for updates: ${result.message}`,
+            }
+          : result,
+    };
   }
 
   function finishBackground() {
@@ -307,33 +312,28 @@ export function useUpdateCheckFeedback<
     };
   }
 
-  const unsubscribe = bridge.onScheduledCheck((event) => {
+  const unsubscribe = bridge.onCheckFinished((event) => {
     // The latest check can resolve earlier failures or pending updates, but
     // cannot undo changes already made by the manual check behind a dialog.
     if (notice?.kind === "startup") notice = undefined;
     const pending = updateCheck.value;
     if (pending.kind === "checking") return;
-    if (event.kind === "background") return finishBackground();
-    if (event.kind === "manual") {
-      const { result } = event;
-      const interruption = afterCheck(
-        result.kind === "error" ? "failure" : "manual"
-      );
-      updateCheck.value = {
-        kind: "finished",
-        manual: "tray",
-        manualApplied: result.kind === "completed" ? result.applied : 0,
-        result:
-          result.kind === "error"
-            ? {
-                kind: "error",
-                interruption,
-                message: `Loadout couldn't check for updates: ${result.message}`,
-              }
-            : result,
-      };
+    const deferred =
+      pending.kind === "finished" &&
+      pending.manual &&
+      pending.result.kind !== "skipped"
+        ? pending
+        : undefined;
+    if (
+      deferred &&
+      (event.kind === "background" ||
+        (event.kind === "manual" && event.result.kind === "skipped"))
+    ) {
+      afterCheck("silent");
       return;
     }
+    if (event.kind === "background") return finishBackground();
+    if (event.kind === "manual") return finishManual("tray", event.result);
     const interruption = afterCheck("silent");
     const result: CompletedUpdateCheck | CheckFailure =
       event.kind === "error"
@@ -343,12 +343,9 @@ export function useUpdateCheckFeedback<
             message: `Automatic update check failed: ${event.message}`,
           }
         : event;
-    updateCheck.value =
-      pending.kind === "finished" &&
-      pending.manual &&
-      pending.result.kind !== "skipped"
-        ? { ...pending, result }
-        : { kind: "finished", manual: false, result };
+    updateCheck.value = deferred
+      ? { ...deferred, result }
+      : { kind: "finished", manual: false, result };
   });
   onUnmounted(unsubscribe);
 

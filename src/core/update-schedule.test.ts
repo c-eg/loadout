@@ -651,6 +651,14 @@ it.each(["contains", "inside", "same"] as const)(
       expect(await engine.getUpdateCheckState()).toMatchObject({
         reason: "github",
       });
+      await engine.recordScheduledCheck(true, []);
+      await expect(
+        engine.setWindowSettings({
+          startWithWindows: true,
+          minimiseToTray: false,
+          closeToTray: false,
+        })
+      ).rejects.toThrow(/overlaps.*data folder/);
       expect(await filesIn(sandbox.dataDir)).toEqual(before);
     } finally {
       await removePath(folder);
@@ -666,14 +674,6 @@ it("doesn't write settings or history into a Skills Folder linked to Loadout's d
   await linkFolder(sandbox.dataDir, folder);
   const before = await filesIn(folder);
   await engine.checkForUpdatesIfDue();
-  await engine.recordScheduledCheck(true, []);
-  await expect(
-    engine.setWindowSettings({
-      startWithWindows: true,
-      minimiseToTray: false,
-      closeToTray: false,
-    })
-  ).rejects.toThrow(/overlaps.*data folder/);
   expect(await filesIn(folder)).toEqual(before);
   const settings = { frequency: "manual", autoApplyUpdates: false } as const;
   await expect(engine.setUpdateSettings(settings)).rejects.toThrow(
@@ -787,13 +787,14 @@ it("honors turning off auto-apply while an update is downloading", async () => {
     frequency: "daily",
     autoApplyUpdates: true,
   });
-  sandbox.github.publish(repository, { files: revised });
+  const { commitSha } = sandbox.github.publish(repository, { files: revised });
   expect(await engine.checkForUpdatesIfDue()).toMatchObject({
     kind: "completed",
     checked: 1,
     applied: 0,
     available: 1,
     unavailable: 0,
+    skills: [{ availableCommitSha: commitSha }],
   });
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
   expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(

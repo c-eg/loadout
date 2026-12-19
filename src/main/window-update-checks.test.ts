@@ -12,7 +12,7 @@ import {
   revisedPdfToolsFiles,
   slidesFiles,
 } from "../core/testing/skill-fixtures";
-import { scheduledCheckFinished } from "../shared/loadout-bridge";
+import { checkFinished } from "../shared/loadout-bridge";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
 vi.mock("electron", () => ({ powerMonitor: new EventEmitter() }));
@@ -94,11 +94,31 @@ it("delivers one manual result in the background when the window hides during a 
   expect(send).not.toHaveBeenCalled();
   hidden = false;
   await checks.checkFromTray();
-  expect(send).toHaveBeenCalledWith(scheduledCheckFinished, {
+  expect(send).toHaveBeenCalledWith(checkFinished, {
     kind: "manual",
     result: { kind: "skipped" },
   });
   expect(alerts).toHaveLength(1);
+  window.emit("closed");
+});
+
+it("limits a native all-clear to Skills the manual check covered", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const originalRequest = sandbox.account.request;
+  const branch = delayBranchResponse(sandbox);
+  const { window } = testWindow();
+  const alerts: string[] = [];
+  const checks = registerWindowUpdateChecks(window, sandbox.launchEngine(), {
+    background: () => true,
+    notify: (body) => alerts.push(body),
+  });
+  const check = checks.checkFromTray();
+  await branch.started;
+  sandbox.account.request = originalRequest;
+  await sandbox.installSkill("acme/slides", slidesFiles, []);
+  branch.release();
+  await check;
+  expect(alerts).toEqual(["Checked 1 Skill. No updates found."]);
   window.emit("closed");
 });
 
@@ -209,7 +229,7 @@ it("alerts on failure three, ignoring skips and manual failures, until a schedul
     window,
     {
       ...sandbox.launchEngine(),
-      checkForUpdates: fail,
+      checkForUpdates: async () => (step === 6 ? success : fail()),
       async checkForUpdatesIfDue() {
         step++;
         if (step === 3) return { kind: "skipped" };
@@ -223,6 +243,10 @@ it("alerts on failure three, ignoring skips and manual failures, until a schedul
   for (const expected of [0, 0, 0, 1, 1, 1, 1, 1, 2]) {
     send.mockClear();
     powerMonitor.emit("resume");
+    if (step === 6) {
+      await checks.checkFromTray();
+      alerts.pop();
+    }
     await setImmediate();
     await vi.waitFor(() =>
       expect(send).toHaveBeenCalledTimes(step === 3 ? 0 : 1)
@@ -235,6 +259,37 @@ it("alerts on failure three, ignoring skips and manual failures, until a schedul
   }
   expect(manual).toContain("offline");
   window.emit("closed");
+});
+
+it("opens the affected Skills after three interrupted scheduled checks", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  await sandbox.installSkill("acme/slides", slidesFiles, []);
+  sandbox.github.publish("acme/tools", { files: pdfToolsFiles, private: true });
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    if (url.includes("/slides/branches/")) throw new Error("Offline");
+    return request(url, init);
+  };
+  let now = Date.now();
+  const { window, send } = testWindow();
+  const destinations: unknown[] = [];
+  registerWindowUpdateChecks(
+    window,
+    sandbox.launchEngine(undefined, () => now),
+    {
+      background: () => true,
+      notify: (_body, destination) => destinations.push(destination),
+    }
+  );
+  for (let i = 1; i <= 3; i++) {
+    now += 15 * 60_000;
+    powerMonitor.emit("resume");
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(i));
+  }
+  window.emit("closed");
+  expect(destinations).toMatchObject([
+    { kind: "affected", skills: [{ name: "pdf-tools" }] },
+  ]);
 });
 
 it("checks periodically while open and stops polling and responding to wake after close", async () => {
@@ -256,7 +311,7 @@ it("checks periodically while open and stops polling and responding to wake afte
   expect(checkForUpdatesIfDue).toHaveBeenCalledTimes(1);
   expect(send).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(60_000);
-  expect(send).toHaveBeenCalledWith(scheduledCheckFinished, completed);
+  expect(send).toHaveBeenCalledWith(checkFinished, completed);
 
   window.emit("closed");
   powerMonitor.emit("resume");

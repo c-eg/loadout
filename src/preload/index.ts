@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   installProgressChannel,
   loadoutBridgeChannels,
-  scheduledCheckFinished,
+  checkFinished,
   type InstallProgress,
   type LibrarySkill,
   openLibrary,
@@ -60,11 +60,11 @@ const loadoutBridge: LoadoutBridge = {
       ipcRenderer.off(openLibrary, open);
     };
   },
-  onScheduledCheck(listener) {
+  onCheckFinished(listener) {
     const notify = (_event: unknown, result: CheckEvent) => listener(result);
-    ipcRenderer.on(scheduledCheckFinished, notify);
+    ipcRenderer.on(checkFinished, notify);
     return () => {
-      ipcRenderer.off(scheduledCheckFinished, notify);
+      ipcRenderer.off(checkFinished, notify);
     };
   },
 };

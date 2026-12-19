@@ -10,7 +10,7 @@ import type { DesktopPlatform } from "./window-chrome";
 export type * from "../core/api";
 
 export const openLibrary = "loadout:open-library";
-export const scheduledCheckFinished = "loadout:scheduled-check-finished";
+export const checkFinished = "loadout:check-finished";
 export const installProgressChannel = (id: string) =>
   `loadout:install-progress:${id}`;
 export type ScheduledCheckResult =
@@ -74,7 +74,7 @@ export interface LoadoutBridge extends LoadoutOperations {
   onOpenLibrary(
     listener: (destination: LibraryDestination) => void
   ): () => void;
-  onScheduledCheck(listener: (result: CheckEvent) => void): () => void;
+  onCheckFinished(listener: (result: CheckEvent) => void): () => void;
 }
 
 export type LoadoutBridgeResponse<T> =

@@ -271,6 +271,12 @@ export async function createLibraryUpdates(
           }
         }
       }
+      // A finished run may still have queued downloads if Auto-apply was
+      // switched off. Those revisions now need review. Interrupted runs
+      // retain pending entries for automatic revalidation on retry.
+      for (const entry of progress.values()) {
+        if (entry.kind === "pending") entry.kind = "available";
+      }
       const result: CompletedUpdateCheck = {
         kind: "completed",
         ...(carried.size > 0 && { resumed: true }),

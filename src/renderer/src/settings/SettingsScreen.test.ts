@@ -56,6 +56,42 @@ it("saves independent Windows switches with the keyboard and keeps focus", async
   expect(restored.getByRole("switch", { name: names[2] })).toBeChecked();
 });
 
+it("keeps Windows switches focusable through a failed save and announces the retry", async () => {
+  const user = userEvent.setup();
+  const engine = sandbox.launchEngine();
+  const pending = gate();
+  let writable = false;
+  renderLoadout({
+    ...engine,
+    platform: "win32",
+    async setWindowSettings(next) {
+      await pending.waiting;
+      if (!writable) throw new Error("Disk full.");
+      await engine.setWindowSettings(next);
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const close = await screen.findByRole("switch", { name: "Close to tray" });
+  const minimise = screen.getByRole("switch", { name: "Minimise to tray" });
+  await waitForAnnouncer();
+  const messages = observeAnnouncements();
+  await user.click(close);
+  expect(close).toHaveFocus();
+  expect(close).not.toBeChecked();
+  await user.click(minimise);
+  expect(minimise).toHaveAttribute("aria-disabled", "true");
+  pending.release();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Disk full.");
+  expect(minimise).toHaveFocus();
+  expect(minimise).not.toBeChecked();
+  writable = true;
+  await user.click(close);
+  await waitForSwitch("Close to tray", "on");
+  expect(close).toHaveFocus();
+  expect(screen.queryByRole("alert")).toBeNull();
+  await waitFor(() => expect(messages).toEqual(["Close to tray enabled."]));
+});
+
 async function openSettings() {
   const user = userEvent.setup();
   const copyGitHubCode = vi

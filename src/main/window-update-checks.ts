@@ -2,7 +2,7 @@ import { powerMonitor, type BrowserWindow } from "electron";
 import type { CoreEngine } from "../core";
 import { messageOf } from "../shared/error-message";
 import {
-  scheduledCheckFinished,
+  checkFinished,
   type CheckEvent,
   type CheckOutcome,
   type LibraryDestination,
@@ -38,7 +38,7 @@ export function registerWindowUpdateChecks(
 ) {
   const contents = window.webContents;
   function send(event: CheckEvent) {
-    if (!contents.isDestroyed()) contents.send(scheduledCheckFinished, event);
+    if (!contents.isDestroyed()) contents.send(checkFinished, event);
   }
 
   async function notifyManual(result: CheckOutcome) {
@@ -64,9 +64,15 @@ export function registerWindowUpdateChecks(
         `Try again at ${new Date(state.retryAt).toLocaleTimeString()}.`
       );
     if (result.kind === "error") messages.push(result.message);
+    if (result.kind === "completed" && !messages.length) {
+      const { checked } = result;
+      messages.push(
+        `Checked ${checked} ${checked === 1 ? "Skill" : "Skills"}. No updates found.`
+      );
+    }
     const failed = progress?.skills.filter((skill) => skill.unavailableReason);
     windows.notify(
-      messages.join(" ") || "All Skills are up to date.",
+      messages.join(" "),
       progress?.available
         ? { kind: "updates" }
         : failed?.length
@@ -77,16 +83,28 @@ export function registerWindowUpdateChecks(
 
   // A Library request owns the IPC reply. Otherwise the tray publishes the
   // manual outcome once, even when it joined an already running schedule.
-  let manual: ReturnType<LoadoutOperations["checkForUpdates"]> | undefined;
-  let libraryRequested = false;
-  let scheduled = false;
+  type Owner = "tray" | "library";
+  type Manual = {
+    kind: "manual";
+    owner: Owner;
+    result: ReturnType<LoadoutOperations["checkForUpdates"]>;
+  };
+  let active: Manual | { kind: "scheduled" } | undefined;
 
   async function checkIfDue() {
-    if (scheduled || manual) return;
-    scheduled = true;
+    if (active) return;
+    const schedule = { kind: "scheduled" } as const;
+    active = schedule;
     const result = await outcome(engine.checkForUpdatesIfDue);
-    scheduled = false;
-    if (manual || contents.isDestroyed() || result.kind === "skipped") return;
+    if (active !== schedule) {
+      // A joined failure is manual. A successful due check still breaks
+      // the streak even though the manual caller owns its feedback.
+      if (windows && result.kind === "completed" && result.checked)
+        await engine.recordScheduledCheck(false, []);
+      return;
+    }
+    active = undefined;
+    if (contents.isDestroyed() || result.kind === "skipped") return;
     if (!windows) return send(result);
     const background = windows.background();
     const progress =
@@ -102,14 +120,12 @@ export function registerWindowUpdateChecks(
     if (!background) return send(result);
 
     if (thirdFailure) {
-      const failed =
-        result.kind === "completed" &&
-        result.skills.filter((skill) => skill.unavailableReason);
+      const failed = progress?.skills.filter(
+        (skill) => skill.unavailableReason
+      );
       windows.notify(
         "Three scheduled Skill Update Checks failed. Open Loadout to check again.",
-        failed && failed.length
-          ? { kind: "affected", skills: failed }
-          : { kind: "all" }
+        failed?.length ? { kind: "affected", skills: failed } : { kind: "all" }
       );
     }
     if (newlyAvailable)
@@ -139,25 +155,30 @@ export function registerWindowUpdateChecks(
       if (contents.isDestroyed()) return { kind: "background" } as const;
       if (windows?.background()) {
         await notifyManual(result);
-        if (!libraryRequested) send({ kind: "background" });
+        if (active?.kind === "manual" && active.owner === "tray")
+          send({ kind: "background" });
         return { kind: "background" } as const;
       }
-      if (!libraryRequested) send({ kind: "manual", result });
+      if (active?.kind === "manual" && active.owner === "tray")
+        send({ kind: "manual", result });
       if (result.kind === "error") throw new Error(result.message);
       return result;
     } finally {
-      manual = undefined;
-      libraryRequested = false;
+      active = undefined;
     }
   }
 
+  function request(owner: Owner) {
+    if (active?.kind !== "manual")
+      active = { kind: "manual", owner, result: runManual() };
+    else if (owner === "library") active.owner = owner;
+    return active.result;
+  }
+
   return {
-    checkForUpdates() {
-      libraryRequested = true;
-      return (manual ??= runManual());
-    },
+    checkForUpdates: () => request("library"),
     async checkFromTray() {
-      await (manual ??= runManual()).catch(() => {
+      await request("tray").catch(() => {
         // Already delivered through the manual channel.
       });
     },

@@ -129,6 +129,20 @@ let restoreWindow: (() => void) | undefined;
 let explicitLaunch = false;
 
 async function createMainWindow(engine: CoreEngine, headless: boolean) {
+  const windows = platform === "win32" && !headless;
+  const signIn =
+    platform === "win32" && app.commandLine.hasSwitch(signInSwitch);
+  const settings =
+    windows || signIn
+      ? await engine.getWindowSettings().catch(() => undefined)
+      : undefined;
+  // A Run entry can outlive the profile. Require consent before wiring up
+  // the launch check, unless another launch has explicitly requested the UI.
+  if (signIn && !settings?.startWithWindows && !explicitLaunch) {
+    app.quit();
+    return;
+  }
+
   const { width, height } = initialWindowSize();
   const window = createLoadoutWindow(
     {
@@ -191,7 +205,6 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     return status.userCode;
   }
 
-  const windows = platform === "win32" && !headless;
   const checks = registerWindowUpdateChecks(
     window,
     engine,
@@ -216,9 +229,10 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
       : undefined
   );
   const tray = windows
-    ? await registerWindowsTray(
+    ? registerWindowsTray(
         window,
         engine,
+        settings,
         windowIcon,
         checks.checkFromTray,
         app.commandLine.getSwitchValue("user-data-dir")
@@ -231,7 +245,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
       if (!tray) return window.show();
       restoreWindow = tray.restore;
       if (explicitLaunch) tray.restore();
-      else tray.open(app.commandLine.hasSwitch(signInSwitch));
+      else tray.open(signIn);
     });
   }
 

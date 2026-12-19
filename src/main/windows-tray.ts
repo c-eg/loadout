@@ -4,14 +4,15 @@ import type { CoreEngine, WindowSettings } from "../core";
 
 export const signInSwitch = "loadout-sign-in";
 
-export async function registerWindowsTray(
+export function registerWindowsTray(
   window: BrowserWindow,
   engine: CoreEngine,
+  initialSettings: WindowSettings | undefined,
   icon: string,
   check: () => void,
   profileRoot?: string
 ) {
-  let settings = await engine.getWindowSettings().catch(() => undefined);
+  let settings = initialSettings;
   let tray: Tray | undefined;
   let phase: "running" | "draining" | "quitting" = "running";
 
@@ -81,7 +82,7 @@ export async function registerWindowsTray(
       return phase !== "running";
     },
     open(signIn: boolean) {
-      if (!signIn || !settings?.startWithWindows) window.show();
+      if (!signIn) window.show();
       else if (!tray) window.minimize();
     },
     async setWindowSettings(next: WindowSettings) {

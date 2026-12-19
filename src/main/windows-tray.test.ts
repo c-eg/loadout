@@ -84,9 +84,10 @@ function desktop() {
   const engine = sandbox.launchEngine();
   const check = vi.fn<() => void>();
   async function launch(signIn = false) {
-    const tray = await registerWindowsTray(
+    const tray = registerWindowsTray(
       window as unknown as BrowserWindow,
       engine,
+      await engine.getWindowSettings(),
       "icon.png",
       check
     );
@@ -108,7 +109,7 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
       minimiseToTray,
       closeToTray,
     });
-    const tray = await launch(true);
+    const tray = await launch(startWithWindows);
     expect(icons.size).toBe(bits ? 1 : 0);
     expect(state()).toBe(startWithWindows ? "hidden" : "open");
     currentIcon()?.emit("double-click");

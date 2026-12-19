@@ -170,7 +170,9 @@ onBeforeUnmount(
   onOpenLibrary(async (destination) => {
     await show("library");
     views.library.value?.openResult(destination);
-    if (content.value) content.value.scrollTop = 0;
+    // Inspection saves the current position before scrolling to the first failure.
+    if (destination.kind !== "affected" && content.value)
+      content.value.scrollTop = 0;
   })
 );
 

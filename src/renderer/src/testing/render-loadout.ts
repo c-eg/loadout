@@ -25,7 +25,7 @@ export function renderLoadout(
     return () => activations.delete(listener);
   };
   const listeners = new Set<(result: CheckEvent) => void>();
-  const onScheduledCheck: LoadoutBridge["onScheduledCheck"] = (listener) => {
+  const onCheckFinished: LoadoutBridge["onCheckFinished"] = (listener) => {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -39,7 +39,7 @@ export function renderLoadout(
         [toastsKey as symbol]: toasts,
         [loadoutBridgeKey as symbol]: {
           platform: "linux",
-          onScheduledCheck,
+          onCheckFinished,
           onOpenLibrary,
           ...bridge,
           previewSource: previewSourceForRenderer(bridge),

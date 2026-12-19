@@ -8,7 +8,7 @@ import {
 import { pdfToolsFiles } from "../core/testing/skill-fixtures";
 import {
   loadoutBridgeChannels,
-  scheduledCheckFinished,
+  checkFinished,
   type InstallProgress,
   type LoadoutBridge,
   type LoadoutOperations,
@@ -304,7 +304,7 @@ describe("Loadout bridge over IPC", () => {
       [
         ...bridgeMethods,
         "onOpenLibrary",
-        "onScheduledCheck",
+        "onCheckFinished",
         "platform",
       ].toSorted()
     );
@@ -327,11 +327,11 @@ describe("Loadout bridge over IPC", () => {
 
   it("forwards only check feedback and stops when the Library unsubscribes", () => {
     const feedback = vi.fn<(result: CheckEvent) => void>();
-    const unsubscribe = rendererBridge().onScheduledCheck(feedback);
+    const unsubscribe = rendererBridge().onCheckFinished(feedback);
     const failure = { kind: "error", message: "Offline" } as const;
-    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
+    preload.events.get(checkFinished)?.({ sender: "main" }, failure);
     unsubscribe();
-    preload.events.get(scheduledCheckFinished)?.({ sender: "main" }, failure);
+    preload.events.get(checkFinished)?.({ sender: "main" }, failure);
     expect(feedback.mock.calls).toEqual([[failure]]);
   });
 
