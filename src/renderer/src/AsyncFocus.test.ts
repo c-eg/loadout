@@ -346,6 +346,7 @@ it.each(["Restore", "Discard changes", "navigate away"])(
         })
       );
     expectBusy(trigger);
+    expect(trigger).toHaveFocus();
     if (action === "navigate away") await user.click(button("Settings"));
     pending.release();
     await waitFor(() => expect(trigger).not.toBeInTheDocument());

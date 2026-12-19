@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -541,6 +541,75 @@ for (const theme of ["light", "dark"] as const) {
         "Remove all Managed Skills from Claude Code?",
         { returnFocus: actions }
       );
+    } finally {
+      await Promise.all([sandbox.close(), github.close()]);
+    }
+  });
+
+  test(`axe (${theme}): Drift recovery at 200% zoom`, async () => {
+    const sandbox = await createElectronSandbox();
+    const github = await startFakeGitHub();
+    try {
+      const engine = await seedLibrary(sandbox, github);
+      await engine.setAppearance(theme);
+      const app = await sandbox.launch({
+        env: {
+          ...environmentWithFakeGitHub(sandbox, github),
+          LOADOUT_WINDOW_WIDTH: "640",
+          LOADOUT_WINDOW_HEIGHT: "480",
+        },
+        switches: ["--force-device-scale-factor=1"],
+      });
+      const page = await app.firstWindow();
+      const row = libraryRow(page, "pdf-tools");
+      await expect(row).toBeVisible();
+      await expectTheme(page, theme);
+      const native = await app.browserWindow(page);
+      await native.evaluate((win) => win.webContents.setZoomFactor(2));
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(320);
+      await row
+        .getByRole("button", { name: "Expand pdf-tools" })
+        .press("Enter");
+      const restore = row.getByRole("button", {
+        name: "Restore pdf-tools in Cursor",
+      });
+      await expect(restore).toBeVisible();
+      await scan(page, "Modified and Missing warnings at high zoom");
+
+      // A local copy reappears after Loadout last checked the folder.
+      const cursor = join(sandbox.homeDir, ".cursor", "skills", "pdf-tools");
+      await mkdir(cursor);
+      await writeFile(join(cursor, "SKILL.md"), "Edited locally");
+      await restore.press("Enter");
+      await expect(page.getByRole("alert")).toContainText(
+        "Loadout couldn't restore pdf-tools in Cursor"
+      );
+      const disclosure = row.getByRole("button", {
+        name: "Collapse pdf-tools",
+      });
+      await expect(disclosure).toBeFocused();
+      const discard = row.getByRole("button", {
+        name: "Discard changes to pdf-tools in Cursor",
+      });
+      await expect(discard).toBeVisible();
+      await scan(page, "Restore protected a new local edit");
+      await scanConfirmation(
+        discard,
+        "Discard the changes to Cursor's copy of pdf-tools?"
+      );
+      await page.keyboard.press("Tab");
+      await expect(
+        row.getByRole("button", {
+          name: "Keep local copy of pdf-tools in Cursor",
+        })
+      ).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(page.getByRole("status")).toHaveText(
+        "Kept the local copy of pdf-tools in Cursor as an Unmanaged Skill."
+      );
+      await expect(disclosure).toBeFocused();
+      await expectAboveNotices(page, disclosure);
+      await scan(page, "Kept local copy notification and remaining warning");
     } finally {
       await Promise.all([sandbox.close(), github.close()]);
     }

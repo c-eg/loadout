@@ -226,7 +226,7 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
                 class="target-switch"
                 type="checkbox"
                 role="switch"
-                :aria-label="target.name"
+                :aria-label="`${target.name} — ${skill.name}`"
                 :aria-describedby="
                   isDrift(copy) ? badgePrefix + target.id : undefined
                 "

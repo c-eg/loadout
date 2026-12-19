@@ -123,7 +123,7 @@ describe("Managed Skill rows", () => {
       },
     });
     const row = within(await expandManagedSkillRow("pdf-tools"));
-    const toggle = row.getByRole("switch", { name: "Cursor" });
+    const toggle = row.getByRole("switch", { name: "Cursor — pdf-tools" });
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-disabled", "true");
     const link = row.getByRole("link", {
@@ -137,7 +137,7 @@ describe("Managed Skill rows", () => {
       expect(sandbox.openedUrls).toEqual(["https://github.com/acme/pdf-tools"])
     );
     finish();
-    await waitForSwitch("Cursor", "on");
+    await waitForSwitch("Cursor — pdf-tools", "on");
   });
 
   it("counts a retained placement when its Target is disabled instead of showing a parked Skill", async () => {
@@ -149,7 +149,9 @@ describe("Managed Skill rows", () => {
     const row = within(await expandManagedSkillRow("pdf-tools"));
     expect(row.getByText("1/2 Targets")).toBeVisible();
     expect(row.getByText(/Cursor isn't enabled/)).toBeVisible();
-    expect(row.queryByRole("switch", { name: "Cursor" })).toBeNull();
+    expect(
+      row.queryByRole("switch", { name: "Cursor — pdf-tools" })
+    ).toBeNull();
   });
 
   it("keeps details collapsed until the user clicks the row or its disclosure", async () => {
@@ -176,7 +178,9 @@ describe("Managed Skill rows", () => {
     expect(details).toContainElement(
       row.getByRole("button", { name: "Remove from Library — pdf-tools" })
     );
-    expect(row.getByRole("switch", { name: "Cursor" })).toBeChecked();
+    expect(
+      row.getByRole("switch", { name: "Cursor — pdf-tools" })
+    ).toBeChecked();
     expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
     await user.click(toggle);
     expect(details).not.toBeVisible();
@@ -200,15 +204,19 @@ describe("turning a Skill on or off per Target", () => {
 
     const row = await expandManagedSkillRow("pdf-tools");
     expect(
-      within(row).getByRole("switch", { name: "Claude Code" })
+      within(row).getByRole("switch", { name: "Claude Code — pdf-tools" })
     ).toBeChecked();
-    await user.click(within(row).getByRole("switch", { name: "Cursor" }));
+    await user.click(
+      within(row).getByRole("switch", { name: "Cursor — pdf-tools" })
+    );
 
     const updatedRow = await findManagedSkillRow("pdf-tools");
-    await waitForSwitch("Cursor", "off", updatedRow);
+    await waitForSwitch("Cursor — pdf-tools", "off", updatedRow);
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     expect(
-      within(updatedRow).getByRole("switch", { name: "Claude Code" })
+      within(updatedRow).getByRole("switch", {
+        name: "Claude Code — pdf-tools",
+      })
     ).toBeChecked();
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       { name: "pdf-tools", activeTargets: [{ id: "claude-code" }] },
@@ -225,10 +233,12 @@ describe("turning a Skill on or off per Target", () => {
     expect(
       within(row).getByText("Not active in any Target")
     ).toBeInTheDocument();
-    await user.click(within(row).getByRole("switch", { name: "Claude Code" }));
+    await user.click(
+      within(row).getByRole("switch", { name: "Claude Code — pdf-tools" })
+    );
 
     const updatedRow = await findManagedSkillRow("pdf-tools");
-    await waitForSwitch("Claude Code", "on", updatedRow);
+    await waitForSwitch("Claude Code — pdf-tools", "on", updatedRow);
     expect(
       within(updatedRow).queryByText("Not active in any Target")
     ).not.toBeInTheDocument();
@@ -247,7 +257,7 @@ describe("turning a Skill on or off per Target", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
+        name: "Cursor — pdf-tools",
       })
     );
     const prompt = await screen.findByRole("alertdialog", {
@@ -260,7 +270,7 @@ describe("turning a Skill on or off per Target", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(
       within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
+        name: "Cursor — pdf-tools",
       })
     ).not.toBeChecked();
     expect(
@@ -284,7 +294,7 @@ describe("turning a Skill on or off per Target", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
+        name: "Cursor — pdf-tools",
       })
     );
     await user.click(
@@ -293,7 +303,11 @@ describe("turning a Skill on or off per Target", () => {
       })
     );
 
-    await waitForSwitch("Cursor", "on", await findManagedSkillRow("pdf-tools"));
+    await waitForSwitch(
+      "Cursor — pdf-tools",
+      "on",
+      await findManagedSkillRow("pdf-tools")
+    );
     expect(
       screen.queryByRole("region", { name: "Unmanaged Skills" })
     ).not.toBeInTheDocument();
@@ -312,7 +326,9 @@ describe("turning a Skill on or off per Target", () => {
       "SKILL.md": "my own version",
     });
 
-    await user.click(within(row).getByRole("switch", { name: "Cursor" }));
+    await user.click(
+      within(row).getByRole("switch", { name: "Cursor — pdf-tools" })
+    );
 
     expect(
       await screen.findByRole("alertdialog", {
@@ -339,7 +355,7 @@ describe("when a change can't be made", () => {
 
     await user.click(
       within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
+        name: "Cursor — pdf-tools",
       })
     );
 
@@ -348,7 +364,7 @@ describe("when a change can't be made", () => {
     );
     expect(
       within(await findManagedSkillRow("pdf-tools")).getByRole("switch", {
-        name: "Cursor",
+        name: "Cursor — pdf-tools",
       })
     ).toBeChecked();
   });

@@ -1545,7 +1545,9 @@ describe("Library updates", () => {
     expect(button).toHaveAttribute("aria-disabled", "true");
     vi.useRealTimers();
     expect(screen.getByRole("button", { name: "Add Skill" })).toBeEnabled();
-    const toggle = within(row).getByRole("switch", { name: "Cursor" });
+    const toggle = within(row).getByRole("switch", {
+      name: "Cursor — pdf-tools",
+    });
     expect(toggle).toBeEnabled();
     await user.click(toggle);
     await waitFor(() => expect(toggle).toBeChecked());
@@ -1618,13 +1620,20 @@ describe("Library updates", () => {
     vi.useRealTimers();
     await branch.started;
     await expandManagedSkillRow("pdf-tools");
-    await user.click(screen.getByRole("switch", { name: "Cursor" }));
+    await user.click(
+      screen.getByRole("switch", { name: "Cursor — pdf-tools" })
+    );
     expect(
-      await screen.findByRole("switch", { name: "Cursor", checked: true })
+      await screen.findByRole("switch", {
+        name: "Cursor — pdf-tools",
+        checked: true,
+      })
     ).toBeEnabled();
     branch.release();
     expect(await screen.findByText("All Skills are up to date.")).toBeVisible();
-    expect(screen.getByRole("switch", { name: "Cursor" })).toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Cursor — pdf-tools" })
+    ).toBeChecked();
   });
   it.each([
     { autoApplyUpdates: true, outcome: "1 Skill updated automatically." },
@@ -1810,9 +1819,14 @@ describe("Library updates", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(checkReason);
       expect(screen.queryByText("Source unavailable")).toBeNull();
       await expandManagedSkillRow("pdf-tools");
-      await user.click(screen.getByRole("switch", { name: "Cursor" }));
+      await user.click(
+        screen.getByRole("switch", { name: "Cursor — pdf-tools" })
+      );
       expect(
-        await screen.findByRole("switch", { name: "Cursor", checked: true })
+        await screen.findByRole("switch", {
+          name: "Cursor — pdf-tools",
+          checked: true,
+        })
       ).toBeEnabled();
       await user.click(screen.getByRole("button", { name: "Add Skill" }));
       await user.type(
