@@ -284,6 +284,96 @@ test("the focused GitHub browser action fits above a notice at maximum zoom", as
 });
 
 for (const theme of ["light", "dark"] as const) {
+  test(`axe (${theme}): disable Target file choices, changed count and cleanup report`, async () => {
+    const sandbox = await createElectronSandbox();
+    const github = await startFakeGitHub();
+    try {
+      const engine = await seedLibrary(sandbox, github);
+      await engine.setAppearance(theme);
+      const slides = { skillName: "slides", targetId: "claude-code" } as const;
+      await engine.setSkillActiveInTarget({ ...slides, active: false });
+      const app = await sandbox.launch({
+        env: environmentWithFakeGitHub(sandbox, github),
+      });
+      const page = await app.firstWindow();
+      await expectTheme(page, theme);
+      await openTargets(page);
+      const trigger = page.getByRole("switch", { name: "Enable Claude Code" });
+      await trigger.press("Space");
+      const dialog = page.getByRole("alertdialog", {
+        name: "Disable Claude Code?",
+      });
+      await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
+      await expect(dialog).toHaveAccessibleDescription(
+        /1 Skill in Claude Code.*Library stays intact/
+      );
+      const choices = dialog.getByRole("radiogroup", {
+        name: "What happens to the files?",
+      });
+      const keep = choices.getByRole("radio", { name: "Keep all files" });
+      const remove = choices.getByRole("radio", {
+        name: "Delete unchanged copies",
+      });
+      await expect(keep).toBeFocused();
+      await expect(keep).toBeChecked();
+      await expect(keep).toHaveAccessibleDescription(
+        /Leave the Claude Code Skills Folder/
+      );
+      await expect(
+        dialog.getByRole("button", { name: "Disable and keep files" })
+      ).toBeVisible();
+      await scan(page, "Disable and keep files");
+
+      await page.keyboard.press("ArrowDown");
+      await expect(remove).toBeFocused();
+      await expect(remove).toBeChecked();
+      await expect(keep).not.toBeChecked();
+      await expect(remove).toHaveAccessibleDescription(
+        /Modified copies and Unmanaged Skills stay/
+      );
+      const confirm = dialog.getByRole("button", {
+        name: "Disable and delete unchanged copies",
+      });
+      await expect(confirm).toBeVisible();
+      await scan(page, "Disable and delete unchanged copies");
+
+      // Another installation finishes while the user is deciding.
+      await page.evaluate(
+        (skill) =>
+          window.loadout.setSkillActiveInTarget({ ...skill, active: true }),
+        slides
+      );
+      await confirm.press("Enter");
+      await expect(page.getByRole("alert")).toContainText(
+        "Managed Skills changed"
+      );
+      await expect(trigger).toBeChecked();
+      await expect(trigger).toBeFocused();
+      await scan(page, "Disable rejected after a change to Managed Skills");
+
+      await page.keyboard.press("Space");
+      await expect(dialog).toHaveAccessibleDescription(
+        /2 Skills in Claude Code/
+      );
+      await expect(keep).toBeFocused();
+      await expect(keep).toBeChecked();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Shift+Tab");
+      await expect(confirm).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(trigger).not.toBeChecked();
+      await expect(trigger).toBeFocused();
+      const notices = page.getByRole("region", { name: "Notifications" });
+      await expect(notices.getByRole("status")).toContainText(
+        "Loadout disabled Claude Code and removed 1 Managed Skill"
+      );
+      await trigger.click({ trial: true });
+      await scan(page, "Target disabled with a Modified copy retained");
+    } finally {
+      await Promise.all([sandbox.close(), github.close()]);
+    }
+  });
+
   test(`axe (${theme}): Library, confirmations, notifications and Targets`, async () => {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();

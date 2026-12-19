@@ -239,8 +239,8 @@ export async function setTargetEnabled(
 }
 
 const disableChoices = {
-  "keep files": "Disable Target (keep files)",
-  "clean up": "Disable Target & clean up managed skills",
+  "keep files": "Disable and keep files",
+  "clean up": "Disable and delete unchanged copies",
 };
 
 /**
@@ -255,8 +255,15 @@ export async function disableTarget(
   await openTargets(page);
   const name = `Enable ${targetName}`;
   await page.getByRole("switch", { name, exact: true, checked: true }).click();
-  await page
-    .getByRole("alertdialog", { name: `Disable ${targetName}?` })
+  const dialog = page.getByRole("alertdialog", {
+    name: `Disable ${targetName}?`,
+  });
+  if (managedSkills === "clean up") {
+    await dialog
+      .getByRole("radio", { name: "Delete unchanged copies" })
+      .check();
+  }
+  await dialog
     .getByRole("button", { name: disableChoices[managedSkills] })
     .click();
   await page

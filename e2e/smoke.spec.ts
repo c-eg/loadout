@@ -1196,6 +1196,22 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   }
 });
 
+function holdWriteFailure(app: ElectronApplication, writeChannel: string) {
+  return app.evaluateHandle(({ BrowserWindow }, channel) => {
+    const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
+    let fail!: () => void;
+    const failure = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    ipc.removeHandler(channel);
+    ipc.handle(channel, async () => {
+      await failure;
+      return { ok: false, message: "Test write failure" };
+    });
+    return fail;
+  }, writeChannel);
+}
+
 test("keeps the focused removal action in view when a Library error shifts the rows", async () => {
   const app = await launchLoadout({
     ...isolatedEnvironment(),
@@ -1209,19 +1225,10 @@ test("keeps the focused removal action in view when a Library error shifts the r
   await installSkill(window, "acme/slides", "slides");
   await expandSkillRow(row);
 
-  const failRemoval = await app.evaluateHandle(({ BrowserWindow }, channel) => {
-    const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
-    let fail!: () => void;
-    const failure = new Promise<void>((resolve) => {
-      fail = resolve;
-    });
-    ipc.removeHandler(channel);
-    ipc.handle(channel, async () => {
-      await failure;
-      return { ok: false, message: "Test write failure" };
-    });
-    return fail;
-  }, loadoutBridgeChannels.removeSkillFromLibrary);
+  const failRemoval = await holdWriteFailure(
+    app,
+    loadoutBridgeChannels.removeSkillFromLibrary
+  );
   const remove = row.getByRole("button", { name: /^Remove from Library/ });
   await remove.press("Enter");
   await window
@@ -1622,6 +1629,114 @@ test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes 
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
 });
 
+async function openNarrowTargetsWithManagedSkill() {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  await setTargetEnabled(page, "Claude Code", true);
+  await installSkill(page, "acme/pdf-tools", "pdf-tools");
+  await dismissNotifications(page);
+  await openTargets(page);
+  const trigger = page.getByRole("switch", { name: "Enable Claude Code" });
+  const dialog = page.getByRole("alertdialog", {
+    name: "Disable Claude Code?",
+  });
+  return { app, page, trigger, dialog };
+}
+
+test("keeps the Target switch in view during failed disable cleanup and lets the keyboard retry safely", async () => {
+  const { app, page, trigger, dialog } =
+    await openNarrowTargetsWithManagedSkill();
+  const failCleanup = await holdWriteFailure(
+    app,
+    loadoutBridgeChannels.removeManagedSkillsFromTarget
+  );
+  await setPageZoom(app, page, 2);
+  await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(2);
+  await trigger.press("Space");
+  const keep = dialog.getByRole("radio", { name: "Keep all files" });
+  await expect(keep).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Disable and delete unchanged copies" })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(trigger).toHaveAttribute("aria-disabled", "true");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await failCleanup.evaluate((fail) => fail());
+  await expect(page.getByRole("alert")).toContainText("Test write failure");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await expect(trigger).toBeChecked();
+
+  await page.keyboard.press("Space");
+  await expect(keep).toBeFocused();
+  await expect(keep).toBeChecked();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    dialog.getByRole("button", { name: "Disable and keep files" })
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(trigger).not.toBeChecked();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator('[aria-live="polite"]')).toContainText(
+    "Claude Code disabled."
+  );
+  expect(
+    await filesIn(join(homeDir, ".claude", "skills", "pdf-tools"))
+  ).toEqual(pdfToolsFiles);
+});
+
+test("keeps the disable file choices and confirmation reachable by keyboard at high zoom in forced colours", async () => {
+  const { app, page, trigger, dialog } =
+    await openNarrowTargetsWithManagedSkill();
+  await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+  const keep = dialog.getByRole("radio", { name: "Keep all files" });
+  const remove = dialog.getByRole("radio", { name: "Delete unchanged copies" });
+  const confirm = dialog.getByRole("button", {
+    name: "Disable and delete unchanged copies",
+  });
+  for (const zoom of [2, 5]) {
+    await setPageZoom(app, page, zoom);
+    await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
+    await trigger.press("Space");
+    await expect(keep).toBeFocused();
+    await expect(keep).toBeChecked();
+    await page.keyboard.press("ArrowDown");
+    await expect(remove).toBeFocused();
+    await expect(remove).toBeChecked();
+    await expect(keep).not.toBeChecked();
+    await expect(remove).toHaveCSS("outline-style", "solid");
+    await expect(remove).toBeInViewport({ ratio: 1 });
+    await expect(
+      dialog.getByText("Delete unchanged copies", { exact: true })
+    ).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeVisible();
+    const rows = dialog.locator("label, button");
+    for (const row of await rows.all()) {
+      const box = (await row.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(24);
+      expect(box.height).toBeGreaterThanOrEqual(24);
+    }
+    const overflow = await dialog.evaluate((modal) =>
+      [modal, ...modal.querySelectorAll("label, button")].map(
+        (row) => row.scrollWidth - row.clientWidth
+      )
+    );
+    expect(Math.max(...overflow)).toBe(0);
+    await page.keyboard.press("Shift+Tab");
+    await expect(confirm).toBeFocused();
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await confirm.click({ trial: true });
+    await page.keyboard.press("Tab");
+    await expect(remove).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toBeChecked();
+  }
+});
+
 test("cleans up unmodified managed copies when disabling a Target, then leaves its Skills Folder alone while it is disabled", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
   await seedUnmanagedNotes(skillsFolder);
@@ -1641,18 +1756,22 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
   await writeFile(join(skillsFolder, "slides", "notes.md"), "mine");
 
   await openTargets(window);
-  await window.getByRole("switch", { name: "Enable Claude Code" }).click();
+  const trigger = window.getByRole("switch", { name: "Enable Claude Code" });
+  await trigger.press("Space");
   const dialog = window.getByRole("alertdialog", {
     name: "Disable Claude Code?",
   });
   await expect(
-    dialog.getByRole("button", { name: "Disable Target (keep files)" })
+    dialog.getByRole("radio", { name: "Keep all files" })
   ).toBeFocused();
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(
-    window.getByRole("switch", { name: "Enable Claude Code" })
-  ).toBeChecked();
+  await window.keyboard.press("ArrowDown");
+  await window.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await window.keyboard.press("Enter");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toBeChecked();
   await disableTarget(window, "Claude Code", "clean up");
+  await expect(trigger).toBeFocused();
   await expect(
     window
       .getByRole("region", { name: "Notifications" })

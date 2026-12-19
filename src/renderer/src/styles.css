@@ -2439,7 +2439,112 @@ h2 {
   margin-top: 4px;
 }
 
+.disable-choices {
+  display: grid;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.disable-choices label {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 2px 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.disable-choices input {
+  width: 16px;
+  height: 16px;
+  margin: 4px 0 0;
+  cursor: inherit;
+}
+
+.disable-choices label span:last-child {
+  grid-column: 2;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.disable-choices label:has(:checked) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.disable-choices label:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.disable-target-dialog .dialog-actions button {
+  max-width: 100%;
+}
+
+@media (max-width: 380px) {
+  .disable-target-dialog[open] {
+    width: calc(100% - 16px);
+    max-height: calc(100% - 16px);
+    padding: 10px;
+    scroll-padding-block: 8px;
+  }
+
+  .disable-choices label {
+    padding: 8px;
+    column-gap: 8px;
+  }
+
+  .disable-choices label span:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .disable-target-dialog .dialog-actions button {
+    width: 100%;
+    padding-inline: 4px;
+  }
+}
+
+/* At maximum zoom the smallest window is only 128 × 96 CSS pixels. */
+@media (max-width: 200px) {
+  .disable-target-dialog[open] {
+    width: calc(100% - 8px);
+    max-height: calc(100% - 12px);
+    padding: 6px;
+    scroll-padding-block: 4px;
+  }
+
+  .disable-choices label {
+    grid-template-columns: 1fr;
+    padding: 6px;
+    line-height: 1.25;
+  }
+
+  .disable-choices input {
+    /* Scroll the three-line option name into view with the radio. */
+    scroll-margin-block-end: 3.75rem;
+  }
+
+  .disable-target-dialog .dialog-actions button {
+    padding-block: 2px;
+    min-height: 24px;
+    line-height: 1.25;
+  }
+}
+
 @media (forced-colors: active) {
+  .disable-choices label:has(:checked) {
+    border-color: Highlight;
+  }
+
+  .disable-choices label:focus-within {
+    outline-color: CanvasText;
+  }
+
   /* Chromium flattens custom fills to Canvas. Only preserve fills that
      communicate state, using paired colors from the user's palette. */
   .target-switch {
