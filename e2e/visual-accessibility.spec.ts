@@ -8,6 +8,7 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import {
   checkForUpdates,
+  dismissNotifications,
   installSkill,
   openSettings,
   openTargets,
@@ -326,6 +327,62 @@ async function expectHoverCorners(row: Locator, radius: string) {
   await expect(header).toHaveCSS("border-bottom-left-radius", radius);
   await expect(header).toHaveCSS("border-bottom-right-radius", radius);
 }
+
+test("long managed search results wrap and Clear filters is keyboard accessible at 200% in forced colours", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, zoom: 200, fakeGitHub: true },
+    async ({ page, github }) => {
+      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
+      await dismissNotifications(page);
+      await page.emulateMedia({
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      const search = page.getByRole("searchbox", {
+        name: "Search managed Skills",
+      });
+      const query = "Xyz".repeat(60);
+      await search.fill(query);
+      const heading = page.getByRole("heading", {
+        name: `No managed Skills match “${query}”`,
+      });
+      await expect(heading).toBeVisible();
+      await expect(search).toBeFocused();
+      await expect(search.locator("..")).toHaveCSS("outline-style", "solid");
+      await expectTargetSize(search);
+      for (const area of [
+        page.getByRole("main"),
+        heading.locator(".."),
+        heading,
+      ]) {
+        expect(
+          await area.evaluate((el) => el.scrollWidth - el.clientWidth)
+        ).toBeLessThanOrEqual(1);
+      }
+
+      const clear = page.getByRole("button", { name: "Clear filters" });
+      for (const control of [
+        page.getByRole("button", { name: "Clear search" }),
+        page.getByRole("combobox", { name: "Filter by Target" }),
+        page.getByRole("button", { name: "All 0" }),
+        page.getByRole("button", { name: "Updates available 0" }),
+        page.getByRole("button", { name: "Needs attention 0" }),
+        clear,
+      ]) {
+        await page.keyboard.press("Tab");
+        await expectFocusRing(control);
+        await expectTargetSize(control);
+      }
+      await expectContrast(clear);
+      await page.keyboard.press("Enter");
+      await expect(search).toBeFocused();
+      await expect(search).toBeInViewport({ ratio: 1 });
+      await expect(search).toHaveValue("");
+      await expect(row).toBeVisible();
+    }
+  );
+});
 
 test("only a collapsed last visible Skill row has rounded bottom corners on hover", async () => {
   await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {

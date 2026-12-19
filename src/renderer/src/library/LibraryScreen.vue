@@ -1094,6 +1094,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         state.overview.unmanagedSkills.length > 0
       "
       :skills="state.overview.unmanagedSkills"
+      :has-library-search="state.overview.skills.length > 0"
       :busy="working"
       @open="openUnmanagedSkillFolder"
       @remove="

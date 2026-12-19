@@ -1760,6 +1760,12 @@ h2 {
   font-size: 0.9rem;
 }
 
+/* Keep the outline in view when tabbing at high zoom. */
+.library-filters :is(input, select, button),
+.no-matches button {
+  scroll-margin-block: 6px;
+}
+
 .library-filter-row {
   display: flex;
   align-items: center;
@@ -1792,13 +1798,8 @@ h2 {
   cursor: pointer;
 }
 
-.toggle-all:enabled:hover {
+.toggle-all:hover {
   background: var(--accent-soft);
-}
-
-.toggle-all:disabled {
-  color: var(--text-muted);
-  cursor: default;
 }
 
 .status-filter {
@@ -1874,17 +1875,29 @@ h2 {
   color: var(--text);
 }
 
-.no-matches:has(span:empty) {
-  position: absolute;
-}
-
-.no-matches:has(button) {
+.no-matches {
   display: flex;
   align-items: center;
   flex-direction: column;
   gap: 12px;
-  padding: 24px 0;
+  padding: 24px 16px;
+  text-align: center;
   color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.no-matches h2 {
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+.no-matches p {
+  margin: 0;
+  font-size: 0.9rem;
 }
 
 .skill-list {

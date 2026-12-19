@@ -76,15 +76,22 @@ describe("Library filters", () => {
     await vi.advanceTimersByTimeAsync(299);
     expect(messages).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(messages).toEqual(["1 Skill shown."]);
+    expect(messages).toEqual(["1 managed Skill shown."]);
 
     await fireEvent.update(search, "pdf");
     await vi.advanceTimersByTimeAsync(300);
-    expect(messages).toEqual(["1 Skill shown.", "1 Skill shown."]);
+    expect(messages).toEqual([
+      "1 managed Skill shown.",
+      "1 managed Skill shown.",
+    ]);
     await fireEvent.update(search, "pdfx");
-    expect(screen.getByText("No Skills match your filters.")).toBeVisible();
+    expect(screen.getByText("No managed Skills match “pdfx”")).toBeVisible();
     await vi.advanceTimersByTimeAsync(300);
-    expect(messages.at(-1)).toBe("No matching Skills.");
+    expect(messages).toEqual([
+      "1 managed Skill shown.",
+      "1 managed Skill shown.",
+      "No matching managed Skills.",
+    ]);
   });
 
   it("announces Target, status and clear actions immediately instead of a pending search count", async () => {
@@ -98,24 +105,24 @@ describe("Library filters", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await fireEvent.update(search, "pdf");
     await fireEvent.click(button("Clear search"));
-    expect(messages).toEqual(["2 Skills shown."]);
+    expect(messages).toEqual(["2 managed Skills shown."]);
     await fireEvent.update(search, "p");
     await fireEvent.update(
       screen.getByRole("combobox", { name: "Filter by Target" }),
       "cursor"
     );
-    expect(messages.at(-1)).toBe("1 Skill shown.");
+    expect(messages.at(-1)).toBe("1 managed Skill shown.");
     await fireEvent.update(search, "pdf");
     await fireEvent.click(button("Needs attention 0"));
-    expect(messages.at(-1)).toBe("No matching Skills.");
+    expect(messages.at(-1)).toBe("No matching managed Skills.");
     await fireEvent.click(button("Clear filters"));
-    expect(messages.at(-1)).toBe("2 Skills shown.");
+    expect(messages.at(-1)).toBe("2 managed Skills shown.");
     await vi.advanceTimersByTimeAsync(300);
     expect(messages).toEqual([
-      "2 Skills shown.",
-      "1 Skill shown.",
-      "No matching Skills.",
-      "2 Skills shown.",
+      "2 managed Skills shown.",
+      "1 managed Skill shown.",
+      "No matching managed Skills.",
+      "2 managed Skills shown.",
     ]);
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -146,7 +153,7 @@ describe("Library filters", () => {
     );
     await screen.findByRole("button", { name: "All 1" });
     await vi.advanceTimersByTimeAsync(40);
-    expect(messages).toEqual(["1 Skill shown."]);
+    expect(messages).toEqual(["1 managed Skill shown."]);
   });
 
   it("drops pending search counts on navigation, Add Skill and inspection", async () => {
@@ -222,6 +229,23 @@ describe("Library filters", () => {
     expect(button("Collapse pdf-tools")).toBeVisible();
     expect(main.scrollTop).toBe(120);
     expect(button("Remove from Library — pdf-tools")).toHaveFocus();
+  });
+
+  it("returns to Clear filters after inspecting a failed Source from an empty managed search", async () => {
+    const { user, inspect } = await warnAboutSlides();
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "xyz");
+    button("Clear filters").focus();
+    await user.tab();
+    expect(inspect).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(button("Show all Skills")).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+    await user.keyboard("{Enter}");
+    expect(button("Clear filters")).toHaveFocus();
+    await user.keyboard(" ");
+    expect(search).toHaveFocus();
+    expect(button("All 2")).toBeVisible();
   });
 
   it("leaves inspection on recovery even when a different Source fails", async () => {
@@ -442,6 +466,77 @@ describe("Library filters", () => {
     expect(screen.getByRole("listitem", { name: "notes" })).toBeVisible();
   });
 
+  it("echoes an unmatched managed Skill query as text and explains which fields are searched", async () => {
+    await installPair();
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await user.type(search, "<b>xyz</b> & notes");
+    expect(
+      screen.getByRole("heading", {
+        name: "No managed Skills match “<b>xyz</b> & notes”",
+      })
+    ).toBeVisible();
+    expect(
+      screen.getByText("Search by name, description or GitHub repository.")
+    ).toBeVisible();
+    expect(button("Clear filters")).toBeVisible();
+    expect(search).toHaveFocus();
+  });
+
+  it("keeps Unmanaged Skills and their actions outside the managed search even with no matches", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    await installPair();
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    const unmanaged = screen.getByRole("region", { name: "Unmanaged Skills" });
+    expect(
+      within(unmanaged).getByText(/outside your Library search/)
+    ).toBeVisible();
+
+    await user.type(search, "notes");
+    expect(button("All 0")).toBeVisible();
+    expect(button("Clear filters")).toBeVisible();
+    expect(
+      within(unmanaged).getByText(/outside your Library search/)
+    ).toBeVisible();
+    expect(button("Open folder for notes in Claude Code")).toBeEnabled();
+    const remove = button("Remove notes from Claude Code");
+    await user.click(remove);
+    expect(
+      screen.getByRole("alertdialog", {
+        name: "Remove notes from Claude Code?",
+      })
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    expect(remove).toHaveFocus();
+    expect(search).toHaveValue("notes");
+  });
+
+  it("offers keyboard recovery when filters alone hide all managed Skills", async () => {
+    await installPair();
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await user.click(button("Needs attention 0"));
+    expect(
+      screen.getByRole("heading", {
+        name: "No managed Skills match your filters",
+      })
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
+    await user.tab();
+    expect(button("Clear filters")).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(search).toHaveFocus();
+    expect(button("All 2")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Expand all")).toBeVisible();
+  });
+
   it("clears all three filters from a no-match result", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/documents", pdfToolsFiles, ["cursor"]);
@@ -453,9 +548,9 @@ describe("Library filters", () => {
     await user.type(search, "pdf");
     await user.selectOptions(target, "Cursor");
     await user.click(screen.getByRole("button", { name: "Needs attention 0" }));
-    expect(screen.getByText("No Skills match your filters.")).toBeVisible();
+    expect(screen.getByText("No managed Skills match “pdf”")).toBeVisible();
     expect(screen.queryByText(/Your Library is empty/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Expand all" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
@@ -533,14 +628,15 @@ describe("Library filters", () => {
     expect(screen.getByRole("listitem", { name: "slides" })).toBeVisible();
   });
 
-  it("searches collapsed Skills by name, description or Source and clears in one click", async () => {
+  it("labels the search for managed Skills and matches collapsed rows by name, description or Source repository", async () => {
     await installPair();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 
     const search = await screen.findByRole("searchbox", {
-      name: "Search Skills",
+      name: "Search managed Skills",
     });
+    expect(search).toHaveAttribute("placeholder", "Search managed Skills");
     for (const query of ["PDF-T", "Merge", "ACME/doc"]) {
       await user.type(search, query);
       expect(screen.getByRole("listitem", { name: "pdf-tools" })).toBeVisible();

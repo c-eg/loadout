@@ -5,6 +5,7 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 
 defineProps<{
   skills: UnmanagedSkill[];
+  hasLibrarySearch: boolean;
   busy: boolean;
 }>();
 
@@ -21,8 +22,12 @@ const headingId = useId();
     <div>
       <h2 :id="headingId">Unmanaged Skills</h2>
       <p class="unmanaged-intro">
-        Skills already in your Targets that Loadout didn't install. Loadout
-        leaves them alone unless you remove them.
+        {{
+          hasLibrarySearch
+            ? "These Skills are outside your Library search."
+            : "Skills already in your Targets that Loadout didn't install."
+        }}
+        Loadout leaves them alone unless you remove them.
       </p>
     </div>
     <ul class="skill-list">

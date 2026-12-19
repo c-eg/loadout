@@ -54,8 +54,9 @@ const groups = computed(() => {
     ),
   };
 });
+const filteredSkills = computed(() => groups.value[status.value]);
 const visibleSkills = computed(
-  () => props.affectedSkills ?? groups.value[status.value]
+  () => props.affectedSkills ?? filteredSkills.value
 );
 const announceResults = useAnnouncement();
 // A confirmation can delay speech beyond the timer. Read the latest count
@@ -63,8 +64,8 @@ const announceResults = useAnnouncement();
 function resultCount() {
   const count = visibleSkills.value.length;
   return count
-    ? `${count} ${count === 1 ? "Skill" : "Skills"} shown.`
-    : "No matching Skills.";
+    ? `${count} managed ${count === 1 ? "Skill" : "Skills"} shown.`
+    : "No matching managed Skills.";
 }
 
 const filtersVisible = computed(() => props.visible && !props.affectedSkills);
@@ -86,11 +87,10 @@ watch([query, targetId, status], ([text], [previous], onCleanup) => {
 // receive focus again. Put hidden rows last to preserve the list dividers.
 const affected = computed(() => new Set(props.affectedSkills));
 const renderedSkills = computed(() => {
-  const filtered = groups.value[status.value];
-  if (!props.affectedSkills) return filtered;
+  if (!props.affectedSkills) return filteredSkills.value;
   return [
     ...props.affectedSkills,
-    ...filtered.filter((skill) => !affected.value.has(skill)),
+    ...filteredSkills.value.filter((skill) => !affected.value.has(skill)),
   ];
 });
 const expandedDuringInspection = reactive(new Set<string>());
@@ -100,6 +100,7 @@ function expandAffected(skills: LibrarySkill[]) {
 }
 const clearButton = useTemplateRef("clearButton");
 function focusClearFilters() {
+  if (!filtersVisible.value) return false;
   clearButton.value?.focus();
   return !!clearButton.value;
 }
@@ -170,8 +171,8 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
             ref="search"
             v-model="query"
             type="search"
-            aria-label="Search Skills"
-            placeholder="Search Skills"
+            aria-label="Search managed Skills"
+            placeholder="Search managed Skills"
           />
           <button
             v-if="query"
@@ -205,9 +206,9 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
           {{ label }} <span>{{ skills.length }}</span>
         </button>
         <button
+          v-if="filteredSkills.length"
           class="toggle-all"
           type="button"
-          :disabled="!visibleSkills.length"
           @click="toggleAll"
         >
           {{ allExpanded ? "Collapse all" : "Expand all" }}
@@ -230,12 +231,18 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
         />
       </template>
     </ul>
-    <div class="no-matches">
-      <span>{{
-        visibleSkills.length ? "" : "No Skills match your filters."
-      }}</span>
+    <!-- Keep Clear filters mounted during inspection for the same focus return as a row. -->
+    <div
+      v-if="!filteredSkills.length"
+      v-show="!affectedSkills"
+      class="no-matches"
+    >
+      <template v-if="query.trim()">
+        <h2>No managed Skills match “{{ query.trim() }}”</h2>
+        <p>Search by name, description or GitHub repository.</p>
+      </template>
+      <h2 v-else>No managed Skills match your filters</h2>
       <button
-        v-if="!visibleSkills.length"
         ref="clearButton"
         type="button"
         class="secondary-button"
