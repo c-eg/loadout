@@ -1,4 +1,6 @@
-﻿import { expect, test, type Locator, type Page } from "@playwright/test";
+﻿import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
 import { gate } from "../src/core/testing/gate";
@@ -13,8 +15,10 @@ import {
   installSkill,
   installSkills,
   libraryRow,
+  openLibrary,
   openSettings,
   openTargets,
+  setTargetEnabled,
   showScreen,
 } from "./loadout-ui";
 
@@ -142,6 +146,54 @@ for (const theme of ["light", "dark"]) {
     );
   });
 }
+
+test("Install into sits inside the panel above the first Target at 200% zoom", async () => {
+  await withCaptureSession(
+    {
+      width: 640,
+      height: 480,
+      zoom: 200,
+      fakeGitHub: true,
+      async setupSandbox({ homeDir }: { homeDir: string }) {
+        await mkdir(join(homeDir, ".codex"));
+        await mkdir(join(homeDir, ".claude"));
+      },
+    },
+    async ({ page, github }) => {
+      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      await setTargetEnabled(page, "OpenAI Codex", true);
+      await openLibrary(page);
+      await page.getByRole("button", { name: "Add your first Skill" }).click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/pdf-tools");
+      await input.press("Enter");
+      const panel = page.getByRole("group", { name: "Install into" });
+      async function checkLayout(firstTarget: string) {
+        const first = panel.getByRole("checkbox", { name: firstTarget });
+        await expect(first).toBeVisible();
+        const box = (await panel.boundingBox())!;
+        const title = (await panel
+          .getByText("Install into", { exact: true })
+          .boundingBox())!;
+        expect(title.y).toBeGreaterThan(box.y);
+        expect(title.y + title.height).toBeLessThan(
+          (await first.boundingBox())!.y
+        );
+        await expectContentFits(page);
+      }
+      await checkLayout("OpenAI Codex");
+      await panel
+        .getByRole("button", { name: "Install Skill" })
+        .press("Shift+Tab");
+      await expectFocusRing(
+        panel.getByRole("checkbox", { name: "OpenAI Codex" })
+      );
+      await setTargetEnabled(page, "Claude Code", true);
+      await showScreen(page, "Library");
+      await checkLayout("Claude Code");
+    }
+  );
+});
 
 test("first Skill choices stack below their explanations at 200% with visible keyboard focus in forced colours", async () => {
   await withCaptureSession(

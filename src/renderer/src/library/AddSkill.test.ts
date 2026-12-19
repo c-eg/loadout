@@ -304,6 +304,37 @@ describe("Add Skill", () => {
     ).not.toBeChecked();
   });
 
+  it("clears and reselects all Targets without changing the chosen Skills", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/skills");
+    const choices = within(
+      await screen.findByRole("group", { name: "Install into" })
+    );
+    await user.click(screen.getByRole("checkbox", { name: "pdf-tools" }));
+    await user.click(
+      choices.getByRole("button", { name: "Clear all Targets" })
+    );
+    expect(choices.queryAllByRole("checkbox", { checked: true })).toHaveLength(
+      0
+    );
+    expect(
+      choices.getByRole("button", { name: "Add to Library" })
+    ).toBeEnabled();
+
+    await user.click(
+      choices.getByRole("button", { name: "Select all Targets" })
+    );
+    expect(choices.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
+    await user.click(choices.getByRole("button", { name: "Install Skill" }));
+    expect(await findActiveTargets("pdf-tools")).toEqual([
+      "Claude Code",
+      "Cursor",
+    ]);
+  });
+
   it("explains Library only before saving a first Skill without touching any Skills Folder", async () => {
     await sandbox.installAiTool("cursor");
     await sandbox.installAiTool("claude-code");
@@ -1344,13 +1375,18 @@ describe("Add Skill from a multi-skill Source", () => {
     const slides = main.getByRole("checkbox", { name: "slides" });
     await user.click(slides);
     expect(action).toHaveAccessibleName("Install 2 Skills");
+    expect(
+      main.getByText(/will also be saved in your Library/)
+    ).toHaveTextContent("2 Skills will also be saved in your Library");
     await user.click(main.getByRole("checkbox", { name: "Claude Code" }));
+    expect(main.getByText(/will be saved in your Library only/)).toBeVisible();
     expect(action).toHaveAccessibleName("Add to Library");
     expect(action).toBeEnabled();
     await user.click(main.getByRole("radio", { name: "Skip pdf-tools" }));
     await user.click(slides);
     expect(action).toBeDisabled();
-    expect(main.getByText("0 Skills selected · 0 Targets")).toBeVisible();
+    expect(action).toHaveAccessibleDescription("0 Skills selected · 0 Targets");
+    expect(main.getByText("Select a Skill above to continue")).toBeVisible();
     expect(messages).toEqual([
       "1 Skill selected · 2 Targets",
       "1 Skill selected · 1 Target",

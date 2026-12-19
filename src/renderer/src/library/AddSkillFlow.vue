@@ -101,6 +101,7 @@ const folderChoices = shallowRef(new Map<string, string | null>());
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
 const problemId = useId();
+const destinationId = useId();
 const libraryOnlyId = useId();
 const summaryId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
@@ -226,10 +227,16 @@ const installLabel = computed(() => {
   const count = chosenSkills.value.length;
   return count > 1 ? `Install ${count} Skills` : "Install Skill";
 });
-const selectionSummary = computed(() => {
+const targetAction = computed(() =>
+  selectedTargetIds.value.length ? "Clear all" : "Select all"
+);
+const skillCount = computed(() => {
   const skills = chosenSkills.value.length;
+  return `${skills} ${skills === 1 ? "Skill" : "Skills"}`;
+});
+const selectionSummary = computed(() => {
   const targets = selectedTargetIds.value.length;
-  return `${skills} ${skills === 1 ? "Skill" : "Skills"} selected · ${targets} ${targets === 1 ? "Target" : "Targets"}`;
+  return `${skillCount.value} selected · ${targets} ${targets === 1 ? "Target" : "Targets"}`;
 });
 const installMessage = computed(() =>
   state.value.step === "installing" ? "Preparing installation…" : undefined
@@ -325,6 +332,13 @@ async function findSkill() {
     )
       repositoryInput.value?.focus();
   }
+}
+
+function toggleAllTargets(targets: Target[]) {
+  if (busy.value) return;
+  selectedTargetIds.value = selectedTargetIds.value.length
+    ? []
+    : targets.map((target) => target.id);
 }
 
 function selectTarget(id: BuiltInTargetId, event: Event) {
@@ -598,31 +612,51 @@ function resolveCollision(overwrite: boolean) {
         :preview="shownPreview"
         :disabled="busy"
       />
-      <template v-if="installableSkills.length > 0">
-        <fieldset
-          v-if="state.enabledTargets.length > 0"
-          ref="targetChoice"
-          class="target-choice"
-          :aria-disabled="busy || undefined"
-        >
-          <legend>Install into</legend>
-          <label
-            v-for="target in state.enabledTargets"
-            :key="target.id"
-            class="target-option"
-          >
-            <input
-              type="checkbox"
-              :checked="selectedTargetIds.includes(target.id)"
+      <div
+        v-if="installableSkills.length > 0"
+        class="install-panel"
+        role="group"
+        :aria-labelledby="destinationId"
+        :aria-disabled="busy || undefined"
+      >
+        <template v-if="state.enabledTargets.length">
+          <div class="target-choice-header">
+            <strong :id="destinationId"
+              ><OutlineIcon name="targets" />Install into</strong
+            >
+            <button
+              v-if="state.enabledTargets.length > 1"
+              type="button"
+              class="toggle-all-targets"
+              :aria-label="`${targetAction} Targets`"
               :aria-disabled="busy || undefined"
-              @change="selectTarget(target.id, $event)"
-            />
-            {{ target.name }}
-          </label>
-        </fieldset>
+              @click="toggleAllTargets(state.enabledTargets)"
+            >
+              {{ targetAction }}
+            </button>
+          </div>
+          <div ref="targetChoice" class="target-choice">
+            <label
+              v-for="target in state.enabledTargets"
+              :key="target.id"
+              class="target-option"
+            >
+              <input
+                type="checkbox"
+                :checked="selectedTargetIds.includes(target.id)"
+                :aria-disabled="busy || undefined"
+                @change="selectTarget(target.id, $event)"
+              />
+              <OutlineIcon
+                :name="selectedTargetIds.includes(target.id) ? 'check' : 'add'"
+              />
+              {{ target.name }}
+            </label>
+          </div>
+        </template>
         <div v-else class="skill-destination no-targets-note">
           <div>
-            <h2>Library only</h2>
+            <h2 :id="destinationId">Library only</h2>
             <p :id="libraryOnlyId">
               No Targets are enabled.
               {{ onlySkill ? "This Skill" : "These Skills" }} won’t be installed
@@ -648,7 +682,24 @@ function resolveCollision(overwrite: boolean) {
             <OutlineIcon name="refresh" class="spinning" />
             <span>{{ installMessage }}</span>
           </div>
-          <span v-else :id="summaryId">{{ selectionSummary }}</span>
+          <template v-else>
+            <span :id="summaryId" hidden>{{ selectionSummary }}</span>
+            <div v-if="state.enabledTargets.length" class="install-summary">
+              <OutlineIcon name="library" />
+              <span v-if="!chosenSkills.length"
+                >Select a Skill above to continue</span
+              >
+              <span v-else>
+                <strong>{{ skillCount }}</strong>
+                {{
+                  selectedTargetIds.length
+                    ? "will also be saved in your Library"
+                    : "will be saved in your Library only"
+                }}
+              </span>
+            </div>
+            <span v-else>{{ skillCount }} selected</span>
+          </template>
           <button
             type="button"
             class="primary-button"
@@ -665,7 +716,7 @@ function resolveCollision(overwrite: boolean) {
             {{ state.step === "installing" ? "Installing…" : installLabel }}
           </button>
         </div>
-      </template>
+      </div>
     </template>
     <UnmanagedCollisionDialog
       v-if="visible && state.step === 'choosing'"
