@@ -99,6 +99,9 @@ const gettingStarted = computed(
     !state.value.overview.skills.length &&
     !state.value.overview.enabledTargets.length
 );
+const populated = computed(
+  () => state.value.view === "loaded" && state.value.overview.skills.length > 0
+);
 const heading = useTemplateRef("heading");
 const library = useTemplateRef("library");
 const addSkillFlow = useTemplateRef("addSkillFlow");
@@ -859,7 +862,12 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
 </script>
 
 <template>
-  <div v-show="visible" ref="library" class="library-screen">
+  <div
+    v-show="visible"
+    ref="library"
+    class="library-screen"
+    :class="{ 'populated-library': populated }"
+  >
     <AddSkillFlow
       v-if="state.view === 'adding'"
       :visible="visible"
@@ -872,7 +880,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       <header class="screen-header">
         <div>
           <h1 ref="heading">Library</h1>
-          <p v-if="!gettingStarted" class="screen-intro">
+          <p v-if="!populated && !gettingStarted" class="screen-intro">
             Skills Loadout manages for you, and the Targets each one is active
             in.
           </p>
@@ -954,7 +962,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             Update All
           </button>
           <button
-            v-if="state.overview.skills.length"
+            v-if="populated"
             ref="addButton"
             type="button"
             class="primary-button"

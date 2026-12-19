@@ -1229,9 +1229,9 @@ describe("Library updates", () => {
       expect(await screen.findByText(expected)).toBeVisible();
       expect(screen.queryByRole("alert")).toBeNull();
       expect(screen.getByRole("status")).toHaveTextContent(expected);
-      expect(screen.queryAllByText("Update available")).toHaveLength(
-        changed ? 1 : 0
-      );
+      expect(
+        screen.queryAllByRole("button", { name: "Update pdf-tools" })
+      ).toHaveLength(changed ? 1 : 0);
       expect(remove).toHaveFocus();
       expect(branches).toBe(3);
     }
@@ -1256,8 +1256,9 @@ describe("Library updates", () => {
     ).toBeDisabled();
   });
 
-  it("updates a collapsed Skill without expanding its details", async () => {
-    await sandbox.installSkill(repository, pdfToolsFiles, []);
+  it("offers one Update action on a collapsed Skill during cooldown and keeps its Target coverage", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
     sandbox.github.publish(repository, { files: revised });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
@@ -1266,14 +1267,24 @@ describe("Library updates", () => {
       "1 update available."
     );
     const row = within(await findManagedSkillRow("pdf-tools"));
-    await user.click(
-      await row.findByRole("button", { name: "Update pdf-tools" })
-    );
-    await waitFor(() => expect(row.queryByText("Update available")).toBeNull());
+    const update = await row.findByRole("button", { name: "Update pdf-tools" });
+    expect(update).toHaveAccessibleDescription("Update available");
+    expect(update).toHaveTextContent(/^Update$/);
+    expect(row.queryByText("Update available")).toBeNull();
+    const cooldown = screen.getByRole("button", { name: /^Check again at / });
+    expect(cooldown).toHaveTextContent(/Check again in [01]:\d\d/);
+    expect(cooldown).toHaveAttribute("aria-disabled", "true");
+    expect(row.getByText("1/1 Targets")).toBeVisible();
+    await user.click(update);
+    await waitFor(() => expect(update).not.toBeInTheDocument());
     await expectToast("Updated pdf-tools in your Library.");
+    expect(row.getByText("1/1 Targets")).toBeVisible();
     expect(
       row.getByRole("button", { name: "Expand pdf-tools", expanded: false })
-    ).toBeVisible();
+    ).toHaveFocus();
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+      revised
+    );
     await expandManagedSkillRow("pdf-tools");
     expect(row.getByText("Updated instructions.")).toBeVisible();
   });
@@ -1311,7 +1322,7 @@ describe("Library updates", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "3 Skills updated automatically."
     );
-    expect(screen.queryByText("Update available")).toBeNull();
+    expect(screen.queryByText("Update")).toBeNull();
     expect(await engine.listLibrarySkills()).toMatchObject([
       { description: "Revised charts." },
       {
@@ -1366,9 +1377,11 @@ describe("Library updates", () => {
     await nextTick();
     expect(dialog).toBeVisible();
     expect(screen.queryByText(/Checking for updates/)).toBeNull();
-    expect(screen.queryByText("Update available")).not.toBeInTheDocument();
+    expect(screen.queryByText("Update")).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(await screen.findByText("Update available")).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Update pdf-tools" })
+    ).toBeVisible();
     expect(trigger).toHaveFocus();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
@@ -1430,7 +1443,9 @@ describe("Library updates", () => {
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
     sandbox.github.publish(repository, { files: revised });
     finishScheduledCheck(await scheduledResult(engine));
-    expect(await screen.findByText("Update available")).toBeVisible();
+    expect(
+      await screen.findByRole("button", { name: "Update pdf-tools" })
+    ).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
   });
@@ -1487,7 +1502,7 @@ describe("Library updates", () => {
     sandbox.github.publish(repository, { files: revised });
     vi.setSystemTime(Date.now() + 24 * 3_600_000);
     finishScheduledCheck(await scheduledResult(engine));
-    await screen.findByText("Update available");
+    await screen.findByRole("button", { name: "Update pdf-tools" });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.queryByText("All Skills are up to date.")).toBeNull();
   });
@@ -1886,7 +1901,7 @@ describe("Library updates", () => {
     ).toBeVisible();
     expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
     expect(await filesIn(claude)).toEqual(revised);
-    expect(screen.queryByText("Update available")).toBeNull();
+    expect(screen.queryByText("Update")).toBeNull();
   });
   it("opens the comparison in the browser and updates just the selected Skill", async () => {
     await sandbox.enableTargets("cursor");
@@ -1902,7 +1917,8 @@ describe("Library updates", () => {
     const row = within(
       await screen.findByRole("listitem", { name: "pdf-tools" })
     );
-    expect(await row.findByText("Update available")).toBeVisible();
+    const update = await row.findByRole("button", { name: "Update pdf-tools" });
+    expect(update).toBeVisible();
     expect(
       row.queryByRole("link", {
         name: "View changes for pdf-tools (opens in browser)",
@@ -1922,7 +1938,7 @@ describe("Library updates", () => {
     const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       local: "my changes",
     });
-    await user.click(row.getByRole("button", { name: "Update pdf-tools" }));
+    await user.click(update);
     const prompt = await screen.findByRole("alertdialog", {
       name: /Cursor.*pdf-tools/,
     });
@@ -1931,11 +1947,11 @@ describe("Library updates", () => {
       ...pdfToolsFiles,
       local: "my changes",
     });
-    expect(row.getByText("Update available")).toBeVisible();
-    await user.click(row.getByRole("button", { name: "Update pdf-tools" }));
+    expect(update).toHaveFocus();
+    await user.click(update);
     await user.click(await screen.findByRole("button", { name: "Overwrite" }));
     expect(await row.findByText("Updated instructions.")).toBeVisible();
-    expect(row.queryByText("Update available")).toBeNull();
+    expect(update).not.toBeInTheDocument();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       revised
     );

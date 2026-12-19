@@ -1269,6 +1269,25 @@ h2 {
   gap: 20px;
 }
 
+.populated-library,
+.managed-skill-list {
+  gap: 16px;
+}
+
+/* Contain offscreen links' visually hidden text in the Library scroller. */
+.managed-skill-list {
+  position: relative;
+}
+
+.populated-library > .screen-header {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.populated-library .unmanaged-intro {
+  margin-top: 0;
+}
+
 .screen-header {
   display: flex;
   align-items: flex-start;
@@ -1585,20 +1604,12 @@ h2 {
   font-size: 0.9rem;
 }
 
-.update-actions a,
-.update-badge {
+.update-actions a {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 24px;
   color: var(--accent-text);
-}
-
-.update-badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  font-size: 0.8rem;
-  font-weight: 600;
 }
 
 .primary-button,
@@ -1675,6 +1686,8 @@ h2 {
 /* The cooldown still conveys the time until the next check. */
 .check-button.check-countdown {
   opacity: 1;
+  background: transparent;
+  border-color: transparent;
   color: var(--text-muted);
 }
 
@@ -1825,6 +1838,10 @@ h2 {
   min-width: 0;
 }
 
+.library-filter-row:has(.status-filter) {
+  gap: 4px;
+}
+
 .library-filters select {
   max-width: 100%;
   padding: 8px 10px;
@@ -1859,7 +1876,7 @@ h2 {
   gap: 6px;
   padding: 5px 10px;
   border: 1px solid var(--control-border);
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--surface-raised);
   color: var(--text-muted);
   font: inherit;
@@ -1990,10 +2007,11 @@ h2 {
 
 .skill-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  min-height: 54px;
-  padding: 10px 16px 10px 10px;
+  min-height: 50px;
+  padding: 8px 16px 8px 10px;
   cursor: pointer;
 }
 
@@ -2019,14 +2037,11 @@ h2 {
 }
 
 .skill-header .skill-name {
-  min-width: 0;
-  white-space: nowrap;
-}
-
-.skill-header .skill-name,
-.skill-header .skill-name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* Keep room for the disclosure even with a long, unbroken name. */
+  max-width: calc(100% - 40px);
+  min-width: 24px;
+  min-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .skill-header a {
@@ -2055,13 +2070,18 @@ h2 {
   margin-left: auto;
   color: var(--text-muted);
   font-size: 0.85rem;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .managed-skill-row .secondary-button {
   padding: 5px 10px;
   font-size: 0.83rem;
+}
+
+.skill-update {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+  border-color: currentColor;
 }
 
 .attention-strip {
@@ -2120,10 +2140,6 @@ h2 {
   border-radius: 999px;
   font-size: 0.8rem;
   font-weight: 600;
-}
-
-.copy-badge,
-.update-badge {
   white-space: nowrap;
 }
 
@@ -2254,8 +2270,7 @@ h2 {
     padding-inline: 6px 10px;
   }
 
-  .skill-header .copy-badge,
-  .skill-header .update-badge {
+  .skill-header .copy-badge {
     padding-inline: 5px;
     font-size: 0.75rem;
   }
@@ -2276,27 +2291,46 @@ h2 {
   }
 }
 
+@media (max-width: 520px), (max-height: 520px) {
+  .app-content[data-screen="library"] .app-main:has(.populated-library) {
+    padding: 12px min(4vw, 16px) 24px;
+  }
+
+  .populated-library,
+  .populated-library > .screen-header,
+  .managed-skill-list,
+  .library-filters {
+    gap: 9px;
+  }
+
+  .populated-library h1 {
+    font-size: 1.4rem;
+  }
+
+  .skill-header {
+    min-height: 43px;
+    padding-block: 6px;
+  }
+}
+
 @media (max-width: 520px) {
   .library-actions button {
     padding-inline: min(2.5vw, 12px);
   }
 
+  .populated-library .library-actions button {
+    padding: 5px min(2.5vw, 10px);
+  }
+
   .library-actions button:not(.check-button) .icon {
     display: none;
   }
-}
 
-/* Zoom can reduce the available width below the minimum window size. */
-@media (max-width: 600px) {
-  .skill-header {
-    flex-wrap: wrap;
+  .populated-library .library-actions .check-button {
+    padding-inline: 4px;
   }
 
-  .skill-header .skill-name {
-    flex: 1 1 8rem;
-  }
-
-  .skill-header .secondary-button {
+  .skill-update {
     margin-left: auto;
   }
 }
@@ -2380,6 +2414,26 @@ h2 {
   display: flex;
   flex-shrink: 0;
   gap: 8px;
+}
+
+@media (max-width: 200px) {
+  .skill-header .skill-name {
+    max-width: 100%;
+  }
+
+  .unmanaged-skills .skill-row {
+    padding-inline: 8px;
+  }
+
+  .unmanaged-actions button {
+    max-width: 100%;
+    padding-inline: 4px;
+  }
+
+  .unmanaged-badge {
+    display: inline-block;
+    margin-left: 0;
+  }
 }
 
 .source-form {
@@ -2847,7 +2901,6 @@ h2 {
   }
 
   .copy-badge,
-  .update-badge,
   .unmanaged-badge,
   .target-paused,
   .target-skill-count {

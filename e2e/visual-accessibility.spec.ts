@@ -16,7 +16,7 @@ import {
 } from "./loadout-ui";
 
 // Paint the computed backgrounds from the page up to the control. In particular,
-// the translucent Update available badge changes color when the row is hovered.
+// the translucent Update button changes color when the row is hovered.
 async function expectContrast(
   locator: Locator,
   part: "text" | "placeholder" | "border" | "fill" | "thumb" = "text"
@@ -75,9 +75,9 @@ async function showUpdate(page: Page, github: FakeGitHub) {
   const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
   github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   await checkForUpdates(page);
-  const badge = row.getByText("Update available", { exact: true });
-  await expect(badge).toBeVisible();
-  return { row, badge };
+  const update = row.getByRole("button", { name: "Update pdf-tools" });
+  await expect(update).toHaveAccessibleDescription("Update available");
+  return { row, update };
 }
 
 async function expectSwitchContrast(toggle: Locator) {
@@ -90,7 +90,7 @@ for (const theme of ["light", "dark"]) {
     await withCaptureSession(
       { theme, fakeGitHub: true },
       async ({ page, github }) => {
-        const { badge } = await showUpdate(page, github!);
+        const { update } = await showUpdate(page, github!);
         const filters = page.getByRole("group", { name: "Library filters" });
         await expectContrast(
           page.getByRole("navigation").getByRole("button", { name: "Library" })
@@ -108,9 +108,11 @@ for (const theme of ["light", "dark"]) {
           page.getByRole("button", { name: "Update All" }),
           "border"
         );
-        await expectContrast(badge);
-        await badge.hover();
-        await expectContrast(badge);
+        await expectContrast(update);
+        await expectContrast(update, "border");
+        await update.hover();
+        await expectContrast(update);
+        await expectContrast(update, "border");
         await expectContrast(
           page.getByRole("button", { name: /^Check again at/ })
         );
@@ -184,11 +186,11 @@ test("first Skill choices stack below their explanations at 200% with visible ke
   );
 });
 
-test("High Contrast Mode preserves selections, attention, badges and both switch states", async () => {
+test("High Contrast Mode preserves selections, attention, Library actions and both switch states", async () => {
   await withCaptureSession(
     { theme: "light", fakeGitHub: true },
     async ({ page, github }) => {
-      const { badge } = await showUpdate(page, github!);
+      const { update } = await showUpdate(page, github!);
       await page.emulateMedia({
         forcedColors: "active",
         reducedMotion: "reduce",
@@ -203,8 +205,16 @@ test("High Contrast Mode preserves selections, attention, badges and both switch
       await expectContrast(dot, "fill");
       await expectContrast(selected, "fill");
       await expectContrast(selected);
-      await expectContrast(badge);
-      await expect(badge).toHaveCSS("outline-style", "solid");
+      const add = page.getByRole("button", { name: "Add Skill" });
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ forcedColors: "active", colorScheme });
+        for (const action of [update, add]) {
+          await expectContrast(action);
+          await expectContrast(action, "border");
+        }
+      }
+      await page.getByRole("button", { name: "Update All" }).press("Tab");
+      await expectFocusRing(add);
       await openSettings(page);
       const choice = page.getByRole("radiogroup").getByText("Light");
       await expectContrast(choice, "fill");
@@ -450,7 +460,7 @@ test("Target disclosures keep their focus rings in forced colours at 200% zoom",
 
 test("icon buttons have 24px targets and keyboard focus fits inside the Skills list", async () => {
   await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
-    const { row } = await showUpdate(page, github!);
+    const { row, update } = await showUpdate(page, github!);
     const dismiss = page
       .getByRole("button", { name: /^Dismiss notification/ })
       .last();
@@ -460,8 +470,15 @@ test("icon buttons have 24px targets and keyboard focus fits inside the Skills l
     await expectTargetSize(page.getByRole("button", { name: "Clear search" }));
     const disclosure = row.getByRole("button", { name: /^Expand/ });
     await expectTargetSize(disclosure);
+    await expectTargetSize(update);
     await disclosure.press("Tab");
-    await expectFocusRing(row.getByRole("link", { name: /pdf-tools/ }));
+    const source = row.getByRole("link", { name: /pdf-tools/ });
+    await expectFocusRing(source);
+    await expectTargetSize(source);
+    await page.keyboard.press("Tab");
+    await expectFocusRing(update);
+    await page.keyboard.press("Shift+Tab");
+    await expectFocusRing(source);
     await page.keyboard.press("Shift+Tab");
     await expectFocusRing(disclosure);
   });

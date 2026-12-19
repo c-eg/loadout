@@ -20,6 +20,7 @@ import {
 } from "../src/core/testing/folder-files";
 import { gate } from "../src/core/testing/gate";
 import {
+  namedSkillFiles,
   pdfToolsFiles,
   pdfToolsLocalChange,
   revisedPdfToolsFiles,
@@ -850,7 +851,8 @@ test("keeps a narrow Library steady throughout a delayed Skill Update Check", as
     return { button: await button.boundingBox(), row: await row.boundingBox() };
   }
   await window.emulateMedia({ reducedMotion: "no-preference" });
-  await main.evaluate((el) => el.scrollTo(0, 30));
+  // Leave the whole button visible so focusing it doesn't scroll the list.
+  await main.evaluate((el) => el.scrollTo(0, 20));
   expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   const before = await bounds();
   const add = window.getByRole("button", { name: "Add Skill" });
@@ -1165,6 +1167,198 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   await expect(
     window.getByRole("button", { name: "Clear filters" })
   ).toBeFocused();
+});
+
+async function expectLibraryFits(page: Page) {
+  const overflow = await page.getByRole("main").evaluate((content) => {
+    const controls = content.querySelectorAll("li, button, a, select");
+    return [content, ...controls]
+      .filter((el) => {
+        if (!el.clientWidth) return false;
+        const bounds = el.getBoundingClientRect();
+        return (
+          el.scrollWidth > el.clientWidth + 1 ||
+          bounds.left < 0 ||
+          bounds.right > innerWidth
+        );
+      })
+      .map((el) => el.getAttribute("aria-label") ?? el.tagName);
+  });
+  expect(overflow).toEqual([]);
+  // Scrolling the document would move the title bar under the native controls.
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollHeight - innerHeight
+    )
+  ).toBeLessThanOrEqual(1);
+}
+
+test("keeps short Skill links selectable and long names and Unmanaged actions in bounds at high zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  await seedUnmanagedNotes(join(homeDir, ".claude", "skills"));
+  await setTargetEnabled(page, "Claude Code", true);
+  github.publish("acme/i", { files: namedSkillFiles("i") });
+  const short = await installSkill(page, "acme/i", "i");
+  expect(
+    (await short.getByRole("link").boundingBox())!.width
+  ).toBeGreaterThanOrEqual(24);
+  const name = "writing-" + "w".repeat(56);
+  github.publish("acme/writing", { files: namedSkillFiles(name) });
+  const row = await installSkill(page, "acme/writing", name);
+  await dismissNotifications(page);
+  await expect(
+    page.getByRole("button", { name: "Open folder for notes in Claude Code" })
+  ).toBeVisible();
+  for (const zoom of [2, 5]) {
+    await setPageZoom(app, page, zoom);
+    await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
+    await waitForFontsAndFrame(page);
+    expect(
+      await row
+        .getByText(name, { exact: true })
+        .evaluate((el) => el.scrollWidth - el.clientWidth)
+    ).toBeLessThanOrEqual(1);
+    await expectLibraryFits(page);
+  }
+});
+
+test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
+  const claude = await sandbox.installClaudeCode();
+  await sandbox.installCursor();
+  await seedUnmanagedNotes(claude);
+  const app = await launchLoadout(isolatedEnvironment(), [
+    "--force-device-scale-factor=1",
+  ]);
+  const page = await app.firstWindow();
+  await setTargetEnabled(page, "Claude Code", true);
+  await setTargetEnabled(page, "Cursor", true);
+  for (const name of [
+    "code-review",
+    "pdf-tools",
+    "release-notes",
+    "slides",
+    "writing",
+  ]) {
+    const files = name === "pdf-tools" ? pdfToolsFiles : namedSkillFiles(name);
+    github.publish(`acme/${name}`, { files });
+    await installSkill(page, `acme/${name}`, name);
+    await dismissNotifications(page);
+  }
+  await seedMixedDrift(homeDir);
+  await regainFocus(page);
+  const pdf = libraryRow(page, "pdf-tools");
+  await expect(pdf.getByText("Modified")).toBeVisible();
+  await expect(pdf.getByText("Missing")).toBeVisible();
+  github.publish("acme/slides", { files: slidesFiles });
+  await checkForUpdates(page);
+  await dismissNotifications(page);
+  await expect(
+    page.getByRole("button", { name: "Update slides" })
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /^Check again at / })
+  ).toBeDisabled();
+
+  const main = page.getByRole("main");
+  const rows = main.getByRole("listitem");
+  const counts = main.getByText("2/2 Targets", { exact: true });
+  await expect(counts).toHaveCount(5);
+  await expect(rows).toHaveCount(6);
+  const win = await app.browserWindow(page);
+  for (const [width, height, zoom, complete] of [
+    [960, 700, 1, 6],
+    [640, 480, 1.25, 4],
+  ] as const) {
+    await win.evaluate((window, size) => window.setSize(...size), [
+      width,
+      height,
+    ] as const);
+    await setPageZoom(app, page, zoom);
+    await expect
+      .poll(() => page.evaluate(() => [innerWidth, innerHeight]))
+      .toEqual([width / zoom, height / zoom]);
+    await waitForFontsAndFrame(page);
+    const bounds = (await main.boundingBox())!;
+    expect(await main.evaluate((el) => el.scrollTop)).toBe(0);
+    const visible = await rows.evaluateAll(
+      (elements, viewport) =>
+        elements.filter((el) => {
+          const row = el.getBoundingClientRect();
+          return (
+            row.top >= viewport.y && row.bottom <= viewport.y + viewport.height
+          );
+        }).length,
+      bounds
+    );
+    expect(
+      visible,
+      `${width} × ${height} at ${zoom * 100}%`
+    ).toBeGreaterThanOrEqual(complete);
+    const edges = await counts.evaluateAll((elements) =>
+      elements.map((el) => Math.round(el.getBoundingClientRect().right))
+    );
+    expect(new Set(edges).size).toBe(1);
+    await expectLibraryFits(page);
+  }
+});
+
+test("keeps a collapsed Update reachable above notifications through failure and keyboard retry", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  await setPageZoom(app, page, 1.25);
+  for (const name of ["code-review", "forms", "notes"]) {
+    github.publish(`acme/${name}`, { files: namedSkillFiles(name) });
+    await installSkill(page, `acme/${name}`, name);
+    await dismissNotifications(page);
+  }
+  const repository = "acme/pdf-tools";
+  const row = await installSkill(page, repository, "pdf-tools");
+  github.publish(repository, { files: revisedPdfToolsFiles });
+  await checkForUpdates(page);
+  const notice = page.getByRole("region", { name: "Notifications" });
+  await notice.hover();
+  const update = row.getByRole("button", { name: "Update pdf-tools" });
+  async function expectUpdateAboveNotice() {
+    await waitForFontsAndFrame(page);
+    await expect(update).toBeFocused();
+    const button = (await update.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(
+      (await notice.boundingBox())!.y
+    );
+  }
+  await row.getByRole("link", { name: /pdf-tools/ }).press("Tab");
+  await expectUpdateAboveNotice();
+  await update.click({ trial: true, timeout: 2000 });
+  await expect(notice).toBeVisible();
+  github.publish(repository, { files: revisedPdfToolsFiles, private: true });
+  const pending = gate();
+  github.pauseResponsesUntil(pending.waiting);
+  try {
+    await page.keyboard.press("Enter");
+    await expect(update).toBeDisabled();
+    await expectUpdateAboveNotice();
+    await expect(update).toBeInViewport({ ratio: 1 });
+  } finally {
+    pending.release();
+  }
+  const error = page.getByRole("alert");
+  await expect(error).toContainText("couldn't apply the update");
+  const expand = row.getByRole("button", { name: "Expand pdf-tools" });
+  await expect(expand).toBeFocused();
+  await expect(update).toBeHidden();
+  // The unavailable Source needs a fresh check before its update can be applied.
+  github.publish(repository, { files: revisedPdfToolsFiles });
+  await finishCooldown(app);
+  await page.getByRole("button", { name: "Check for Updates" }).press("Enter");
+  await expect(update).toBeEnabled();
+  await row.getByRole("link", { name: /pdf-tools/ }).press("Tab");
+  await expect(update).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(update).toBeHidden();
+  await expect(expand).toBeFocused();
+  await expect(error).toBeHidden();
+  await expect(notice).toContainText("Updated pdf-tools in your Library.");
 });
 
 test("keeps the Skill name and Update action visible when zooming a narrow Library", async () => {
@@ -1801,10 +1995,12 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   );
   github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
   await checkForUpdates(secondWindow);
-  await expect(installed.getByText("Update available")).toBeVisible();
-  await installed
-    .getByRole("button", { name: "Update pdf-tools", exact: true })
-    .click();
+  const update = installed.getByRole("button", {
+    name: "Update pdf-tools",
+    exact: true,
+  });
+  await expect(update).toHaveAccessibleDescription("Update available");
+  await update.click();
   await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
 

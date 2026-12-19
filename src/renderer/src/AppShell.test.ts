@@ -814,7 +814,7 @@ describe("refreshing in the background", () => {
 
     publishPdfToolsUpdate();
     await click("Check for Updates");
-    await within(row).findByText("Update available");
+    await within(row).findByRole("button", { name: "Update pdf-tools" });
     expect(getLibraryOverview).toHaveBeenCalledTimes(3);
     // Only the independently mounted Targets screen reads Targets on opening and focus.
     expect(listTargets).toHaveBeenCalledTimes(2);
@@ -1027,7 +1027,7 @@ describe("icons", () => {
       await screen.findByRole("button", { name: "Check for Updates" })
     );
     const row = await expandManagedSkillRow("pdf-tools");
-    await within(row).findByText("Update available");
+    await within(row).findByRole("button", { name: "Update pdf-tools" });
     expect(tab("Library")).toHaveAccessibleDescription(
       "Updates available. Target copies need attention"
     );
@@ -1040,7 +1040,7 @@ describe("icons", () => {
       ...["Update pdf-tools", "Remove from Library — pdf-tools"].map((name) =>
         within(row).getByRole("button", { name })
       ),
-      ...["Update available", "Modified", "Missing"].flatMap((badge) =>
+      ...["Modified", "Missing"].flatMap((badge) =>
         within(row).getAllByText(badge)
       ),
       within(row).getByRole("link", {

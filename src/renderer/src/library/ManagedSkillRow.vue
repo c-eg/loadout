@@ -89,22 +89,19 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
         <OutlineIcon name="external-link" />
       </a>
       <span v-else class="skill-name">{{ skill.name }}</span>
-      <span v-if="hasAvailableUpdate(skill)" class="update-badge">
-        <OutlineIcon name="update" />
-        Update available
-      </span>
-      <DriftBadge v-for="status in statuses" :key="status" :status="status" />
-      <span class="skill-coverage">{{ coverage }}</span>
       <button
         v-if="hasAvailableUpdate(skill)"
         type="button"
-        class="secondary-button"
+        class="secondary-button skill-update"
         :aria-label="`Update ${skill.name}`"
+        aria-description="Update available"
         :aria-disabled="busy || checking || undefined"
         @click.stop="!busy && !checking && emit('update')"
       >
         <OutlineIcon name="update" /> Update
       </button>
+      <DriftBadge v-for="status in statuses" :key="status" :status="status" />
+      <span class="skill-coverage">{{ coverage }}</span>
     </div>
     <div :id="detailsId" :hidden="!expanded">
       <div v-if="expanded && driftedCopies.length" class="attention-strip">
