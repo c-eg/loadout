@@ -61,7 +61,9 @@ Loadout auto-detects these **Built-in Targets** and manages their **Skills Folde
 
 #### Check the download
 
-The installer is unsigned. Your browser may warn about the download, or [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) may say **Windows protected your PC**. If Windows blocks the installer or you're unsure of its origin, stop. Keep system protections enabled.
+The installer is unsigned. Your browser may warn about the download. If [Microsoft Defender SmartScreen](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation) says **Windows protected your PC** because the app is unrecognized, select **More info**. Choose **Run anyway** only if you trust the download, it came from Loadout's GitHub Releases and the filename matches the release asset.
+
+If **Run anyway** is unavailable, Windows reports a threat or you're unsure of the source, **stop**. Keep system protections enabled.
 
 **Optional verification.** Download `Loadout-<version>-Windows-x64.exe.sha256` from the same release's **Assets** and open it in Notepad. Compare the first 64 characters with the SHA-256 checksum you calculate for the installer, ignoring letter case. **If they differ, don't run the installer.** A match confirms the file's contents against the published checksum, but can't verify the publisher's identity or guarantee the app is safe.
 
