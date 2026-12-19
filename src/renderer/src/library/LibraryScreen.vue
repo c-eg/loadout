@@ -656,6 +656,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
             <button
               type="button"
               class="secondary-button check-button"
+              :class="{ 'check-countdown': wait.kind === 'waiting' }"
               :disabled="working || !state.overview.skills.length"
               :aria-disabled="checkUnavailable || undefined"
               :aria-describedby="

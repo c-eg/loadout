@@ -1,0 +1,297 @@
+﻿import { expect, test, type Locator, type Page } from "@playwright/test";
+import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
+import type { FakeGitHub } from "../src/core/testing/fake-github";
+import {
+  pdfToolsFiles,
+  revisedPdfToolsFiles,
+  slidesFiles,
+} from "../src/core/testing/skill-fixtures";
+import {
+  checkForUpdates,
+  installSkill,
+  openSettings,
+  showScreen,
+} from "./loadout-ui";
+
+// Paint the computed backgrounds from the page up to the control. In particular,
+// the translucent Update available badge changes color when the row is hovered.
+async function expectContrast(
+  locator: Locator,
+  part: "text" | "border" | "fill" | "thumb" = "text"
+) {
+  const { outside, inside, ink } = await locator.evaluate((element, target) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d")!;
+    function paint(color: string) {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    function luminance() {
+      const [r, g, b] = Array.from(ctx.getImageData(0, 0, 1, 1).data, (c) => {
+        const s = c / 255;
+        return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return r! * 0.2126 + g! * 0.7152 + b! * 0.0722;
+    }
+    const layers = [];
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      layers.push(getComputedStyle(node).backgroundColor);
+    }
+    layers.toReversed().forEach(paint);
+    const style = getComputedStyle(element);
+    const surface = luminance();
+    paint(style.backgroundColor);
+    const fill = luminance();
+    if (target === "border" && parseFloat(style.borderTopWidth)) {
+      paint(style.borderTopColor);
+    } else if (target === "thumb") {
+      paint(getComputedStyle(element, "::after").backgroundColor);
+    } else if (target === "text") {
+      paint(style.color);
+    }
+    return { outside: surface, inside: fill, ink: luminance() };
+  }, part);
+  const contrast = (background: number) =>
+    (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+  const ratio =
+    part === "border"
+      ? Math.min(contrast(inside), contrast(outside))
+      : contrast(part === "fill" ? outside : inside);
+  await expect(locator).toHaveCSS("opacity", "1");
+  expect
+    .soft(ratio, `${locator} ${part}`)
+    .toBeGreaterThanOrEqual(part === "text" ? 4.5 : 3);
+}
+
+async function showUpdate(page: Page, github: FakeGitHub) {
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
+  github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  await checkForUpdates(page);
+  const badge = row.getByText("Update available", { exact: true });
+  await expect(badge).toBeVisible();
+  return { row, badge };
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`${theme} controls, selections and Skill Update Check results meet AA contrast`, async () => {
+    await withCaptureSession(
+      { theme, fakeGitHub: true },
+      async ({ page, github }) => {
+        const { badge } = await showUpdate(page, github!);
+        const filters = page.getByRole("group", { name: "Library filters" });
+        await expectContrast(
+          page.getByRole("navigation").getByRole("button", { name: "Library" })
+        );
+        await expectContrast(filters.getByRole("button", { pressed: true }));
+        await expectContrast(
+          filters.getByRole("button", { pressed: false }).first(),
+          "border"
+        );
+        await expectContrast(filters.getByRole("combobox"), "border");
+        await expectContrast(
+          filters.getByRole("searchbox").locator(".."),
+          "border"
+        );
+        await expectContrast(
+          page.getByRole("button", { name: "Update All" }),
+          "border"
+        );
+        await expectContrast(badge);
+        await badge.hover();
+        await expectContrast(badge);
+        await expectContrast(
+          page.getByRole("button", { name: /^Check again at/ })
+        );
+
+        await page.getByRole("button", { name: "Add Skill" }).click();
+        await expectContrast(
+          page.getByRole("textbox", { name: "GitHub repository" }),
+          "border"
+        );
+        await openSettings(page);
+        await expectContrast(
+          page.getByRole("combobox", { name: "Update check frequency" }),
+          "border"
+        );
+        await expectContrast(page.getByRole("radiogroup"), "border");
+        const toggle = page.getByRole("switch", { checked: false });
+        await expectContrast(toggle, "fill");
+        await expectContrast(toggle, "thumb");
+      }
+    );
+  });
+}
+
+test("High Contrast Mode preserves selections, attention, badges and both switch states", async () => {
+  await withCaptureSession(
+    { theme: "light", fakeGitHub: true },
+    async ({ page, github }) => {
+      const { badge } = await showUpdate(page, github!);
+      await page.emulateMedia({
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      const current = page
+        .getByRole("navigation")
+        .getByRole("button", { name: "Library" });
+      const selected = page.getByRole("button", { pressed: true });
+      const dot = current.locator("span:visible");
+      await expectContrast(current, "fill");
+      await expectContrast(current);
+      await expectContrast(dot, "fill");
+      await expectContrast(selected, "fill");
+      await expectContrast(selected);
+      await expectContrast(badge);
+      await expect(badge).toHaveCSS("outline-style", "solid");
+      await openSettings(page);
+      const choice = page.getByRole("radiogroup").getByText("Light");
+      await expectContrast(choice, "fill");
+      await expectContrast(choice);
+      const toggle = page.getByRole("switch", { name: "Auto-apply updates" });
+      await expectContrast(toggle, "fill");
+      await expectContrast(toggle, "thumb");
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      await expect(toggle).toBeEnabled();
+      await expectContrast(toggle, "fill");
+      await expectContrast(toggle, "thumb");
+    }
+  );
+});
+
+test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, githubAccount: "signed-out" },
+    async ({ page, app }) => {
+      await page.getByRole("button", { name: "Add your first Skill" }).click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/pdf-tools");
+      const find = page.getByRole("button", { name: "Find Skill" });
+      const win = await app.browserWindow(page);
+      async function checkFit() {
+        const overflow = await page
+          .locator("main, main :visible")
+          .evaluateAll((elements) =>
+            elements
+              .filter(
+                (el) =>
+                  el.clientWidth &&
+                  el.scrollWidth > el.clientWidth + 1 &&
+                  !(el instanceof HTMLInputElement)
+              )
+              .map((el) => [
+                el.tagName,
+                el.className,
+                el.scrollWidth - el.clientWidth,
+              ])
+          );
+        expect.soft(overflow).toEqual([]);
+      }
+      for (const factor of [2, 3, 4, 5]) {
+        await win.evaluate(
+          (window, zoom) => window.webContents.setZoomFactor(zoom),
+          factor
+        );
+        await expect
+          .poll(() => page.evaluate(() => innerWidth))
+          .toBeLessThanOrEqual(Math.ceil(640 / factor));
+        await checkFit();
+        const box = (await input.boundingBox())!;
+        expect
+          .soft((await find.boundingBox())!.y)
+          .toBeGreaterThanOrEqual(box.y + box.height);
+        await openSettings(page);
+        await expect(page.getByRole("radiogroup")).toBeVisible();
+        await checkFit();
+        await showScreen(page, "Library");
+      }
+    }
+  );
+});
+
+async function expectTargetSize(control: Locator) {
+  const bounds = await control.boundingBox();
+  expect(bounds!.width).toBeGreaterThanOrEqual(24);
+  expect(bounds!.height).toBeGreaterThanOrEqual(24);
+}
+
+async function expectFocusRing(control: Locator) {
+  await expect(control).toBeFocused();
+  const visible = await control.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const bounds = el.getBoundingClientRect();
+    const ring =
+      parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    if (!el.matches(":focus-visible") || ring <= 0) return false;
+    for (let node = el.parentElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).overflow === "visible") continue;
+      const clip = node.getBoundingClientRect();
+      if (
+        bounds.left - ring < clip.left ||
+        bounds.top - ring < clip.top ||
+        bounds.right + ring > clip.right ||
+        bounds.bottom + ring > clip.bottom
+      )
+        return false;
+    }
+    return true;
+  });
+  expect(visible).toBe(true);
+}
+
+test("icon buttons have 24px targets and keyboard focus fits inside the Skills list", async () => {
+  await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
+    const { row } = await showUpdate(page, github!);
+    const dismiss = page
+      .getByRole("button", { name: /^Dismiss notification/ })
+      .last();
+    await expectTargetSize(dismiss);
+    await dismiss.click();
+    await page.getByRole("searchbox").fill("pdf");
+    await expectTargetSize(page.getByRole("button", { name: "Clear search" }));
+    const disclosure = row.getByRole("button", { name: /^Expand/ });
+    await expectTargetSize(disclosure);
+    await disclosure.press("Tab");
+    await expectFocusRing(row.getByRole("link", { name: /pdf-tools/ }));
+    await page.keyboard.press("Shift+Tab");
+    await expectFocusRing(disclosure);
+  });
+});
+
+test("reduced motion stops switch and Add Skill disclosure transitions", async () => {
+  await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
+    await openSettings(page);
+    const toggle = page.getByRole("switch", { name: "Auto-apply updates" });
+    await expectTargetSize(toggle);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(toggle).toHaveCSS("transition-duration", "0s");
+    expect(
+      await toggle.evaluate(
+        (el) => getComputedStyle(el, "::after").transitionDuration
+      )
+    ).toBe("0s");
+    await showScreen(page, "Library");
+    github!.publish("acme/collection", {
+      files: {
+        "forms/SKILL.md": pdfToolsFiles["SKILL.md"],
+        "slides/SKILL.md": slidesFiles["SKILL.md"],
+      },
+    });
+    await page.getByRole("button", { name: "Add your first Skill" }).click();
+    await page
+      .getByRole("textbox", { name: "GitHub repository" })
+      .fill("acme/collection");
+    await page.getByRole("button", { name: "Find Skill" }).click();
+    const files = page.locator("summary").first();
+    await expect(files.locator("svg")).toHaveCSS("transition-duration", "0s");
+    await expectTargetSize(files);
+    await page.getByRole("checkbox").first().press("Tab");
+    await expectFocusRing(files);
+    await files.press("Enter");
+    await expect(page.getByRole("list", { name: "Files" })).toHaveText(
+      "SKILL.md"
+    );
+  });
+});

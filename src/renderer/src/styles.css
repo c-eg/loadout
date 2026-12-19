@@ -4,13 +4,16 @@
   --surface-raised: #ffffff;
   --surface-hover: #f0f1f5;
   --border: #e2e2e6;
+  --control-border: #82828e;
   --text: #1c1c21;
   --text-muted: #61616b;
   --accent: #2563eb;
   --accent-soft: rgb(from var(--accent) r g b / 10%);
   --accent-hover: #1d4ed8;
   --accent-contrast: #ffffff;
-  --switch-off: #c4c4cc;
+  --switch-off: var(--control-border);
+  /* Text on a translucent tint needs the stronger shade even at rest. */
+  --accent-text: var(--accent-hover);
   --danger-surface: #fdecec;
   --danger-hover: #fbdcdc;
   --danger-text: #a61b1b;
@@ -47,13 +50,13 @@
     --surface-raised: #212127;
     --surface-hover: #303039;
     --border: #33333b;
+    --control-border: #888897;
     --text: #ececf1;
     --text-muted: #a0a0ab;
     --accent: #60a5fa;
     --accent-soft: rgb(from var(--accent) r g b / 15%);
     --accent-hover: #7db7ff;
     --accent-contrast: #0c1222;
-    --switch-off: #4a4a54;
     --danger-surface: #3b1d1d;
     --danger-hover: #502727;
     --danger-text: #ffb3b3;
@@ -324,7 +327,7 @@ h2 {
 }
 
 .app-menu-item[aria-current="page"] {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
   font-weight: 600;
 }
@@ -380,7 +383,7 @@ h2 {
 }
 
 .app-nav-link[aria-current="page"] {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--accent-soft);
   font-weight: 600;
 }
@@ -601,6 +604,8 @@ h2 {
 
 .settings-panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 14px;
   padding: 18px;
   border: 1px solid var(--border);
@@ -615,18 +620,20 @@ h2 {
 .appearance-setting,
 .update-setting {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 8px 16px;
   font-weight: 600;
 }
 
 .appearance-options {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 100%;
   padding: 3px;
   background: var(--surface);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 9px;
   font-size: 0.9rem;
 }
@@ -647,7 +654,7 @@ h2 {
 
 .appearance-options span {
   display: block;
-  padding: 5px 16px;
+  padding: 5px min(4vw, 16px);
   text-align: center;
   border-radius: 6px;
   color: var(--text-muted);
@@ -669,13 +676,14 @@ h2 {
 }
 
 .update-setting select {
+  max-width: 100%;
   padding: 6px 10px;
   font: inherit;
   font-size: 0.9rem;
   font-weight: 400;
   background: var(--surface);
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 6px;
 }
 
@@ -689,6 +697,12 @@ h2 {
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+
+.github-actions button,
+.add-skill button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .github-code {
@@ -935,24 +949,22 @@ h2 {
   position: relative;
   flex-shrink: 0;
   width: 40px;
-  height: 22px;
+  height: 24px;
   margin: 0;
-  border-radius: 11px;
+  border-radius: 12px;
   background: var(--switch-off);
   cursor: pointer;
-  transition: background-color 120ms ease;
 }
 
 .target-switch::after {
   content: "";
   position: absolute;
-  top: 3px;
+  top: 4px;
   left: 3px;
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: var(--surface-raised);
-  transition: transform 120ms ease;
 }
 
 .target-switch:checked {
@@ -1062,6 +1074,9 @@ h2 {
 
 .toast button {
   display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
   padding: 3px;
   background: transparent;
   border: 0;
@@ -1136,8 +1151,24 @@ h2 {
 }
 
 @media (max-width: 300px) {
-  .app-content[data-screen="library"] .app-main {
+  .app-content:is([data-screen="library"], [data-screen="settings"]) .app-main,
+  .settings-panel {
     padding-inline: 8px;
+  }
+
+  .appearance-options {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .update-setting select,
+  .github-actions button,
+  .add-skill button {
+    padding-inline: 4px;
+  }
+
+  .add-skill .screen-header {
+    flex-wrap: wrap;
   }
 
   .library-actions button {
@@ -1179,6 +1210,15 @@ h2 {
   .spinning {
     animation: spin 1s linear infinite;
   }
+
+  .target-switch {
+    transition: background-color 120ms ease;
+  }
+
+  .target-switch::after,
+  .disclosure-icon {
+    transition: transform 120ms ease;
+  }
 }
 
 .update-actions {
@@ -1192,7 +1232,7 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .update-badge {
@@ -1226,7 +1266,7 @@ h2 {
 }
 
 .secondary-button {
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: var(--surface-raised);
   color: var(--text);
 }
@@ -1256,6 +1296,12 @@ h2 {
 .danger-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* The cooldown still conveys the time until the next check. */
+.check-button.check-countdown {
+  opacity: 1;
+  color: var(--text-muted);
 }
 
 .library-empty {
@@ -1324,7 +1370,7 @@ h2 {
 .library-filters select {
   max-width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface-raised);
   color: var(--text);
@@ -1341,7 +1387,7 @@ h2 {
   font: inherit;
   font-size: 0.83rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
 }
 
@@ -1359,7 +1405,7 @@ h2 {
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 999px;
   background: var(--surface-raised);
   color: var(--text-muted);
@@ -1381,7 +1427,7 @@ h2 {
 .status-filter[aria-pressed="true"] {
   border-color: currentColor;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .library-search {
@@ -1391,7 +1437,7 @@ h2 {
   gap: 8px;
   min-width: 0;
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface-raised);
   color: var(--text-muted);
@@ -1418,7 +1464,10 @@ h2 {
 }
 
 .library-search button {
-  display: flex;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
   padding: 4px;
   border: 0;
   border-radius: 4px;
@@ -1452,7 +1501,16 @@ h2 {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-raised);
-  overflow: hidden;
+}
+
+/* Round the hover fill itself so the list never clips focus outlines. */
+.skill-row:first-child .skill-header {
+  border-radius: 9px 9px 0 0;
+}
+
+.skill-row:last-child .skill-header:last-child {
+  border-bottom-left-radius: 9px;
+  border-bottom-right-radius: 9px;
 }
 
 .skill-row {
@@ -1854,14 +1912,15 @@ h2 {
 
 .source-field {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
 }
 
 .text-input {
-  flex: 1;
+  flex: 1 1 18rem;
   min-width: 0;
   padding: 8px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--surface-raised);
   color: var(--text);
@@ -1981,7 +2040,6 @@ h2 {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface-raised);
-  overflow: hidden;
 }
 
 .skill-choice {
@@ -2030,7 +2088,6 @@ h2 {
   list-style: none;
   border: 1px solid var(--border);
   border-radius: 8px;
-  overflow: hidden;
 }
 
 .skill-variant {
@@ -2046,6 +2103,7 @@ h2 {
 
 .skill-files summary {
   display: inline-flex;
+  min-height: 24px;
   align-items: center;
   gap: 4px;
   font-size: 0.85rem;
@@ -2056,10 +2114,6 @@ h2 {
 
 .skill-files summary::-webkit-details-marker {
   display: none;
-}
-
-.disclosure-icon {
-  transition: transform 120ms ease;
 }
 
 .skill-files[open] .disclosure-icon {
@@ -2077,6 +2131,7 @@ h2 {
 }
 
 .target-choice {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -2159,4 +2214,56 @@ h2 {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 4px;
+}
+
+@media (forced-colors: active) {
+  /* Chromium flattens custom fills to Canvas. Only preserve fills that
+     communicate state, using paired colors from the user's palette. */
+  .target-switch {
+    forced-color-adjust: none;
+    background: CanvasText;
+    outline-color: CanvasText;
+  }
+
+  .target-switch::after {
+    background: Canvas;
+  }
+
+  .target-switch:checked,
+  .appearance-options input:checked + span,
+  .app-nav-link[aria-current="page"],
+  .app-menu-item[aria-current="page"],
+  .status-filter[aria-pressed="true"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    outline-color: CanvasText;
+  }
+
+  .target-switch:checked::after {
+    background: HighlightText;
+  }
+
+  .nav-attention-dot {
+    forced-color-adjust: none;
+    background: ButtonText;
+    box-shadow: none;
+  }
+
+  [aria-current="page"] .nav-attention-dot {
+    background: HighlightText;
+  }
+
+  .app-menu-item[aria-current="page"]:focus-visible {
+    /* This menu's focus outline sits inside the selected item. */
+    outline-color: HighlightText;
+  }
+
+  .copy-badge,
+  .update-badge,
+  .unmanaged-badge,
+  .target-paused,
+  .target-skill-count {
+    outline: 1px solid CanvasText;
+  }
 }
