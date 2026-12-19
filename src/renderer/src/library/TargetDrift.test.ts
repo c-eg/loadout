@@ -77,12 +77,28 @@ describe("showing Target copies that drifted from the Library", () => {
       targets.getByRole("switch", { name: "Claude Code" })
     ).toHaveAccessibleDescription("Missing");
     expect(row.getByText("2 Targets need attention")).toBeVisible();
-    await user.click(row.getByRole("button", { name: "Restore" }));
+    const disclosure = row.getByRole("button", { name: "Collapse pdf-tools" });
+    const details = document.getElementById(
+      disclosure.getAttribute("aria-controls")!
+    );
+    expect(details).toContainElement(
+      row.getByRole("group", { name: "Active in" })
+    );
+    expect(details).toContainElement(
+      row.getByRole("group", { name: "pdf-tools in Cursor" })
+    );
+    await user.click(
+      row.getByRole("button", { name: "Restore pdf-tools in Claude Code" })
+    );
     await expectCopyNoticeCleared("Claude Code");
     expect(row.queryByText(/Targets need attention/)).toBeNull();
     expect(row.queryByText("Missing")).toBeNull();
     expect(targets.getByText("Modified")).toBeVisible();
-    expect(row.getByRole("button", { name: "Discard changes" })).toBeEnabled();
+    expect(
+      row.getByRole("button", {
+        name: "Discard changes to pdf-tools in Cursor",
+      })
+    ).toBeEnabled();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       editedFiles
     );
@@ -138,7 +154,7 @@ describe("resolving a Modified copy", () => {
     expect(row.getByText("2 Targets need attention")).toBeVisible();
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Keep local copy",
+        name: "Keep local copy of pdf-tools in Cursor",
       })
     );
     await expectCopyNoticeCleared("Cursor");
@@ -149,7 +165,7 @@ describe("resolving a Modified copy", () => {
     ).toHaveAccessibleDescription("Modified");
     expect(
       within(await findCopyNotice("Claude Code")).getByRole("button", {
-        name: "Discard changes",
+        name: "Discard changes to pdf-tools in Claude Code",
       })
     ).toBeEnabled();
     expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
@@ -168,7 +184,7 @@ describe("resolving a Modified copy", () => {
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Discard changes",
+        name: "Discard changes to pdf-tools in Cursor",
       })
     );
     const confirmation = screen.getByRole("alertdialog", {
@@ -196,7 +212,7 @@ describe("resolving a Modified copy", () => {
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Keep local copy",
+        name: "Keep local copy of pdf-tools in Cursor",
       })
     );
 
@@ -224,7 +240,7 @@ describe("resolving a Modified copy", () => {
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Discard changes",
+        name: "Discard changes to pdf-tools in Cursor",
       })
     );
     await user.click(
@@ -258,7 +274,11 @@ describe("resolving a Missing copy", () => {
     expect(notice).toHaveTextContent(
       "Cursor's copy was deleted outside Loadout."
     );
-    await user.click(within(notice).getByRole("button", { name: "Restore" }));
+    await user.click(
+      within(notice).getByRole("button", {
+        name: "Restore pdf-tools in Cursor",
+      })
+    );
 
     await expectCopyNoticeCleared("Cursor");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
@@ -275,7 +295,7 @@ describe("resolving a Missing copy", () => {
 
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
-        name: "Turn off",
+        name: "Turn off pdf-tools in Cursor",
       })
     );
 
@@ -373,7 +393,7 @@ describe("removing a Skill from the Library while a copy has local changes", () 
 
     await user.click(
       within(await findManagedSkillRow("pdf-tools")).getByRole("button", {
-        name: "Remove from Library",
+        name: "Remove from Library — pdf-tools",
       })
     );
     const confirmation = screen.getByRole("alertdialog", {

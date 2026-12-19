@@ -66,6 +66,7 @@ const selectedTargetIds = ref<BuiltInTargetId[]>([]);
 const pickedSkillPaths = ref<string[]>([]);
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
 const sourceInputId = useId();
+const problemId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 onMounted(() => repositoryInput.value?.focus());
@@ -107,6 +108,9 @@ const problem = computed(() =>
   state.value.step === "entering-source" || state.value.step === "previewing"
     ? state.value.problem
     : undefined
+);
+const fetchFailed = computed(
+  () => state.value.step === "entering-source" && !!state.value.problem
 );
 const installLabel = computed(() => {
   if (selectedTargetIds.value.length === 0) {
@@ -301,6 +305,8 @@ async function resolveCollision(overwrite: boolean) {
           :id="sourceInputId"
           ref="repositoryInput"
           v-model="sourceInput"
+          :aria-invalid="fetchFailed || undefined"
+          :aria-describedby="fetchFailed ? problemId : undefined"
           class="text-input"
           type="text"
           placeholder="https://github.com/owner/repo or owner/repo"
@@ -318,7 +324,9 @@ async function resolveCollision(overwrite: boolean) {
         </button>
       </div>
     </form>
-    <p v-if="problem" role="alert" class="error-message">{{ problem }}</p>
+    <p v-if="problem" :id="problemId" role="alert" class="error-message">
+      {{ problem }}
+    </p>
     <p v-if="state.step === 'fetching'" class="progress-message">
       Looking for Skills…
     </p>

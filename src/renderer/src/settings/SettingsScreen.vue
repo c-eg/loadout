@@ -197,8 +197,9 @@ function openGitHub() {
       <template v-else-if="state.kind === 'pending'">
         <strong>Waiting for GitHub approval…</strong>
         <p>
-          Enter this one-time code only at <b>github.com/login/device</b>. Check
-          the app name and permissions before you approve.
+          Enter this one-time code only at
+          <strong>github.com/login/device</strong>. Check the app name and
+          permissions before you approve.
         </p>
         <div class="github-actions">
           <code class="github-code">{{ state.userCode }}</code>

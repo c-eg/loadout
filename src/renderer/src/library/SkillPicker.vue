@@ -25,6 +25,7 @@ const props = defineProps<{
 const pickedSkillPaths = defineModel<string[]>({ required: true });
 
 const rejectedHeadingId = useId();
+const notePrefix = `${useId()}-note-`;
 
 const entries = computed<SkillChoiceEntry[]>(() => {
   const byName = new Map<string, SkillPreview[]>();
@@ -93,7 +94,7 @@ function toggleSkill(skill: SkillPreview) {
     <legend v-else>Skills in {{ preview.repository }}</legend>
     <ul class="skill-choices">
       <template
-        v-for="entry in entries"
+        v-for="(entry, index) in entries"
         :key="
           entry.kind === 'single'
             ? `single:${entry.skill.source.path}`
@@ -119,7 +120,11 @@ function toggleSkill(skill: SkillPreview) {
         <li v-else class="skill-choice skill-group" :aria-label="entry.name">
           <div class="skill-group-header">
             <span class="skill-name">{{ entry.name }}</span>
-            <span v-if="entry.installableCount > 1" class="skill-group-note">
+            <span
+              v-if="entry.installableCount > 1"
+              :id="notePrefix + index"
+              class="skill-group-note"
+            >
               Found in {{ entry.skills.length }} folders — choose at most one
             </span>
           </div>
@@ -133,6 +138,10 @@ function toggleSkill(skill: SkillPreview) {
               <label class="skill-choice-label">
                 <input
                   type="checkbox"
+                  :aria-label="`${skill.source.path} (${entry.name})`"
+                  :aria-describedby="
+                    entry.installableCount > 1 ? notePrefix + index : undefined
+                  "
                   :checked="isPicked(skill)"
                   :disabled="!isNewToLibrary(skill)"
                   @change="toggleSkill(skill)"
@@ -151,9 +160,9 @@ function toggleSkill(skill: SkillPreview) {
     class="rejected-folders"
     :aria-labelledby="rejectedHeadingId"
   >
-    <h3 :id="rejectedHeadingId" class="file-list-title">
+    <h2 :id="rejectedHeadingId" class="file-list-title">
       Folders Loadout can't install
-    </h3>
+    </h2>
     <ul class="file-list">
       <li v-for="folder in preview.rejectedFolders" :key="folder.path">
         <code>{{ folder.path || "Repository root" }}</code>:

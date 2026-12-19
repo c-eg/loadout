@@ -26,6 +26,7 @@ function onSwitchChange(target: Target, event: Event) {
 }
 
 const headingId = useId();
+const notePrefix = useId();
 </script>
 
 <template>
@@ -46,7 +47,11 @@ const headingId = useId();
           <code class="target-path" :title="target.skillsFolder">{{
             target.skillsFolder
           }}</code>
-          <p v-if="target.sharedSkillsNote" class="target-note">
+          <p
+            v-if="target.sharedSkillsNote"
+            :id="notePrefix + target.id"
+            class="target-note"
+          >
             {{ target.sharedSkillsNote }}
           </p>
           <p v-if="target.pause" class="target-pause-note">
@@ -78,6 +83,9 @@ const headingId = useId();
               :checked="target.enabled"
               :disabled="busy"
               :aria-label="`Enable ${target.name}`"
+              :aria-describedby="
+                target.sharedSkillsNote ? notePrefix + target.id : undefined
+              "
               @change="onSwitchChange(target, $event)"
             />
             <!-- Holds the ⋯ button's place so switches line up across rows. -->

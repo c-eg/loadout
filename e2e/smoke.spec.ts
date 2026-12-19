@@ -956,8 +956,17 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   await checkForUpdates(window);
   await expect(row.getByText("Modified")).toBeVisible();
   await expect(row.getByText("Missing")).toBeVisible();
-  const name = row.getByRole("link", { name: "pdf-tools" });
-  const update = row.getByRole("button", { name: "Update", exact: true });
+  const name = row.getByRole("link", {
+    name: "pdf-tools (opens in browser)",
+    exact: true,
+  });
+  const update = row.getByRole("button", {
+    name: "Update pdf-tools",
+    exact: true,
+  });
+  await window.mouse.move(0, 0);
+  await expect(name.locator("svg")).toHaveCSS("opacity", "1");
+  await expect(name.locator("svg")).toBeInViewport({ ratio: 1 });
   const countdown = window.getByRole("button", { name: /^Check again at / });
   for (const zoom of [1, 1.25, 1.5]) {
     await setPageZoom(app, window, zoom);
@@ -1324,7 +1333,9 @@ test("installs a Skill from a GitHub Source over IPC and keeps it in the Library
   github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
   await checkForUpdates(secondWindow);
   await expect(installed.getByText("Update available")).toBeVisible();
-  await installed.getByRole("button", { name: "Update", exact: true }).click();
+  await installed
+    .getByRole("button", { name: "Update pdf-tools", exact: true })
+    .click();
   await expect(installed.getByText("Updated PDF instructions.")).toBeVisible();
   expect(await readFile(join(placedSkill, "SKILL.md"), "utf8")).toBe(updated);
 
@@ -1392,7 +1403,9 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     );
     github.publish("acme/pdf-tools", { files: { "SKILL.md": updated } });
     await checkForUpdates(window);
-    await row.getByRole("button", { name: "Update", exact: true }).click();
+    await row
+      .getByRole("button", { name: "Update pdf-tools", exact: true })
+      .click();
     await expandSkillRow(row);
     await expect(row.getByText("Updated PDF instructions.")).toBeVisible();
     const unavailableCopy = join(lifecycle.copyWhileUnavailable(), "SKILL.md");
@@ -1503,7 +1516,9 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
   });
   await openLibrary(window);
   await checkForUpdates(window);
-  await slides.getByRole("button", { name: "Update", exact: true }).click();
+  await slides
+    .getByRole("button", { name: "Update slides", exact: true })
+    .click();
   await expandSkillRow(slides);
   await expect(slides.getByText("New slides.")).toBeVisible();
   await expect(slides.getByRole("switch", { name: "Claude Code" })).toHaveCount(
