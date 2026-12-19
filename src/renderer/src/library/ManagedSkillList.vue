@@ -85,17 +85,29 @@ const sections = computed(() =>
   repositorySections(filteredSkills.value, targetId.value)
 );
 const closed = reactive(new Set<string>());
+// A newly discovered Skill can reveal its repository unless the user
+// closed it after the refresh started.
+const closedDuringRefresh = new Set<string>();
+function beginRefresh() {
+  closedDuringRefresh.clear();
+}
+// A retry after a failed load starts while this list is deactivated.
+onDeactivated(() => closedDuringRefresh.clear());
+function closeGroup(key: string) {
+  closed.add(key);
+  closedDuringRefresh.add(key);
+}
 watch([query, targetId, status], () => closed.clear());
 watch(sections, (current) => {
   const keys = new Set(current.map((section) => section.key));
   for (const key of closed) if (!keys.has(key)) closed.delete(key);
 });
 function toggleGroup(key: string) {
-  if (!closed.delete(key)) closed.add(key);
+  if (!closed.delete(key)) closeGroup(key);
 }
 function toggleGroups() {
   if (closed.size) closed.clear();
-  else for (const section of sections.value) closed.add(section.key);
+  else for (const section of sections.value) closeGroup(section.key);
 }
 const expandedDuringInspection = reactive(new Set<string>());
 function expandAffected(skills: LibrarySkill[]) {
@@ -110,9 +122,6 @@ function focusClearFilters() {
 }
 
 const expanded = reactive(new Set<string>());
-const activeExpansion = computed(() =>
-  props.affectedSkills ? expandedDuringInspection : expanded
-);
 watch(
   () => props.skills,
   (skills, previous) => {
@@ -122,15 +131,23 @@ watch(
     }
     const known = new Set(previous.map((skill) => skill.name));
     for (const section of sections.value) {
+      if (closedDuringRefresh.has(section.key)) continue;
       if (section.skills.some((skill) => !known.has(skill.name)))
         closed.delete(section.key);
     }
   }
 );
 
-function setExpanded(name: string, open: boolean) {
-  if (open) activeExpansion.value.add(name);
-  else activeExpansion.value.delete(name);
+function rowProps(skill: LibrarySkill, expansion: Set<string>) {
+  return {
+    skill,
+    enabledTargets: props.enabledTargets,
+    expanded: expansion.has(skill.name),
+    setExpanded(open: boolean) {
+      if (open) expansion.add(skill.name);
+      else expansion.delete(skill.name);
+    },
+  };
 }
 
 function clearSearch() {
@@ -153,6 +170,7 @@ function focusSearch() {
   search.value?.focus({ preventScroll: true });
 }
 defineExpose({
+  beginRefresh,
   resetFilters,
   focusSearch,
   focusClearFilters,
@@ -268,22 +286,16 @@ defineExpose({
         <slot
           v-for="skill in section.skills"
           :key="skill.name"
-          :skill="skill"
-          :enabled-targets="enabledTargets"
-          :expanded="expanded.has(skill.name)"
-          :set-expanded="setExpanded"
+          v-bind="rowProps(skill, expanded)"
         />
       </ul>
     </div>
     <ul v-if="affectedSkills" class="skill-list" aria-label="Skills">
-      <template v-for="skill in affectedSkills" :key="skill.name">
-        <slot
-          :skill="skill"
-          :enabled-targets="enabledTargets"
-          :expanded="expandedDuringInspection.has(skill.name)"
-          :set-expanded="setExpanded"
-        />
-      </template>
+      <slot
+        v-for="skill in affectedSkills"
+        :key="skill.name"
+        v-bind="rowProps(skill, expandedDuringInspection)"
+      />
     </ul>
     <!-- Keep Clear filters mounted during inspection for the same focus return as a row. -->
     <div

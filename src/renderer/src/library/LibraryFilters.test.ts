@@ -9,6 +9,7 @@ import {
   skillMarkdown,
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
+import { installLibraryPair } from "../testing/library-pair";
 import { installWithMixedDrift } from "../testing/mixed-drift";
 import {
   findDismissNotification,
@@ -37,13 +38,8 @@ function button(name: string) {
   return screen.getByRole("button", { name });
 }
 
-async function installPair() {
-  await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
-  await sandbox.installSkill("studio/presentations", slidesFiles, []);
-}
-
 async function warnAboutSlides() {
-  await installPair();
+  await installLibraryPair(sandbox);
   sandbox.github.publish("studio/presentations", {
     files: slidesFiles,
     private: true,
@@ -61,7 +57,7 @@ async function warnAboutSlides() {
 
 describe("Library filters", () => {
   it("filters immediately but announces once after each pause in typing, even for equal counts", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
     await waitForAnnouncer();
@@ -129,7 +125,7 @@ describe("Library filters", () => {
   });
 
   it("reads the latest result count after a confirmation delays speech", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
     await waitForAnnouncer();
@@ -269,7 +265,7 @@ describe("Library filters", () => {
   });
 
   it("leaves inspection on recovery even when a different Source fails", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const slides = "studio/presentations";
     sandbox.github.publish(slides, { files: slidesFiles, private: true });
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -303,7 +299,7 @@ describe("Library filters", () => {
   });
 
   it("keeps a recovered Skill out of an open inspection until the next warning is followed", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const slides = "studio/presentations";
     sandbox.github.publish(slides, { files: slidesFiles, private: true });
     sandbox.github.publish("acme/documents", {
@@ -395,7 +391,7 @@ describe("Library filters", () => {
   });
 
   it("discards an old refresh and restores the filtered Library after retrying a failed removal reload", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     sandbox.github.publish("studio/presentations", {
       files: slidesFiles,
       private: true,
@@ -495,7 +491,7 @@ describe("Library filters", () => {
   });
 
   it("echoes an unmatched managed Skill query as text and explains which fields are searched", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -517,7 +513,7 @@ describe("Library filters", () => {
     await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -546,7 +542,7 @@ describe("Library filters", () => {
   });
 
   it("offers keyboard recovery when filters alone hide all managed Skills", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -594,7 +590,7 @@ describe("Library filters", () => {
   });
 
   it("preserves Skill details across a filtered group collapse and clear", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -647,7 +643,7 @@ describe("Library filters", () => {
   });
 
   it("labels the search for managed Skills and matches collapsed rows by name, description or Source repository", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 

@@ -267,6 +267,7 @@ watch(state, (current, previous) => {
 });
 
 function readOverview(): Promise<LibraryOverview> {
+  managedList.value?.beginRefresh();
   return bridge.getLibraryOverview();
 }
 
@@ -379,12 +380,14 @@ function focusHeading() {
   else if (!pendingChoice.value) focusScreenHeading(heading.value);
 }
 
-// A Drift action can hand focus back to the row before the completion
-// notification has been measured. Use the updated scroll padding then.
+// Focus can return to a row or repository before the completion notification
+// has been measured. Reveal it again with the updated scroll padding.
 function revealRowFocus() {
   if (!visible) return;
   library.value
-    ?.querySelector(".managed-skill-row :focus-visible")
+    ?.querySelector(
+      ".managed-skill-row :focus-visible, .repository-group > h2 button:focus-visible"
+    )
     ?.scrollIntoView({ block: "nearest" });
 }
 
@@ -1080,7 +1083,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         <ManagedSkillRow
           :skill="skill"
           :expanded="expanded"
-          @update:expanded="setExpanded(skill.name, $event)"
+          @update:expanded="setExpanded"
           :checking="checking"
           :enabled-targets="enabledTargets"
           :busy="working"

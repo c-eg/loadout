@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { gate } from "../../../core/testing/gate";
 import {
   namedSkillFiles,
   pdfToolsFiles,
@@ -9,6 +10,7 @@ import {
   slidesFiles,
   skillMarkdown,
 } from "../../../core/testing/skill-fixtures";
+import { installLibraryPair } from "../testing/library-pair";
 import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
@@ -117,9 +119,42 @@ it("opens a collapsed destination for a new Skill and drops closed sections when
   expect(button("Collapse groups")).toBeVisible();
 });
 
+it("respects a repository collapsed while a new Skill is being discovered", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const user = userEvent.setup();
+  const engine = sandbox.launchEngine();
+  const captured = gate();
+  const response = gate();
+  let hold = false;
+  renderLoadout({
+    ...engine,
+    async getLibraryOverview() {
+      const overview = await engine.getLibraryOverview();
+      if (hold) {
+        captured.release();
+        await response.waiting;
+      }
+      return overview;
+    },
+  });
+  const toggle = await screen.findByRole("button", {
+    name: "acme/tools 1 Skill",
+  });
+  await sandbox.installSkill("acme/tools", slidesFiles, []);
+  hold = true;
+  await fireEvent.focus(window);
+  await captured.waiting;
+  await user.click(toggle);
+  response.release();
+  const group = await screen.findByRole("button", {
+    name: "acme/tools 2 Skills",
+  });
+  expect(group).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByRole("listitem")).toBeNull();
+});
+
 it("focuses the next collapsed repository after removing the last Skill in a group", async () => {
-  await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
-  await sandbox.installSkill("studio/presentations", slidesFiles, []);
+  await installLibraryPair(sandbox);
   const user = userEvent.setup();
   renderLoadout(sandbox.launchEngine());
   const next = await screen.findByRole("button", {

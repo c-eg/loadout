@@ -1315,6 +1315,38 @@ test("a single repository fits five collapsed Skills and an Unmanaged Skill, or 
   }
 });
 
+test("keeps the next repository heading above the removal notification at high zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  for (const name of ["alpha", "bravo", "charlie"]) {
+    github.publish(`repo/${name}`, { files: namedSkillFiles(name) });
+    await installSkill(page, `repo/${name}`, name);
+    await dismissNotifications(page);
+  }
+  await setPageZoom(app, page, 2);
+  const next = page.getByRole("button", { name: "repo/charlie 1 Skill" });
+  await next.press("Enter");
+  await page.getByRole("button", { name: "Expand bravo" }).press("Enter");
+  await page
+    .getByRole("button", { name: /Remove from Library.*bravo/ })
+    .press("Enter");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove from Library" })
+    .press("Enter");
+  const notice = page.getByRole("region", { name: "Notifications" });
+  await expect(notice).toBeVisible();
+  await expect(next).toBeFocused();
+  await waitForFontsAndFrame(page);
+  const heading = (await next.boundingBox())!;
+  expect(heading.y).toBeGreaterThanOrEqual(0);
+  expect(heading.y + heading.height).toBeLessThanOrEqual(
+    (await notice.boundingBox())!.y
+  );
+  await next.click({ trial: true, timeout: 2000 });
+  await expect(notice).toBeVisible();
+});
+
 test("keeps a collapsed Update reachable above notifications through failure and keyboard retry", async () => {
   const app = await launchNarrowWindowWithSkillSource();
   const page = await app.firstWindow();
