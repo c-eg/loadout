@@ -113,8 +113,12 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   expect(frequency).toHaveDisplayValue("Daily");
   const toggle = screen.getByRole("switch", { name: "Auto-apply updates" });
   expect(toggle).not.toBeChecked();
+  expect(screen.getByText("Current behaviour")).toBeVisible();
+  expect(
+    screen.getByText("Check daily and let me apply updates")
+  ).toBeVisible();
   expect(toggle).toHaveAccessibleDescription(
-    /automatically.*Library.*managed.*enabled Targets.*skip.*Modified/i
+    /^If enabled, Loadout automatically updates your Library and managed copies in enabled Targets\. It skips Modified copies/
   );
   const dark = await screen.findByRole("radio", { name: "Dark" });
   await waitForAnnouncer();
@@ -129,6 +133,9 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   }
   await user.click(toggle);
   await waitForSwitch("Auto-apply updates", "on");
+  expect(toggle).toHaveAccessibleDescription(
+    /^Loadout automatically updates your Library and managed copies in enabled Targets\. It skips Modified copies/
+  );
   expect(messages).toEqual([
     "Appearance saved. Dark.",
     "Update check frequency saved. Manual.",
@@ -146,23 +153,108 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   ).toBeChecked();
 });
 
-it("keeps auto-apply off if the setting can't be saved", async () => {
-  const user = userEvent.setup();
-  renderLoadout({
-    ...sandbox.launchEngine(),
-    async setUpdateSettings() {
-      throw new Error("Disk full.");
-    },
-  });
-  await user.click(screen.getByRole("button", { name: "Settings" }));
-  const toggle = await screen.findByRole("switch", {
-    name: "Auto-apply updates",
-  });
-  await user.click(toggle);
-  expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
-  expect(toggle).not.toBeChecked();
-  expect(toggle).toBeEnabled();
-});
+it.each([
+  [
+    "Manual",
+    "Check only when I ask and let me apply updates",
+    "When I check, apply eligible updates automatically",
+  ],
+  [
+    "Every 6 hours",
+    "Check every 6 hours and let me apply updates",
+    "Check every 6 hours and apply eligible updates automatically",
+  ],
+  [
+    "Daily",
+    "Check daily and let me apply updates",
+    "Check daily and apply eligible updates automatically",
+  ],
+])(
+  "explains %s Skill checks with both saved auto-apply choices after reload",
+  async (label, off, on) => {
+    const { user } = await openSettings();
+    const frequency = { name: "Update check frequency" };
+    const toggle = { name: "Auto-apply updates" };
+    const selector = await screen.findByRole("combobox", frequency);
+    if (label !== "Daily") await user.selectOptions(selector, label);
+    expect(await screen.findByText(off)).toBeVisible();
+
+    cleanup();
+    const reopened = await openSettings();
+    expect(await screen.findByRole("combobox", frequency)).toHaveDisplayValue(
+      label
+    );
+    expect(screen.getByText(off)).toBeVisible();
+    await reopened.user.click(screen.getByRole("switch", toggle));
+    expect(await screen.findByText(on)).toBeVisible();
+
+    cleanup();
+    await openSettings();
+    expect(await screen.findByRole("combobox", frequency)).toHaveDisplayValue(
+      label
+    );
+    expect(screen.getByRole("switch", toggle)).toBeChecked();
+    expect(screen.getByText(on)).toBeVisible();
+  }
+);
+
+it.each(["frequency", "auto-apply"])(
+  "keeps the saved Skill update behaviour while a %s save is pending or fails, then allows retry",
+  async (setting) => {
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const pending = gate();
+    let writable = false;
+    renderLoadout({
+      ...engine,
+      async setUpdateSettings(next) {
+        await pending.waiting;
+        if (!writable) throw new Error("Disk full.");
+        return engine.setUpdateSettings(next);
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    const frequency = await screen.findByRole("combobox", {
+      name: "Update check frequency",
+    });
+    const toggle = screen.getByRole("switch", { name: "Auto-apply updates" });
+    const control = setting === "frequency" ? frequency : toggle;
+    const change = () =>
+      setting === "frequency"
+        ? user.selectOptions(frequency, "Manual")
+        : user.click(toggle);
+    const expectSaved = () => {
+      expect(frequency).toHaveDisplayValue("Daily");
+      expect(toggle).not.toBeChecked();
+      expect(control).toHaveFocus();
+      expect(
+        screen.getByText("Check daily and let me apply updates")
+      ).toBeVisible();
+    };
+    await waitForAnnouncer();
+    const messages = observeAnnouncements();
+    await change();
+    expect(control).toHaveAttribute("aria-disabled", "true");
+    expectSaved();
+    pending.release();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
+    expectSaved();
+    expect(messages).toEqual([]);
+
+    writable = true;
+    await change();
+    expect(
+      await screen.findByText(
+        setting === "frequency"
+          ? "Check only when I ask and let me apply updates"
+          : "Check daily and apply eligible updates automatically"
+      )
+    ).toBeVisible();
+    expect(control).toHaveFocus();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(messages).toHaveLength(1);
+  }
+);
 
 describe("GitHub in Settings", () => {
   it("keeps request limits in optional help and closes it when signing in", async () => {

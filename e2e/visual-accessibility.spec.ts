@@ -318,6 +318,80 @@ test("icon buttons have 24px targets and keyboard focus fits inside the Skills l
   });
 });
 
+test("Skill update preferences wrap and keep keyboard focus in forced colours at 200% zoom", async () => {
+  await withCaptureSession(
+    {
+      width: 640,
+      height: 480,
+      zoom: 200,
+      theme: "light",
+      githubAccount: "signed-out",
+    },
+    async ({ page }) => {
+      await page.emulateMedia({
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      await openSettings(page);
+      const updates = page.getByRole("region", { name: "Skill updates" });
+      const frequency = updates.getByRole("combobox", {
+        name: "Update check frequency",
+      });
+      const toggle = updates.getByRole("switch", {
+        name: "Auto-apply updates",
+      });
+      await page.getByRole("radio", { name: "Light" }).press("Tab");
+      await expectTargetSize(frequency);
+      await expectFocusRing(frequency);
+      await page.keyboard.press("ArrowUp");
+      await expect(frequency).toHaveValue("6h");
+      await expectFocusRing(frequency);
+      await page.keyboard.press("Tab");
+      await expectTargetSize(toggle);
+      await expectFocusRing(toggle);
+      await expectSwitchContrast(toggle);
+      await page.keyboard.press("Space");
+      await expect(toggle).toBeChecked();
+      await expectFocusRing(toggle);
+      await expectSwitchContrast(toggle);
+      const help = updates.getByText(/skips Modified copies/);
+      const summary = updates.getByText(
+        "Check every 6 hours and apply eligible updates automatically"
+      );
+      const label = (await updates
+        .getByText("Current behaviour")
+        .boundingBox())!;
+      const value = (await summary.boundingBox())!;
+      expect(value.y).toBeGreaterThanOrEqual(label.y + label.height);
+      expect(value.x).toBeCloseTo(label.x, 0);
+      for (const text of [help, summary]) {
+        await expect(text).toBeVisible();
+        await expectContrast(text);
+        expect(
+          await text.evaluate(
+            (el) =>
+              el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)
+          )
+        ).toBeGreaterThan(1.5);
+      }
+      for (const element of [
+        page.getByRole("main"),
+        updates,
+        frequency.locator(".."),
+        toggle.locator(".."),
+        help,
+        summary,
+      ]) {
+        expect(
+          await element.evaluate((el) => el.scrollWidth - el.clientWidth)
+        ).toBeLessThanOrEqual(1);
+      }
+      await page.keyboard.press("Shift+Tab");
+      await expectFocusRing(frequency);
+    }
+  );
+});
+
 test("reduced motion stops switch and Add Skill disclosure transitions", async () => {
   await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
     await openSettings(page);
