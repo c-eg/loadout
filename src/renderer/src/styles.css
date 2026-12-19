@@ -1350,7 +1350,7 @@ h2 {
 .skill-choice-label:has(input[aria-disabled="true"]) {
   cursor: not-allowed;
 
-  &:where(:not(:focus-within)) {
+  &:not(:focus-within, .check-countdown) {
     opacity: 0.55;
   }
 }

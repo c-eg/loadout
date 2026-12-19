@@ -1003,6 +1003,8 @@ test("keeps the Skill name and Update action visible when zooming a narrow Libra
   await expect(name.locator("svg")).toHaveCSS("opacity", "1");
   await expect(name.locator("svg")).toBeInViewport({ ratio: 1 });
   const countdown = window.getByRole("button", { name: /^Check again at / });
+  await update.focus();
+  await expect(countdown).toHaveCSS("opacity", "1");
   for (const zoom of [1, 1.25, 1.5]) {
     await setPageZoom(app, window, zoom);
     await expect
