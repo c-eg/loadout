@@ -1557,6 +1557,16 @@ test("chooses a first Target by keyboard from a Library-only preview and install
   await press("Enter");
   await expect(page.getByRole("heading", { name: "Targets" })).toBeFocused();
   const toggle = page.getByRole("switch", { name: "Enable Claude Code" });
+  // A long sandbox home adds a path disclosure before the switch.
+  await waitForFontsAndFrame(page);
+  const full = page.getByRole("button", {
+    name: "Full path for Claude Code",
+    expanded: false,
+  });
+  if (await full.isVisible()) {
+    await press("Tab");
+    await expect(full).toBeFocused();
+  }
   await press("Tab");
   await expect(toggle).toBeFocused();
   await press("Space");
