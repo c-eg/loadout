@@ -174,10 +174,10 @@ test("first Skill choices stack below their explanations at 200% with visible ke
       await page.keyboard.press("Tab");
       await expectFocusRing(add);
       await expectContrast(add);
-      expect((await add.boundingBox())!.width).toBeCloseTo(
-        (await page.getByRole("region", { name: "pdf-tools" }).boundingBox())!
-          .width
-      );
+      const save = (await add.boundingBox())!;
+      const destination = (await choose.boundingBox())!;
+      expect(save.x).toBeCloseTo(destination.x);
+      expect(save.width).toBeCloseTo(destination.width);
     }
   );
 });

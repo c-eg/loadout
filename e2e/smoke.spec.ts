@@ -1486,6 +1486,134 @@ async function finishCooldown(app: ElectronApplication) {
   ).toBeEnabled();
 }
 
+test("chooses, skips and inspects competing folders by keyboard at 200% zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  const local = join(homeDir, ".claude", "skills", "pdf-tools");
+  await mkdir(local, { recursive: true });
+  await writeFile(join(local, "notes.md"), "Local notes");
+  github.publish("acme/collection", {
+    files: {
+      "beta/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+      "stable/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+      "stable/pdf-tools/reference/forms.md":
+        pdfToolsFiles["reference/forms.md"],
+      "slides/SKILL.md": slidesFiles["SKILL.md"],
+    },
+  });
+  await setTargetEnabled(page, "Claude Code", true);
+  await openLibrary(page);
+  await setPageZoom(app, page, 2);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(320);
+  await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" });
+  await page
+    .getByRole("button", { name: "Add your first Skill" })
+    .press("Enter");
+  const input = page.getByRole("textbox", { name: "GitHub repository" });
+  await expect(input).toBeFocused();
+  await page.keyboard.type("acme/collection");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Skills in acme/collection")).toBeFocused();
+  const folders = page.getByRole("radiogroup", { name: "pdf-tools" });
+  const beta = folders.getByRole("radio", { name: /^beta\// });
+  const stable = folders.getByRole("radio", { name: /^stable\// });
+  const skip = folders.getByRole("radio", { name: "Skip pdf-tools" });
+  const install = page.getByRole("button", { name: "Install Skill" });
+  await expect(install).toBeDisabled();
+  await page.keyboard.press("Tab");
+  await expect(beta).toBeFocused();
+  await expect(beta).not.toBeChecked();
+  await page.keyboard.press("Space");
+  await expect(beta).toBeChecked();
+  await page.keyboard.press("ArrowDown");
+  await expect(stable).toBeFocused();
+  await expect(stable).toBeChecked();
+  await expect(beta).not.toBeChecked();
+  const row = folders.getByRole("listitem", { name: "stable/pdf-tools" });
+  await expect(row).toHaveCSS("outline-style", "solid");
+  const main = page.getByRole("main");
+  const viewport = (await main.boundingBox())!;
+  const focused = (await row.boundingBox())!;
+  expect(focused.y - 4).toBeGreaterThanOrEqual(viewport.y);
+  expect(focused.y + focused.height + 4).toBeLessThanOrEqual(
+    viewport.y + viewport.height
+  );
+  const description = row.getByText("Fill in and merge PDF forms.");
+  const path = row.getByText("stable/pdf-tools", { exact: true });
+  const files = row.getByText("2 files");
+  await expect(files).toHaveAccessibleName("2 files in stable/pdf-tools");
+  expect((await description.boundingBox())!.y).toBeGreaterThan(
+    (await path.boundingBox())!.y
+  );
+  await page.keyboard.press("ArrowRight");
+  await expect(skip).toBeChecked();
+  await expect(install).toBeDisabled();
+  await page.keyboard.press("ArrowUp");
+  await expect(stable).toBeChecked();
+  await page.keyboard.press("Tab");
+  await expect(files).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row.getByText("reference/forms.md")).toBeInViewport({
+    ratio: 1,
+  });
+  const overflow = await main
+    .locator(":visible")
+    .evaluateAll((elements) =>
+      elements
+        .filter(
+          (el) =>
+            el.clientWidth &&
+            el.scrollWidth > el.clientWidth + 1 &&
+            !(el instanceof HTMLInputElement)
+        )
+        .map((el) => el.tagName)
+    );
+  expect(overflow).toEqual([]);
+  for (const control of await main
+    .locator("label:has(input), summary, button")
+    .filter({ visible: true })
+    .all()) {
+    const bounds = (await control.boundingBox())!;
+    expect(bounds.width).toBeGreaterThanOrEqual(24);
+    expect(bounds.height).toBeGreaterThanOrEqual(24);
+  }
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("checkbox", { name: "slides" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const target = page.getByRole("checkbox", { name: "Claude Code" });
+  await expect(target).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(install).toBeFocused();
+  const responses = gate();
+  github.pauseResponsesUntil(responses.waiting);
+  try {
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Installing…" })
+    ).toBeFocused();
+    await expect(stable).toBeDisabled();
+  } finally {
+    responses.release();
+  }
+  await expect(page.getByRole("alert")).toContainText(
+    "already has a folder named pdf-tools"
+  );
+  await expect(install).toBeFocused();
+  await expect(stable).toBeChecked();
+  await page.keyboard.press("Shift+Tab");
+  await expect(target).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  const add = page.getByRole("button", { name: "Add to Library" });
+  await expect(add).toBeFocused();
+  await expect(add).toHaveAccessibleDescription("1 Skill selected · 0 Targets");
+  await page.keyboard.press("Enter");
+  await expect(libraryRow(page, "pdf-tools")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  expect(await filesIn(local)).toEqual({ "notes.md": "Local notes" });
+});
+
 test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
   await sandbox.installClaudeCode();
   const skillContent = skillMarkdown(

@@ -456,12 +456,35 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Single Skill preview with no enabled Targets");
 
         await submitRepository(input, "acme/collection");
-        await expect(page.getByText(/choose at most one/)).toBeVisible();
+        const folders = page.getByRole("radiogroup", { name: "pdf-tools" });
+        await expect(folders).toHaveAccessibleDescription(
+          "Choose one folder or skip this Skill"
+        );
         await expect(
           page.getByRole("region", { name: "Folders Loadout can't install" })
         ).toContainText("broken");
-        await page.getByRole("checkbox", { name: /stable\/pdf-tools/ }).check();
-        await scan(page, "Skill picker with variants and rejected folders");
+        await expect(folders.getByRole("radio", { checked: true })).toHaveCount(
+          0
+        );
+        await scan(
+          page,
+          "Competing folders with no choice and a rejected folder"
+        );
+        const stable = folders.getByRole("radio", { name: /^stable\// });
+        await stable.press("Space");
+        await expect(stable).toBeChecked();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
+        await expect(
+          folders.getByText("SKILL.md").filter({ visible: true })
+        ).toBeVisible();
+        await scan(page, "Selected folder with expanded files");
+        await folders.getByRole("radio", { name: "Skip pdf-tools" }).check();
+        await page.getByRole("checkbox", { name: "slides" }).check();
+        await expect(
+          page.getByRole("button", { name: "Add to Library" })
+        ).toBeEnabled();
+        await scan(page, "Skipped folders and an independent Skill");
       }
     );
   });
