@@ -263,9 +263,9 @@ const openGitHub = useCodeActionToast(
             <h2 ref="gitHubHeading" id="github-heading">
               <OutlineIcon name="branch" /> GitHub
             </h2>
-            <strong v-if="state.kind === 'signed-in'">
-              Signed in as @{{ state.login }}
-            </strong>
+            <strong v-if="state.kind === 'signed-in'"
+              >Signed in as @{{ state.login }}</strong
+            >
             <span v-else-if="state.kind === 'pending'"
               >Waiting for GitHub approval…</span
             >
