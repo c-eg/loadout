@@ -18,6 +18,20 @@ _Avoid_: Scheduled update, queued update
 A manual or scheduled check of the **Managed Skills** in the **Library** for changes at their **Sources**.
 _Avoid_: Update check (when ambiguous), Library refresh
 
+### Window behaviour
+
+**Minimise to tray**:
+A Windows preference that lets Loadout leave the main taskbar when minimised and stay available from the system tray. Scheduled **Skill Update Checks** continue while the window is hidden.
+_Avoid_: Close to tray, quit
+
+**Close to tray**:
+A Windows preference that keeps Loadout running in the system tray when the user closes its window. It is independent of **Minimise to tray**.
+_Avoid_: Minimise to tray, quit
+
+**Start Loadout with Windows**:
+A preference that launches Loadout in the system tray at Windows sign-in without opening its main window. It works even when **Minimise to tray** and **Close to tray** are both off.
+_Avoid_: Start minimised, start at boot
+
 ### Profiles
 
 **Development profile**
