@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { useId } from "vue";
+import { computed, ref, useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetActionsMenu from "./TargetActionsMenu.vue";
+import TargetPath from "./TargetPath.vue";
 
 const props = defineProps<{
   title: string;
+  visible: boolean;
   targets: Target[];
   variant: "detected" | "undetected";
+  expandByDefault?: boolean;
   emptyMessage?: string;
   busy?: boolean;
 }>();
@@ -27,16 +30,48 @@ function onSwitchChange(target: Target, event: Event) {
 }
 
 const headingId = useId();
+const listId = useId();
 const notePrefix = useId();
+const enabledCount = computed(
+  () => props.targets.filter((target) => target.enabled).length
+);
+const pausedCount = computed(
+  () => props.targets.filter((target) => target.pause).length
+);
+const expansionChoice = ref<boolean>();
+const expanded = computed(
+  () =>
+    props.variant === "detected" ||
+    (expansionChoice.value ?? !!props.expandByDefault)
+);
 </script>
 
 <template>
   <section class="target-group" :aria-labelledby="headingId">
-    <h2 :id="headingId">{{ title }}</h2>
+    <h2 v-if="variant === 'detected'">
+      <span :id="headingId">{{ title }}</span>
+      · {{ enabledCount }} of {{ targets.length }} enabled
+    </h2>
+    <h2 v-else>
+      <button
+        class="target-group-toggle"
+        type="button"
+        :aria-expanded="expanded"
+        :aria-controls="listId"
+        @click="expansionChoice = !expanded"
+      >
+        <span :id="headingId">{{ title }}</span>
+        <span class="target-group-summary">
+          {{ targets.length }} not detected
+          <strong v-if="pausedCount"> · {{ pausedCount }} paused</strong>
+        </span>
+        <OutlineIcon name="chevron-right" class="disclosure-icon" />
+      </button>
+    </h2>
     <p v-if="targets.length === 0" class="target-group-empty">
       {{ emptyMessage }}
     </p>
-    <ul v-else class="target-list">
+    <ul v-else v-show="expanded" :id="listId" class="target-list">
       <li
         v-for="target in targets"
         :key="target.id"
@@ -45,14 +80,17 @@ const notePrefix = useId();
       >
         <div class="target-details">
           <span class="target-name">{{ target.name }}</span>
-          <code class="target-path" :title="target.skillsFolder">{{
-            target.skillsFolder
-          }}</code>
+          <TargetPath
+            :path="target.skillsFolder"
+            :target-name="target.name"
+            :visible="visible && expanded"
+          />
           <p
             v-if="target.sharedSkillsNote"
             :id="notePrefix + target.id"
             class="target-note"
           >
+            <strong>Shared folder</strong>
             {{ target.sharedSkillsNote }}
           </p>
           <p v-if="target.pause" class="target-pause-note">

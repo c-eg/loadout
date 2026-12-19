@@ -880,6 +880,45 @@ h2 {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-wrap: anywhere;
+}
+
+.target-group-toggle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  width: 100%;
+  padding: 15px 12px 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font:
+    600 0.93rem/1.5 system-ui,
+    sans-serif;
+  text-align: left;
+  scroll-margin-block: 4px;
+  cursor: pointer;
+}
+
+.target-group-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.target-group-toggle[aria-expanded="true"] .disclosure-icon {
+  transform: rotate(90deg);
+}
+
+.target-group-summary {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+.target-group-summary strong {
+  color: var(--warning-text);
 }
 
 .target-group-empty {
@@ -903,7 +942,7 @@ h2 {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px 16px;
-  padding: 10px 12px 10px 16px;
+  padding: 14px 12px 14px 16px;
 }
 
 .target-row + .target-row {
@@ -922,17 +961,69 @@ h2 {
 }
 
 .target-path {
-  overflow: hidden;
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+  font-family: var(--font-mono);
   font-size: 0.85rem;
   color: var(--text-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.target-path-measure {
+  position: absolute;
+  inset-inline: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.target-path-measure::before {
+  content: attr(data-path);
+}
+
+.target-path code {
+  min-width: 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.target-path button {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font: inherit;
+  font-family: system-ui, sans-serif;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  scroll-margin-block: 4px;
+  cursor: pointer;
+}
+
+@container (max-width: 440px) {
+  .target-path {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .target-details {
+    flex-basis: 100%;
+  }
 }
 
 .target-note {
   margin: 4px 0 0;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+.target-note strong {
+  margin-right: 4px;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .target-pause-note {

@@ -18,6 +18,7 @@ import {
   assertFullTargetPaths,
   installSkill,
   openTargets,
+  revealTargetPath,
   setTargetEnabled,
   signInWithGitHub,
   truncatedTargetPaths,
@@ -92,6 +93,7 @@ test("screenshot sessions give the current build its temporary profile and a wri
         name: "Claude Code",
         exact: true,
       });
+      await revealTargetPath(page, "Claude Code");
       await expect(row.getByText(skillsFolder, { exact: true })).toBeVisible();
       await expect(row.getByText("Paused")).toHaveCount(0);
 
@@ -216,10 +218,22 @@ test("measures which Target paths a long temp root cuts off", async () => {
           /Claude Code/
         );
 
+        await revealTargetPath(page, "Claude Code");
+        await assertFullTargetPaths(page);
+        await page
+          .getByRole("button", { name: "Short path for Claude Code" })
+          .press("Space");
+
         // Measured from layout, so the check passes once the paths fit.
         await page.addStyleTag({ content: ".target-path { font-size: 2px }" });
         expect(await truncatedTargetPaths(page)).toEqual([]);
         await assertFullTargetPaths(page);
+        await expect(
+          page.getByRole("button", { name: /path for Claude Code/ })
+        ).toHaveCount(0);
+        await expect(
+          page.getByText(skillsFolderIn(homeDir), { exact: true })
+        ).toBeFocused();
       }
     );
     expect(await readdir(outer)).toEqual([]);

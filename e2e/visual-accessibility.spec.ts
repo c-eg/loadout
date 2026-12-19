@@ -10,6 +10,7 @@ import {
   checkForUpdates,
   installSkill,
   openSettings,
+  openTargets,
   showScreen,
 } from "./loadout-ui";
 
@@ -350,6 +351,44 @@ test("only a collapsed last visible Skill row has rounded bottom corners on hove
     await page.getByRole("button", { name: "Show all Skills" }).click();
     await expectHoverCorners(first, "0px");
   });
+});
+
+test("Target disclosures keep their focus rings in forced colours at 200% zoom", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, zoom: 200, fakeGitHub: true },
+    async ({ page }) => {
+      await page.emulateMedia({
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      await openTargets(page);
+      const others = page.getByRole("button", {
+        name: /Other supported AI tools/,
+      });
+      const full = page.getByRole("button", {
+        name: "Full path for Claude Code",
+      });
+      const short = page.getByRole("button", {
+        name: "Short path for Claude Code",
+      });
+      await expect(full).toBeVisible();
+      await expect(others.locator("svg")).toHaveCSS(
+        "transition-duration",
+        "0s"
+      );
+      await expectTargetSize(others);
+      await expectContrast(others);
+      await others.press("Tab");
+      await expectFocusRing(full);
+      await expectTargetSize(full);
+      await expectContrast(full);
+      await page.keyboard.press("Space");
+      await expectFocusRing(short);
+      await expectTargetSize(short);
+      await page.keyboard.press("Shift+Tab");
+      await expectFocusRing(others);
+    }
+  );
 });
 
 test("icon buttons have 24px targets and keyboard focus fits inside the Skills list", async () => {
