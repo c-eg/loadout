@@ -1051,7 +1051,7 @@ describe("Library updates", () => {
         name: "Remove from Library",
       })
     );
-    await screen.findByText("Your Library is empty");
+    await screen.findByText("Get started with Skills");
     const messages = observeAnnouncements();
     await returnAfter(60_000);
     expect(
@@ -1134,7 +1134,7 @@ describe("Library updates", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Remove from Library" })
     );
-    await screen.findByText("Your Library is empty");
+    await screen.findByText("Get started with Skills");
     await expectToast("Update check finished.");
     expect(screen.queryByText("1 update available.")).toBeNull();
   });
@@ -1244,13 +1244,13 @@ describe("Library updates", () => {
     await findManagedSkillRow("pdf-tools");
     await engine.removeSkillFromLibrary("pdf-tools");
     await check(userEvent.setup());
-    expect(await screen.findByText("Your Library is empty")).toBeVisible();
+    expect(await screen.findByText("Get started with Skills")).toBeVisible();
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("disables Check for Updates when the Library is empty", async () => {
     renderLoadout(sandbox.launchEngine());
-    await screen.findByText("Your Library is empty");
+    await screen.findByText("Get started with Skills");
     expect(
       screen.getByRole("button", { name: "Check for Updates" })
     ).toBeDisabled();

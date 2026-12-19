@@ -20,7 +20,7 @@ function notificationRegion() {
 
 it("keeps the empty stack mounted without a landmark and distinguishes each severity by shape", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Your Library is empty");
+  await screen.findByText("Get started with Skills");
   expect(notificationRegion()).toBeNull();
   let stack: HTMLElement | undefined;
   const icons = new Set<string>();
@@ -49,7 +49,7 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
   const { notify } = renderLoadout(sandbox.launchEngine());
   const user = userEvent.setup();
   const add = await screen.findByRole("button", {
-    name: "Add your first Skill",
+    name: "Add to Library",
   });
   add.focus();
   const run = vi.fn<() => void>();
@@ -82,7 +82,7 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
 it("keeps focus in a replacement without an action and expires it after focus leaves", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   const add = await screen.findByRole("button", {
-    name: "Add your first Skill",
+    name: "Add to Library",
   });
   vi.useFakeTimers();
   add.focus();
@@ -107,7 +107,7 @@ it("keeps focus in a replacement without an action and expires it after focus le
 
 it("announces an identical repeat without moving focus or adding another toast", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Your Library is empty");
+  await screen.findByText("Get started with Skills");
   const notice = { id: "sync", kind: "success", message: "Synced" } as const;
   notify(notice);
   const region = within(
@@ -133,7 +133,7 @@ it("announces an identical repeat without moving focus or adding another toast",
 
 it("only counts displayed time, pausing while hovered, focused or hidden", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Your Library is empty");
+  await screen.findByText("Get started with Skills");
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   for (const kind of ["warning", "error", "success", "info"] as const) {
@@ -234,7 +234,7 @@ it("presents and announces only the latest deferred status and error once after 
 it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   const add = await screen.findByRole("button", {
-    name: "Add your first Skill",
+    name: "Add to Library",
   });
   for (const id of ["A", "B", "C", "D"])
     notify({ id, kind: "warning", message: id });

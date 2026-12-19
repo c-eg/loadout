@@ -171,7 +171,7 @@ it("holds focus through a failed Find Skill, then moves to the preview on retry"
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   renderLoadout({ ...engine, previewSource: preview });
   await user.click(
-    await screen.findByRole("button", { name: "Add your first Skill" })
+    await screen.findByRole("button", { name: "Add to Library" })
   );
   const input = screen.getByRole("textbox", { name: "GitHub repository" });
   await user.type(input, "acme/pdf-tools");
@@ -241,7 +241,7 @@ it("returns to the Add Skill button on cancel in empty and populated Libraries",
     await user.click(button("Cancel"));
     expect(button(name)).toHaveFocus();
   }
-  await cancel("Add your first Skill");
+  await cancel("Add to Library");
   unmount();
   await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
   renderLoadout(engine);

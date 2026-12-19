@@ -93,6 +93,12 @@ const announceSwitch = useAnnouncement();
 const checkLabel = "Check for Updates";
 const state = shallowRef<LibraryScreenState>({ view: "loading" });
 const adding = computed(() => state.value.view === "adding");
+const gettingStarted = computed(
+  () =>
+    state.value.view === "loaded" &&
+    !state.value.overview.skills.length &&
+    !state.value.overview.enabledTargets.length
+);
 const heading = useTemplateRef("heading");
 const library = useTemplateRef("library");
 const addSkillFlow = useTemplateRef("addSkillFlow");
@@ -849,12 +855,13 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       ref="addSkillFlow"
       @added="onSkillsAdded"
       @cancel="cancelAdding"
+      @show-targets="emit('showTargets')"
     />
     <template v-else>
       <header class="screen-header">
         <div>
           <h1 ref="heading">Library</h1>
-          <p class="screen-intro">
+          <p v-if="!gettingStarted" class="screen-intro">
             Skills Loadout manages for you, and the Targets each one is active
             in.
           </p>
@@ -973,7 +980,50 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       </template>
     </template>
     <section
-      v-if="state.view === 'loaded' && state.overview.skills.length === 0"
+      v-if="gettingStarted"
+      class="library-start"
+      aria-labelledby="library-start-heading"
+    >
+      <h2 id="library-start-heading">
+        <OutlineIcon name="library" />
+        Get started with Skills
+      </h2>
+      <div class="skill-destination">
+        <div>
+          <h3>Use Skills in an AI tool</h3>
+          <p id="use-skills">
+            Enable a Target to install Skills from GitHub in an AI tool.
+          </p>
+        </div>
+        <button
+          type="button"
+          class="primary-button"
+          aria-describedby="use-skills"
+          @click="emit('showTargets')"
+        >
+          Choose Targets
+        </button>
+      </div>
+      <div class="skill-destination">
+        <div>
+          <h3>Save a Skill for later</h3>
+          <p id="save-skill">
+            Save a Skill from GitHub now and choose where to use it later.
+          </p>
+        </div>
+        <button
+          ref="addButton"
+          type="button"
+          class="secondary-button"
+          aria-describedby="save-skill"
+          @click="startAdding"
+        >
+          Add to Library
+        </button>
+      </div>
+    </section>
+    <section
+      v-else-if="state.view === 'loaded' && state.overview.skills.length === 0"
       class="library-empty"
       aria-labelledby="empty-library-heading"
     >
@@ -990,12 +1040,6 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         <OutlineIcon name="add" />
         Add your first Skill
       </button>
-      <p v-if="!state.overview.enabledTargets.length">
-        <button type="button" @click="emit('showTargets')">
-          Enable a Target
-        </button>
-        to use Skills in your AI tools.
-      </p>
     </section>
     <!-- A failed reload hides the list until retry. Keep its filters and open rows. -->
     <KeepAlive v-else>

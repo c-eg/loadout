@@ -262,17 +262,17 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   const window = await app.firstWindow();
   await expectBrand(app, window);
 
-  const add = window.getByRole("button", { name: "Add your first Skill" });
-  // The banner mounts before the first Library read makes Add Skill available.
-  await add.waitFor();
+  const choose = window.getByRole("button", { name: "Choose Targets" });
+  // The banner mounts before the first Library read makes Choose Targets available.
+  await choose.waitFor();
   await window.emulateMedia({ colorScheme: "light" });
-  await expect(add).toHaveCSS("background-color", "rgb(37, 99, 235)");
-  await expect(add).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(choose).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(choose).toHaveCSS("color", "rgb(255, 255, 255)");
   await window.emulateMedia({ colorScheme: "dark" });
-  await expect(add).toHaveCSS("background-color", "rgb(96, 165, 250)");
-  await expect(add).toHaveCSS("color", "rgb(12, 18, 34)");
-  await add.hover();
-  await expect(add).toHaveCSS("background-color", "rgb(125, 183, 255)");
+  await expect(choose).toHaveCSS("background-color", "rgb(96, 165, 250)");
+  await expect(choose).toHaveCSS("color", "rgb(12, 18, 34)");
+  await choose.hover();
+  await expect(choose).toHaveCSS("background-color", "rgb(125, 183, 255)");
 });
 
 test("pins Loadout's own top bar above scrolling content in place of the system title bar and menu bar", async () => {
@@ -298,7 +298,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
 
   await openLibrary(window);
   const source = window.getByRole("textbox", { name: "GitHub repository" });
-  await window.getByRole("button", { name: "Add your first Skill" }).click();
+  await window.getByRole("button", { name: "Add to Library" }).click();
   await expect(window).toHaveTitle("Add Skill — Loadout");
   await source.fill("acme/pdf-tools");
   await source.press("ControlOrMeta+A");
@@ -1322,6 +1322,81 @@ test("opens the main window and lists Targets detected by the Core Engine over I
   });
   await expect(detected.getByText("Claude Code")).toBeVisible();
   await expect(detected.getByText(skillsFolder)).toBeVisible();
+});
+
+test("chooses a first Target by keyboard from a Library-only preview and installs only on confirmation", async () => {
+  await sandbox.installClaudeCode();
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  const page = await (await launchLoadout()).firstWindow();
+  const press = (key: string) => page.keyboard.press(key);
+  const choose = page.getByRole("button", { name: "Choose Targets" });
+  const add = page.getByRole("button", { name: "Add to Library" });
+  await expect(choose).toBeVisible();
+  await press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Skip to main content" })
+  ).toBeFocused();
+  await press("Enter");
+  await press("Tab");
+  await expect(choose).toBeFocused();
+  await press("Tab");
+  await expect(add).toBeFocused();
+  await press("Enter");
+  const source = page.getByRole("textbox", { name: "GitHub repository" });
+  await expect(source).toBeFocused();
+  await page.keyboard.type("acme/pdf-tools");
+  const pending = gate();
+  github.pauseResponsesUntil(pending.waiting);
+  try {
+    await press("Enter");
+    await expect(source).toBeDisabled();
+    await expect(source).toBeFocused();
+  } finally {
+    pending.release();
+  }
+  await expect(page.getByRole("heading", { name: "pdf-tools" })).toBeFocused();
+  await press("Tab");
+  await expect(choose).toBeFocused();
+  await expect(add).toHaveAccessibleDescription(
+    /won’t be installed in an AI tool/
+  );
+  await press("Enter");
+  await expect(page.getByRole("heading", { name: "Targets" })).toBeFocused();
+  const toggle = page.getByRole("switch", { name: "Enable Claude Code" });
+  // A long sandbox home adds a path disclosure before the switch.
+  await waitForFontsAndFrame(page);
+  const full = page.getByRole("button", {
+    name: "Full path for Claude Code",
+    expanded: false,
+  });
+  if (await full.isVisible()) {
+    await press("Tab");
+    await expect(full).toBeFocused();
+  }
+  await press("Tab");
+  await expect(toggle).toBeFocused();
+  await press("Space");
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeFocused();
+  await page
+    .getByRole("button", { name: "Library", exact: true })
+    .press("Enter");
+  await expect(source).toHaveValue("acme/pdf-tools");
+  const target = page.getByRole("checkbox", { name: "Claude Code" });
+  await expect(target).toBeVisible();
+  await expect(target).not.toBeChecked();
+  await expect(add).toBeEnabled();
+  await add.press("Shift+Tab");
+  await expect(target).toBeFocused();
+  await press("Space");
+  await press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Install Skill" })
+  ).toBeFocused();
+  await press("Enter");
+  await expect(libraryRow(page, "pdf-tools")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
+  await page.getByRole("button", { name: "Add Skill" }).click({ trial: true });
 });
 
 test("adds a Skill to the Library when no Targets are enabled", async () => {
