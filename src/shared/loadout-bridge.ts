@@ -9,6 +9,8 @@ import type { DesktopPlatform } from "./window-chrome";
 export type * from "../core/api";
 
 export const scheduledCheckFinished = "loadout:scheduled-check-finished";
+export const installProgressChannel = (id: string) =>
+  `loadout:install-progress:${id}`;
 export type ScheduledCheckResult =
   CompletedUpdateCheck | { kind: "error"; message: string };
 

@@ -9,6 +9,7 @@ import { pdfToolsFiles } from "../core/testing/skill-fixtures";
 import {
   loadoutBridgeChannels,
   scheduledCheckFinished,
+  type InstallProgress,
   type LoadoutBridge,
   type LoadoutOperations,
   type ScheduledCheckResult,
@@ -21,10 +22,10 @@ type Listener = (
   ...args: unknown[]
 ) => Promise<unknown>;
 
-type CheckListener = (event: unknown, result: ScheduledCheckResult) => void;
+type EventListener = (event: unknown, result: unknown) => void;
 const preload = vi.hoisted(() => ({
   bridge: undefined as LoadoutBridge | undefined,
-  events: new Map<string, CheckListener>(),
+  events: new Map<string, EventListener>(),
   invoke: undefined as
     ((channel: string, ...args: unknown[]) => Promise<unknown>) | undefined,
 }));
@@ -37,10 +38,10 @@ vi.mock("electron", () => ({
     },
   },
   ipcRenderer: {
-    on(channel: string, listener: CheckListener) {
+    on(channel: string, listener: EventListener) {
       preload.events.set(channel, listener);
     },
-    off(channel: string, listener: CheckListener) {
+    off(channel: string, listener: EventListener) {
       if (preload.events.get(channel) === listener)
         preload.events.delete(channel);
     },
@@ -77,10 +78,16 @@ function echoingEngine() {
 }
 
 function openWindow(bridge: LoadoutOperations) {
-  const mainFrame = { url: rendererUrl };
+  const mainFrame = {
+    url: rendererUrl,
+    send(channel: string, value: unknown) {
+      preload.events.get(channel)?.({ sender: "main" }, value);
+    },
+  };
   const listeners = new Map<string, Listener>();
   const contents = {
     mainFrame,
+    isDestroyed: () => false,
     ipc: {
       handle(channel: string, listener: Listener) {
         listeners.set(channel, listener);
@@ -95,7 +102,7 @@ function openWindow(bridge: LoadoutOperations) {
   function send(channel: string, senderFrame: unknown, ...args: unknown[]) {
     const listener = listeners.get(channel);
     if (!listener) throw new Error(`Nothing handles ${channel}.`);
-    return listener({ senderFrame }, ...args);
+    return listener({ senderFrame }, ...structuredClone(args));
   }
   preload.invoke = (channel, ...args) => send(channel, mainFrame, ...args);
   return { mainFrame, channels: [...listeners.keys()], send };
@@ -108,6 +115,52 @@ function rendererBridge(): LoadoutBridge {
 
 describe("Loadout bridge over IPC", () => {
   const sandbox = useCoreSandbox();
+
+  it("finishes installing when the frame stops accepting progress", async () => {
+    sandbox.github.publish("acme/tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { source } = await previewOnlySkill(engine, "acme/tools");
+    const { mainFrame } = openWindow({ ...echoingEngine(), ...engine });
+    mainFrame.send = () => {
+      throw new Error("Frame disposed");
+    };
+    const installed = await rendererBridge().installSkills(
+      [{ source, targetIds: [] }],
+      () => {}
+    );
+    expect(installed.map((s) => s.name)).toEqual(["pdf-tools"]);
+    expect(preload.events.size).toBe(0);
+  });
+
+  it("forwards install progress only to the requesting call and cleans up after failure", async () => {
+    sandbox.github.publish("acme/tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { source } = await previewOnlySkill(engine, "acme/tools");
+    openWindow({ ...echoingEngine(), ...engine });
+    const renderer = rendererBridge();
+    const progress: InstallProgress[] = [];
+    const failed: InstallProgress[] = [];
+    const install = renderer.installSkills(
+      [{ source, targetIds: [] }],
+      (step) => progress.push(step)
+    );
+    const missing = renderer.installSkills(
+      [{ source: { ...source, treeSha: "missing" }, targetIds: [] }],
+      (step) => failed.push(step)
+    );
+    await expect(missing).rejects.toThrow("couldn't find the files");
+    await install;
+    expect(progress).toEqual([
+      { kind: "downloading", skillIndex: 0, downloadedFiles: 0 },
+      { kind: "downloading", skillIndex: 0, downloadedFiles: 1 },
+      { kind: "downloading", skillIndex: 0, downloadedFiles: 2 },
+      { kind: "placing" },
+    ]);
+    expect(failed).toEqual([
+      { kind: "downloading", skillIndex: 0, downloadedFiles: 0 },
+    ]);
+    expect(preload.events.size).toBe(0);
+  });
 
   it("reads the whole Library on either side of a queued Target change", async () => {
     await sandbox.enableTargets("cursor");
@@ -252,9 +305,10 @@ describe("Loadout bridge over IPC", () => {
     );
     for (const method of bridgeMethods) {
       const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;
-      await expect(call("first", 2)).resolves.toEqual({
+      const args = method === "installSkills" ? ["first"] : ["first", 2];
+      await expect(call(...args)).resolves.toEqual({
         method,
-        args: ["first", 2],
+        args,
       });
     }
   });

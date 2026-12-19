@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, Menu, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, Menu, shell } from "electron";
 import {
   createCoreEngine,
   createGitHubConnection,
@@ -150,6 +150,19 @@ function createMainWindow(
   }
   const contents = window.webContents;
   const rendererUrl = rendererLocation();
+  contents.on("will-prevent-unload", (event) => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: "warning",
+      buttons: ["Keep open", "Leave anyway"],
+      defaultId: 0,
+      cancelId: 0,
+      message: "Skill installations are still in progress",
+      detail:
+        "Closing or reloading this window discards queued installs and may interrupt the current one.",
+    });
+    // In Electron, cancelling this event allows the unload to proceed.
+    if (choice === 1) event.preventDefault();
+  });
   contents.setWindowOpenHandler(() => ({ action: "deny" }));
   contents.on("will-frame-navigate", (event) => event.preventDefault());
   contents.on("will-redirect", (event) => event.preventDefault());

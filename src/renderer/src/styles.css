@@ -2944,6 +2944,129 @@ h2 {
   font-weight: 600;
 }
 
+.background-install {
+  position: absolute;
+  right: var(--top-bar-end);
+  font-weight: 550;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  max-width: min(225px, calc(100cqw - 465px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container top-bar (width < 650px) {
+  .background-install {
+    display: none;
+  }
+}
+.install-rail {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  pointer-events: none;
+}
+.install-rail::-webkit-progress-bar {
+  background: var(--accent-soft);
+}
+.install-rail::-webkit-progress-value {
+  background: var(--accent);
+}
+.install-progress {
+  flex: 1 1 210px;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  font-size: 0.9rem;
+}
+
+.install-progress .icon {
+  color: var(--accent);
+}
+
+.pending-skill .error-message {
+  margin: 0 12px 12px;
+  overflow-wrap: anywhere;
+}
+.pending-skill .skill-header,
+.pending-skill .skill-disclosure {
+  cursor: default;
+}
+.pending-skill .skill-header:hover {
+  background: transparent;
+}
+.pending-skill .skill-coverage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pending-skill[data-state="downloading"]
+  :is(.skill-disclosure, .skill-coverage) {
+  color: var(--accent-text);
+}
+.pending-skill progress {
+  height: 12px;
+  width: clamp(60px, 15vw, 150px);
+  max-width: 100%;
+  accent-color: var(--accent);
+}
+.pending-skill b {
+  min-width: 4ch;
+  text-align: right;
+}
+.pending-skill[data-state="downloaded"]
+  :is(.skill-disclosure, .skill-coverage) {
+  color: light-dark(#08754f, #68dbaf);
+}
+.pending-skill[data-state="failed"] :is(.skill-disclosure, .skill-coverage) {
+  color: var(--danger-text);
+}
+@media (max-width: 480px) {
+  .pending-skill .skill-coverage {
+    gap: 4px;
+  }
+  .pending-skill progress {
+    width: 60px;
+  }
+}
+@media (max-width: 240px) {
+  .pending-skill .skill-header {
+    padding: 1px 5px;
+    min-height: 40px;
+    align-content: center;
+    gap: 0;
+    scroll-margin-block: 6px;
+  }
+  .pending-skill .skill-disclosure,
+  .pending-skill .skill-coverage > span {
+    display: none;
+  }
+  .pending-skill .skill-header .skill-name {
+    min-height: 0;
+    max-width: 100%;
+    font-size: 0.86rem;
+    line-height: 1.25;
+  }
+  .pending-skill .skill-coverage {
+    width: 100%;
+    font-size: 0.8rem;
+  }
+  .pending-skill progress {
+    flex: 1;
+    min-width: 0;
+  }
+  .pending-skill {
+    scroll-margin-block: 6px;
+  }
+}
 .dialog::backdrop {
   -webkit-app-region: no-drag;
   background: rgb(0 0 0 / 45%);

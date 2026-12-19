@@ -195,7 +195,7 @@ it("holds focus through a failed Find Skill, then moves to the preview on retry"
   ).toHaveFocus();
 });
 
-it("freezes the picker during install and hands focus to the Library", async () => {
+it("hands focus from the picker to the incoming Skill and then the installed row", async () => {
   const user = userEvent.setup();
   await sandbox.enableTargets("cursor");
   sandbox.github.publish("acme/tools", {
@@ -205,9 +205,14 @@ it("freezes the picker during install and hands focus to the Library", async () 
     },
   });
   const pending = gate();
+  const preflight = gate();
   const engine = sandbox.launchEngine();
   renderLoadout({
     ...engine,
+    async findUnmanagedCollisions(names, targets) {
+      await preflight.waiting;
+      return engine.findUnmanagedCollisions(names, targets);
+    },
     async installSkills(requests) {
       await pending.waiting;
       return engine.installSkills(requests);
@@ -231,9 +236,15 @@ it("freezes the picker during install and hands focus to the Library", async () 
     await user.click(choice);
     expect(choice).toBeChecked();
   }
+  preflight.release();
+  expect(
+    await screen.findByRole("listitem", { name: "Installing pdf-tools" })
+  ).toHaveFocus();
+  expect(button("Add Skill")).toBeEnabled();
   pending.release();
-  await screen.findByRole("searchbox");
-  expect(screen.getByRole("heading", { name: "Library" })).toHaveFocus();
+  expect(
+    await screen.findByRole("button", { name: "Expand pdf-tools" })
+  ).toHaveFocus();
 });
 
 it("returns to the Add Skill button on cancel in empty and populated Libraries", async () => {
@@ -367,7 +378,8 @@ it("leaves focus in Settings when a delayed installation completes", async () =>
   const engine = sandbox.launchEngine();
   renderLoadout({
     ...engine,
-    async installSkills(requests) {
+    async installSkills(requests, onProgress) {
+      onProgress?.({ kind: "downloading", skillIndex: 0, downloadedFiles: 1 });
       await pending.waiting;
       return engine.installSkills(requests);
     },
@@ -380,8 +392,12 @@ it("leaves focus in Settings when a delayed installation completes", async () =>
     name: "Update check frequency",
   });
   frequency.focus();
+  expect(
+    await screen.findByRole("progressbar", { name: "Installing pdf-tools" })
+  ).toHaveAttribute("value", "1");
   pending.release();
-  await waitFor(() => expect(install).not.toBeInTheDocument());
+  await screen.findByText("Added pdf-tools to your Library.");
+  expect(screen.queryByRole("progressbar")).toBeNull();
   expect(frequency).toHaveFocus();
 });
 

@@ -413,7 +413,7 @@ describe("Add Skill", () => {
     expect(repository).not.toHaveAttribute("aria-describedby");
   });
 
-  it("keeps the preview open when installation fails so the user can deselect a conflicting Target and retry", async () => {
+  it("reopens the preview after a background failure so the user can deselect a conflicting Target and retry", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "notes.md": "my notes, not a Skill",
@@ -430,6 +430,7 @@ describe("Add Skill", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't install pdf-tools: Cursor already has a folder named pdf-tools"
     );
+    await user.click(screen.getByRole("button", { name: "Review pdf-tools" }));
     const repository = screen.getByRole("textbox", {
       name: "GitHub repository",
     });
@@ -452,7 +453,16 @@ describe("Add Skill", () => {
     });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
+    const engine = sandbox.launchEngine();
+    const saving = gate();
+    renderLoadout({
+      ...engine,
+      async installSkills(requests, onProgress) {
+        onProgress?.({ kind: "placing" });
+        await saving.waiting;
+        return engine.installSkills(requests);
+      },
+    });
     await findSkill(user, "acme/pdf-tools");
 
     await user.click(
@@ -461,10 +471,17 @@ describe("Add Skill", () => {
     const prompt = await screen.findByRole("alertdialog", {
       name: "Cursor already has an Unmanaged Skill named pdf-tools",
     });
+    expect(screen.queryByRole("progressbar")).toBeNull();
     await user.click(
       within(prompt).getByRole("button", { name: "Skip that Target" })
     );
 
+    expect(
+      within(screen.getByRole("main")).getByText(
+        "Saving to Library and Claude Code…"
+      )
+    ).toBeVisible();
+    saving.release();
     expect(await findActiveTargets("pdf-tools")).toEqual(["Claude Code"]);
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
     expect(
@@ -621,6 +638,277 @@ async function selectBothWithCursorCollisions() {
 }
 
 describe("Add Skill from a multi-skill Source", () => {
+  it("preserves failed installs through review and filters until explicitly dismissed", async () => {
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const user = userEvent.setup();
+    const download = gate();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async installSkills() {
+        await download.waiting;
+        throw new Error("Connection lost");
+      },
+    });
+    await findSkill(user, "acme/skills");
+    await user.click(await screen.findByRole("button", { name: "Select all" }));
+    await user.click(screen.getByRole("button", { name: "Add to Library" }));
+    await screen.findByRole("listitem", { name: "Installing release-notes" });
+    download.release();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Connection lost"
+    );
+    await user.type(screen.getByRole("searchbox"), "release-notes");
+    expect(screen.getByText(/Connection lost/)).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Review release-notes" })
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Connection lost");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText(/Connection lost/)).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: /Dismiss failed install/ })
+    );
+    expect(screen.queryByText(/Connection lost/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Library" })).toHaveFocus();
+  });
+
+  it("skips reserved Skills in Select all and blocks a second single-Skill install", async () => {
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    sandbox.github.publish("acme/skills", {
+      files: {
+        ...acmeSkillsFiles,
+        "skills/slides/SKILL.md": slidesFiles["SKILL.md"],
+      },
+    });
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const first = gate();
+    renderLoadout({
+      ...engine,
+      async installSkills(requests) {
+        await first.waiting;
+        return engine.installSkills(requests);
+      },
+    });
+    try {
+      await findSkill(user, "acme/pdf-tools");
+      await user.click(
+        await screen.findByRole("button", { name: "Add to Library" })
+      );
+      await findSkill(user, "acme/pdf-tools");
+      expect(
+        await screen.findByText(/already queued or installing/i)
+      ).toBeVisible();
+      expect(
+        screen.queryByRole("button", { name: "Add to Library" })
+      ).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await findSkill(user, "acme/skills");
+      await user.click(
+        await screen.findByRole("button", { name: "Select all" })
+      );
+      const reserved = screen.getByRole("checkbox", { name: "pdf-tools" });
+      expect(reserved).toBeDisabled();
+      expect(reserved).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "slides" })).toBeChecked();
+      expect(
+        screen.getByRole("checkbox", { name: "release-notes" })
+      ).toBeChecked();
+    } finally {
+      first.release();
+    }
+    await expectToast("Added pdf-tools to your Library.");
+  });
+
+  it("reports a failed install without interrupting a new repository", async () => {
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    const user = userEvent.setup();
+    const first = gate();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async installSkills() {
+        await first.waiting;
+        throw new Error("Connection interrupted");
+      },
+    });
+    await findSkill(user, "acme/slides");
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    await user.click(await screen.findByRole("button", { name: "Add Skill" }));
+    const draft = screen.getByRole("textbox", { name: "GitHub repository" });
+    await user.type(draft, "acme/docs");
+    first.release();
+    expect(
+      await within(
+        await screen.findByRole("region", { name: "Notifications" })
+      ).findByText("Loadout couldn't install slides: Connection interrupted")
+    ).toBeVisible();
+    expect(draft).toHaveFocus();
+    expect(draft).toHaveValue("acme/docs");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Review slides" }));
+    expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+    expect(
+      screen.getByRole("textbox", { name: "GitHub repository" })
+    ).toHaveValue("acme/slides");
+  });
+
+  it("replaces a pending Skill while a different removal confirmation stays open", async () => {
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const pending = gate();
+    renderLoadout({
+      ...engine,
+      async installSkills(requests) {
+        await pending.waiting;
+        return engine.installSkills(requests);
+      },
+    });
+    await findSkill(user, "acme/pdf-tools");
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    await expandManagedSkillRow("slides");
+    await user.click(
+      screen.getByRole("button", { name: "Remove from Library — slides" })
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    pending.release();
+    await screen.findByRole("listitem", { name: "pdf-tools", hidden: true });
+    expect(dialog).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
+  });
+
+  it("keeps a failed row in place when the next repository succeeds", async () => {
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const first = gate();
+    renderLoadout({
+      ...engine,
+      async installSkills(requests) {
+        if (requests[0]!.source.repository === "acme/slides") {
+          await first.waiting;
+          throw new Error("Unavailable");
+        }
+        return engine.installSkills(requests);
+      },
+    });
+    for (const source of ["acme/slides", "acme/pdf-tools"]) {
+      await findSkill(user, source);
+      await user.click(
+        await screen.findByRole("button", { name: "Add to Library" })
+      );
+    }
+    expect(await screen.findByText("Queued")).toBeVisible();
+    expect(
+      screen.getByRole("listitem", { name: "Installing pdf-tools" })
+    ).toHaveAccessibleDescription("Queued");
+    first.release();
+    const installed = await findManagedSkillRow("pdf-tools");
+    const rows = screen.getAllByRole("listitem");
+    expect(rows[0]).toHaveAccessibleName("Failed to install slides");
+    expect(rows[1]).toBe(installed);
+    expect(screen.getByRole("button", { name: "Review slides" })).toBeEnabled();
+  });
+
+  it("queues another repository and keeps a later draft intact as downloads finish", async () => {
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const first = gate();
+    renderLoadout({
+      ...engine,
+      async installSkills(requests, onProgress) {
+        if (requests[0]!.source.repository === "acme/slides")
+          await first.waiting;
+        return engine.installSkills(requests, onProgress);
+      },
+    });
+    await findSkill(user, "acme/slides");
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    await findSkill(user, "acme/pdf-tools");
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    expect(await screen.findByText("Queued")).toBeVisible();
+    const group = screen.getByRole("button", { name: "acme/slides 1 Skill" });
+    await user.click(group);
+    await user.click(screen.getByRole("button", { name: "Add Skill" }));
+    const draft = screen.getByRole("textbox", { name: "GitHub repository" });
+    await user.type(draft, "acme/docs");
+    first.release();
+    await expectToast("Added pdf-tools to your Library.");
+    expect(draft).toHaveFocus();
+    expect(draft).toHaveValue("acme/docs");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    await user.click(group);
+    await findManagedSkillRow("slides");
+    await findManagedSkillRow("pdf-tools");
+  });
+
+  it("shows file progress in Library rows while another repository can be added", async () => {
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const engine = sandbox.launchEngine();
+    const user = userEvent.setup();
+    const checking = gate();
+    const downloading = gate();
+    const saving = gate();
+    renderLoadout({
+      ...engine,
+      async findUnmanagedCollisions(names, targets) {
+        await checking.waiting;
+        return engine.findUnmanagedCollisions(names, targets);
+      },
+      async installSkills(requests, onProgress) {
+        onProgress?.({
+          kind: "downloading",
+          skillIndex: 1,
+          downloadedFiles: 3,
+        });
+        await downloading.waiting;
+        onProgress?.({ kind: "placing" });
+        await saving.waiting;
+        return engine.installSkills(requests);
+      },
+    });
+    await findSkill(user, "acme/skills");
+    const main = within(screen.getByRole("main"));
+    await user.click(await main.findByRole("checkbox", { name: "pdf-tools" }));
+    await user.click(main.getByRole("checkbox", { name: "release-notes" }));
+    const install = main.getByRole("button", { name: "Add to Library" });
+    await user.click(install);
+    expect(main.getByText("Preparing installation…")).toBeVisible();
+    checking.release();
+    const bar = await main.findByRole("progressbar", {
+      name: "Files downloaded for release-notes",
+    });
+    expect(bar).toHaveAttribute("max", "2");
+    expect(bar).toHaveAttribute("value", "1");
+    expect(main.getByText("Downloaded")).toBeVisible();
+    expect(main.getByText("50%")).toBeVisible();
+    expect(main.getByRole("button", { name: "Add Skill" })).toBeEnabled();
+    expect(politeRegion()).toHaveTextContent(
+      "Downloading release-notes (2 of 2)"
+    );
+    downloading.release();
+    expect((await main.findAllByText("Saving to Library…")).length).toBe(2);
+    expect(bar).not.toBeInTheDocument();
+    saving.release();
+    await expectToast("Added 2 Skills to your Library.");
+    expect(main.queryByText("Saving to Library…")).toBeNull();
+  });
+
   it("offers a checklist of every Skill in the Source, with previews and script notices", async () => {
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
     const user = userEvent.setup();
@@ -721,8 +1009,9 @@ describe("Add Skill from a multi-skill Source", () => {
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
     await expectToast("Added 2 Skills to your Library.");
+    // Focus follows the first progress row as it becomes an installed Skill.
     expect(
-      await screen.findByRole("heading", { name: "Library" })
+      await screen.findByRole("button", { name: "Expand pdf-tools" })
     ).toHaveFocus();
     expect(main.scrollTop).toBe(0);
     for (const name of ["pdf-tools", "release-notes"]) {
@@ -821,6 +1110,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await resolveBoth();
     expect(await screen.findByRole("alert")).toHaveTextContent("isn't a Skill");
     expect(await filesIn(pdf)).toEqual(own);
+    await user.click(screen.getByRole("button", { name: "Review pdf-tools" }));
     await user.click(screen.getByRole("checkbox", { name: "Claude Code" }));
     await resolveBoth();
     expect(await findActiveTargets("pdf-tools")).toEqual(["Cursor"]);
@@ -1005,15 +1295,19 @@ describe("Add Skill from a multi-skill Source", () => {
     await user.click(stable);
     const install = screen.getByRole("button", { name: "Install Skill" });
     await user.click(install);
-    expect(install).toHaveFocus();
-    expect(stable).toHaveAttribute("aria-disabled", "true");
+    expect(
+      await screen.findByRole("button", { name: "Add Skill" })
+    ).toBeEnabled();
     pending.release();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Folder unavailable"
     );
-    expect(install).toHaveFocus();
-    expect(stable).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Review pdf-tools" }));
+    expect(screen.getByRole("button", { name: "Install Skill" })).toHaveFocus();
+    expect(screen.getByRole("radio", { name: /^stable\// })).toBeChecked();
+    await user.click(screen.getByText("2 files"));
     expect(screen.getByText("reference/forms.md")).toBeVisible();
+    screen.getByRole("button", { name: "Install Skill" }).focus();
     fail = false;
     await user.keyboard("{Enter}");
     expect(await expandManagedSkillRow("pdf-tools")).toHaveTextContent(

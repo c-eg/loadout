@@ -1,21 +1,29 @@
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
+import type { PendingSkill } from "./skill-installs";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
+
+type Row = LibrarySkill | PendingSkill;
+function skillOf(row: Row) {
+  return "job" in row ? row.skill : row;
+}
 
 interface RepositorySection {
   key: string;
   label: string;
-  skills: LibrarySkill[];
+  skills: Row[];
   updates: number;
   attention: number;
 }
 
 export function repositorySections(
-  skills: LibrarySkill[],
-  targetId: Target["id"] | ""
+  skills: Row[],
+  targetId: Target["id"] | "",
+  arrivals: ReadonlyMap<string, number>
 ) {
   const sections = new Map<string, RepositorySection>();
-  for (const skill of skills) {
-    const label = skill.source.repository;
+  const rank = (row: Row) => arrivals.get(skillOf(row).name) ?? -1;
+  for (const skill of skills.toSorted((a, b) => rank(a) - rank(b))) {
+    const label = skillOf(skill).source.repository;
     const key = label.toLowerCase();
     let section = sections.get(key);
     if (!section) {
@@ -23,8 +31,13 @@ export function repositorySections(
       sections.set(key, section);
     }
     section.skills.push(skill);
+    if ("job" in skill) continue;
     if (hasAvailableUpdate(skill)) section.updates++;
     if (hasDrift(skill, targetId)) section.attention++;
   }
-  return [...sections.values()].toSorted((a, b) => a.key.localeCompare(b.key));
+  // Existing repositories stay alphabetical. Append new groups in queue order.
+  return [...sections.values()].toSorted(
+    (a, b) =>
+      rank(a.skills[0]!) - rank(b.skills[0]!) || a.key.localeCompare(b.key)
+  );
 }

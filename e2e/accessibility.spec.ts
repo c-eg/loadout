@@ -8,6 +8,7 @@ import {
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
 import { removePath } from "../src/core/testing/folder-files";
+import { gate } from "../src/core/testing/gate";
 import {
   namedSkillFiles,
   pdfToolsFiles,
@@ -768,6 +769,109 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Skipped folders and all independent Skills selected");
       }
     );
+  });
+
+  test(`axe (${theme}): queued Skills, background progress and failed installs`, async () => {
+    await withCaptureSession(
+      { theme, fakeGitHub: true },
+      async ({ page, github }) => {
+        const commit = github!.publish("acme/tools", {
+          files: {
+            "notes/SKILL.md": skillMarkdown(
+              "name: notes\ndescription: Write notes."
+            ),
+            "pdf-tools/SKILL.md": pdfToolsSkill,
+            "slides/SKILL.md": slidesFiles["SKILL.md"],
+          },
+        });
+        const add = page.getByRole("button", { name: "Add to Library" });
+        await add.click();
+        await submitRepository(
+          page.getByRole("textbox", { name: "GitHub repository" }),
+          "acme/tools"
+        );
+        for (const name of ["notes", "pdf-tools", "slides"])
+          await page.getByRole("checkbox", { name }).check();
+        const gateForPdf = gate();
+        github!.pauseResponsesUntil(
+          gateForPdf.waiting,
+          commit.treeShaOf("pdf-tools")
+        );
+        try {
+          await add.click();
+          await expect(
+            page.getByText("Downloaded", { exact: true })
+          ).toBeVisible();
+          await expect(page.getByText("Queued")).toBeVisible();
+          await scan(page, "Downloaded, downloading and queued Skills");
+          await page.getByRole("button", { name: "Add Skill" }).click();
+          await expect(
+            page.getByRole("progressbar", { name: "Installing 3 Skills" })
+          ).toBeVisible();
+          await scan(page, "Background progress while adding another Skill");
+          await page.getByRole("button", { name: "Cancel" }).click();
+          await expect(
+            page.getByText("Downloading", { exact: true })
+          ).toBeVisible();
+          github!.simulateRateLimit();
+        } finally {
+          gateForPdf.release();
+        }
+        await expect(
+          page.getByRole("button", { name: "Review pdf-tools" })
+        ).toBeVisible();
+        await scan(page, "Failed install with Review actions");
+      }
+    );
+  });
+
+  test(`axe (${theme}): installing a Skill`, async () => {
+    const sandbox = await createElectronSandbox();
+    const github = await startFakeGitHub();
+    const pending = gate();
+    try {
+      github.publish("acme/slides", { files: slidesFiles });
+      const app = await sandbox.launch({
+        env: environmentWithFakeGitHub(sandbox, github),
+        preloads: ["-r", join(import.meta.dirname, "hold-install.cjs")],
+      });
+      const resume = () =>
+        app.evaluate((electron) => electron.app.emit("resume-install"));
+      const page = await app.firstWindow();
+      await page.evaluate(
+        (choice) => window.loadout.setAppearance(choice),
+        theme
+      );
+      await expectTheme(page, theme);
+      const main = page.getByRole("main");
+      const add = main.getByRole("button", { name: "Add to Library" });
+      await add.click();
+      await submitRepository(main.getByRole("textbox"), "acme/slides");
+      await expect(add).toBeEnabled();
+      github.pauseResponsesUntil(pending.waiting);
+      await add.press("Enter");
+      await expect(main.getByText("Preparing installation…")).toBeVisible();
+      await scan(page, "Preparing installation");
+      await resume();
+      const progress = main.getByRole("progressbar", {
+        name: "Files downloaded for slides",
+      });
+      await expect(progress).toBeVisible();
+      await expect(progress).toHaveAttribute("max", "1");
+      await expect(main.getByText("Downloading")).toBeVisible();
+      await scan(page, "Downloading a Skill");
+      pending.release();
+      await expect(main.getByText("Saving to Library…")).toBeVisible();
+      await scan(page, "Saving to Library");
+      await resume();
+      await expect(main.getByText("Updating Library…")).toBeVisible();
+      await scan(page, "Updating Library after installation");
+      await resume();
+      await expect(libraryRow(page, "slides")).toBeVisible();
+    } finally {
+      pending.release();
+      await Promise.all([sandbox.close(), github.close()]);
+    }
   });
 
   test(`axe (${theme}): saved Skill update behaviour and recovery from a failed save`, async () => {

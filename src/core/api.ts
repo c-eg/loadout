@@ -91,6 +91,10 @@ export interface InstallSkillRequest {
   overwriteUnmanagedSkillIn?: BuiltInTargetId[];
 }
 
+export type InstallProgress =
+  | { kind: "downloading"; skillIndex: number; downloadedFiles: number }
+  | { kind: "placing" };
+
 export type TargetCopyState = "synced" | "modified" | "missing";
 
 export interface ActiveTarget extends TargetReference {
@@ -271,7 +275,10 @@ export interface CoreEngine extends GitHubAccount {
     request: TargetCleanupRequest
   ): Promise<TargetCleanup>;
   previewSource(sourceInput: string): Promise<SourcePreview>;
-  installSkills(requests: InstallSkillRequest[]): Promise<LibrarySkill[]>;
+  installSkills(
+    requests: InstallSkillRequest[],
+    onProgress?: (progress: InstallProgress) => void
+  ): Promise<LibrarySkill[]>;
   checkSkillForUpdate(skillName: string): Promise<boolean>;
   getAppearance(): Promise<Appearance>;
   setAppearance(appearance: Appearance): Promise<void>;

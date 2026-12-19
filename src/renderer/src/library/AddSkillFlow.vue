@@ -12,7 +12,6 @@ import {
 import type {
   BuiltInTargetId,
   InstallSkillRequest,
-  LibrarySkill,
   MissingPublicRepository,
   SkillPreview,
   SourcePreview,
@@ -27,6 +26,11 @@ import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
+import {
+  installFailure,
+  type InstallBatch,
+  type InstallJob,
+} from "./skill-installs";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
 import { isNewToLibrary, isSkillSelected } from "./skill-source";
@@ -67,14 +71,20 @@ type AddSkillState =
       collisions: [UnmanagedCollision, ...UnmanagedCollision[]];
       choices: CollisionChoice[];
     }
-  | { step: "installing"; preview: SourcePreview; enabledTargets: Target[] };
+  | {
+      step: "installing";
+      preview: SourcePreview;
+      enabledTargets: Target[];
+    };
 
-const { visible, gitHubAccess } = defineProps<{
+const { visible, gitHubAccess, review, reserved } = defineProps<{
   visible: boolean;
   gitHubAccess?: GitHubAccess;
+  review?: InstallJob;
+  reserved: ReadonlyMap<string, InstallJob | null>;
 }>();
 const emit = defineEmits<{
-  added: [skills: LibrarySkill[]];
+  install: [batch: InstallBatch];
   cancel: [];
   showTargets: [];
   signIn: [];
@@ -99,8 +109,24 @@ const findButton = useTemplateRef("findButton");
 const targetChoice = useTemplateRef("targetChoice");
 const installButton = useTemplateRef("installButton");
 const flow = useTemplateRef("flow");
-onMounted(() => repositoryInput.value?.focus());
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+if (review) {
+  const { batch, stage } = review;
+  sourceInput.value = batch.sourceInput;
+  selectedTargetIds.value = batch.targetIds;
+  folderChoices.value = batch.folderChoices;
+  state.value = {
+    step: "previewing",
+    preview: batch.preview,
+    enabledTargets: batch.enabledTargets,
+    problem: stage.kind === "failed" ? stage.message : undefined,
+  };
+}
+onMounted(() => {
+  if (review) {
+    installButton.value?.focus();
+    targetRefresh.request();
+  } else repositoryInput.value?.focus();
+});
 
 function onlySkillIn(preview: SourcePreview): SkillPreview | undefined {
   const [skill, ...otherSkills] = preview.skills;
@@ -109,9 +135,34 @@ function onlySkillIn(preview: SourcePreview): SkillPreview | undefined {
     : undefined;
 }
 
-const shownPreview = computed(() =>
-  "preview" in state.value ? state.value.preview : undefined
-);
+function reservation(name: string, preview: SourcePreview) {
+  const job = reserved.get(name);
+  if (job && job === review && job.batch.preview === preview) return;
+  if (job === null) return "Already in your Library.";
+  if (job?.stage.kind === "failed")
+    return "Review or dismiss the failed install in your Library first.";
+  if (job)
+    return "Already queued or installing. Check your Library for progress.";
+}
+// Keep the original pinned preview for installation. The picker also needs to
+// reflect reservations from other batches, including Select all and single Skills.
+const shownPreview = computed<SourcePreview | undefined>(() => {
+  if (!("preview" in state.value)) return undefined;
+  const { preview } = state.value;
+  return {
+    ...preview,
+    skills: preview.skills.map((skill) => {
+      const explanation =
+        isNewToLibrary(skill) && reservation(skill.name, preview);
+      return explanation
+        ? {
+            ...skill,
+            libraryStatus: { kind: "name-conflict" as const, explanation },
+          }
+        : skill;
+    }),
+  };
+});
 const onlySkill = computed(
   () => shownPreview.value && onlySkillIn(shownPreview.value)
 );
@@ -180,6 +231,19 @@ const selectionSummary = computed(() => {
   const targets = selectedTargetIds.value.length;
   return `${skills} ${skills === 1 ? "Skill" : "Skills"} selected · ${targets} ${targets === 1 ? "Target" : "Targets"}`;
 });
+const installMessage = computed(() =>
+  state.value.step === "installing" ? "Preparing installation…" : undefined
+);
+useAnnouncement(() => (visible ? installMessage.value : undefined));
+watch(
+  installMessage,
+  (message) => {
+    const button = installButton.value;
+    if (visible && message && button && button === document.activeElement)
+      button.scrollIntoView?.({ block: "nearest" });
+  },
+  { flush: "post" }
+);
 watch(
   () => (visible && shownPreview.value ? selectionSummary.value : undefined),
   (summary, previous) => {
@@ -322,12 +386,11 @@ function showInstallProblem(
   { skills }: Installation,
   error: unknown
 ) {
-  const names = conjunction.format(skills.map((skill) => skill.name));
   state.value = {
     step: "previewing",
     preview,
     enabledTargets,
-    problem: `Loadout couldn't install ${names}: ${messageOf(error)}`,
+    problem: installFailure(skills, error),
   };
 }
 
@@ -354,21 +417,21 @@ function requestsFor(
   });
 }
 
-async function installChosen(
+function installChosen(
   preview: SourcePreview,
   enabledTargets: Target[],
   installation: Installation,
   choices: CollisionChoice[]
 ) {
-  state.value = { step: "installing", preview, enabledTargets };
-  try {
-    const installed = await bridge.installSkills(
-      requestsFor(installation, choices)
-    );
-    emit("added", installed);
-  } catch (error) {
-    showInstallProblem(preview, enabledTargets, installation, error);
-  }
+  emit("install", {
+    preview,
+    enabledTargets,
+    skills: installation.skills,
+    requests: requestsFor(installation, choices),
+    sourceInput: sourceInput.value,
+    folderChoices: folderChoices.value,
+    targetIds: installation.targetIds,
+  });
 }
 
 async function install() {
@@ -380,7 +443,25 @@ async function install() {
     skills: chosenSkills.value,
     targetIds: [...selectedTargetIds.value],
   };
-  state.value = { step: "installing", preview, enabledTargets };
+  const duplicates = preview.skills.filter(
+    (skill) =>
+      isSkillSelected(skill, folderChoices.value) &&
+      reservation(skill.name, preview)
+  );
+  if (duplicates.length) {
+    state.value = {
+      ...state.value,
+      problem:
+        "Check these Skills in your Library before trying again: " +
+        duplicates.map((skill) => skill.name).join(", "),
+    };
+    return;
+  }
+  state.value = {
+    step: "installing",
+    preview,
+    enabledTargets,
+  };
   let collisions: UnmanagedCollision[];
   try {
     collisions = await bridge.findUnmanagedCollisions(
@@ -403,7 +484,7 @@ async function install() {
     };
     return;
   }
-  await installChosen(preview, enabledTargets, installation, []);
+  installChosen(preview, enabledTargets, installation, []);
 }
 
 function cancelInstallation() {
@@ -412,7 +493,7 @@ function cancelInstallation() {
   state.value = { step: "previewing", preview, enabledTargets };
 }
 
-async function resolveCollision(overwrite: boolean) {
+function resolveCollision(overwrite: boolean) {
   if (state.value.step !== "choosing") {
     return;
   }
@@ -428,7 +509,7 @@ async function resolveCollision(overwrite: boolean) {
     };
     return;
   }
-  await installChosen(preview, enabledTargets, installation, updatedChoices);
+  installChosen(preview, enabledTargets, installation, updatedChoices);
 }
 </script>
 
@@ -509,12 +590,12 @@ async function resolveCollision(overwrite: boolean) {
     <p v-if="state.step === 'fetching'" class="progress-message">
       {{ fetching }}
     </p>
-    <template v-if="'preview' in state">
+    <template v-if="shownPreview && 'preview' in state">
       <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />
       <SkillPicker
         v-else
         v-model="folderChoices"
-        :preview="state.preview"
+        :preview="shownPreview"
         :disabled="busy"
       />
       <template v-if="installableSkills.length > 0">
@@ -559,7 +640,15 @@ async function resolveCollision(overwrite: boolean) {
           </button>
         </div>
         <div class="form-actions">
-          <span :id="summaryId">{{ selectionSummary }}</span>
+          <div
+            v-if="state.step === 'installing'"
+            :id="summaryId"
+            class="install-progress"
+          >
+            <OutlineIcon name="refresh" class="spinning" />
+            <span>{{ installMessage }}</span>
+          </div>
+          <span v-else :id="summaryId">{{ selectionSummary }}</span>
           <button
             type="button"
             class="primary-button"

@@ -27,7 +27,10 @@ export interface SourceUpdate extends Omit<AvailableUpdate, "compareUrl"> {
 export interface SourceAdapter {
   compareUrl?(source: SkillSource, commitSha: string): string;
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
-  fetchPreviewedRevision(source: SkillSource): Promise<SkillFile[]>;
+  fetchPreviewedRevision(
+    source: SkillSource,
+    onFileDownloaded?: () => void
+  ): Promise<SkillFile[]>;
   createUpdateCheck(): (
     source: SkillSource
   ) => Promise<SourceUpdate | undefined>;
