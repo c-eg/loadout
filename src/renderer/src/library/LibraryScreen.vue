@@ -893,10 +893,11 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
-        v-slot="{ skill, shown, enabledTargets, expanded, setExpanded }"
+        v-slot="{ skill, shown, last, enabledTargets, expanded, setExpanded }"
       >
         <ManagedSkillRow
           v-show="shown"
+          :class="{ 'last-visible-skill': last }"
           :skill="skill"
           :expanded="expanded"
           @update:expanded="setExpanded(skill.name, $event)"
