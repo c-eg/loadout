@@ -813,6 +813,7 @@ describe("Library updates", () => {
       await screen.findByRole("switch", { name: "Enable Cursor" })
     );
     await screen.findByRole("alertdialog");
+    const messages = observeAnnouncements();
     held.release();
     await row.findByText("Source unavailable");
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
@@ -826,6 +827,7 @@ describe("Library updates", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+    expect(messages).toEqual([]);
   });
 
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {

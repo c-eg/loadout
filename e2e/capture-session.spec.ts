@@ -19,6 +19,7 @@ import {
   installSkill,
   openTargets,
   setTargetEnabled,
+  signInWithGitHub,
   truncatedTargetPaths,
 } from "./loadout-ui";
 
@@ -106,6 +107,18 @@ test("screenshot sessions give the current build its temporary profile and a wri
         "Loadout Development",
         "home",
       ]);
+    }
+  );
+});
+
+test("the GitHub fixture can sign in with the account announcement in the app shell", async () => {
+  await withCaptureSession(
+    { githubAccount: "signed-out" },
+    async ({ page }) => {
+      const announcer = page.locator('[aria-live="polite"]');
+      await signInWithGitHub(page);
+      await expect(announcer).toHaveText("Signed in to GitHub.");
+      await expect(page.getByRole("main").getByRole("status")).toHaveCount(0);
     }
   );
 });
