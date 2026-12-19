@@ -277,9 +277,13 @@ function describeCleanup(cleanup: TargetCleanup) {
     sentences.push(
       `Its copy of ${keptModifiedCopies[0]} has changes made outside Loadout, so Loadout left it in place.`
     );
-  } else if (keptModifiedCopies.length > 1) {
+  } else if (keptModifiedCopies.length === 2) {
     sentences.push(
       `Its copies of ${conjunction.format(keptModifiedCopies)} have changes made outside Loadout, so Loadout left them in place.`
+    );
+  } else if (keptModifiedCopies.length > 2) {
+    sentences.push(
+      `It left ${keptModifiedCopies.length} Modified copies in place.`
     );
   }
   return sentences.join(" ");

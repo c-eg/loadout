@@ -546,6 +546,7 @@ test("keeps Target rows and the cleanup menu within a narrow window at high zoom
     await trigger.press("Enter");
     await expect(cleanup).toBeFocused();
     await expect(cleanup).toBeInViewport({ ratio: 1 });
+    await cleanup.click({ trial: true });
     const overflow = await window
       .getByRole("main")
       .evaluate((main) =>
@@ -711,7 +712,7 @@ test("keeps keyboard focus on Retry while a repeated check runs", async () => {
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
   github.simulateRateLimit(1);
   await checkForUpdates(window);
-  const retry = window.getByRole("button", { name: "Retry" });
+  const retry = window.getByRole("button", { name: "Retry", exact: true });
   await expect(retry).toBeEnabled();
   const responses = gate();
   github.pauseResponsesUntil(responses.waiting);
@@ -801,6 +802,24 @@ test("reveals the latest notification in a crowded stack and pauses its expiry w
   await waitForFontsAndFrame(window);
   await window.clock.fastForward(4100);
   await expect(result).toBeHidden();
+});
+
+test("expires a completion taller than the stack at high zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  await window.clock.install();
+  await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(3)
+  );
+  await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await window.mouse.move(0, 0);
+  const stack = window.getByRole("region", { name: "Notifications" });
+  await expect
+    .poll(() => stack.evaluate((el) => el.scrollHeight > el.clientHeight))
+    .toBe(true);
+  await waitForFontsAndFrame(window);
+  await window.clock.fastForward(4100);
+  await expect(stack).toBeHidden({ timeout: 1000 });
 });
 
 test("keeps the last Library action reachable below a persistent notification", async () => {

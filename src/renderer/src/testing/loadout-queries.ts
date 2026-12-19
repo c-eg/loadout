@@ -2,6 +2,10 @@ import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
 
+export function findDismissNotification() {
+  return screen.findByRole("button", { name: /^Dismiss notification: / });
+}
+
 export async function expectToast(message: string) {
   const notifications = within(
     await screen.findByRole("region", { name: "Notifications" })

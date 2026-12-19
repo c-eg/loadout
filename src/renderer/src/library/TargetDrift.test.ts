@@ -1,4 +1,5 @@
 import { readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
@@ -393,6 +394,34 @@ describe("turning a Skill off where its copy has local changes", () => {
 });
 
 describe("removing a Skill from the Library while a copy has local changes", () => {
+  it.each(["Keep local copy", "Remove from Library"])(
+    "doesn't call a folder without SKILL.md an Unmanaged Skill after %s",
+    async (action) => {
+      await installInClaudeCodeAndCursor();
+      const folder = sandbox.skillFolderIn("cursor", "pdf-tools");
+      await rm(join(folder, "SKILL.md"));
+      const user = userEvent.setup();
+      renderLoadout(sandbox.launchEngine());
+      const row = await expandManagedSkillRow("pdf-tools");
+      await user.click(within(row).getByRole("button", { name: action }));
+      if (action === "Remove from Library")
+        await user.click(
+          within(screen.getByRole("alertdialog")).getByRole("button", {
+            name: action,
+          })
+        );
+      await expectToast(
+        action === "Keep local copy"
+          ? "Stopped managing pdf-tools in Cursor. Local files were left in place."
+          : "Removed pdf-tools from your Library. The Modified copy in Cursor remains on disk."
+      );
+      expect(
+        screen.queryByRole("region", { name: "Unmanaged Skills" })
+      ).toBeNull();
+      expect(await readdir(folder)).toEqual(["reference"]);
+    }
+  );
+
   it("warns that the Modified copy stays on disk, and leaves it there as an Unmanaged Skill", async () => {
     await installInClaudeCodeAndCursor();
     const edited = await editCursorCopy();

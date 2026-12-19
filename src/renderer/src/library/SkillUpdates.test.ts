@@ -25,6 +25,7 @@ import { renderLoadout } from "../testing/render-loadout";
 import {
   expandManagedSkillRow,
   expectToast,
+  findDismissNotification,
   findSkill,
   findManagedSkillRow,
 } from "../testing/loadout-queries";
@@ -88,9 +89,7 @@ async function verifyRetryRecovery() {
   expect(
     await screen.findByRole("button", { name: "Retry" })
   ).not.toHaveAttribute("aria-disabled", "true");
-  await fireEvent.click(
-    screen.getByRole("button", { name: /^Dismiss notification: / })
-  );
+  await fireEvent.click(await findDismissNotification());
   await fireEvent(window, new Event("focus"));
   await userEvent.setup().tab();
   expect(screen.queryByRole("alert")).toBeNull();
@@ -310,10 +309,7 @@ describe("Library updates", () => {
       reconnect();
       await fireEvent.focus(window);
       await captured.waiting;
-      if (dismissed)
-        await user.click(
-          screen.getByRole("button", { name: /^Dismiss notification: / })
-        );
+      if (dismissed) await user.click(await findDismissNotification());
       await returnAfter(10_000);
       await expired.waiting;
       held.release();
@@ -686,9 +682,7 @@ describe("Library updates", () => {
     await fireEvent(window, new Event("focus"));
     const user = userEvent.setup();
     await check(user);
-    await user.click(
-      await screen.findByRole("button", { name: /^Dismiss notification: / })
-    );
+    await user.click(await findDismissNotification());
     expect(screen.queryByRole("alert")).toBeNull();
     held.release();
     await user.tab();
@@ -908,9 +902,7 @@ describe("Library updates", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
     expect(await screen.findByText("Check again in 1:00")).toBeVisible();
     expect(attempts).toBe(3);
-    expect(
-      screen.getByRole("button", { name: /^Dismiss notification: / })
-    ).toHaveFocus();
+    expect(await findDismissNotification()).toHaveFocus();
   });
 
   it("restores a manual interruption across restart without retrying on expiry, dismissal or focus", async () => {
@@ -952,9 +944,7 @@ describe("Library updates", () => {
     expect(retry).toHaveAttribute("aria-disabled", "true");
     await returnAfter(5000);
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
-    await fireEvent.click(
-      screen.getByRole("button", { name: /^Dismiss notification: / })
-    );
+    await fireEvent.click(await findDismissNotification());
     await returnAfter(15 * 60_000);
     expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     expect(screen.queryByRole("alert")).toBeNull();

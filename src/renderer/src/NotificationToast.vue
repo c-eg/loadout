@@ -24,24 +24,41 @@ function act(action: NonNullable<Toast["action"]>) {
 const mounted = ref(false);
 const announcement = ref(0);
 const element = useTemplateRef("element");
-const inView = ref(!window.IntersectionObserver);
+const inView = ref(!window.IntersectionObserver || !window.ResizeObserver);
 onMounted(async () => {
   mounted.value = true;
-  if (!window.IntersectionObserver || !element.value) return;
-  const region = element.value.parentElement;
-  // A short window can clip the stack. Count only time the message can
-  // be read, allowing for subpixel rounding at fractional zoom.
-  const observer = new IntersectionObserver(
-    (entries) => {
-      const entry = entries.at(-1);
-      if (entry) inView.value = entry.intersectionRatio >= 0.99;
-    },
-    { root: region, threshold: 0.99 }
-  );
-  observer.observe(element.value);
-  onUnmounted(() => observer.disconnect());
+  const item = element.value;
+  const region = item?.parentElement;
+  if (!window.IntersectionObserver || !window.ResizeObserver || !region) return;
+  // At high zoom a single message can exceed the stack. Count time when
+  // as much of it as fits is visible, allowing for subpixel rounding.
+  let observer: IntersectionObserver | undefined;
+  const sizes = new ResizeObserver(() => {
+    observer?.disconnect();
+    const height = item.getBoundingClientRect().height;
+    const visible = Math.min(height, region.getBoundingClientRect().height);
+    if (!visible) {
+      inView.value = false;
+      return;
+    }
+    const threshold = (0.99 * visible) / height;
+    observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (entry) inView.value = entry.intersectionRatio >= threshold;
+      },
+      { root: region, threshold }
+    );
+    observer.observe(item);
+  });
+  sizes.observe(region);
+  sizes.observe(item);
+  onUnmounted(() => {
+    sizes.disconnect();
+    observer?.disconnect();
+  });
   await nextTick();
-  if (!region?.matches(":focus-within, :hover")) {
+  if (!region.matches(":focus-within, :hover")) {
     element.value?.scrollIntoView({ block: "nearest" });
   }
 });

@@ -418,7 +418,11 @@ h2 {
 .app-shell:has(.toast) .app-content {
   --toast-room: calc(var(--toast-height, 0px) + var(--toast-inset));
   padding-bottom: max(var(--library-scroll-room), var(--toast-room));
-  scroll-padding-bottom: var(--toast-room);
+
+  /* The Target menu opens above the stack and can need the full viewport. */
+  &:not(:has(.target-menu-button[aria-expanded="true"])) {
+    scroll-padding-bottom: var(--toast-room);
+  }
 }
 
 .app-main {

@@ -10,7 +10,11 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { installWithMixedDrift } from "../testing/mixed-drift";
-import { findSkill, findManagedSkillRow } from "../testing/loadout-queries";
+import {
+  findDismissNotification,
+  findSkill,
+  findManagedSkillRow,
+} from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -192,9 +196,7 @@ describe("Library filters", () => {
     expect(screen.getByText(/1 Source unavailable/)).toBeVisible();
     await user.click(button("Cancel"));
     expect(button("View affected Skills")).toBeVisible();
-    await user.click(
-      screen.getByRole("button", { name: /^Dismiss notification: / })
-    );
+    await user.click(await findDismissNotification());
     await user.click(button("Add Skill"));
     await user.click(button("Cancel"));
     expect(screen.queryByText(/1 Source unavailable/)).toBeNull();
