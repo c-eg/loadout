@@ -15,6 +15,7 @@ import type {
   ActiveTarget,
   CompletedUpdateCheck,
   LibrarySkill,
+  LibraryOverview,
   SkillTargetChange,
   SkillUpdateRequest,
   Target,
@@ -37,12 +38,6 @@ import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 import { countdownLabel, useUpdateCheckWait } from "./update-check-wait";
-
-interface LibraryOverview {
-  skills: LibrarySkill[];
-  enabledTargets: Target[];
-  unmanagedSkills: UnmanagedSkill[];
-}
 
 type Feedback =
   { kind: "none" } | { kind: "error" | "scheduled-error"; message: string };
@@ -170,17 +165,8 @@ useDialogFocusRestoration(
   () => focusScreenHeading(heading.value)
 );
 
-async function readOverview(): Promise<LibraryOverview> {
-  const [skills, targets, unmanagedSkills] = await Promise.all([
-    bridge.listLibrarySkills(),
-    bridge.listTargets(),
-    bridge.listUnmanagedSkills(),
-  ]);
-  return {
-    skills,
-    enabledTargets: targets.filter((target) => target.enabled),
-    unmanagedSkills,
-  };
+function readOverview(): Promise<LibraryOverview> {
+  return bridge.getLibraryOverview();
 }
 
 const background = useBackgroundRefresh(

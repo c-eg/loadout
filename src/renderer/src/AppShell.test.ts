@@ -127,7 +127,7 @@ describe("switching screens", () => {
     const { held, hold } = holdResponses();
     const { show } = openLoadout({
       ...engine,
-      listLibrarySkills: () => hold(engine.listLibrarySkills),
+      getLibraryOverview: () => hold(engine.getLibraryOverview),
       listTargets: () => hold(engine.listTargets),
       getAppearance: () => hold(engine.getAppearance),
       getUpdateSettings: () => hold(engine.getUpdateSettings),
@@ -178,11 +178,11 @@ describe("switching screens", () => {
     const { held, hold } = holdResponses();
     const { user, show } = openLoadout({
       ...engine,
-      listLibrarySkills: vi
-        .fn<typeof engine.listLibrarySkills>(() =>
-          hold(() => engine.listLibrarySkills())
+      getLibraryOverview: vi
+        .fn<typeof engine.getLibraryOverview>(() =>
+          hold(() => engine.getLibraryOverview())
         )
-        .mockImplementationOnce(engine.listLibrarySkills),
+        .mockImplementationOnce(engine.getLibraryOverview),
     });
     const target = await screen.findByRole("combobox", {
       name: "Filter by Target",
@@ -237,9 +237,9 @@ describe("switching screens", () => {
     const reads = vi.fn<(what: string) => void>();
     const { show } = openLoadout({
       ...engine,
-      listLibrarySkills: () => {
+      getLibraryOverview: () => {
         reads("Library");
-        return engine.listLibrarySkills();
+        return engine.getLibraryOverview();
       },
       listTargets: () => {
         reads("Targets");
@@ -475,6 +475,32 @@ describe("Add Skill while Targets change", () => {
 });
 
 describe("refreshing in the background", () => {
+  it("reads one Library overview on opening, focus and completion of a Skill Update Check", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const getLibraryOverview = vi.spyOn(engine, "getLibraryOverview");
+    const listTargets = vi.spyOn(engine, "listTargets");
+    const listLibrarySkills = vi.spyOn(engine, "listLibrarySkills");
+    const listUnmanagedSkills = vi.spyOn(engine, "listUnmanagedSkills");
+    const { click } = openLoadout(engine);
+    const row = await expandManagedSkillRow("pdf-tools");
+    expect(getLibraryOverview).toHaveBeenCalledTimes(1);
+
+    await sandbox.enableTargets("cursor");
+    await fireEvent.focus(window);
+    await within(row).findByRole("switch", { name: "Cursor" });
+    expect(getLibraryOverview).toHaveBeenCalledTimes(2);
+
+    publishPdfToolsUpdate();
+    await click("Check for Updates");
+    await within(row).findByText("Update available");
+    expect(getLibraryOverview).toHaveBeenCalledTimes(3);
+    // Only the independently mounted Targets screen reads Targets on opening and focus.
+    expect(listTargets).toHaveBeenCalledTimes(2);
+    expect(listLibrarySkills).not.toHaveBeenCalled();
+    expect(listUnmanagedSkills).not.toHaveBeenCalled();
+  });
+
   it("preserves Library choices made during a failed update reload through retry", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
@@ -482,9 +508,9 @@ describe("refreshing in the background", () => {
     const { held, hold } = holdResponses();
     const { user, click } = openLoadout({
       ...engine,
-      listLibrarySkills: vi
-        .fn<typeof engine.listLibrarySkills>(engine.listLibrarySkills)
-        .mockImplementationOnce(engine.listLibrarySkills)
+      getLibraryOverview: vi
+        .fn<typeof engine.getLibraryOverview>(engine.getLibraryOverview)
+        .mockImplementationOnce(engine.getLibraryOverview)
         .mockImplementationOnce(() =>
           hold(async () => {
             throw new Error("Disk busy.");
@@ -514,17 +540,17 @@ describe("refreshing in the background", () => {
   it("keeps the last good Library after a failed refresh and catches up on focus", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
-    const listLibrarySkills = vi.fn<typeof engine.listLibrarySkills>(() =>
-      engine.listLibrarySkills()
+    const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(() =>
+      engine.getLibraryOverview()
     );
-    openLoadout({ ...engine, listLibrarySkills });
+    openLoadout({ ...engine, getLibraryOverview });
     const row = await expandManagedSkillRow("pdf-tools");
     await sandbox.enableTargets("cursor");
-    listLibrarySkills.mockRejectedValueOnce(new Error("Disk busy."));
+    getLibraryOverview.mockRejectedValueOnce(new Error("Disk busy."));
     await fireEvent.focus(window);
     // Let the rejected overview and Vue's render queue settle before retrying.
     await setImmediate();
-    expect(listLibrarySkills).toHaveBeenCalledTimes(2);
+    expect(getLibraryOverview).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(row).toBeInTheDocument();
     expect(row).toBeVisible();
@@ -541,10 +567,10 @@ describe("refreshing in the background", () => {
     const { held, hold } = holdResponses();
     const { show, click } = openLoadout({
       ...engine,
-      listLibrarySkills: () => {
+      getLibraryOverview: () => {
         reads += 1;
         if (reads === 1) return Promise.reject(new Error("Disk busy."));
-        return hold(() => engine.listLibrarySkills());
+        return hold(() => engine.getLibraryOverview());
       },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(/Disk busy/);
@@ -589,12 +615,8 @@ describe("refreshing in the background", () => {
     await fireEvent.focus(window);
     await show("Library");
     await show("Targets");
-    // The Library's retry asks first, then the Targets screen's.
-    await vi.waitFor(() => expect(held.length).toBeGreaterThanOrEqual(2));
-    for (const { answer, answered } of held.splice(0, 2)) {
-      answer();
-      await answered;
-    }
+    await vi.waitFor(() => expect(held).not.toHaveLength(0));
+    held.shift()!.answer();
     await user.click(
       await screen.findByRole("switch", { name: "Enable Claude Code" })
     );
@@ -655,10 +677,10 @@ describe("refreshing in the background", () => {
     });
     const { user, show } = openLoadout({
       ...engine,
-      listLibrarySkills: async () => {
-        const skills = await engine.listLibrarySkills();
+      getLibraryOverview: async () => {
+        const overview = await engine.getLibraryOverview();
         await firstAnswer;
-        return skills;
+        return overview;
       },
     });
     await show("Targets");

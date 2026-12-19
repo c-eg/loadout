@@ -47,6 +47,7 @@ export const loadoutBridgeChannels = {
   openSkillSource: "loadout:open-skill-source",
   openSkillChanges: "loadout:open-skill-changes",
   updateSkills: "loadout:update-skills",
+  getLibraryOverview: "loadout:get-library-overview",
   listLibrarySkills: "loadout:list-library-skills",
   setSkillActiveInTarget: "loadout:set-skill-active-in-target",
   removeSkillFromLibrary: "loadout:remove-skill-from-library",

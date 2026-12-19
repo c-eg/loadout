@@ -205,6 +205,12 @@ export interface UnmanagedSkill {
   target: TargetReference;
 }
 
+export interface LibraryOverview {
+  skills: LibrarySkill[];
+  enabledTargets: Target[];
+  unmanagedSkills: UnmanagedSkill[];
+}
+
 export interface UnmanagedSkillReference {
   targetId: BuiltInTargetId;
   name: string;
@@ -267,6 +273,7 @@ export interface CoreEngine extends GitHubAccount {
   openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   updateSkills(requests: SkillUpdateRequest[]): Promise<void>;
+  getLibraryOverview(): Promise<LibraryOverview>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
   removeSkillFromLibrary(skillName: string): Promise<LibraryRemoval>;
