@@ -234,8 +234,6 @@ describe("Library filters", () => {
 
   it("restores the focused collapsed group and its row details after inspecting a hidden failure", async () => {
     const { user, inspect } = await warnAboutSlides();
-    const groupBy = screen.getByRole("combobox", { name: "Group by" });
-    await user.selectOptions(groupBy, "Source folder");
     await user.click(button("Expand slides"));
     const group = button("studio/presentations 1 Skill");
     await user.click(group);
@@ -246,7 +244,6 @@ describe("Library filters", () => {
     expect(group).not.toBeVisible();
     await user.click(button("Collapse slides"));
     await user.click(button("Show all Skills"));
-    expect(groupBy).toHaveDisplayValue("Source folder");
     expect(group).toHaveFocus();
     expect(group).toHaveAttribute("aria-expanded", "false");
     expect(button("Expand pdf-tools")).toBeVisible();
@@ -472,16 +469,11 @@ describe("Library filters", () => {
     expect(target).toHaveFocus();
     await user.selectOptions(target, "Cursor");
     expect(screen.getByRole("listitem", { name: "pdf-tools" })).toBeVisible();
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Group by" }),
-      "Status"
-    );
-    expect(button("Needs attention 1 Skill")).toBeVisible();
     await user.click(button("All 1"));
     await user.click(button("Collapse groups"));
-    expect(button("Needs attention 1 Skill 1 needs attention")).toBeVisible();
+    expect(button("acme/pdf-tools 1 Skill 1 needs attention")).toBeVisible();
     await user.selectOptions(target, "Claude Code");
-    expect(button("No action needed 1 Skill")).toHaveAttribute(
+    expect(button("acme/pdf-tools 1 Skill")).toHaveAttribute(
       "aria-expanded",
       "true"
     );
@@ -601,36 +593,18 @@ describe("Library filters", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("expands and collapses visible rows while preserving hidden disclosures", async () => {
+  it("preserves Skill details across a filtered group collapse and clear", async () => {
     await installPair();
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
-    const click = (name: string) => user.click(button(name));
-    await user.selectOptions(
-      screen.getByRole("combobox", { name: "Group by" }),
-      "None"
-    );
-
-    await click("Expand pdf-tools");
-    await click("Expand all");
-    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(2);
+    await user.click(button("Expand pdf-tools"));
     await user.type(search, "slides");
-    await click("Collapse all");
-    await click("Clear search");
-    expect(
-      screen.getByRole("button", { name: "Collapse pdf-tools" })
-    ).toBeVisible();
-    await click("Collapse pdf-tools");
-    await user.type(search, "slides");
-    await click("Expand all");
-    await click("Clear search");
-    expect(
-      screen.getByRole("button", { name: "Expand pdf-tools" })
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Collapse slides" })
-    ).toBeVisible();
+    await user.click(button("Collapse groups"));
+    expect(screen.queryByRole("listitem")).toBeNull();
+    await user.click(button("Clear search"));
+    expect(button("Collapse pdf-tools")).toBeVisible();
+    expect(button("Expand slides")).toBeVisible();
   });
 
   it("counts each Skill once per status within the search and enabled Target", async () => {

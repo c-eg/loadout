@@ -41,6 +41,7 @@ import {
   dismissNotifications,
   expandSkillRow,
   installSkill,
+  installSkills,
   libraryRow,
   openLibrary,
   openSettings,
@@ -1112,10 +1113,8 @@ test("filters the Library, toggles matching rows and clears an empty result", as
     name: "Search managed Skills",
   });
   const target = filters.getByRole("combobox", { name: "Filter by Target" });
-  await filters
-    .getByRole("combobox", { name: "Group by" })
-    .selectOption("None");
-  await filters.getByRole("button", { name: "Expand all" }).click();
+  await expandSkillRow(row);
+  await expandSkillRow(slides);
   await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
   await expect(slides.getByText("Build slide decks.")).toBeVisible();
   await setSwitch(slides, "Cursor — slides", false);
@@ -1130,10 +1129,8 @@ test("filters the Library, toggles matching rows and clears an empty result", as
       (button) => getComputedStyle(button.parentElement!).outlineStyle
     )
   ).toBe("none");
-  await filters.getByRole("button", { name: "Collapse all" }).click();
-  await expect(
-    row.getByRole("button", { name: "Expand pdf-tools" })
-  ).toBeVisible();
+  await filters.getByRole("button", { name: "Collapse groups" }).click();
+  await expect(row).toBeHidden();
   await filters.getByRole("button", { name: "Clear search" }).click();
   await expect(slides.getByText("Build slide decks.")).toBeVisible();
 
@@ -1223,21 +1220,13 @@ test("keeps short Skill links selectable and long names and Unmanaged actions in
         .evaluate((el) => el.scrollWidth - el.clientWidth)
     ).toBeLessThanOrEqual(1);
     await expectLibraryFits(page);
-    const grouping = page.getByRole("combobox", { name: "Group by" });
-    for (const option of [
-      "Source folder",
-      "Target coverage",
-      "Status",
-      "None",
-      "Repository",
-    ]) {
-      await grouping.selectOption({ label: option });
-      await expectLibraryFits(page);
-    }
+    await page.getByRole("button", { name: "Collapse groups" }).click();
+    await expectLibraryFits(page);
+    await page.getByRole("button", { name: "Expand groups" }).click();
   }
 });
 
-test("the flat list fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
+test("a single repository fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
   const claude = await sandbox.installClaudeCode();
   await sandbox.installCursor();
   await seedUnmanagedNotes(claude);
@@ -1247,24 +1236,30 @@ test("the flat list fits five collapsed Skills and an Unmanaged Skill, or four S
   const page = await app.firstWindow();
   await setTargetEnabled(page, "Claude Code", true);
   await setTargetEnabled(page, "Cursor", true);
-  for (const name of [
+  const names = [
     "code-review",
     "pdf-tools",
     "release-notes",
     "slides",
     "writing",
-  ]) {
-    const files = name === "pdf-tools" ? pdfToolsFiles : namedSkillFiles(name);
-    github.publish(`acme/${name}`, { files });
-    await installSkill(page, `acme/${name}`, name);
-    await dismissNotifications(page);
+  ];
+  const files: Record<string, string> = {};
+  for (const name of names) {
+    const skill = name === "pdf-tools" ? pdfToolsFiles : namedSkillFiles(name);
+    for (const [path, content] of Object.entries(skill))
+      files[`${name}/${path}`] = content;
   }
+  github.publish("acme/tools", { files });
+  await installSkills(page, "acme/tools", names);
+  await dismissNotifications(page);
   await seedMixedDrift(homeDir);
   await regainFocus(page);
   const pdf = libraryRow(page, "pdf-tools");
   await expect(pdf.getByText("Modified")).toBeVisible();
   await expect(pdf.getByText("Missing")).toBeVisible();
-  github.publish("acme/slides", { files: slidesFiles });
+  github.publish("acme/tools", {
+    files: { ...files, "slides/SKILL.md": slidesFiles["SKILL.md"] },
+  });
   await checkForUpdates(page);
   await dismissNotifications(page);
   await expect(
@@ -1275,7 +1270,9 @@ test("the flat list fits five collapsed Skills and an Unmanaged Skill, or four S
   ).toBeDisabled();
 
   const main = page.getByRole("main");
-  await main.getByRole("combobox", { name: "Group by" }).selectOption("None");
+  await expect(
+    main.getByRole("button", { name: "acme/tools 5 Skills" })
+  ).toBeVisible();
   const rows = main.getByRole("listitem");
   const counts = main.getByText("2/2 Targets", { exact: true });
   await expect(counts).toHaveCount(5);

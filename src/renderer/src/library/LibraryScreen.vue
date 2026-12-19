@@ -35,7 +35,6 @@ import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
-import type { Grouping } from "./skill-sections";
 import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
 import UnmanagedSkillList from "./UnmanagedSkillList.vue";
 import {
@@ -111,8 +110,6 @@ const library = useTemplateRef("library");
 const addSkillFlow = useTemplateRef("addSkillFlow");
 const addButton = useTemplateRef("addButton");
 const managedList = useTemplateRef("managedList");
-// Keep the choice even when the last Skill is removed and the list unmounts.
-const groupBy = shallowRef<Grouping>("Repository");
 const showAll = useTemplateRef("showAll");
 const waitTooltip = useTemplateRef("waitTooltip");
 const waitDismissed = shallowRef(false);
@@ -206,21 +203,14 @@ const pendingChoice = computed(() =>
 // Remember the next row or group before Vue detaches the current one.
 function fallbackFor(focused: Element) {
   const row = focused.closest<HTMLElement>(".skill-row");
-  const group = row?.closest(".skill-group");
-  const name = group && row?.getAttribute("aria-label");
+  const group = row?.closest(".repository-group");
   const next = row?.nextElementSibling ?? group?.nextElementSibling;
   const section = row?.closest(".unmanaged-skills");
   return () => {
     if (!visible) return;
-    if (
-      name &&
-      !row?.isConnected &&
-      managedList.value?.focusMovedSkill(name, focused)
-    )
-      return;
     const destination = row?.isConnected ? row : next;
     const action = destination?.querySelector<HTMLButtonElement>(
-      '.skill-disclosure, .unmanaged-actions button, .skill-group-heading button[aria-expanded="false"]'
+      '.skill-disclosure, .unmanaged-actions button, .repository-group > h2 button[aria-expanded="false"]'
     );
     if (
       action?.isConnected &&
@@ -1081,7 +1071,6 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         v-if="'overview' in state && state.overview.skills.length > 0"
         v-show="state.view === 'loaded'"
         ref="managedList"
-        v-model:group-by="groupBy"
         :visible="visible && state.view === 'loaded'"
         :skills="state.overview.skills"
         :affected-skills="inspection"

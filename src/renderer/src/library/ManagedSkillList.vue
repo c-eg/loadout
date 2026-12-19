@@ -11,7 +11,7 @@ import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
-import { groupingIcons, skillSections, type Grouping } from "./skill-sections";
+import { repositorySections } from "./skill-sections";
 
 const props = defineProps<{
   skills: LibrarySkill[];
@@ -56,14 +56,11 @@ const groups = computed(() => {
   };
 });
 const filteredSkills = computed(() => groups.value[status.value]);
-const visibleSkills = computed(
-  () => props.affectedSkills ?? filteredSkills.value
-);
 const announceResults = useAnnouncement();
 // A confirmation can delay speech beyond the timer. Read the latest count
 // on delivery without announcing background Library refreshes on their own.
 function resultCount() {
-  const count = visibleSkills.value.length;
+  const count = filteredSkills.value.length;
   return count
     ? `${count} managed ${count === 1 ? "Skill" : "Skills"} shown.`
     : "No matching managed Skills.";
@@ -84,18 +81,11 @@ watch([query, targetId, status], ([text], [previous], onCleanup) => {
     searchTimer = window.setTimeout(() => announceResults(resultCount), 300);
   else announceResults(resultCount);
 });
-const groupBy = defineModel<Grouping>("groupBy", { required: true });
-const groupIcon = computed(() => groupingIcons[groupBy.value]);
 const sections = computed(() =>
-  skillSections(
-    filteredSkills.value,
-    groupBy.value,
-    targetId.value,
-    props.enabledTargets
-  )
+  repositorySections(filteredSkills.value, targetId.value)
 );
 const closed = reactive(new Set<string>());
-watch([query, targetId, status, groupBy], () => closed.clear());
+watch([query, targetId, status], () => closed.clear());
 watch(sections, (current) => {
   const keys = new Set(current.map((section) => section.key));
   for (const key of closed) if (!keys.has(key)) closed.delete(key);
@@ -137,20 +127,10 @@ watch(
     }
   }
 );
-const allExpanded = computed(
-  () =>
-    visibleSkills.value.length > 0 &&
-    visibleSkills.value.every((skill) => activeExpansion.value.has(skill.name))
-);
 
 function setExpanded(name: string, open: boolean) {
   if (open) activeExpansion.value.add(name);
   else activeExpansion.value.delete(name);
-}
-
-function toggleAll() {
-  const open = !allExpanded.value;
-  for (const skill of visibleSkills.value) setExpanded(skill.name, open);
 }
 
 function clearSearch() {
@@ -172,47 +152,16 @@ function clearFilters() {
 function focusSearch() {
   search.value?.focus({ preventScroll: true });
 }
-const list = useTemplateRef("list");
-// A placement or status change can remount the entire row in another group.
-function focusMovedSkill(name: string, focused: Element) {
-  if (!filtersVisible.value || !list.value) return false;
-  const index = sections.value.findIndex((section) =>
-    section.skills.some((skill) => skill.name === name)
-  );
-  const group = list.value.querySelectorAll(".skill-group")[index];
-  if (!group) return false;
-  const row = [...group.querySelectorAll(".skill-row")].find(
-    (el) => el.getAttribute("aria-label") === name
-  );
-  const toggle = focused.matches('[role="switch"]')
-    ? [
-        ...(row?.querySelectorAll<HTMLInputElement>('input[role="switch"]') ??
-          []),
-      ].find((el) => el.ariaLabel === focused.ariaLabel)
-    : undefined;
-  const destination =
-    toggle ??
-    row?.querySelector<HTMLButtonElement>(".skill-disclosure") ??
-    group.querySelector<HTMLButtonElement>("h2 button");
-  destination?.focus();
-  return !!destination;
-}
 defineExpose({
   resetFilters,
   focusSearch,
   focusClearFilters,
   expandAffected,
-  focusMovedSkill,
 });
 </script>
 
 <template>
-  <div
-    ref="list"
-    class="managed-skill-list"
-    role="group"
-    aria-label="Managed Skills"
-  >
+  <div class="managed-skill-list" role="group" aria-label="Managed Skills">
     <div
       v-show="!affectedSkills"
       class="library-filters"
@@ -248,14 +197,6 @@ defineExpose({
             {{ target.name }}
           </option>
         </select>
-        <label class="library-group-by">
-          Group by
-          <select v-model="groupBy">
-            <option v-for="(_, label) in groupingIcons" :key="label">
-              {{ label }}
-            </option>
-          </select>
-        </label>
       </div>
       <div class="library-filter-row">
         <button
@@ -272,17 +213,9 @@ defineExpose({
           v-if="filteredSkills.length"
           class="toggle-all"
           type="button"
-          @click="groupIcon ? toggleGroups() : toggleAll()"
+          @click="toggleGroups"
         >
-          {{
-            groupIcon
-              ? closed.size
-                ? "Expand groups"
-                : "Collapse groups"
-              : allExpanded
-                ? "Collapse all"
-                : "Expand all"
-          }}
+          {{ closed.size ? "Expand groups" : "Collapse groups" }}
         </button>
       </div>
     </div>
@@ -291,9 +224,9 @@ defineExpose({
       v-for="section in sections"
       :key="section.key"
       v-show="!affectedSkills"
-      class="skill-group"
+      class="repository-group"
     >
-      <h2 v-if="groupIcon" class="skill-group-heading">
+      <h2>
         <button
           type="button"
           :aria-expanded="!closed.has(section.key)"
@@ -301,7 +234,7 @@ defineExpose({
         >
           <span class="skill-group-title">
             <OutlineIcon name="chevron-right" class="group-chevron" />
-            <OutlineIcon :name="groupIcon" />
+            <OutlineIcon name="branch" />
             <span>{{ section.label }}</span>{{ " " }}
             <span class="skill-group-count"
               >{{ section.skills.length }}

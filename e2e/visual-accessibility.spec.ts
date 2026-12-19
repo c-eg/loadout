@@ -11,6 +11,8 @@ import {
   checkForUpdates,
   dismissNotifications,
   installSkill,
+  installSkills,
+  libraryRow,
   openSettings,
   openTargets,
   showScreen,
@@ -101,12 +103,10 @@ for (const theme of ["light", "dark"]) {
           filters.getByRole("button", { pressed: false }).first(),
           "border"
         );
-        for (const name of ["Filter by Target", "Group by"]) {
-          await expectContrast(
-            filters.getByRole("combobox", { name }),
-            "border"
-          );
-        }
+        await expectContrast(
+          filters.getByRole("combobox", { name: "Filter by Target" }),
+          "border"
+        );
         const search = filters.getByRole("searchbox");
         await expectContrast(search.locator(".."), "border");
         await expectContrast(search, "placeholder");
@@ -457,7 +457,6 @@ test("long managed search results wrap and Clear filters is keyboard accessible 
       for (const control of [
         page.getByRole("button", { name: "Clear search" }),
         page.getByRole("combobox", { name: "Filter by Target" }),
-        page.getByRole("combobox", { name: "Group by" }),
         page.getByRole("button", { name: "All 0" }),
         page.getByRole("button", { name: "Updates available 0" }),
         page.getByRole("button", { name: "Needs attention 0" }),
@@ -479,13 +478,14 @@ test("long managed search results wrap and Clear filters is keyboard accessible 
 
 test("only a collapsed last visible Skill row has rounded bottom corners on hover", async () => {
   await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
-    github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    github!.publish("acme/slides", { files: slidesFiles });
-    const first = await installSkill(page, "acme/pdf-tools", "pdf-tools");
-    const last = await installSkill(page, "acme/slides", "slides");
+    const slides = { "slides/SKILL.md": slidesFiles["SKILL.md"] };
+    github!.publish("acme/tools", {
+      files: { ...slides, "pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"] },
+    });
+    await installSkills(page, "acme/tools", ["pdf-tools", "slides"]);
+    const first = libraryRow(page, "pdf-tools");
+    const last = libraryRow(page, "slides");
 
-    await expectHoverCorners(first, "9px");
-    await page.getByRole("combobox", { name: "Group by" }).selectOption("None");
     await expectHoverCorners(first, "0px");
     await expectHoverCorners(last, "9px");
     await last.getByRole("button", { name: "Expand slides" }).click();
@@ -494,7 +494,7 @@ test("only a collapsed last visible Skill row has rounded bottom corners on hove
     await expectHoverCorners(last, "9px");
 
     // Inspection temporarily shows just the affected row.
-    github!.publish("acme/pdf-tools", { files: pdfToolsFiles, private: true });
+    github!.publish("acme/tools", { files: slides });
     await checkForUpdates(page);
     await page.getByRole("button", { name: "View affected Skills" }).click();
     await expect(last).toBeHidden();
