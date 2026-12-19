@@ -1,10 +1,12 @@
 import { render } from "@testing-library/vue";
+import { ref } from "vue";
 import type { CoreEngine } from "../../../core/api";
 import type {
   LoadoutBridge,
   ScheduledCheckResult,
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
+import { modalCountKey } from "../dialogs/modal-state";
 import { loadoutBridgeKey } from "../loadout-bridge";
 import { createToasts, toastsKey } from "../toasts";
 
@@ -25,6 +27,7 @@ export function renderLoadout(
   const app = render(App, {
     global: {
       provide: {
+        [modalCountKey as symbol]: ref(0),
         [toastsKey as symbol]: toasts,
         [loadoutBridgeKey as symbol]: {
           platform: "linux",

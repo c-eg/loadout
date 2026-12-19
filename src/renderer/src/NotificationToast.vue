@@ -8,11 +8,13 @@ import {
   watch,
   watchEffect,
 } from "vue";
+import { useModalOpen } from "./dialogs/modal-state";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import { useToasts, type Toast } from "./toasts";
 
 const { toast } = defineProps<{ toast: Toast }>();
 const { dismiss } = useToasts();
+const modalOpen = useModalOpen();
 function act(action: NonNullable<Toast["action"]>) {
   if (action.disabled?.()) return;
   if (action.dismissOnRun !== false) dismiss(toast.id);
@@ -63,7 +65,13 @@ watch(
     if (current.kind === "warning" || current.kind === "error") return;
     let remaining = 4000;
     const stop = watchEffect((pause) => {
-      if (!inView.value || hovered.value || focused.value || hidden.value)
+      if (
+        modalOpen.value ||
+        !inView.value ||
+        hovered.value ||
+        focused.value ||
+        hidden.value
+      )
         return;
       const start = performance.now();
       const timer = window.setTimeout(() => dismiss(current.id), remaining);

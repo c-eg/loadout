@@ -10,13 +10,14 @@ import {
   watch,
 } from "vue";
 import { topBarHeight } from "../../shared/window-chrome";
+import { useModalOpen } from "./dialogs/modal-state";
 import { useDismissibleMenu } from "./dismissible-menu";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
 import { useLoadoutBridge } from "./loadout-bridge";
 import SettingsScreen from "./settings/SettingsScreen.vue";
 import TargetsScreen from "./targets/TargetsScreen.vue";
-import { useToasts } from "./toasts";
+import { useToasts, type Toast } from "./toasts";
 import NotificationToast from "./NotificationToast.vue";
 
 const screens = [
@@ -28,7 +29,15 @@ const screens = [
 type ScreenId = (typeof screens)[number]["id"];
 
 const { platform } = useLoadoutBridge();
-const { visible: notifications } = useToasts();
+const { visible: visibleToasts, getToast } = useToasts();
+const modalOpen = useModalOpen();
+// Keep timers and live regions mounted for unchanged toasts. The store can
+// still retire or replace them, but only present new messages after close.
+const notifications = computed<Toast[]>((previous = []) =>
+  modalOpen.value
+    ? previous.filter((toast) => getToast(toast.id) === toast)
+    : visibleToasts.value
+);
 const currentScreen = ref<ScreenId>("library");
 const content = useTemplateRef("content");
 const home = useTemplateRef("home");

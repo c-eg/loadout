@@ -3,6 +3,8 @@ import { fireEvent, screen, within } from "@testing-library/vue";
 import { nextTick } from "vue";
 import { afterEach, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
+import { pdfToolsFiles } from "../../core/testing/skill-fixtures";
+import { expandManagedSkillRow } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -132,6 +134,67 @@ it("only counts displayed time, pausing while hovered, focused or hidden", async
   expect(message).not.toBeInTheDocument();
   expect(region.getByText("warning")).toBeVisible();
   expect(region.getByText("error")).toBeVisible();
+});
+
+it("preserves remaining toast time across a modal confirmation", async () => {
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  const row = await expandManagedSkillRow("pdf-tools");
+  const remove = within(row).getByRole("button", {
+    name: /^Remove from Library/,
+  });
+  vi.useFakeTimers();
+  notify({ id: "sync", kind: "info", message: "Synced" });
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(1500);
+  const message = screen.getByText("Synced");
+  remove.focus();
+  await fireEvent.click(remove);
+  const dialog = screen.getByRole("alertdialog");
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(message).toBeVisible();
+  await fireEvent(dialog, new Event("cancel", { cancelable: true }));
+  expect(remove).toHaveFocus();
+  await vi.advanceTimersByTimeAsync(2499);
+  expect(message).toBeVisible();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(message).not.toBeInTheDocument();
+});
+
+it("presents and announces only the latest deferred status and error once after Escape", async () => {
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  const user = userEvent.setup();
+  const row = await expandManagedSkillRow("pdf-tools");
+  await user.click(
+    within(row).getByRole("button", { name: /^Remove from Library/ })
+  );
+  expect(screen.getByRole("alertdialog")).toHaveAttribute("open");
+  const region = screen.getByRole("region", { name: "Notifications" });
+  const announcements: string[] = [];
+  const changes = new MutationObserver((records) => {
+    for (const { target, addedNodes } of records) {
+      if (
+        target instanceof Element &&
+        target.matches('[role="status"], [role="alert"]') &&
+        addedNodes.length
+      )
+        announcements.push(target.textContent);
+    }
+  });
+  changes.observe(region, { childList: true, subtree: true });
+  notify({ id: "sync", kind: "info", message: "Outdated" });
+  await nextTick();
+  notify({ id: "sync", kind: "success", message: "Synced" });
+  notify({ id: "fetch", kind: "error", message: "Offline" });
+  await nextTick();
+  expect(region.children).toHaveLength(0);
+  expect(announcements).toEqual([]);
+  await user.keyboard("{Escape}");
+  expect(within(region).getByRole("status")).toHaveTextContent("Synced");
+  expect(within(region).getByRole("alert")).toHaveTextContent("Offline");
+  changes.disconnect();
+  expect(announcements).toEqual(["Synced", "Offline"]);
 });
 
 it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {

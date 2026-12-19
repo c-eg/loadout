@@ -2,6 +2,29 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/vue";
 import { afterEach } from "vitest";
 
+// jsdom has the element but no modal methods or Escape default action.
+// Chromium smoke tests cover real Tab containment and background isolation.
+if (!HTMLDialogElement.prototype.showModal) {
+  HTMLDialogElement.prototype.showModal = function () {
+    if (!this.isConnected) throw new Error("Dialog is not mounted");
+    for (let host = this.parentElement; host; host = host.parentElement) {
+      if (host.style.display === "none")
+        throw new Error("Cannot open a modal on a hidden screen");
+    }
+    this.open = true;
+    this.querySelector<HTMLElement>("[autofocus]")?.focus();
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+  };
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
+    if (dialog?.dispatchEvent(new Event("cancel", { cancelable: true })))
+      dialog.close();
+  });
+}
+
 afterEach(() => {
   cleanup();
 });

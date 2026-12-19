@@ -109,16 +109,30 @@ describe("switching screens", () => {
     check.answer();
     await check.answered;
     await setImmediate();
+    expect(document.querySelector("dialog[open]")).toBeNull();
     expect(tab("Settings")).toHaveFocus();
     await user.tab({ shift: true });
     expect(tab("Targets")).toHaveFocus();
     await user.keyboard("{Escape}");
     await show("Library");
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toBeInstanceOf(HTMLDialogElement);
+    expect(dialog).toHaveAttribute("open");
     expect(
       within(dialog).getByRole("button", { name: "Cancel" })
     ).toHaveFocus();
+    // Programmatic navigation can still hide a screen with a pending choice.
+    await fireEvent.click(tab("Settings"));
+    expect(dialog).not.toHaveAttribute("open");
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await show("Library");
+    const reopened = await screen.findByRole("alertdialog");
+    expect(reopened).toHaveAttribute("open");
+    expect(
+      within(reopened).getByRole("button", { name: "Cancel" })
+    ).toHaveFocus();
     await user.keyboard("{Escape}");
+    expect(reopened).not.toHaveAttribute("open");
     expect(trigger).toHaveFocus();
   });
 

@@ -952,6 +952,52 @@ test("fits Library, Drift, Add Skill, Targets and Settings in a 640px window", a
   await expectFit("Settings");
 });
 
+test("a modal confirmation isolates the shell and notifications in Chromium's accessibility tree", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const window = await app.firstWindow();
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await expandSkillRow(row);
+  github.simulateRateLimit(3600);
+  await checkForUpdates(window);
+  const session = await window.context().newCDPSession(window);
+  async function exposed() {
+    const { nodes } = await session.send("Accessibility.getFullAXTree");
+    const active = nodes.filter((node) => !node.ignored);
+    return {
+      banner: active.some((node) => node.role?.value === "banner"),
+      navigation: active.some((node) => node.role?.value === "navigation"),
+      dismiss: active.some(
+        (node) =>
+          node.role?.value === "button" &&
+          node.name?.value.startsWith("Dismiss notification")
+      ),
+      dialog: active.some((node) => node.role?.value === "alertdialog"),
+    };
+  }
+  const shell = {
+    banner: true,
+    navigation: true,
+    dismiss: true,
+    dialog: false,
+  };
+  try {
+    await expect.poll(exposed).toEqual(shell);
+    await row
+      .getByRole("button", { name: /^Remove from Library/ })
+      .press("Enter");
+    await expect.poll(exposed).toEqual({
+      banner: false,
+      navigation: false,
+      dismiss: false,
+      dialog: true,
+    });
+    await window.keyboard.press("Escape");
+    await expect.poll(exposed).toEqual(shell);
+  } finally {
+    await session.detach();
+  }
+});
+
 test("returns focus to the Skill switch after checking for local changes", async () => {
   const { window, row } = await openLibraryWithMixedDrift();
   await expandSkillRow(row);
