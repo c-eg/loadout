@@ -1069,7 +1069,7 @@ h2 {
   gap: var(--folder-gap);
   max-width: 100%;
   min-width: 0;
-  margin-block: -2px;
+  outline-offset: 0;
   font: inherit;
   text-align: left;
   text-decoration: none;
