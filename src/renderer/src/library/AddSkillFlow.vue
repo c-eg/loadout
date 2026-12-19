@@ -13,6 +13,7 @@ import type {
   BuiltInTargetId,
   InstallSkillRequest,
   LibrarySkill,
+  MissingPublicRepository,
   SkillPreview,
   SourcePreview,
   Target,
@@ -24,7 +25,7 @@ import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
-import { useLoadoutBridge } from "../loadout-bridge";
+import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
@@ -40,13 +41,17 @@ interface CollisionChoice extends UnmanagedCollision {
   overwrite: boolean;
 }
 
-class TargetReadError extends Error {}
+type LookupProblem =
+  MissingPublicRepository | { kind: "source" | "targets"; message: string };
+
+class LookupError extends Error {
+  constructor(readonly problem: LookupProblem) {
+    super();
+  }
+}
 
 type AddSkillState =
-  | {
-      step: "entering-source";
-      problem?: { kind: "source" | "targets"; message: string };
-    }
+  | { step: "entering-source"; problem?: LookupProblem }
   | { step: "fetching" }
   | {
       step: "previewing";
@@ -64,11 +69,15 @@ type AddSkillState =
     }
   | { step: "installing"; preview: SourcePreview; enabledTargets: Target[] };
 
-const { visible } = defineProps<{ visible: boolean }>();
+const { visible, gitHubAccess } = defineProps<{
+  visible: boolean;
+  gitHubAccess?: GitHubAccess;
+}>();
 const emit = defineEmits<{
   added: [skills: LibrarySkill[]];
   cancel: [];
   showTargets: [];
+  signIn: [];
 }>();
 
 const bridge = useLoadoutBridge();
@@ -126,16 +135,39 @@ useDialogFocusRestoration(() => {
   return step === "choosing" ? "choosing" : "idle";
 });
 const problem = computed(() => {
-  if (state.value.step === "entering-source")
-    return state.value.problem?.message;
-  if (state.value.step === "previewing") return state.value.problem;
+  if (state.value.step === "entering-source") return state.value.problem;
+  if (state.value.step === "previewing" && state.value.problem)
+    return { kind: "install" as const, message: state.value.problem };
   return undefined;
 });
 const fetchFailed = computed(
   () =>
-    state.value.step === "entering-source" &&
-    state.value.problem?.kind === "source"
+    problem.value?.kind === "source" ||
+    problem.value?.kind === "missing-public-repository"
 );
+const signInUnavailable = computed(
+  () =>
+    gitHubAccess === "unavailable" ||
+    (problem.value?.kind === "missing-public-repository" &&
+      !problem.value.signInAvailable)
+);
+
+function clearSourceProblem() {
+  if (fetchFailed.value) state.value = { step: "entering-source" };
+}
+
+// Approval can arrive after the user has already returned to Add Skill.
+watch(
+  () => gitHubAccess,
+  (access) => {
+    if (problem.value?.kind !== "missing-public-repository") return;
+    if (access === "signed-in") clearSourceProblem();
+    void handOffLostFocus(flow.value, () => {
+      if (visible) repositoryInput.value?.focus();
+    });
+  }
+);
+
 const installLabel = computed(() => {
   if (selectedTargetIds.value.length === 0) {
     return "Add to Library";
@@ -169,9 +201,16 @@ async function findSkill() {
   retryTargetsOnReturn = false;
   try {
     const [preview, targets] = await Promise.all([
-      bridge.previewSource(sourceInput.value),
+      bridge.previewSource(sourceInput.value).then((result) => {
+        // Fail as soon as either read fails, even if the other is still pending.
+        if ("kind" in result) throw new LookupError(result);
+        return result;
+      }),
       bridge.listTargets().catch((error: unknown) => {
-        throw new TargetReadError(messageOf(error));
+        throw new LookupError({
+          kind: "targets",
+          message: `Loadout couldn't load Targets: ${messageOf(error)}`,
+        });
       }),
     ]);
     const enabledTargets = targets.filter((target) => target.enabled);
@@ -206,19 +245,21 @@ async function findSkill() {
     }
   } catch (error) {
     announcePreview();
-    state.value = {
-      step: "entering-source",
-      problem:
-        error instanceof TargetReadError
-          ? {
-              kind: "targets",
-              message: `Loadout couldn't load Targets: ${error.message}`,
-            }
-          : {
-              kind: "source",
-              message: `Loadout couldn't fetch that Skill: ${messageOf(error)}`,
-            },
-    };
+    const failure: LookupProblem =
+      error instanceof LookupError
+        ? error.problem
+        : {
+            kind: "source",
+            message: `Loadout couldn't fetch that Skill: ${messageOf(error)}`,
+          };
+    state.value = { step: "entering-source", problem: failure };
+    if (
+      failure.kind !== "targets" &&
+      visible &&
+      trigger === findButton.value &&
+      document.activeElement === trigger
+    )
+      repositoryInput.value?.focus();
   }
 }
 
@@ -269,6 +310,8 @@ const targetRefresh = useBackgroundRefresh(
   }
 );
 function focusHeading() {
+  if (state.value.step === "entering-source" && sourceInput.value.trim())
+    return repositoryInput.value?.focus();
   if (state.value.step !== "choosing") focusScreenHeading(heading.value);
 }
 defineExpose({ refreshTargets: targetRefresh.request, focusHeading });
@@ -395,8 +438,10 @@ async function resolveCollision(overwrite: boolean) {
       <div>
         <h1 ref="heading">Add Skill</h1>
         <p class="screen-intro">
-          Paste a GitHub repository link or a folder on its default branch. For
-          private repositories, sign in with GitHub in Settings.
+          Paste a GitHub repository link or a folder on its default branch.
+          <template v-if="gitHubAccess === 'signed-out' && !signInUnavailable">
+            For private repositories, sign in with GitHub in Settings.
+          </template>
         </p>
       </div>
       <button
@@ -415,6 +460,7 @@ async function resolveCollision(overwrite: boolean) {
           :id="sourceInputId"
           ref="repositoryInput"
           v-model="sourceInput"
+          @input="clearSourceProblem"
           :aria-invalid="fetchFailed || undefined"
           :aria-describedby="fetchFailed ? problemId : undefined"
           class="text-input"
@@ -437,9 +483,29 @@ async function resolveCollision(overwrite: boolean) {
         </button>
       </div>
     </form>
-    <p v-if="problem" :id="problemId" role="alert" class="error-message">
-      {{ problem }}
-    </p>
+    <div v-if="problem" :id="problemId" role="alert" class="error-message">
+      <template v-if="problem.kind === 'missing-public-repository'">
+        <strong
+          >We couldn’t find a public repository at
+          {{ problem.repository }}.</strong
+        >
+        Check the owner and repository name.
+        <template v-if="signInUnavailable">
+          GitHub sign-in is unavailable. You can still use public repositories.
+        </template>
+        <template v-else-if="gitHubAccess === 'signed-out'">
+          For a private repository,
+          <button type="button" @click="emit('signIn')">
+            sign in through Settings
+          </button>
+          and try again.
+        </template>
+        <template v-else-if="gitHubAccess === 'signed-in'">
+          Try again with your GitHub account.
+        </template>
+      </template>
+      <template v-else>{{ problem.message }}</template>
+    </div>
     <p v-if="state.step === 'fetching'" class="progress-message">
       {{ fetching }}
     </p>

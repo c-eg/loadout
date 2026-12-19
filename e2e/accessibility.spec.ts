@@ -825,4 +825,67 @@ for (const theme of ["light", "dark"] as const) {
       }
     );
   });
+
+  test(`axe (${theme}): failed GitHub lookup and explicit retry through Settings`, async () => {
+    let approved = false;
+    await withCaptureSession(
+      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
+      async ({ page, github, githubRequests }) => {
+        github!.publish("acme/tools", { files: pdfToolsFiles, private: true });
+        await page
+          .getByRole("button", {
+            name: /^(Add your first Skill|Add to Library)$/,
+          })
+          .press("Enter");
+        const input = page.getByRole("textbox", { name: "GitHub repository" });
+        await submitRepository(input, "acme/tools");
+        const route = page.getByRole("button", {
+          name: /sign in through Settings/i,
+        });
+        await expect(input).toHaveAccessibleDescription(
+          /acme\/tools.*owner and repository name.*sign in through Settings/i
+        );
+        await expect(input).toBeFocused();
+        await expectTheme(page, theme);
+        await scan(page, "Failed public repository lookup");
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Tab");
+        await expect(route).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("heading", { name: "GitHub" })
+        ).toBeFocused();
+        await expect(
+          page.getByRole("button", { name: "Copy code" })
+        ).toBeVisible();
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Cancel" })
+        ).toBeFocused();
+        approved = true;
+        await expect(
+          page.getByRole("button", { name: "Return to Library" })
+        ).toBeFocused();
+        await page.keyboard.press("Enter");
+        await expect(input).toBeFocused();
+        await expect(input).toHaveValue("acme/tools");
+        await expect(page.getByRole("alert")).toHaveCount(0);
+        await scan(page, "Source awaiting explicit retry after sign-in");
+        const lookups = () =>
+          githubRequests!.filter((url) => url.endsWith("/repos/acme/tools"));
+        expect(lookups()).toHaveLength(1);
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByRole("heading", { name: "pdf-tools" })
+        ).toBeFocused();
+        expect(lookups()).toHaveLength(2);
+        await submitRepository(input, "acme/missing");
+        await expect(page.getByRole("alert")).toContainText(
+          /acme\/missing.*Loadout GitHub App/
+        );
+        await expect(route).toHaveCount(0);
+        await scan(page, "Signed-in repository access failure");
+      }
+    );
+  });
 }

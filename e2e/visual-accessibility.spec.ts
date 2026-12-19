@@ -1,6 +1,7 @@
 ﻿import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
+import { gate } from "../src/core/testing/gate";
 import {
   pdfToolsFiles,
   revisedPdfToolsFiles,
@@ -248,6 +249,70 @@ async function expectContentFits(page: Page) {
     );
   expect.soft(overflow).toEqual([]);
 }
+
+test("failed GitHub lookup stays keyboard accessible at 200% in forced colours", async () => {
+  await withCaptureSession(
+    {
+      width: 640,
+      height: 480,
+      zoom: 200,
+      theme: "light",
+      githubAccount: "signed-out",
+      isDeviceApproved: () => false,
+    },
+    async ({ page, github }) => {
+      await page.emulateMedia({
+        forcedColors: "active",
+        reducedMotion: "reduce",
+      });
+      const add = page.getByRole("button", {
+        name: /^(Add your first Skill|Add to Library)$/,
+      });
+      await expectContrast(add);
+      await add.press("Enter");
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await expect(input).toBeFocused();
+      const repo = `acme/${"long-name-".repeat(9)}missing`;
+      await input.fill(repo);
+      await page.keyboard.press("Tab");
+      const find = page.getByRole("button", { name: "Find Skill" });
+      await expect(find).toBeFocused();
+      const pending = gate();
+      github!.pauseResponsesUntil(pending.waiting);
+      try {
+        await page.keyboard.press("Enter");
+        await expect(find).toHaveAttribute("aria-disabled", "true");
+        await expect(find).toBeFocused();
+      } finally {
+        pending.release();
+      }
+      const alert = page.getByRole("alert");
+      await expect(alert).toContainText(repo);
+      await expectFocusRing(input);
+      for (const row of [page.getByRole("main"), alert])
+        expect(
+          await row.evaluate((el) => el.scrollWidth - el.clientWidth)
+        ).toBeLessThanOrEqual(1);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      const route = alert.getByRole("button", {
+        name: /sign in through Settings/i,
+      });
+      await expectFocusRing(route);
+      await expectTargetSize(route);
+      await expectContrast(route);
+      await route.click({ trial: true });
+      await page.keyboard.press("Shift+Tab");
+      await expect(find).toBeFocused();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Space");
+      await expect(page.getByRole("heading", { name: "GitHub" })).toBeFocused();
+      await expect(
+        page.getByRole("button", { name: "Copy code" })
+      ).toBeVisible();
+    }
+  );
+});
 
 test("Add Skill and Settings reflow at 200% through 500% zoom", async () => {
   await withCaptureSession(

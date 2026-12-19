@@ -1,9 +1,10 @@
 import { render } from "@testing-library/vue";
 import { ref } from "vue";
 import type { CoreEngine } from "../../../core/api";
-import type {
-  LoadoutBridge,
-  ScheduledCheckResult,
+import {
+  previewSourceForRenderer,
+  type LoadoutBridge,
+  type ScheduledCheckResult,
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
 import { modalCountKey } from "../dialogs/modal-state";
@@ -33,6 +34,7 @@ export function renderLoadout(
           platform: "linux",
           onScheduledCheck,
           ...bridge,
+          previewSource: previewSourceForRenderer(bridge),
         },
       },
     },

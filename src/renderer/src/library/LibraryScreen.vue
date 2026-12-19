@@ -28,7 +28,7 @@ import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
-import { useLoadoutBridge } from "../loadout-bridge";
+import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { useToasts } from "../toasts";
 import AddSkillFlow from "./AddSkillFlow.vue";
@@ -77,7 +77,10 @@ type LibraryScreenState =
   | { view: "adding"; overview: LibraryOverview }
   | { view: "failed"; message: string };
 
-const { visible } = defineProps<{ visible: boolean }>();
+const { visible, gitHubAccess } = defineProps<{
+  visible: boolean;
+  gitHubAccess?: GitHubAccess;
+}>();
 const emit = defineEmits<{
   // Another screen may show what this change touched.
   changed: [];
@@ -872,6 +875,8 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       v-if="state.view === 'adding'"
       :visible="visible"
       ref="addSkillFlow"
+      :git-hub-access="gitHubAccess"
+      @sign-in="emit('signIn')"
       @added="onSkillsAdded"
       @cancel="cancelAdding"
       @show-targets="emit('showTargets')"

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  computed,
   onBeforeUnmount,
   onMounted,
   shallowRef,
@@ -12,7 +13,7 @@ import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useAnnouncement } from "../announcements";
-import { useLoadoutBridge } from "../loadout-bridge";
+import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { handOffLostFocus } from "../focus-handoff";
 import { focusScreenHeading } from "../screen-heading";
 import { useToasts } from "../toasts";
@@ -35,6 +36,23 @@ type State =
       kind: "loading" | "starting" | "signing-out" | "cancelling";
     };
 const state = shallowRef<State>({ kind: "loading" });
+const gitHubAccess = computed<GitHubAccess | undefined>(() => {
+  switch (state.value.kind) {
+    case "signed-in":
+      return "signed-in";
+    case "unavailable":
+    case "storage-error":
+      return "unavailable";
+    case "signed-out":
+    case "pending":
+    case "reauthorize":
+    case "expired":
+    case "denied":
+      return "signed-out";
+    default:
+      return undefined;
+  }
+});
 const fromLibrary = shallowRef(false);
 watch([() => props.visible, () => state.value.kind], ([visible, kind]) => {
   if (
@@ -156,17 +174,18 @@ function signInFromLibrary() {
   focusScreenHeading(gitHubHeading.value);
   // Resuming an existing code won't trigger the sign-in state watcher.
   if (state.value.kind === "pending") return revealApproval();
-  if (
-    ["signed-out", "reauthorize", "denied", "expired"].includes(
-      state.value.kind
-    )
-  )
-    start();
+  if (gitHubAccess.value === "signed-out") start();
 }
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
-defineExpose({ revisit, signInFromLibrary, focusHeading, revealApproval });
+defineExpose({
+  revisit,
+  signInFromLibrary,
+  focusHeading,
+  revealApproval,
+  gitHubAccess,
+});
 
 onMounted(() => {
   window.addEventListener("focus", refreshAccount);

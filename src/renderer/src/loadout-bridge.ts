@@ -1,6 +1,8 @@
 import { inject, type InjectionKey } from "vue";
 import type { LoadoutBridge } from "../../shared/loadout-bridge";
 
+export type GitHubAccess = "signed-out" | "signed-in" | "unavailable";
+
 export const loadoutBridgeKey: InjectionKey<LoadoutBridge> =
   Symbol("loadout-bridge");
 

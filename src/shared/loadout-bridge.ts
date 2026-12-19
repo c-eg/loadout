@@ -1,4 +1,9 @@
-import type { CompletedUpdateCheck, CoreEngine } from "../core/api";
+import {
+  PublicRepositoryNotFound,
+  type CompletedUpdateCheck,
+  type CoreEngine,
+  type SourcePreview,
+} from "../core/api";
 import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
@@ -7,10 +12,38 @@ export const scheduledCheckFinished = "loadout:scheduled-check-finished";
 export type ScheduledCheckResult =
   CompletedUpdateCheck | { kind: "error"; message: string };
 
+export interface MissingPublicRepository {
+  kind: "missing-public-repository";
+  repository: string;
+  signInAvailable: boolean;
+}
+
+// Electron only carries the message of a thrown error across the bridge.
+// Preserve a recoverable repository miss without matching English text.
+export function previewSourceForRenderer(engine: CoreEngine) {
+  return async (
+    source: string
+  ): Promise<SourcePreview | MissingPublicRepository> => {
+    try {
+      return await engine.previewSource(source);
+    } catch (error) {
+      if (!(error instanceof PublicRepositoryNotFound)) throw error;
+      return {
+        kind: "missing-public-repository",
+        repository: error.repository,
+        signInAvailable: error.signInAvailable,
+      };
+    }
+  };
+}
+
 export interface LoadoutOperations extends Omit<
   CoreEngine,
-  "checkSkillForUpdate" | "checkForUpdatesIfDue"
+  "checkSkillForUpdate" | "checkForUpdatesIfDue" | "previewSource"
 > {
+  previewSource(
+    source: string
+  ): Promise<SourcePreview | MissingPublicRepository>;
   copyGitHubCode(): Promise<void>;
   openGitHubVerification(): Promise<void>;
 }

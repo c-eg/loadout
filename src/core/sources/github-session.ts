@@ -237,6 +237,9 @@ export function createGitHubSession(
   return {
     account,
     invalidate,
+    async canStoreSignIn() {
+      return credentials ? credentials.isAvailable() : false;
+    },
     async currentCredential() {
       if (await expireIfNeeded()) throw new GitHubAuthorizationError();
       return stored.kind === "signed-in" ? stored.credential : undefined;

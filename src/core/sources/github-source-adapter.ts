@@ -5,7 +5,11 @@ import {
 import { readGitHubObservation } from "./github-rate-limit";
 import { messageOf } from "../../shared/error-message";
 import { describeSourceLocation } from "../../shared/source-location";
-import type { LinkedSource, SkillSource } from "../api";
+import {
+  PublicRepositoryNotFound,
+  type LinkedSource,
+  type SkillSource,
+} from "../api";
 import {
   assertSafeSkillFilePath,
   isSafeSkillFilePath,
@@ -368,7 +372,9 @@ function createGitHubSourceAdapter(
       if (retryAt !== undefined) {
         const { kind } = await session.account.getGitHubStatus();
         const hint =
-          !credential && (kind === "signed-out" || kind === "reauthorize")
+          !credential &&
+          (kind === "signed-out" || kind === "reauthorize") &&
+          (await session.canStoreSignIn())
             ? " Sign in with GitHub in Settings for higher rate limits."
             : "";
         throw new GitHubRateLimitError(retryAt, hint);
@@ -376,27 +382,28 @@ function createGitHubSourceAdapter(
     } finally {
       release?.();
     }
-    if (
-      credential &&
-      response.status === 404 &&
-      /^\/repos\/[^/]+\/[^/]+$/.test(path)
-    ) {
-      throw new Error(
-        "GitHub couldn't find this repository. Check the link and make sure both you and the Loadout GitHub App have access."
-      );
-    }
     return response;
   }
 
-  async function getJson<T>(path: string, notFoundMessage: string): Promise<T> {
-    const response = await get(path);
+  async function getRepository(repository: string) {
+    const credential = await session.currentCredential();
+    const response = await getWithCredential(
+      `/repos/${encodePath(repository)}`,
+      credential,
+      {}
+    );
     if (response.status === 404) {
-      throw new SourceUnavailableError(notFoundMessage);
+      if (!credential)
+        throw new PublicRepositoryNotFound(
+          repository,
+          await session.canStoreSignIn()
+        );
+      throw new Error(
+        `GitHub couldn't find ${repository}. Check the owner and repository name and make sure both you and the Loadout GitHub App have access.`
+      );
     }
-    if (!response.ok) {
-      throw unexpectedResponseError(response);
-    }
-    return readJson<T>(response);
+    if (!response.ok) throw unexpectedResponseError(response);
+    return readJson<RepositoryJson>(response);
   }
 
   async function getBranch(
@@ -434,15 +441,20 @@ function createGitHubSourceAdapter(
     return snapshot;
   }
 
-  function getTree(
+  async function getTree(
     repository: string,
     treeSha: string,
     recursive: boolean
   ): Promise<TreeJson> {
-    return getJson<TreeJson>(
-      `/repos/${encodePath(repository)}/git/trees/${encodeURIComponent(treeSha)}${recursive ? "?recursive=1" : ""}`,
-      `GitHub couldn't find the files of ${repository}. Check the repository address and your access.`
+    const response = await get(
+      `/repos/${encodePath(repository)}/git/trees/${encodeURIComponent(treeSha)}${recursive ? "?recursive=1" : ""}`
     );
+    if (response.status === 404)
+      throw new SourceUnavailableError(
+        `GitHub couldn't find the files of ${repository}. Check the repository address and your access.`
+      );
+    if (!response.ok) throw unexpectedResponseError(response);
+    return readJson<TreeJson>(response);
   }
 
   async function downloadFile(
@@ -536,10 +548,7 @@ function createGitHubSourceAdapter(
       const { owner, repo } = link;
       let repository: RepositoryJson;
       try {
-        repository = await getJson<RepositoryJson>(
-          `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
-          `There's no public GitHub repository at ${owner}/${repo}.`
-        );
+        repository = await getRepository(`${owner}/${repo}`);
       } catch (error) {
         if (error instanceof GitHubAuthorizationError) throw error;
         if (link.target?.kind === "unsupported-ref") {

@@ -330,6 +330,7 @@ function refreshOther(changed: "library" | "targets") {
       <div class="app-main">
         <LibraryScreen
           :visible="currentScreen === 'library'"
+          :git-hub-access="views.settings.value?.gitHubAccess"
           ref="library"
           @changed="refreshOther('library')"
           @show-targets="showAndFocus('targets')"

@@ -11,7 +11,11 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { renderLoadout } from "../testing/render-loadout";
-import { expectToast, waitForSwitch } from "../testing/loadout-queries";
+import {
+  expectToast,
+  findSkill,
+  waitForSwitch,
+} from "../testing/loadout-queries";
 import {
   observeAnnouncements,
   politeRegion,
@@ -255,6 +259,119 @@ it.each(["frequency", "auto-apply"])(
     expect(messages).toHaveLength(1);
   }
 );
+
+function findLookupSignIn() {
+  return screen.findByRole("button", { name: /sign in through Settings/i });
+}
+
+describe("GitHub sign-in after a failed lookup", () => {
+  it("keeps the failed Source available for correction when sign-in is cancelled", async () => {
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/missing");
+    await user.click(await findLookupSignIn());
+    await screen.findByRole("button", { name: "Copy code" });
+    sandbox.github.publish("acme/missing", { files: pdfToolsFiles });
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await expectToast("Sign-in cancelled.");
+    await user.click(screen.getByRole("button", { name: "Library" }));
+    const input = screen.getByRole("textbox", { name: "GitHub repository" });
+    expect(input).toHaveValue("acme/missing");
+    expect(input).toHaveAccessibleDescription(
+      /check the owner and repository name/i
+    );
+    expect(
+      screen.getByRole("button", { name: /sign in through Settings/i })
+    ).toBeVisible();
+    expect(sandbox.github.branchRequests).toHaveLength(0);
+  });
+
+  it("explains account and app permissions for a missing Source while signed in", async () => {
+    sandbox.account.device.interval = 1;
+    const { click, user } = await openSettings();
+    await click("Sign in with GitHub");
+    await screen.findByText(/Signed in as @octocat/, {}, { timeout: 3000 });
+    await click("Library");
+    await findSkill(user, "acme/missing");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /acme\/missing.*owner and repository name.*both you and the Loadout GitHub App have access/i
+    );
+    expect(screen.getByRole("textbox")).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+  });
+
+  it("returns to the failed Source after GitHub sign-in and waits for an explicit retry", async () => {
+    sandbox.github.publish("acme/private", {
+      private: true,
+      files: pdfToolsFiles,
+    });
+    sandbox.account.device.interval = 1;
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    renderLoadout(engine);
+    await findSkill(user, "acme/private");
+    const problem = await screen.findByRole("alert");
+    const input = screen.getByRole("textbox", { name: "GitHub repository" });
+    await user.tab();
+    await user.tab();
+    expect(
+      within(problem).getByRole("button", { name: /sign in through Settings/i })
+    ).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("heading", { name: "GitHub" })
+    ).toHaveFocus();
+    await screen.findByRole("button", { name: "Copy code" });
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    const back = await screen.findByRole(
+      "button",
+      { name: "Return to Library" },
+      { timeout: 3000 }
+    );
+    expect(back).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("acme/private");
+    expect(
+      screen.queryByRole("button", { name: /sign in through Settings/i })
+    ).toBeNull();
+    expect(sandbox.github.branchRequests).toHaveLength(0);
+    await user.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("heading", { name: "pdf-tools" })
+    ).toHaveFocus();
+    expect(sandbox.github.branchRequests).toHaveLength(1);
+    expect(await engine.listLibrarySkills()).toEqual([]);
+  });
+
+  it("hands focus back to the Source if approval arrives while the sign-in action is focused", async () => {
+    sandbox.account.device.interval = 1;
+    const approved = gate();
+    const engine = sandbox.launchEngine();
+    renderLoadout({
+      ...engine,
+      pollGitHubSignIn: () => approved.waiting.then(engine.pollGitHubSignIn),
+    });
+    const user = userEvent.setup();
+    await findSkill(user, "acme/missing");
+    await user.click(await findLookupSignIn());
+    await screen.findByRole("button", { name: "Copy code" });
+    await user.click(screen.getByRole("button", { name: "Library" }));
+    const resume = await findLookupSignIn();
+    resume.focus();
+    expect(resume).toHaveFocus();
+    approved.release();
+    await waitFor(() => expect(resume).not.toBeInTheDocument(), {
+      timeout: 3000,
+    });
+    const input = screen.getByRole("textbox", { name: "GitHub repository" });
+    expect(input).toHaveFocus();
+    expect(input).toHaveValue("acme/missing");
+    expect(input).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
 
 describe("GitHub in Settings", () => {
   it("keeps request limits in optional help and closes it when signing in", async () => {
