@@ -20,6 +20,7 @@ import { messageOf } from "../../../shared/error-message";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
+import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import SkillPicker from "./SkillPicker.vue";
@@ -76,6 +77,7 @@ const problemId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 const findButton = useTemplateRef("findButton");
+const installButton = useTemplateRef("installButton");
 const flow = useTemplateRef("flow");
 onMounted(() => repositoryInput.value?.focus());
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
@@ -202,6 +204,12 @@ const targetRefresh = useBackgroundRefresh(
       enabledTargets.some((target) => target.id === id)
     );
     state.value = { ...shown, enabledTargets };
+    void handOffLostFocus(flow.value, () => {
+      if (!visible) return;
+      if (installButton.value && !installButton.value.disabled)
+        installButton.value.focus();
+      else findButton.value?.focus();
+    });
   }
 );
 function focusHeading() {
@@ -415,6 +423,7 @@ async function resolveCollision(overwrite: boolean) {
           <button
             type="button"
             class="primary-button"
+            ref="installButton"
             :disabled="chosenSkills.length === 0"
             :aria-disabled="busy || undefined"
             @click="install"

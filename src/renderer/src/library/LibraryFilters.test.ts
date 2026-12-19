@@ -201,6 +201,10 @@ describe("Library filters", () => {
   it("keeps inspection on cancel and reveals a newly added Skill on installation", async () => {
     const { user, inspect } = await warnAboutSlides();
     await user.type(screen.getByRole("searchbox"), "pdf");
+    await user.click(button("Expand pdf-tools"));
+    screen.getByRole("button", { name: /^Remove from Library/ }).focus();
+    await user.tab();
+    expect(inspect).toHaveFocus();
     await user.click(inspect);
     await user.click(button("Add Skill"));
     await user.click(button("Cancel"));
@@ -215,6 +219,7 @@ describe("Library filters", () => {
       await screen.findByRole("button", { name: "Add to Library" })
     );
     expect(await findManagedSkillRow("notes")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Library" })).toHaveFocus();
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(
       screen.queryByRole("button", { name: "Show all Skills" })

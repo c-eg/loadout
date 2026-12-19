@@ -246,8 +246,8 @@ it("returns to the Add Skill button on cancel in empty and populated Libraries",
   await cancel("Add Skill");
 });
 
-it.each(["Update", "Update All"])(
-  "hands off %s when it disappears",
+it.each(["Update", "Update All", "Expand all"])(
+  "hands off focus when an update removes or disables %s",
   async (action) => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
@@ -263,13 +263,16 @@ it.each(["Update", "Update All"])(
       },
     });
     const row = await screen.findByRole("listitem", { name: "pdf-tools" });
+    if (action === "Expand all")
+      await user.click(button("Updates available 1"));
     const update = within(row).getByRole("button", { name: /^Update/ });
     const all = button("Update All");
-    const trigger = action === "Update" ? update : all;
+    const trigger = action === "Update All" ? all : update;
     await user.click(trigger);
     expect(trigger).toHaveFocus();
     expectBusy(update);
     expectBusy(all);
+    if (action === "Expand all") button("Expand all").focus();
     pending.release();
     await waitFor(() => expect(trigger).not.toBeInTheDocument());
     const destination =
@@ -373,4 +376,23 @@ it("leaves focus in Settings when a delayed installation completes", async () =>
   pending.release();
   await waitFor(() => expect(install).not.toBeInTheDocument());
   expect(frequency).toHaveFocus();
+});
+
+it("hands off to the Targets heading if a failed change loses its switch", async () => {
+  await sandbox.installAiTool("claude-code");
+  const engine = sandbox.launchEngine();
+  const user = userEvent.setup();
+  renderLoadout({
+    ...engine,
+    async setTargetEnabled() {
+      await sandbox.hideAiTool("claude-code");
+      throw new Error("Tool removed");
+    },
+  });
+  await user.click(button("Targets"));
+  await user.click(
+    await screen.findByRole("switch", { name: "Enable Claude Code" })
+  );
+  await screen.findByRole("alert");
+  expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
 });

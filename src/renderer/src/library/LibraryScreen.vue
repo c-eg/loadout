@@ -24,6 +24,7 @@ import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
+import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import AddSkillFlow from "./AddSkillFlow.vue";
@@ -144,6 +145,14 @@ const errorMessage = computed(() => {
 const working = computed(
   () => state.value.view === "loaded" && state.value.activity.kind === "working"
 );
+// An error above the list can push a still-focused row action out of view.
+watch(errorMessage, async (message) => {
+  const focused = document.activeElement;
+  if (!message || !focused || !library.value?.contains(focused)) return;
+  await nextTick();
+  if (visible && document.activeElement === focused)
+    focused.scrollIntoView?.({ block: "nearest" });
+});
 const pendingChoice = computed(() =>
   visible &&
   state.value.view === "loaded" &&
@@ -206,7 +215,7 @@ watch(phase, async (current, previous) => {
 
 // Read focus immediately before replacing the overview. A pending operation
 // can finish long after the user has moved to another control or screen.
-watch(state, async (current, previous) => {
+watch(state, (current, previous) => {
   if (
     previous.view !== "loaded" ||
     (current.view !== "loaded" && current.view !== "failed")
@@ -215,11 +224,7 @@ watch(state, async (current, previous) => {
   if (current.view === "loaded" && previous.overview === current.overview)
     return;
   const focused = document.activeElement;
-  if (!focused || !library.value?.contains(focused)) return;
-  const fallback = fallbackFor(focused);
-  await nextTick();
-  if (!focused.isConnected && document.activeElement === document.body)
-    fallback();
+  if (focused) void handOffLostFocus(library.value, fallbackFor(focused));
 });
 
 function readOverview(): Promise<LibraryOverview> {
@@ -695,11 +700,13 @@ async function onSkillsAdded() {
   // Reveal newly installed Skills even if they don't match the previous filters.
   managedList.value?.resetFilters();
   await loadLibrary();
-  if (inspection.value) showAllSkills();
-  emit("changed");
+  // Land on the new Library before the shell tries to restore the control
+  // that was focused before inspecting affected Skills.
   await nextTick();
   if (visible && document.activeElement === document.body)
     focusScreenHeading(heading.value);
+  if (inspection.value) showAllSkills();
+  emit("changed");
 }
 
 onMounted(() => {

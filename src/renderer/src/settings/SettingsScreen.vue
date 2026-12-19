@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import {
-  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -14,6 +13,7 @@ import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { handOffLostFocus } from "../focus-handoff";
 import { focusScreenHeading } from "../screen-heading";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
@@ -38,14 +38,11 @@ let revision = 0;
 
 watch(
   () => state.value.kind,
-  async () => {
-    const focused = document.activeElement;
-    if (!focused || !gitHubPanel.value?.contains(focused)) return;
-    await nextTick();
-    if (focused.isConnected || document.activeElement !== document.body) return;
-    if (accountAction.value) accountAction.value.focus();
-    else focusScreenHeading(gitHubHeading.value);
-  }
+  () =>
+    handOffLostFocus(gitHubPanel.value, () => {
+      if (accountAction.value) accountAction.value.focus();
+      else focusScreenHeading(gitHubHeading.value);
+    })
 );
 
 async function update(operation: () => Promise<State>) {

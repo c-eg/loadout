@@ -27,6 +27,7 @@ import {
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
+import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
 import {
   createElectronSandbox,
   expectBrand,
@@ -1082,6 +1083,49 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   } finally {
     await session.detach();
   }
+});
+
+test("keeps the focused removal action in view when a Library error shifts the rows", async () => {
+  const app = await launchLoadout({
+    ...isolatedEnvironment(),
+    LOADOUT_WINDOW_WIDTH: "640",
+    LOADOUT_WINDOW_HEIGHT: "480",
+  });
+  const window = await app.firstWindow();
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  github.publish("acme/slides", { files: slidesFiles });
+  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await installSkill(window, "acme/slides", "slides");
+  await expandSkillRow(row);
+
+  const failRemoval = await app.evaluateHandle(({ BrowserWindow }, channel) => {
+    const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
+    let fail!: () => void;
+    const failure = new Promise<void>((resolve) => {
+      fail = resolve;
+    });
+    ipc.removeHandler(channel);
+    ipc.handle(channel, async () => {
+      await failure;
+      return { ok: false, message: "Test write failure" };
+    });
+    return fail;
+  }, loadoutBridgeChannels.removeSkillFromLibrary);
+  const remove = row.getByRole("button", { name: /^Remove from Library/ });
+  await remove.press("Enter");
+  await window
+    .getByRole("alertdialog")
+    .getByRole("button", { name: /^Remove from Library/ })
+    .press("Enter");
+  await expect(remove).toHaveAttribute("aria-disabled", "true");
+  // Reproduce keyboard focus near the bottom edge before the alert appears.
+  await expect(remove).toBeFocused();
+  await remove.evaluate((el) => el.scrollIntoView({ block: "end" }));
+  await expect(remove).toBeInViewport({ ratio: 1 });
+  await failRemoval.evaluate((fail) => fail());
+  await expect(window.getByRole("alert")).toContainText("Test write failure");
+  await expect(remove).toBeFocused();
+  await expect(remove).toBeInViewport({ ratio: 1 });
 });
 
 test("returns focus to the Skill switch after checking for local changes", async () => {

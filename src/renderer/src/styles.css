@@ -886,13 +886,6 @@ h2 {
   color: var(--text);
 }
 
-.target-menu-button[aria-disabled="true"],
-.update-setting select[aria-disabled="true"],
-.text-input[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .target-menu-list {
   position: absolute;
   top: calc(100% + 4px);
@@ -979,11 +972,6 @@ h2 {
 
 .target-switch:checked::after {
   transform: translateX(18px);
-}
-
-.target-switch[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .error-message {
@@ -1318,12 +1306,27 @@ h2 {
 }
 
 .primary-button:disabled,
-.primary-button[aria-disabled="true"],
 .secondary-button:disabled,
-.secondary-button[aria-disabled="true"],
 .danger-button:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+/* Keep keyboard outlines at full contrast while controls are busy. */
+.primary-button[aria-disabled="true"],
+.secondary-button[aria-disabled="true"],
+.target-menu-button[aria-disabled="true"],
+.target-switch[aria-disabled="true"],
+.update-setting select[aria-disabled="true"],
+.text-input[aria-disabled="true"],
+.remove-skill[aria-disabled="true"],
+.target-option:has(input[aria-disabled="true"]),
+.skill-choice-label:has(input[aria-disabled="true"]) {
+  cursor: not-allowed;
+
+  &:where(:not(:focus-within)) {
+    opacity: 0.55;
+  }
 }
 
 /* The cooldown still conveys the time until the next check. */
@@ -1780,11 +1783,7 @@ h2 {
   margin-left: auto;
 }
 
-.skill-targets[aria-disabled="true"] .skill-target-option,
-.remove-skill[aria-disabled="true"],
-.target-option:has(input[aria-disabled="true"]),
-.skill-choice-label:has(input[aria-disabled="true"]) {
-  opacity: 0.55;
+.skill-targets[aria-disabled="true"] .skill-target-option {
   cursor: not-allowed;
 }
 
