@@ -128,37 +128,93 @@ async function submitRepository(input: Locator, repository: string) {
   await input.press("Enter");
 }
 
-test("GitHub approval actions stay above the Library rate limit notice", async () => {
-  let approved = false;
+async function expectAboveNotices(page: Page, button: Locator) {
+  await waitForFontsAndFrame(page);
+  const notices = page.getByRole("region", { name: "Notifications" });
+  const action = (await button.boundingBox())!;
+  expect(action.y).toBeGreaterThanOrEqual(
+    (await page.getByRole("main").boundingBox())!.y - 1
+  );
+  expect(action.y + action.height).toBeLessThanOrEqual(
+    (await notices.boundingBox())!.y + 1
+  );
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`axe (${theme}): GitHub approval actions stay above the Library rate limit notice`, async () => {
+    let approved = false;
+    await withCaptureSession(
+      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
+      async ({ page, github }) => {
+        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+        await installSkill(page, "acme/pdf-tools", "pdf-tools");
+        github!.simulateRateLimit(3600);
+        await checkForUpdates(page);
+        await page
+          .getByRole("button", { name: "Sign in with GitHub" })
+          .press("Enter");
+        const open = page.getByRole("button", {
+          name: "Open GitHub in browser",
+        });
+        await expect(open).toBeVisible();
+        const notices = page.getByRole("region", { name: "Notifications" });
+        await expectAboveNotices(page, open);
+        await open.click({ trial: true });
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Cancel" })
+        ).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Copy code" })
+        ).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(open).toBeFocused();
+        approved = true;
+        const back = page.getByRole("button", { name: "Return to Library" });
+        await expect(back).toBeFocused();
+        const retry = notices.getByRole("button", {
+          name: "Retry",
+          exact: true,
+        });
+        await expect(retry).toBeEnabled();
+        await expectAboveNotices(page, back);
+        await scan(page, "Return to Library after GitHub sign-in");
+        await back.press("Enter");
+        await expect(
+          page.getByRole("heading", { name: "Library" })
+        ).toBeFocused();
+        await expect(retry).toBeEnabled();
+      }
+    );
+  });
+}
+
+test("clicking the browser action after scrolling still opens GitHub", async () => {
   await withCaptureSession(
-    { githubAccount: "signed-out", isDeviceApproved: () => approved },
-    async ({ page, github }) => {
-      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
-      await installSkill(page, "acme/pdf-tools", "pdf-tools");
-      github!.simulateRateLimit(3600);
-      await checkForUpdates(page);
-      await page
-        .getByRole("button", { name: "Sign in with GitHub" })
-        .press("Enter");
+    {
+      width: 640,
+      height: 480,
+      githubAccount: "signed-out",
+      isDeviceApproved: () => false,
+    },
+    async ({ page, app }) => {
+      await app.evaluate(({ shell }) => {
+        shell.openExternal = async (url) => {
+          if (url !== "https://github.com/login/device")
+            throw new Error("Unexpected URL");
+        };
+      });
+      await openSettings(page);
+      await page.getByRole("button", { name: "Sign in with GitHub" }).click();
       const open = page.getByRole("button", { name: "Open GitHub in browser" });
       await expect(open).toBeVisible();
-      const notices = page.getByRole("region", { name: "Notifications" });
-      const action = (await open.boundingBox())!;
-      expect(action.y + action.height).toBeLessThanOrEqual(
-        (await notices.boundingBox())!.y
-      );
-      await open.click({ trial: true });
-      await open.focus();
-      approved = true;
-      const back = page.getByRole("button", { name: "Return to Library" });
-      await expect(back).toBeFocused();
-      await back.press("Enter");
+      // Leave the button visible but scroll the end of the panel out of view.
+      await page.getByRole("main").evaluate((main) => main.scrollBy(0, -48));
+      await open.click();
       await expect(
-        page.getByRole("heading", { name: "Library" })
-      ).toBeFocused();
-      await expect(
-        notices.getByRole("button", { name: "Retry", exact: true })
-      ).toBeEnabled();
+        page.getByText("Enter the code in your browser.")
+      ).toBeVisible();
     }
   );
 });
@@ -192,14 +248,7 @@ test("the focused GitHub browser action fits above a notice at maximum zoom", as
       await page.keyboard.press("Tab");
       const open = page.getByRole("button", { name: "Open GitHub in browser" });
       await expect(open).toBeFocused();
-      await waitForFontsAndFrame(page);
-      const action = (await open.boundingBox())!;
-      expect(action.y).toBeGreaterThanOrEqual(
-        (await page.getByRole("main").boundingBox())!.y - 1
-      );
-      expect(action.y + action.height).toBeLessThanOrEqual(
-        (await notices.boundingBox())!.y + 1
-      );
+      await expectAboveNotices(page, open);
     }
   );
 });

@@ -40,7 +40,7 @@ watch([() => props.visible, () => state.value.kind], ([visible, kind]) => {
   if (
     kind === "cancelling" ||
     kind === "signing-out" ||
-    (!visible && kind === "signed-in")
+    (!visible && kind !== "pending" && kind !== "starting")
   )
     fromLibrary.value = false;
 });
@@ -85,16 +85,22 @@ function revealApproval() {
   focused.scrollIntoView?.({ block: "nearest" });
 }
 
-watch(() => state.value.kind, revealApproval, { flush: "post" });
-
 watch(
   () => state.value.kind,
-  () =>
-    handOffLostFocus(gitHubPanel.value, () => {
+  async () => {
+    await handOffLostFocus(gitHubPanel.value, () => {
       if (accountAction.value) accountAction.value.focus();
       else focusScreenHeading(gitHubHeading.value);
-    })
+    });
+    revealApproval();
+  }
 );
+
+// Scrolling on pointer focus can move a button between press and release.
+function revealKeyboardFocus({ target }: FocusEvent) {
+  if (target instanceof HTMLElement && target.matches(":focus-visible"))
+    target.scrollIntoView?.({ block: "nearest" });
+}
 
 async function update(operation: () => Promise<State>) {
   const current = ++revision;
@@ -248,7 +254,7 @@ const openGitHub = useCodeActionToast(
     <section
       ref="gitHubPanel"
       class="settings-panel github-panel"
-      @focusin="revealApproval"
+      @focusin="revealKeyboardFocus"
       aria-labelledby="github-heading"
     >
       <div class="github-row">
@@ -257,9 +263,9 @@ const openGitHub = useCodeActionToast(
             <h2 ref="gitHubHeading" id="github-heading">
               <OutlineIcon name="branch" /> GitHub
             </h2>
-            <span v-if="state.kind === 'signed-in'"
-              >Signed in as @{{ state.login }}</span
-            >
+            <strong v-if="state.kind === 'signed-in'">
+              Signed in as @{{ state.login }}
+            </strong>
             <span v-else-if="state.kind === 'pending'"
               >Waiting for GitHub approval…</span
             >

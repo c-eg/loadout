@@ -39,6 +39,10 @@ const sandbox = useCoreSandbox();
 const repository = "acme/tools";
 const revised = revisedPdfToolsFiles;
 
+async function clickButton(name: string) {
+  await fireEvent.click(await screen.findByRole("button", { name }));
+}
+
 async function check(user: UserEvent) {
   await user.click(
     await screen.findByRole("button", { name: "Check for Updates" })
@@ -889,6 +893,29 @@ describe("Library updates", () => {
     expect(signIn).not.toBeInTheDocument();
   });
 
+  it("forgets a denied Library sign-in when the user leaves Settings", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.simulateRateLimit(3600);
+    sandbox.account.replies.push({ error: "access_denied" });
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    renderLoadout(sandbox.launchEngine());
+    await clickButton("Check for Updates");
+    await clickButton("Sign in with GitHub");
+    await screen.findByText("WDJB-MJHT");
+    await vi.advanceTimersByTimeAsync(5000);
+    await screen.findByText(/GitHub sign-in was denied/);
+    await clickButton("Library");
+    await fireEvent.click(await findDismissNotification());
+    await clickButton("Settings");
+    await clickButton("Sign in with GitHub");
+    await screen.findByText("WDJB-MJHT");
+    await vi.advanceTimersByTimeAsync(5000);
+    await screen.findByText("Signed in as @octocat");
+    expect(
+      screen.queryByRole("button", { name: "Return to Library" })
+    ).toBeNull();
+  });
+
   it("explains a long anonymous wait and offers explicit Retry after signing in through Settings", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const { request } = sandbox.account;
@@ -929,9 +956,7 @@ describe("Library updates", () => {
     ).toBeNull();
     expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30:00/);
     expect(attempts).toBe(1);
-    await fireEvent.click(
-      screen.getByRole("button", { name: "Return to Library" })
-    );
+    await clickButton("Return to Library");
     expect(
       await screen.findByRole("heading", { name: "Library" })
     ).toHaveFocus();
