@@ -51,6 +51,7 @@ import {
 import { downloadSkill } from "./sources/download-skill";
 import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
+import { isMissingPathError } from "./storage/missing-path";
 import {
   builtInTargetPresets,
   isToolOwnedFolder,
@@ -699,11 +700,7 @@ export function createCoreEngine({
       }
       // The OS opener can also launch files. Only hand it an existing directory.
       const folder = await stat(paths.skillsFolder).catch((error: unknown) => {
-        if (
-          error instanceof Error &&
-          "code" in error &&
-          error.code === "ENOENT"
-        ) {
+        if (isMissingPathError(error)) {
           throw new Error("The folder doesn't exist yet.", { cause: error });
         }
         throw error;

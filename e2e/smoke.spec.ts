@@ -1755,7 +1755,13 @@ test("opens the main window and lists Targets detected by the Core Engine over I
   await expect(detected.getByText("Claude Code")).toBeVisible();
   await revealTargetPath(window, "Claude Code");
   await expect(detected.getByText(skillsFolder)).toBeVisible();
+});
 
+test("selects a Target path by dragging and opens its Skills Folder only on click", async () => {
+  const skillsFolder = await sandbox.installClaudeCode();
+  await mkdir(skillsFolder);
+  const app = await launchLoadout();
+  const window = await app.firstWindow();
   const opened = await app.evaluateHandle(({ shell }) => {
     const folders: string[] = [];
     shell.openPath = async (path) => {
@@ -1764,15 +1770,23 @@ test("opens the main window and lists Targets detected by the Core Engine over I
     };
     return folders;
   });
-  await mkdir(skillsFolder);
-  const path = detected.getByText(skillsFolder);
+  await openTargets(window);
+  await revealTargetPath(window, "Claude Code");
+  const path = window.getByText(skillsFolder, { exact: true });
+  await expect(
+    window.getByRole("button", { name: /Open Skills Folder for Claude Code$/ })
+  ).toHaveAccessibleName(
+    `${skillsFolder} · Open Skills Folder for Claude Code`
+  );
   const bounds = await path.boundingBox();
   if (!bounds) throw new Error("Missing Skills Folder path");
+  // Drag over the first few characters, staying on line one even if the path wraps.
   await window.mouse.move(bounds.x + 1, bounds.y + 8);
   await window.mouse.down();
   await window.mouse.move(bounds.x + 70, bounds.y + 8, { steps: 6 });
   await window.mouse.up();
   expect(await window.evaluate(() => getSelection()?.toString())).toBeTruthy();
+  expect(await opened.jsonValue()).toEqual([]);
   await path.click();
   await expect.poll(() => opened.jsonValue()).toEqual([skillsFolder]);
 });
@@ -1818,7 +1832,7 @@ test("chooses a first Target by keyboard from a Library-only preview and install
   const toggle = page.getByRole("switch", { name: "Enable Claude Code" });
   await press("Tab");
   await expect(
-    page.getByRole("button", { name: "Open Skills Folder for Claude Code" })
+    page.getByRole("button", { name: /Open Skills Folder for Claude Code$/ })
   ).toBeFocused();
   // A long sandbox home adds a path disclosure before the switch.
   await waitForFontsAndFrame(page);

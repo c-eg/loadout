@@ -102,8 +102,7 @@ async function toggle() {
       ref="opener"
       type="button"
       class="target-open-folder"
-      :aria-label="`Open Skills Folder for ${targetName} · ${shownPath}`"
-      :title="display === 'short' ? path : 'Open Skills Folder'"
+      :aria-label="`${shownPath} · Open Skills Folder for ${targetName}`"
       @click="openFolder"
     >
       <OutlineIcon name="folder" />

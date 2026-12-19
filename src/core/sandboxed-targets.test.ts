@@ -11,6 +11,17 @@ import {
 
 const sandbox = useCoreSandbox();
 
+it("reports a missing Skills Folder when a file blocks its parent directory", async () => {
+  await sandbox.installAiTool("cursor");
+  const root = join(sandbox.rootDir, "sandbox");
+  await mkdir(root);
+  await writeFile(join(root, "cursor"), "not a directory");
+  await expect(
+    launchDevelopment().openTargetSkillsFolder("cursor")
+  ).rejects.toThrow("The folder doesn't exist yet.");
+  expect(sandbox.openedFolders).toEqual([]);
+});
+
 it("opens only a detected Target's sandbox directory and never launches a file", async () => {
   const engine = launchDevelopment();
   const parent = join(sandbox.rootDir, "sandbox", "cursor");

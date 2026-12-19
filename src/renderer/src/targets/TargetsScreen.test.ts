@@ -39,6 +39,12 @@ function moreActionsFor(targetName: string) {
   return screen.getByRole("button", { name: `More actions for ${targetName}` });
 }
 
+function expectNoMoreActions(row: HTMLElement) {
+  expect(
+    within(row).queryByRole("button", { name: /^More actions/ })
+  ).not.toBeInTheDocument();
+}
+
 async function chooseRemoveAllManagedSkills(
   user: ReturnType<typeof userEvent.setup>,
   targetName: string
@@ -74,7 +80,7 @@ describe("Targets screen", () => {
     await openTargetsScreen();
     const user = userEvent.setup();
     const openCursor = screen.getByRole("button", {
-      name: `Open Skills Folder for Cursor · ${cursor}`,
+      name: `${cursor} · Open Skills Folder for Cursor`,
     });
     openCursor.focus();
     await user.keyboard("{Enter}");
@@ -187,7 +193,7 @@ describe("Targets screen", () => {
     expect(within(others).getAllByRole("listitem")).toHaveLength(6);
     expect(within(others).getByText("Cursor")).toBeVisible();
     expect(
-      within(others).queryByRole("button", { name: /^Open Skills Folder/ })
+      within(others).queryByRole("button", { name: /Open Skills Folder/ })
     ).toBeNull();
     expect(within(others).queryByRole("switch")).not.toBeInTheDocument();
     expect(within(others).queryByText("Claude Code")).not.toBeInTheDocument();
@@ -436,11 +442,9 @@ describe("Targets screen", () => {
     expect(trigger).toHaveFocus();
     await vi.waitFor(() => expect(messages).toEqual(["Claude Code disabled."]));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    const row = within(screen.getByRole("listitem", { name: "Claude Code" }));
-    expect(row.getByText("1 Managed Skill")).toBeVisible();
-    expect(
-      row.queryByRole("button", { name: /^More actions/ })
-    ).not.toBeInTheDocument();
+    const row = screen.getByRole("listitem", { name: "Claude Code" });
+    expect(within(row).getByText("1 Managed Skill")).toBeVisible();
+    expectNoMoreActions(row);
     expect(await filesIn(skillsFolder)).toEqual(before);
     expect(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
@@ -656,9 +660,7 @@ describe("Targets screen", () => {
     let { unmount } = await openTargetsScreen();
     const cursorRow = await screen.findByRole("listitem", { name: "Cursor" });
     const claudeRow = screen.getByRole("listitem", { name: "Claude Code" });
-    expect(
-      within(claudeRow).queryByRole("button", { name: /^More actions/ })
-    ).not.toBeInTheDocument();
+    expectNoMoreActions(claudeRow);
 
     await chooseRemoveAllManagedSkills(user, "Cursor");
     await user.click(
@@ -668,9 +670,7 @@ describe("Targets screen", () => {
     );
 
     await expectToast("Loadout removed 1 Managed Skill from Cursor.");
-    expect(
-      within(cursorRow).queryByRole("button", { name: /^More actions/ })
-    ).not.toBeInTheDocument();
+    expectNoMoreActions(cursorRow);
     unmount();
     await sandbox.installSkill("acme/slides", slidesFiles, [
       "claude-code",
@@ -682,9 +682,7 @@ describe("Targets screen", () => {
     ));
     for (const name of ["Claude Code", "Cursor"]) {
       const row = await screen.findByRole("listitem", { name });
-      expect(
-        within(row).queryByRole("button", { name: /^More actions/ })
-      ).not.toBeInTheDocument();
+      expectNoMoreActions(row);
     }
     unmount();
     await sandbox.launchEngine().setTargetEnabled("cursor", true);
@@ -931,18 +929,14 @@ describe("Targets screen", () => {
       `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
     );
     expect(within(claudeRow).queryByRole("switch")).not.toBeInTheDocument();
-    expect(
-      within(claudeRow).queryByRole("button", { name: /^More actions/ })
-    ).not.toBeInTheDocument();
+    expectNoMoreActions(claudeRow);
 
     expect(within(opencodeRow).getByText("Paused")).toBeInTheDocument();
     expect(opencodeRow).toHaveTextContent(
       `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`
     );
     expect(within(opencodeRow).queryByRole("switch")).not.toBeInTheDocument();
-    expect(
-      within(opencodeRow).queryByRole("button", { name: /^More actions/ })
-    ).not.toBeInTheDocument();
+    expectNoMoreActions(opencodeRow);
   });
 
   it("flags undetected Paused Targets even with the other tools collapsed", async () => {
