@@ -14,28 +14,23 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
-    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library with four Managed Skills, an available update on code-review, and pr-writer expanded to show it active in Claude Code and OpenAI Codex but not Cursor" />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library showing search and filters, an update for code-review, and pr-writer enabled for Claude Code and OpenAI Codex but disabled for Cursor" />
   </picture>
 </p>
 
-Loadout installs AI **Skills** from GitHub repositories into the folders each **AI Tool** reads them from, tracks installed versions in a central **Library**, and keeps every tool up to date.
-
-It works with Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Google Antigravity, Devin / Windsurf, and OpenCode. If a supported AI tool is installed on your computer, Loadout detects it automatically.
+Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai-tools) get a copy. Loadout tracks each Skill's version and repository in your local **Library** so you can update it across tools without losing local edits.
 
 ## What you get
 
-- **No Git or terminal required.** Loadout fetches Skills from GitHub directly over HTTPS. Paste a repository or subfolder URL, inspect the files, and install.
-- **One Library, every AI tool.** Keep a canonical local **Library** and toggle each **Skill** per **Target**. Loadout writes copies without requiring symlinks or administrator access.
-- **Drift-safe by default.** Edited a Skill copy inside an AI tool? Loadout detects **Modified** and **Missing** copies and never silently overwrites or deletes your local changes.
-- **Skill updates on your terms.** Check for Skill updates manually, every 6 hours, or daily. Review the GitHub diff before applying, or opt in to automatic updates for unmodified copies.
-- **Built-in guardrails.** Flags bundled scripts before you install, surfaces **Unmanaged Skills** already in your folders, and pauses **Targets** automatically if an environment variable or folder link causes two tools to overlap.
-- **Public by default, private when you want it.** Public GitHub repositories work without an account. Sign in with GitHub when you need private repositories or higher API rate limits, with short-lived tokens encrypted in your OS keychain.
-- **At home on your desktop.** Follows your system's light or dark theme, or pick one in **Settings**, with a unified top bar and native window controls.
-- **Open.** Source code is MIT licensed and built around a framework-agnostic TypeScript Core Engine.
+- **Install one Skill or several.** Paste a GitHub link, review the file list and any script warnings, then choose what to install. Public repositories work without Git, a terminal or a GitHub account.
+- **Find a Skill across tools.** Search by name, description or GitHub repository. Filter by **Target** to see which Skills are active in a particular tool.
+- **Review updates.** Loadout checks daily by default. Expand a Skill with an update to review the changes on GitHub when available. In **Settings → Skill updates**, choose **Manual**, **Every 6 hours** or **Daily**. Turn on **Auto-apply updates** to install updates automatically.
+- **Protect local edits.** The **Needs attention** filter shows **Modified** and **Missing** copies. Automatic updates skip Modified copies. You can keep your edits or restore the Library version.
+- **Choose your theme.** Follow the system theme or select **Light** or **Dark** in **Settings → Appearance**.
 
 ## Supported AI tools
 
-Loadout auto-detects these **Built-in Targets** and manages their **Skills Folders**:
+Each **Target** points to the folder where Loadout places Skills for an AI tool. Open **Targets** to see detected tools first. If a folder path is shortened, select **Full path** to see exactly where copies go.
 
 | AI tool            | Default Skills Folder                                        | Notes                                                                           |
 | ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -48,9 +43,11 @@ Loadout auto-detects these **Built-in Targets** and manages their **Skills Folde
 | Devin / Windsurf   | `%APPDATA%\devin\skills` (Windows), `~/.config/devin/skills` |                                                                                 |
 | OpenCode           | `~/.config/opencode/skills`                                  | Respects `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`                            |
 
+Loadout pauses Targets if their folders overlap. When you disable a Target with Managed Skills, choose **Keep all files** or **Delete unchanged copies**. Both options preserve your Library, local edits and Unmanaged Skills.
+
 ## Get started
 
-**No release has been published yet.** [GitHub Releases](https://github.com/c-eg/loadout/releases) is the only official download channel. The planned **Windows x64** installer requires no terminal or developer tools.
+[GitHub Releases](https://github.com/c-eg/loadout/releases) is the only official download channel. The **Windows x64** installer requires no terminal or developer tools. If no release is listed yet, you can [run Loadout from source](#run-from-source).
 
 ### Download and install on Windows x64
 
@@ -80,13 +77,15 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 ### First launch
 
-Loadout opens an empty **Library**. To use a Skill in an AI Tool right away, select **Choose Targets**, enable the Targets you want, then return to **Library**. With a Target enabled, select **Add your first Skill**. To save a Skill for later without enabling a Target, select **Add to Library**.
+1. In the empty **Library**, select **Choose Targets** and enable the tools you want under **Detected on this computer**. Return to **Library** and select **Add your first Skill**.
+2. Enter `owner/repo` or paste a GitHub link to a repository or a folder on its default branch. Select **Find Skill**.
+3. Review the file list and any script warnings. If Loadout finds several Skills, select the ones you want. If folders share a Skill name, choose one folder or skip that Skill.
+4. Under **Install into**, choose which Targets will receive copies. Review the totals and select **Install Skill**. If you selected several Skills, the button shows the count.
+5. In **Library**, expand a Skill. Use the switches under **Active in** to turn it on or off for each tool.
 
-Existing copies in enabled Targets appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so even Skills installed by an earlier source build stay in place without being imported or tracked.
+**Saving a Skill for later?** Start with **Add to Library** and select it again after reviewing the preview. If you decide to install a copy now, select **Choose Targets** from the preview, enable a tool and return to **Library**. Your preview stays open. Select the new Target under **Install into**.
 
-1. Paste a GitHub repository or folder link and select **Find Skill**. Public repositories work without signing in.
-2. If a list appears, select the Skill you want. Review its files and choose which Targets should receive a copy.
-3. Select **Install Skill**. With no Targets selected, choose **Add to Library** to save the Skill in Loadout alone.
+Skills already in enabled Targets appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so it leaves copies from earlier source builds in place without importing them.
 
 ### Upgrade or uninstall on Windows
 
@@ -107,7 +106,9 @@ Deleting the profile leaves all remaining Target files in place. After reinstall
 
 ## GitHub access
 
-Public repositories work without an account. For private repositories and a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), open **Settings → Sign in with GitHub**. Copy the one-time code, open [GitHub's device page](https://github.com/login/device), and confirm the app name and permissions. Keep Settings open until you see your username.
+For private repositories or a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), go to **Settings → GitHub → Sign in with GitHub**. Select **Copy code**, then **Open GitHub in browser**. Enter the one-time code only on [GitHub's device page](https://github.com/login/device). Check the app name and permissions before approving. Keep Settings open until you see your username.
+
+If **Find Skill** can't find a private repository, check the owner and repository name. When signed out, select **sign in through Settings**. After approval, select **Return to Library** and try **Find Skill** again. Loadout keeps the link you entered.
 
 - **Repository permissions.** The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) must be installed on the account or organization that owns each private repository, and you must have read access yourself. Grant access only to the repositories you need. Maintainers should enable Device Flow, keep **Contents** read-only, and leave other optional permissions disabled. The desktop client uses the public client ID in [src/core/sources/github-app.ts](./src/core/sources/github-app.ts) and needs no client secret or private key.
 - **Token storage.** Loadout stores the account name, access token, and expiry in `github.enc` under Electron's user data folder, encrypted with [`safeStorage`](https://www.electronjs.org/docs/latest/api/safe-storage). Sign-in requires an available system keychain (on Linux, a supported keyring such as Secret Service or KWallet). OS encryption has platform-specific limits, particularly for other programs running as the same Windows user.
@@ -115,9 +116,9 @@ Public repositories work without an account. For private repositories and a high
 
 ## "Wait, why copies instead of symlinks?"
 
-Because symlinks break in subtle ways across operating systems and AI tools. On Windows, creating NTFS symlinks requires Administrator elevation or Developer Mode, and several AI tools do not document or guarantee symlink traversal inside their skills folders. Requiring local `git` and SSH keys also turns installing a plain folder of Markdown into a developer setup chore.
+AI tools vary in how they handle symlinks. Copies work without special permissions to create links, and you can enable a Skill in another tool while offline.
 
-Loadout maintains a single canonical **Library** and copies Skills strictly one way (`Source → Library → Targets`). Enabling a Skill in a new tool works offline, local edits are caught as **Drift** before anything is overwritten, and fetching happens over plain HTTPS. If you want to customize a Skill and keep it synced across tools, fork or create your own GitHub repository and track it in Loadout.
+Loadout copies Skills in one direction (`Source → Library → Targets`). Edits in one tool stay local. To share a customized Skill across tools, fork or create your own GitHub repository and add it to Loadout.
 
 ## Documentation
 
@@ -158,10 +159,11 @@ pnpm typecheck    # type-check main, preload, Core Engine, and renderer
 pnpm test         # Core Engine, main process, and renderer tests (Vitest)
 pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
 pnpm package:dir  # build a runnable desktop application under dist/
+pnpm package:win  # build the Windows x64 installer on Windows
 pnpm package:linux # build the Linux x64 AppImage on Linux
 ```
 
-Maintainers can [build and verify downloads in GitHub Actions](./docs/agents/build-and-ci.md#verify-downloads-on-demand) without a tag or release. See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [AppImage checks](./docs/agents/build-and-ci.md#linux-appimage).
+Maintainers can [build and verify downloads in GitHub Actions](./docs/agents/build-and-ci.md#verify-downloads-on-demand) before [preparing a release](./docs/agents/build-and-ci.md#prepare-and-publish-a-release). See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [Windows installer](./docs/agents/build-and-ci.md#windows-x64-installer) and [AppImage](./docs/agents/build-and-ci.md#linux-appimage) checks.
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 
