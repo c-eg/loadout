@@ -231,9 +231,12 @@ test("measures which Target paths a long temp root cuts off", async () => {
         await expect(
           page.getByRole("button", { name: /path for Claude Code/ })
         ).toHaveCount(0);
-        await expect(
-          page.getByText(skillsFolderIn(homeDir), { exact: true })
-        ).toBeFocused();
+        // When the disclosure disappears, focus moves to the folder button.
+        const opener = page.getByRole("button", {
+          name: /Open Skills Folder for Claude Code$/,
+        });
+        await expect(opener).toHaveText(skillsFolderIn(homeDir));
+        await expect(opener).toBeFocused();
       }
     );
     expect(await readdir(outer)).toEqual([]);
