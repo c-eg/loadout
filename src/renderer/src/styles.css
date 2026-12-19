@@ -586,10 +586,6 @@ h2 {
   width: 100%;
 }
 
-.skeleton[data-shape="github"] {
-  min-height: 134px;
-}
-
 .skeleton[data-shape="updates"] {
   min-height: 140px;
   align-content: start;
@@ -707,6 +703,16 @@ h2 {
   max-width: 68ch;
 }
 
+.settings-panel.github-panel {
+  padding: 0;
+  gap: 0;
+  font-size: 0.93rem;
+  color: var(--text-muted);
+}
+
+.github-row,
+.github-title,
+.github-account-actions,
 .github-actions {
   display: flex;
   flex-wrap: wrap;
@@ -714,20 +720,140 @@ h2 {
   gap: 10px;
 }
 
-.github-actions button,
+.github-row,
+.github-actions {
+  justify-content: space-between;
+}
+
+.github-row {
+  padding: 14px 18px;
+  gap: 12px 16px;
+}
+
+.github-summary {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.github-title {
+  row-gap: 4px;
+}
+
+.github-title h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--text);
+}
+
+.github-title .icon {
+  color: var(--text-muted);
+  width: 19px;
+  height: 19px;
+}
+
+.github-summary > :is(p, details) {
+  margin-left: 29px;
+}
+
+.github-summary summary {
+  width: fit-content;
+  min-height: 24px;
+  color: var(--accent-text);
+  cursor: pointer;
+  font-size: 0.87rem;
+}
+
+.github-summary summary:hover {
+  text-decoration: underline;
+}
+
+.github-panel .github-quiet {
+  border-color: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  padding-inline: 8px;
+}
+
+.github-approval {
+  container-type: inline-size;
+  border-top: 1px solid var(--border);
+  padding: 16px 18px 18px 47px;
+}
+
+.github-title strong,
+.github-approval strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.github-actions {
+  margin-bottom: 12px;
+}
+
+.github-panel button,
 .add-skill button {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
 
 .github-code {
+  display: flex;
+  max-width: 100%;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  color: var(--text);
+}
+
+.github-code code {
+  align-content: center;
+  text-align: center;
   padding: 6px 12px;
-  border-radius: 6px;
-  background: var(--badge-surface);
   font-size: 1.25rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   user-select: all;
+}
+
+.github-code button {
+  border: 0;
+  border-left: 1px solid var(--control-border);
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+}
+
+@container (width < 250px) {
+  .github-code {
+    flex-direction: column;
+  }
+
+  .github-code button {
+    border-left: 0;
+    border-top: 1px solid var(--control-border);
+    border-radius: 0 0 7px 7px;
+  }
+}
+
+@media (max-width: 620px) {
+  .github-summary > :is(p, details) {
+    margin-left: 0;
+  }
+
+  .github-approval,
+  .github-row {
+    padding-inline: min(3vw, 16px);
+  }
+
+  .github-code code {
+    font-size: 1.1rem;
+    padding-inline: 6px;
+  }
 }
 
 @media (max-height: 520px) {
@@ -1195,8 +1321,12 @@ h2 {
     width: 100%;
   }
 
+  .github-browser-label {
+    display: none;
+  }
+
   .update-setting select,
-  .github-actions button,
+  .github-panel button,
   .add-skill button {
     padding-inline: 4px;
   }
@@ -1233,6 +1363,17 @@ h2 {
 
   .toast button:focus-visible {
     outline-offset: -2px;
+  }
+
+  .github-panel button {
+    min-height: 24px;
+    padding-block: 1px;
+    line-height: 1.25;
+    outline-offset: -2px;
+  }
+
+  .github-panel .primary-button:focus-visible {
+    outline-color: var(--accent-contrast);
   }
 }
 

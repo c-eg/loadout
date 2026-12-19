@@ -16,8 +16,11 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import { createElectronSandbox } from "./electron";
 import {
+  checkForUpdates,
   expandSkillRow,
+  installSkill,
   libraryRow,
+  openLibrary,
   openSettings,
   openTargets,
   waitForFontsAndFrame,
@@ -125,6 +128,160 @@ async function submitRepository(input: Locator, repository: string) {
   await input.fill(repository);
   await input.press("Enter");
 }
+
+async function expectCopyControlFits(page: Page, layout: "row" | "stack") {
+  await waitForFontsAndFrame(page);
+  const control = page.locator(".github-code");
+  const copy = page.getByRole("button", { name: "Copy code" });
+  const frame = (await control.boundingBox())!;
+  const button = (await copy.boundingBox())!;
+  // The button should fill its edge of the control up to the 1px border.
+  if (layout === "row") {
+    expect(button.y - frame.y).toBeCloseTo(1, 0);
+    expect(frame.height - button.height).toBeCloseTo(2, 0);
+  } else {
+    expect(button.x - frame.x).toBeCloseTo(1, 0);
+    expect(frame.width - button.width).toBeCloseTo(2, 0);
+  }
+  for (const element of [page.locator(".github-panel"), control]) {
+    expect(
+      await element.evaluate((el) => el.scrollWidth - el.clientWidth)
+    ).toBeLessThanOrEqual(1);
+  }
+}
+
+async function expectAboveNotices(page: Page, button: Locator) {
+  await waitForFontsAndFrame(page);
+  const notices = page.getByRole("region", { name: "Notifications" });
+  const action = (await button.boundingBox())!;
+  expect(action.y).toBeGreaterThanOrEqual(
+    (await page.getByRole("main").boundingBox())!.y - 1
+  );
+  expect(action.y + action.height).toBeLessThanOrEqual(
+    (await notices.boundingBox())!.y + 1
+  );
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`axe (${theme}): GitHub approval actions stay above the Library rate limit notice`, async () => {
+    let approved = false;
+    await withCaptureSession(
+      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
+      async ({ page, github }) => {
+        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+        await installSkill(page, "acme/pdf-tools", "pdf-tools");
+        github!.simulateRateLimit(3600);
+        await checkForUpdates(page);
+        await page
+          .getByRole("button", { name: "Sign in with GitHub" })
+          .press("Enter");
+        const open = page.getByRole("button", {
+          name: "Open GitHub in browser",
+        });
+        await expect(open).toBeVisible();
+        const notices = page.getByRole("region", { name: "Notifications" });
+        await expectAboveNotices(page, open);
+        // Resume the same code from the notice with Settings scrolled back up.
+        await page.getByRole("main").evaluate((main) => main.scrollTo(0, 0));
+        await openLibrary(page);
+        await notices
+          .getByRole("button", { name: "Sign in with GitHub" })
+          .press("Enter");
+        await expectAboveNotices(page, open);
+        await open.click({ trial: true });
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Cancel" })
+        ).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(
+          page.getByRole("button", { name: "Copy code" })
+        ).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(open).toBeFocused();
+        approved = true;
+        const back = page.getByRole("button", { name: "Return to Library" });
+        await expect(back).toBeFocused();
+        const retry = notices.getByRole("button", {
+          name: "Retry",
+          exact: true,
+        });
+        await expect(retry).toBeEnabled();
+        await expectAboveNotices(page, back);
+        await scan(page, "Return to Library after GitHub sign-in");
+        await back.press("Enter");
+        await expect(
+          page.getByRole("heading", { name: "Library" })
+        ).toBeFocused();
+        await expect(retry).toBeEnabled();
+      }
+    );
+  });
+}
+
+test("clicking the browser action after scrolling still opens GitHub", async () => {
+  await withCaptureSession(
+    {
+      width: 640,
+      height: 480,
+      githubAccount: "signed-out",
+      isDeviceApproved: () => false,
+    },
+    async ({ page, app }) => {
+      await app.evaluate(({ shell }) => {
+        shell.openExternal = async (url) => {
+          if (url !== "https://github.com/login/device")
+            throw new Error("Unexpected URL");
+        };
+      });
+      await openSettings(page);
+      await page.getByRole("button", { name: "Sign in with GitHub" }).click();
+      const open = page.getByRole("button", { name: "Open GitHub in browser" });
+      await expect(open).toBeVisible();
+      // Leave the button visible but scroll the end of the panel out of view.
+      await page.getByRole("main").evaluate((main) => main.scrollBy(0, -48));
+      await open.click();
+      await expect(
+        page.getByText("Enter the code in your browser.")
+      ).toBeVisible();
+    }
+  );
+});
+
+test("the focused GitHub browser action fits above a notice at maximum zoom", async () => {
+  await withCaptureSession(
+    {
+      width: 640,
+      height: 480,
+      zoom: 500,
+      githubAccount: "signed-out",
+      isDeviceApproved: () => false,
+    },
+    async ({ page, app }) => {
+      await app.evaluate(({ clipboard }) => {
+        clipboard.writeText = () => {
+          throw new Error("Clipboard busy");
+        };
+      });
+      await openSettings(page);
+      await page
+        .getByRole("button", { name: "Sign in with GitHub" })
+        .press("Enter");
+      const copy = page.getByRole("button", { name: "Copy code" });
+      await expect(copy).toBeFocused();
+      await expectCopyControlFits(page, "stack");
+      await page.keyboard.press("Enter");
+      const notices = page.getByRole("region", { name: "Notifications" });
+      await expect(notices).toContainText(
+        "Select the code to copy it manually."
+      );
+      await page.keyboard.press("Tab");
+      const open = page.getByRole("button", { name: "Open GitHub in browser" });
+      await expect(open).toBeFocused();
+      await expectAboveNotices(page, open);
+    }
+  );
+});
 
 for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): Library, confirmations, notifications and Targets`, async () => {
@@ -313,6 +470,9 @@ for (const theme of ["light", "dark"] as const) {
         });
         await expect(signIn).toBeVisible();
         await scan(page, "Signed out");
+        await page.getByText("GitHub request limits").click();
+        await expect(page.getByText(/60 to 5,000/)).toBeVisible();
+        await scan(page, "GitHub request limits");
 
         await signIn.press("Enter");
         await expect
@@ -320,12 +480,21 @@ for (const theme of ["light", "dark"] as const) {
           .toContain("https://github.com/login/oauth/access_token");
         const code = page.getByText("WDJB-MJHT");
         await expect(code).toBeVisible();
+        await expect(
+          page.getByRole("button", { name: "Copy code" })
+        ).toBeFocused();
         await scan(page, "Pending device code");
+        await expectCopyControlFits(page, "row");
         await expect(code).toBeVisible();
 
         approved = true;
         await expect(page.getByText("Signed in as @octocat")).toBeVisible();
         await scan(page, "Signed in");
+        await page.getByText("Private repository access").click();
+        await expect(
+          page.getByText(/Both you and the Loadout GitHub App/)
+        ).toBeVisible();
+        await scan(page, "Private repository access");
       }
     );
   });

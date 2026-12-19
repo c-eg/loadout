@@ -165,6 +165,17 @@ it("keeps auto-apply off if the setting can't be saved", async () => {
 });
 
 describe("GitHub in Settings", () => {
+  it("keeps request limits in optional help and closes it when signing in", async () => {
+    const { user, click } = await openSettings();
+    const help = screen.getByText("GitHub request limits");
+    await user.click(help);
+    expect(screen.getByText(/60 to 5,000/)).toBeVisible();
+    await click("Sign in with GitHub");
+    await screen.findByText("WDJB-MJHT");
+    expect(screen.queryByText(/60 to 5,000/)).toBeNull();
+    expect(screen.getByText("github.com/login/device")).toBeVisible();
+  });
+
   it("announces sign-in steps once and keeps the device code out of the live region", async () => {
     const engine = sandbox.launchEngine();
     const start = gate();
@@ -344,18 +355,19 @@ describe("GitHub in Settings", () => {
       expect(await engine.getGitHubStatus()).toEqual({ kind: "signed-out" })
     );
   });
-  it("clears an expired code and offers a new sign-in", async () => {
+  it("clears an expired code and lets the user request another from the keyboard", async () => {
     sandbox.account.device.expires_in = 1;
-    const { click } = await openSettings();
+    const { click, user } = await openSettings();
     await click("Sign in with GitHub");
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
     expect(
       await screen.findByRole("alert", {}, { timeout: 3000 })
     ).toHaveTextContent(/code expired/i);
     expect(screen.queryByText("WDJB-MJHT")).not.toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Sign in with GitHub" })
-    ).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Get new code" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy code" })).toHaveFocus();
   });
   it("shows and copies the code, opens GitHub, installs a private Skill and signs out", async () => {
     sandbox.github.publish("acme/private", {

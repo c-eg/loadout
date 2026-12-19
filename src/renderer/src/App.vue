@@ -50,11 +50,13 @@ const toastRegion = useTemplateRef("toastRegion");
 onMounted(() => {
   if (!window.ResizeObserver || !toastRegion.value) return;
   const observer = new ResizeObserver(([entry]) => {
-    if (entry)
+    if (entry) {
       content.value?.style.setProperty(
         "--toast-height",
         `${entry.contentRect.height}px`
       );
+      if (entry.contentRect.height) views.settings.value?.revealApproval();
+    }
   });
   observer.observe(toastRegion.value);
   onBeforeUnmount(() => observer.disconnect());
@@ -131,7 +133,7 @@ const {
   dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
 } = useDismissibleMenu(menuButton, menuList);
 
-async function chooseFromMenu(id: ScreenId) {
+async function showAndFocus(id: ScreenId) {
   menuOpen.value = false;
   await show(id);
   focusMain();
@@ -163,11 +165,6 @@ async function show(id: ScreenId) {
 async function signInFromLibrary() {
   await show("settings");
   views.settings.value?.signInFromLibrary();
-}
-
-async function showTargetsFromLibrary() {
-  await show("targets");
-  views.targets.value?.focusHeading();
 }
 
 let libraryPosition:
@@ -300,7 +297,7 @@ function refreshOther(changed: "library" | "targets") {
               :aria-describedby="
                 attention[screen.id] ? attentionNoteId + screen.id : undefined
               "
-              @click="chooseFromMenu(screen.id)"
+              @click="showAndFocus(screen.id)"
             >
               <OutlineIcon :name="screen.icon" />
               <span class="app-menu-label">{{ screen.label }}</span>
@@ -332,7 +329,7 @@ function refreshOther(changed: "library" | "targets") {
           :visible="currentScreen === 'library'"
           ref="library"
           @changed="refreshOther('library')"
-          @show-targets="showTargetsFromLibrary"
+          @show-targets="showAndFocus('targets')"
           @sign-in="signInFromLibrary"
           @inspection-changed="inspectionChanged"
         />
@@ -346,6 +343,7 @@ function refreshOther(changed: "library" | "targets") {
           :visible="currentScreen === 'settings'"
           ref="settings"
           @account-changed="views.library.value?.refreshWait()"
+          @return-to-library="showAndFocus('library')"
         />
       </div>
     </main>

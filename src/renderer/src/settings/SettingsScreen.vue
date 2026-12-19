@@ -19,14 +19,14 @@ import { useToasts } from "../toasts";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
-defineProps<{ visible: boolean }>();
-const emit = defineEmits<{ accountChanged: [] }>();
+const props = defineProps<{ visible: boolean }>();
+const emit = defineEmits<{ accountChanged: []; returnToLibrary: [] }>();
 const heading = useTemplateRef("heading");
 const gitHubHeading = useTemplateRef("gitHubHeading");
 const gitHubPanel = useTemplateRef("gitHubPanel");
 const accountAction = useTemplateRef("accountAction");
 const bridge = useLoadoutBridge();
-const { notify, dismiss } = useToasts();
+const { notify, dismiss, getToast } = useToasts();
 const appearancePanel = useTemplateRef("appearancePanel");
 const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
 type State =
@@ -35,6 +35,15 @@ type State =
       kind: "loading" | "starting" | "signing-out" | "cancelling";
     };
 const state = shallowRef<State>({ kind: "loading" });
+const fromLibrary = shallowRef(false);
+watch([() => props.visible, () => state.value.kind], ([visible, kind]) => {
+  if (
+    kind === "cancelling" ||
+    kind === "signing-out" ||
+    (!visible && kind !== "pending" && kind !== "starting")
+  )
+    fromLibrary.value = false;
+});
 const announceAccount = useAnnouncement();
 const progress = {
   starting: "Requesting a one-time code…",
@@ -60,14 +69,38 @@ watch(
 let timer: number | undefined;
 let revision = 0;
 
+// The rate-limit notice stays open for Retry. Respect the shell's scroll
+// padding when the panel expands or another notice joins the stack.
+function revealApproval() {
+  const focused = document.activeElement;
+  if (
+    !props.visible ||
+    state.value.kind !== "pending" ||
+    !focused ||
+    !gitHubPanel.value?.contains(focused)
+  )
+    return;
+  gitHubPanel.value.scrollIntoView?.({ block: "nearest" });
+  // At high zoom the whole panel may not fit.
+  focused.scrollIntoView?.({ block: "nearest" });
+}
+
 watch(
   () => state.value.kind,
-  () =>
-    handOffLostFocus(gitHubPanel.value, () => {
+  async () => {
+    await handOffLostFocus(gitHubPanel.value, () => {
       if (accountAction.value) accountAction.value.focus();
       else focusScreenHeading(gitHubHeading.value);
-    })
+    });
+    revealApproval();
+  }
 );
+
+// Scrolling on pointer focus can move a button between press and release.
+function revealKeyboardFocus({ target }: FocusEvent) {
+  if (target instanceof HTMLElement && target.matches(":focus-visible"))
+    target.scrollIntoView?.({ block: "nearest" });
+}
 
 async function update(operation: () => Promise<State>) {
   const current = ++revision;
@@ -119,7 +152,10 @@ function revisit() {
   updateSettingsPanel.value?.reload();
 }
 function signInFromLibrary() {
+  fromLibrary.value = true;
   focusScreenHeading(gitHubHeading.value);
+  // Resuming an existing code won't trigger the sign-in state watcher.
+  if (state.value.kind === "pending") return revealApproval();
   if (
     ["signed-out", "reauthorize", "denied", "expired"].includes(
       state.value.kind
@@ -130,7 +166,7 @@ function signInFromLibrary() {
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
-defineExpose({ revisit, signInFromLibrary, focusHeading });
+defineExpose({ revisit, signInFromLibrary, focusHeading, revealApproval });
 
 onMounted(() => {
   window.addEventListener("focus", refreshAccount);
@@ -219,125 +255,185 @@ const openGitHub = useCodeActionToast(
     <UpdateSettingsPanel ref="updateSettingsPanel" :visible="visible" />
     <section
       ref="gitHubPanel"
-      class="settings-panel"
+      class="settings-panel github-panel"
+      @focusin="revealKeyboardFocus"
       aria-labelledby="github-heading"
     >
-      <h2 ref="gitHubHeading" id="github-heading">GitHub</h2>
-      <LoadingSkeleton
-        v-if="state.kind === 'loading'"
-        shape="github"
-        :visible="visible"
-      />
-      <p v-else-if="state.kind === 'signing-out'">{{ progress[state.kind] }}</p>
-      <template
-        v-else-if="state.kind === 'signed-in' || state.kind === 'storage-error'"
-      >
-        <template v-if="state.kind === 'signed-in'">
-          <strong>Signed in as @{{ state.login }}</strong>
-          <p class="screen-intro">
-            To read a private repository, both you and the Loadout GitHub App
-            need access. Signing out keeps your Managed Skills on this computer.
+      <div class="github-row">
+        <div class="github-summary">
+          <div class="github-title">
+            <h2 ref="gitHubHeading" id="github-heading">
+              <OutlineIcon name="branch" /> GitHub
+            </h2>
+            <strong v-if="state.kind === 'signed-in'"
+              >Signed in as @{{ state.login }}</strong
+            >
+            <span v-else-if="state.kind === 'pending'"
+              >Waiting for GitHub approval…</span
+            >
+            <span
+              v-else-if="
+                state.kind === 'starting' ||
+                state.kind === 'cancelling' ||
+                state.kind === 'signing-out'
+              "
+              >{{ progress[state.kind] }}</span
+            >
+          </div>
+          <LoadingSkeleton
+            v-if="state.kind === 'loading'"
+            shape="github"
+            :visible="visible"
+          />
+          <template v-else-if="state.kind === 'signed-out'">
+            <p>
+              Public repositories work without signing in. Sign in for private
+              repositories and higher request limits.
+            </p>
+            <details>
+              <summary>GitHub request limits</summary>
+              <p>
+                Signing in raises the usual GitHub API limit from 60 to 5,000
+                requests per hour.
+              </p>
+            </details>
+          </template>
+          <template v-else-if="state.kind === 'signed-in'">
+            <p>Signing out keeps your Managed Skills on this computer.</p>
+            <details>
+              <summary>Private repository access</summary>
+              <p>
+                Both you and the Loadout GitHub App need access to read a
+                private repository.
+              </p>
+            </details>
+          </template>
+          <p
+            v-else-if="
+              state.kind === 'unavailable' || state.kind === 'storage-error'
+            "
+            role="alert"
+            class="error-message"
+          >
+            {{ state.message }}
           </p>
-        </template>
-        <p v-else role="alert" class="error-message">{{ state.message }}</p>
-        <div class="github-actions">
+          <p
+            v-else-if="state.kind === 'expired'"
+            role="alert"
+            class="error-message"
+          >
+            Your code expired.
+          </p>
+          <p
+            v-else-if="state.kind === 'denied'"
+            role="alert"
+            class="error-message"
+          >
+            GitHub sign-in was denied. You can try again.
+          </p>
+          <p
+            v-else-if="state.kind === 'reauthorize'"
+            role="alert"
+            class="error-message"
+          >
+            Your GitHub authorization expired or was revoked. Sign in again to
+            access private repositories.
+          </p>
+        </div>
+        <div
+          v-if="state.kind === 'signed-in' || state.kind === 'storage-error'"
+          class="github-account-actions"
+        >
           <button
+            v-if="fromLibrary && state.kind === 'signed-in'"
             ref="accountAction"
-            class="secondary-button"
             type="button"
+            class="primary-button"
+            @click="emit('returnToLibrary')"
+          >
+            Return to Library
+          </button>
+          <button
+            type="button"
+            class="secondary-button github-quiet"
             @click="signOut"
           >
             Sign out
           </button>
         </div>
-      </template>
-      <p v-else-if="state.kind === 'cancelling'">{{ progress[state.kind] }}</p>
-      <div v-else-if="state.kind === 'starting'" class="github-actions">
-        <p>{{ progress.starting }}</p>
         <button
+          v-else-if="state.kind === 'starting'"
           ref="accountAction"
           type="button"
-          class="secondary-button"
+          class="secondary-button github-quiet"
           @click="cancel"
         >
           Cancel
         </button>
+        <button
+          v-else-if="state.kind === 'pending'"
+          type="button"
+          class="secondary-button github-quiet"
+          @click="cancel"
+        >
+          Cancel
+        </button>
+        <button
+          v-else-if="
+            state.kind !== 'loading' &&
+            state.kind !== 'signing-out' &&
+            state.kind !== 'cancelling'
+          "
+          ref="accountAction"
+          type="button"
+          class="primary-button"
+          @click="start"
+        >
+          {{
+            state.kind === "expired" ? "Get new code" : "Sign in with GitHub"
+          }}
+        </button>
       </div>
-      <template v-else-if="state.kind === 'pending'">
-        <strong>Waiting for GitHub approval…</strong>
+      <div v-if="state.kind === 'pending'" class="github-approval">
+        <div class="github-actions">
+          <div class="github-code">
+            <code>{{ state.userCode }}</code>
+            <button
+              ref="accountAction"
+              type="button"
+              class="secondary-button"
+              @click="copyCode"
+            >
+              <OutlineIcon
+                :name="
+                  getToast('github-copy')?.kind === 'success'
+                    ? 'success'
+                    : 'copy'
+                "
+              />
+              Copy code
+            </button>
+          </div>
+          <button
+            type="button"
+            class="primary-button"
+            aria-label="Open GitHub in browser"
+            @click="openGitHub"
+          >
+            <span
+              >Open GitHub<span class="github-browser-label">
+                in browser</span
+              ></span
+            >
+            <OutlineIcon name="external-link" />
+          </button>
+        </div>
         <p>
           Enter this one-time code only at
           <strong>github.com/login/device</strong>. Check the app name and
           permissions before you approve.
         </p>
-        <div class="github-actions">
-          <code class="github-code">{{ state.userCode }}</code>
-          <button type="button" class="secondary-button" @click="copyCode">
-            Copy code
-          </button>
-        </div>
-        <div class="github-actions">
-          <button
-            ref="accountAction"
-            type="button"
-            class="primary-button"
-            @click="openGitHub"
-          >
-            Open GitHub in browser
-            <OutlineIcon name="external-link" />
-          </button>
-          <button type="button" class="secondary-button" @click="cancel">
-            Cancel
-          </button>
-        </div>
-      </template>
-      <template v-else>
-        <strong>Not signed in</strong>
-        <p class="screen-intro">
-          Public repositories work without signing in. Sign in to read private
-          repositories and raise the usual GitHub API limit from 60 to 5,000
-          requests per hour.
-        </p>
-        <p
-          v-if="state.kind === 'unavailable'"
-          role="alert"
-          class="error-message"
-        >
-          {{ state.message }}
-        </p>
-        <p
-          v-else-if="state.kind === 'expired'"
-          role="alert"
-          class="error-message"
-        >
-          Your code expired. Start sign-in again to get a new code.
-        </p>
-        <p
-          v-else-if="state.kind === 'denied'"
-          role="alert"
-          class="error-message"
-        >
-          GitHub sign-in was denied. You can try again.
-        </p>
-        <p
-          v-else-if="state.kind === 'reauthorize'"
-          role="alert"
-          class="error-message"
-        >
-          Your GitHub authorization expired or was revoked. Sign in again to
-          access private repositories.
-        </p>
-        <div class="github-actions">
-          <button
-            ref="accountAction"
-            type="button"
-            class="primary-button"
-            @click="start"
-          >
-            Sign in with GitHub
-          </button>
-        </div>
-      </template>
+      </div>
     </section>
   </div>
 </template>
