@@ -17,6 +17,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  openFolder: [target: Target];
   toggle: [target: Target, enabled: boolean];
   removeManagedSkills: [target: Target];
 }>();
@@ -83,7 +84,9 @@ const expanded = computed(
           <TargetPath
             :path="target.skillsFolder"
             :target-name="target.name"
+            :can-open="target.detected"
             :visible="visible && expanded"
+            @open="emit('openFolder', target)"
           />
           <p
             v-if="target.sharedSkillsNote"

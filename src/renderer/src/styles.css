@@ -1054,6 +1054,38 @@ h2 {
   cursor: pointer;
 }
 
+.target-path:has(.target-open-folder) {
+  --folder-icon: 15px;
+  --folder-gap: 6px;
+}
+
+.target-path:has(.target-open-folder) .target-path-measure {
+  inset-inline-start: calc(var(--folder-icon) + var(--folder-gap));
+}
+
+.target-path .target-open-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--folder-gap);
+  max-width: 100%;
+  min-width: 0;
+  margin-block: -2px;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  border-radius: 3px;
+}
+
+.target-open-folder .icon {
+  width: var(--folder-icon);
+  height: var(--folder-icon);
+}
+
+.target-open-folder:is(:hover, :focus-visible) code {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 @container (max-width: 440px) {
   .target-path {
     flex-direction: column;

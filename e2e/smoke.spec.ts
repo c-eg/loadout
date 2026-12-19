@@ -1755,6 +1755,26 @@ test("opens the main window and lists Targets detected by the Core Engine over I
   await expect(detected.getByText("Claude Code")).toBeVisible();
   await revealTargetPath(window, "Claude Code");
   await expect(detected.getByText(skillsFolder)).toBeVisible();
+
+  const opened = await app.evaluateHandle(({ shell }) => {
+    const folders: string[] = [];
+    shell.openPath = async (path) => {
+      folders.push(path);
+      return "";
+    };
+    return folders;
+  });
+  await mkdir(skillsFolder);
+  const path = detected.getByText(skillsFolder);
+  const bounds = await path.boundingBox();
+  if (!bounds) throw new Error("Missing Skills Folder path");
+  await window.mouse.move(bounds.x + 1, bounds.y + 8);
+  await window.mouse.down();
+  await window.mouse.move(bounds.x + 70, bounds.y + 8, { steps: 6 });
+  await window.mouse.up();
+  expect(await window.evaluate(() => getSelection()?.toString())).toBeTruthy();
+  await path.click();
+  await expect.poll(() => opened.jsonValue()).toEqual([skillsFolder]);
 });
 
 test("chooses a first Target by keyboard from a Library-only preview and installs only on confirmation", async () => {
@@ -1796,6 +1816,10 @@ test("chooses a first Target by keyboard from a Library-only preview and install
   await press("Enter");
   await expect(page.getByRole("heading", { name: "Targets" })).toBeFocused();
   const toggle = page.getByRole("switch", { name: "Enable Claude Code" });
+  await press("Tab");
+  await expect(
+    page.getByRole("button", { name: "Open Skills Folder for Claude Code" })
+  ).toBeFocused();
   // A long sandbox home adds a path disclosure before the switch.
   await waitForFontsAndFrame(page);
   const full = page.getByRole("button", {

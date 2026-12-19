@@ -67,6 +67,7 @@ export const loadoutBridgeChannels = {
   copyGitHubCode: "loadout:github-copy-code",
   openGitHubVerification: "loadout:github-open-verification",
   listTargets: "loadout:list-targets",
+  openTargetSkillsFolder: "loadout:open-target-skills-folder",
   setTargetEnabled: "loadout:set-target-enabled",
   removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",
   previewSource: "loadout:preview-source",

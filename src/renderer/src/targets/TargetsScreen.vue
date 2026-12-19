@@ -49,7 +49,7 @@ const emit = defineEmits<{
 }>();
 
 const bridge = useLoadoutBridge();
-const { notify } = useToasts();
+const { notify, dismiss } = useToasts();
 const announceTarget = useAnnouncement();
 const state = shallowRef<TargetsScreenState>({ view: "loading" });
 const heading = useTemplateRef("heading");
@@ -244,6 +244,20 @@ function setTargetEnabled(
   );
 }
 
+async function openFolder(target: Target) {
+  const id = `open-folder:${target.id}`;
+  try {
+    await bridge.openTargetSkillsFolder(target.id);
+    dismiss(id);
+  } catch (error) {
+    notify({
+      id,
+      kind: "error",
+      message: `Loadout couldn't open the ${target.name} Skills Folder: ${messageOf(error)}`,
+    });
+  }
+}
+
 function onToggle(target: Target, enabled: boolean) {
   if (!enabled && target.managedSkillCount > 0) {
     askToChoose({ kind: "disable", target });
@@ -331,6 +345,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         variant="detected"
         empty-message="No supported AI tools were found on this computer."
         :busy="working"
+        @open-folder="openFolder"
         @toggle="onToggle"
         @remove-managed-skills="
           (target) => askToChoose({ kind: 'remove-managed-skills', target })

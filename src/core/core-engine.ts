@@ -692,6 +692,28 @@ export function createCoreEngine({
       });
     },
 
+    async openTargetSkillsFolder(targetId) {
+      const { paths } = resolveTargetById(resolveBuiltInTargets(), targetId);
+      if (!(await anyTargetMarkerExists(paths.detectionPaths))) {
+        throw new Error("This AI tool is no longer detected.");
+      }
+      // The OS opener can also launch files. Only hand it an existing directory.
+      const folder = await stat(paths.skillsFolder).catch((error: unknown) => {
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        ) {
+          throw new Error("The folder doesn't exist yet.", { cause: error });
+        }
+        throw error;
+      });
+      if (!folder.isDirectory()) {
+        throw new Error("The path points to a file instead of a folder.");
+      }
+      await fileManager.openFolder(paths.skillsFolder);
+    },
+
     setTargetEnabled(targetId, enabled, options) {
       return runChangesSerially(async () => {
         const snapshot = await loadTargetSnapshot();
