@@ -8,6 +8,7 @@ import {
   delayBranchResponse,
   disconnectGitHub,
   installTwoBranches,
+  previewOnlySkill,
   publishChangedFolder,
   useCoreSandbox,
 } from "../../../core/testing/core-sandbox";
@@ -128,6 +129,199 @@ describe("Library updates", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+
+  it("retires an applied update from a warning while keeping the affected Skill inspectable", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    sandbox.github.publish("acme/slides", {
+      files: slidesFiles,
+      private: true,
+    });
+    renderLoadout(sandbox.launchEngine());
+    const user = userEvent.setup();
+    const row = await expandManagedSkillRow("pdf-tools");
+    await check(user);
+    const warning = await screen.findByRole("status");
+    expect(warning).toHaveTextContent(
+      /1 update available.*1 Source unavailable/
+    );
+    await user.click(screen.getByRole("button", { name: "Update All" }));
+    expect(await within(row).findByText("Updated instructions.")).toBeVisible();
+    expect(warning).not.toHaveTextContent("update available");
+    expect(warning).toHaveTextContent("1 Source unavailable.");
+    await user.click(
+      screen.getByRole("button", { name: "View affected Skills" })
+    );
+    expect(screen.getByText("Source unavailable")).toBeVisible();
+    expect(row).not.toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(row).toBeVisible();
+  });
+
+  it("drops the inspection action as soon as removal is confirmed during a delayed interruption", async () => {
+    await interruptMixedCheck();
+    const engine = sandbox.launchEngine();
+    const captured = gate();
+    const held = gate();
+    const rereading = gate();
+    const reconciled = gate();
+    renderLoadout({
+      ...engine,
+      async getUpdateCheckState() {
+        const state = await engine.getUpdateCheckState();
+        if (state.interruption?.unavailable) {
+          captured.release();
+          await held.waiting;
+        } else if (state.interruption) {
+          rereading.release();
+          await reconciled.waiting;
+        }
+        return state;
+      },
+    });
+    const user = userEvent.setup();
+    const row = within(await expandManagedSkillRow("slides"));
+    await check(user);
+    await captured.waiting;
+    await user.click(row.getByRole("button", { name: "Remove from Library" }));
+    const dialog = await screen.findByRole("alertdialog");
+    held.release();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove from Library" })
+    );
+    await screen.findByRole("button", { name: "All 2" });
+    await rereading.waiting;
+    expect(
+      screen.queryByRole("button", { name: "View affected Skills" })
+    ).toBeNull();
+    reconciled.release();
+    await screen.findByText(/Checked 1 of 2 Skills.*1 update available/);
+    expect(
+      screen.queryByRole("button", { name: "View affected Skills" })
+    ).toBeNull();
+  });
+
+  it("inspects the latest scheduled failures even when the warning text is unchanged", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const user = userEvent.setup();
+    const slides = within(await expandManagedSkillRow("slides"));
+    await check(user);
+    const message = "Checked 1 of 2 Skills. 1 Source unavailable.";
+    await screen.findByText(message);
+
+    sandbox.github.publish(repository, { files: pdfToolsFiles });
+    sandbox.github.publish("acme/slides", {
+      files: slidesFiles,
+      private: true,
+    });
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    await slides.findByText("Source unavailable");
+    expect(screen.getByRole("status")).toHaveTextContent(message);
+    await user.click(
+      screen.getByRole("button", { name: "View affected Skills" })
+    );
+    expect(
+      screen.getByRole("button", { name: "Show all Skills" })
+    ).toHaveFocus();
+    expect(screen.queryByRole("listitem", { name: "pdf-tools" })).toBeNull();
+    expect(screen.getByRole("listitem", { name: "slides" })).toBeVisible();
+  });
+
+  it("does not transfer an open inspection to a same-name replacement during a scheduled check", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const row = within(await expandManagedSkillRow("pdf-tools"));
+    const user = userEvent.setup();
+    await check(user);
+    await user.click(
+      await screen.findByRole("button", { name: "View affected Skills" })
+    );
+    expect(
+      screen.getByRole("button", { name: "Show all Skills" })
+    ).toHaveFocus();
+
+    await engine.removeSkillFromLibrary("pdf-tools");
+    const replacement = "studio/forms";
+    sandbox.github.publish(replacement, { files: revised });
+    const { source } = await previewOnlySkill(engine, replacement);
+    await engine.installSkills([{ source, targetIds: [] }]);
+    sandbox.github.publish(replacement, { files: revised, private: true });
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    expect(await row.findByText(replacement)).toBeVisible();
+    expect(row.getByText("Source unavailable")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Show all Skills" })
+    ).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "View affected Skills" })
+    ).toBeNull();
+  });
+
+  it.each([true, false])(
+    "recovers Retry after an out-of-order read only for a live failure (dismissed: %s)",
+    async (dismissed) => {
+      await sandbox.installSkill(repository, pdfToolsFiles, []);
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const reconnect = disconnectGitHub(sandbox);
+      const engine = sandbox.launchEngine();
+      const captured = gate();
+      const held = gate();
+      const expired = gate();
+      const checkForUpdates = vi.fn<typeof engine.checkForUpdates>(
+        engine.checkForUpdates
+      );
+      let fail = true;
+      renderLoadout({
+        ...engine,
+        checkForUpdates,
+        async getUpdateCheckState() {
+          const state = await engine.getUpdateCheckState();
+          if (state.interruption && fail) {
+            fail = false;
+            throw new Error("State unavailable");
+          }
+          if (state.interruption && state.kind === "waiting") {
+            captured.release();
+            await held.waiting;
+          } else if (state.interruption) expired.release();
+          return state;
+        },
+      });
+      const user = userEvent.setup();
+      await check(user);
+      await screen.findByRole("alert");
+      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      reconnect();
+      await fireEvent.focus(window);
+      await captured.waiting;
+      if (dismissed)
+        await user.click(
+          screen.getByRole("button", { name: "Dismiss notification" })
+        );
+      await returnAfter(10_000);
+      await expired.waiting;
+      held.release();
+      await user.tab();
+      expect(screen.queryAllByRole("alert")).toHaveLength(dismissed ? 0 : 1);
+      const retries = screen.queryAllByRole("button", { name: "Retry" });
+      expect(retries).toHaveLength(dismissed ? 0 : 1);
+      expect(retries[0]?.getAttribute("aria-disabled")).not.toBe("true");
+      expect(checkForUpdates).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it("reconciles a visible interruption after a manual Update and removal during a delayed refresh", async () => {
     const { commitSha } = await interruptMixedCheck();
