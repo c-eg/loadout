@@ -854,8 +854,12 @@ async function onSkillsAdded(skills: LibrarySkill[]) {
   // Land on the new Library before the shell tries to restore the control
   // that was focused before inspecting affected Skills.
   await nextTick();
-  if (visible && document.activeElement === document.body)
+  if (visible && document.activeElement === document.body) {
+    // Focusing the heading alone can retain part of a long checklist's scroll.
+    const main = library.value?.closest("main");
+    if (main) main.scrollTop = 0;
     focusScreenHeading(heading.value);
+  }
   if (inspection.value) showAllSkills();
   emit("changed");
 }
