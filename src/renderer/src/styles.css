@@ -169,6 +169,8 @@ h2 {
   cursor: pointer;
 }
 
+/* Electron handles window dragging separately from DOM hit testing. */
+.app-shell:has(dialog:modal) > .app-header,
 .app-name,
 .app-nav-link,
 .app-menu {
@@ -2083,27 +2085,20 @@ h2 {
   gap: 10px;
 }
 
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 10;
-  /* Covers the top bar too, so it can't drag the window behind the dialog. */
+.dialog::backdrop {
   -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
   background: rgb(0 0 0 / 45%);
 }
 
-.dialog {
-  max-height: 100%;
+.dialog[open] {
+  max-height: calc(100% - 48px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  width: 100%;
+  width: calc(100% - 48px);
   max-width: 480px;
+  color: inherit;
   padding: 20px 22px;
   border: 1px solid var(--border);
   border-radius: 12px;

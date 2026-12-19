@@ -91,36 +91,74 @@ function openLoadout(engine = sandbox.launchEngine()) {
   };
 }
 
+async function receiveConfirmationWhileAway() {
+  await installWithModifiedCursorCopy();
+  const engine = sandbox.launchEngine();
+  const { hold, held } = holdResponses();
+  const { user, show } = openLoadout({
+    ...engine,
+    checkTargetCopy: (reference) =>
+      hold(() => engine.checkTargetCopy(reference)),
+    setSkillActiveInTarget: (change) =>
+      hold(() => engine.setSkillActiveInTarget(change)),
+  });
+  const row = await expandManagedSkillRow("pdf-tools");
+  const trigger = within(row).getByRole("switch", { name: "Cursor" });
+  await user.click(trigger);
+  await show("Settings");
+  const check = held[0]!;
+  check.answer();
+  await check.answered;
+  await setImmediate();
+  return { user, show, row, trigger, finishSave: () => held[1]!.answer() };
+}
+
 describe("switching screens", () => {
   it("focuses a delayed confirmation only when its screen is shown again", async () => {
-    await installWithModifiedCursorCopy();
-    const engine = sandbox.launchEngine();
-    const { hold, held } = holdResponses();
-    const { user, show } = openLoadout({
-      ...engine,
-      checkTargetCopy: (reference) =>
-        hold(() => engine.checkTargetCopy(reference)),
-    });
-    const row = await expandManagedSkillRow("pdf-tools");
-    const trigger = within(row).getByRole("switch", { name: "Cursor" });
-    await user.click(trigger);
-    await show("Settings");
-    const check = held[0]!;
-    check.answer();
-    await check.answered;
-    await setImmediate();
+    const { user, show, trigger } = await receiveConfirmationWhileAway();
+    expect(document.querySelector("dialog[open]")).toBeNull();
     expect(tab("Settings")).toHaveFocus();
     await user.tab({ shift: true });
     expect(tab("Targets")).toHaveFocus();
     await user.keyboard("{Escape}");
     await show("Library");
     const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toBeInstanceOf(HTMLDialogElement);
+    expect(dialog).toHaveAttribute("open");
     expect(
       within(dialog).getByRole("button", { name: "Cancel" })
     ).toHaveFocus();
+    // Programmatic navigation can still hide a screen with a pending choice.
+    await fireEvent.click(tab("Settings"));
+    expect(dialog).not.toHaveAttribute("open");
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    await show("Library");
+    const reopened = await screen.findByRole("alertdialog");
+    expect(reopened).toHaveAttribute("open");
+    expect(
+      within(reopened).getByRole("button", { name: "Cancel" })
+    ).toHaveFocus();
     await user.keyboard("{Escape}");
+    expect(reopened).not.toHaveAttribute("open");
     expect(trigger).toHaveFocus();
   });
+
+  it.each([false, true])(
+    "restores the original switch after confirming on return unless focus moved during the save (moved: %s)",
+    async (moved) => {
+      const { user, show, row, trigger, finishSave } =
+        await receiveConfirmationWhileAway();
+      await show("Library");
+      const dialog = await screen.findByRole("alertdialog");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Delete and turn off" })
+      );
+      if (moved) tab("Targets").focus();
+      finishSave();
+      await waitForSwitch("Cursor", "off", row);
+      expect(moved ? tab("Targets") : trigger).toHaveFocus();
+    }
+  );
 
   it("reports initial loading on each screen until the data arrives", async () => {
     const engine = sandbox.launchEngine();

@@ -724,6 +724,45 @@ describe("Library updates", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("retires a deferred Skill Update Check warning when a scheduled check resolves it behind a Targets dialog", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
+    sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+    let now = 0;
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const held = gate();
+    const { finishScheduledCheck } = renderLoadout({
+      ...engine,
+      async checkForUpdates() {
+        const result = await engine.checkForUpdates();
+        await held.waiting;
+        return result;
+      },
+    });
+    const user = userEvent.setup();
+    const row = within(await expandManagedSkillRow("pdf-tools"));
+    await check(user);
+    await user.click(screen.getByRole("button", { name: "Targets" }));
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Cursor" })
+    );
+    await screen.findByRole("alertdialog");
+    const notifications = screen.getByRole("region", { name: "Notifications" });
+    held.release();
+    await row.findByText("Source unavailable");
+    expect(notifications.children).toHaveLength(0);
+
+    sandbox.github.publish(repository, { files: pdfToolsFiles });
+    now += 24 * 3_600_000;
+    finishScheduledCheck(await scheduledResult(engine));
+    await waitFor(() =>
+      expect(row.queryByText("Source unavailable")).toBeNull()
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(notifications.children).toHaveLength(0);
+  });
+
   it("shows one manual result when a scheduled check finishes behind a confirmation", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const initial = sandbox.github.branchRequests.length;

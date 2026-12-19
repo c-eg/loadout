@@ -1,11 +1,6 @@
 <script setup lang="ts">
-import {
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  useId,
-  useTemplateRef,
-} from "vue";
+import { useId, useTemplateRef } from "vue";
+import { useModalDialog } from "./modal-state";
 
 type ConfirmationDialogProps = {
   title: string;
@@ -39,89 +34,68 @@ const emit = defineEmits<{
 
 const titleId = useId();
 const messageId = useId();
-const cancelButton = useTemplateRef<HTMLButtonElement>("cancelButton");
-const alternativeButton =
-  useTemplateRef<HTMLButtonElement>("alternativeButton");
+const dialog = useTemplateRef<HTMLDialogElement>("dialog");
+useModalDialog(dialog);
 
-const dialog = useTemplateRef("dialog");
-const confirmButton = useTemplateRef("confirmButton");
-
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape") {
+// Electron can move focus to the document at either end of a native modal.
+// Let Chromium handle travel between controls, including any in the slot.
+function wrapTab(event: KeyboardEvent) {
+  if (!dialog.value) return;
+  const stops = [...dialog.value.querySelectorAll<HTMLElement>("*")].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      !element.matches(":disabled") &&
+      element.checkVisibility?.({ visibilityProperty: true }) !== false
+  );
+  const first = stops[0];
+  const last = stops.at(-1);
+  if (event.target === (event.shiftKey ? first : last)) {
     event.preventDefault();
-    event.stopPropagation();
-    emit("cancel");
-  } else if (event.key === "Tab") {
-    const first = cancelButton.value;
-    const last = confirmButton.value;
-    const focused = document.activeElement;
-    if (
-      !dialog.value?.contains(focused) ||
-      focused === (event.shiftKey ? first : last)
-    ) {
-      event.preventDefault();
-      (event.shiftKey ? last : first)?.focus();
-    }
+    (event.shiftKey ? last : first)?.focus();
   }
 }
-
-onMounted(async () => {
-  document.addEventListener("keydown", onKeydown, true);
-  // A question that arrived while away mounts before v-show reveals its screen.
-  await nextTick();
-  (defaultChoice === "alternative"
-    ? alternativeButton.value
-    : cancelButton.value
-  )?.focus();
-});
-onBeforeUnmount(() => document.removeEventListener("keydown", onKeydown, true));
 </script>
 
 <template>
-  <div class="dialog-backdrop">
-    <div
-      ref="dialog"
-      class="dialog"
-      role="alertdialog"
-      aria-modal="true"
-      :aria-labelledby="titleId"
-      :aria-describedby="messageId"
-    >
-      <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
-      <div :id="messageId" class="dialog-message">
-        <slot />
-      </div>
-      <div class="dialog-actions">
-        <button
-          ref="cancelButton"
-          type="button"
-          class="secondary-button"
-          @click="emit('cancel')"
-        >
-          {{ cancelLabel }}
-        </button>
-        <button
-          v-if="alternativeLabel"
-          ref="alternativeButton"
-          type="button"
-          :class="
-            defaultChoice === 'alternative'
-              ? 'primary-button'
-              : 'secondary-button'
-          "
-          @click="emit('alternative')"
-        >
-          {{ alternativeLabel }}
-        </button>
-        <button
-          ref="confirmButton"
-          type="button"
-          class="danger-button"
-          @click="emit('confirm')"
-        >
-          {{ confirmLabel }}
-        </button>
-      </div>
+  <dialog
+    ref="dialog"
+    class="dialog"
+    role="alertdialog"
+    aria-modal="true"
+    :aria-labelledby="titleId"
+    :aria-describedby="messageId"
+    @cancel.prevent="emit('cancel')"
+    @keydown.tab="wrapTab"
+  >
+    <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
+    <div :id="messageId" class="dialog-message">
+      <slot />
     </div>
-  </div>
+    <div class="dialog-actions">
+      <button
+        :autofocus="defaultChoice === 'cancel'"
+        type="button"
+        class="secondary-button"
+        @click="emit('cancel')"
+      >
+        {{ cancelLabel }}
+      </button>
+      <button
+        v-if="alternativeLabel"
+        :autofocus="defaultChoice === 'alternative'"
+        type="button"
+        :class="
+          defaultChoice === 'alternative'
+            ? 'primary-button'
+            : 'secondary-button'
+        "
+        @click="emit('alternative')"
+      >
+        {{ alternativeLabel }}
+      </button>
+      <button type="button" class="danger-button" @click="emit('confirm')">
+        {{ confirmLabel }}
+      </button>
+    </div>
+  </dialog>
 </template>
