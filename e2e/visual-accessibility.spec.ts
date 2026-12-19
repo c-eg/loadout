@@ -300,25 +300,6 @@ test("only a collapsed last visible Skill row has rounded bottom corners on hove
   });
 });
 
-test("icon buttons have 24px targets and keyboard focus fits inside the Skills list", async () => {
-  await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
-    const { row } = await showUpdate(page, github!);
-    const dismiss = page
-      .getByRole("button", { name: /^Dismiss notification/ })
-      .last();
-    await expectTargetSize(dismiss);
-    await dismiss.click();
-    await page.getByRole("searchbox").fill("pdf");
-    await expectTargetSize(page.getByRole("button", { name: "Clear search" }));
-    const disclosure = row.getByRole("button", { name: /^Expand/ });
-    await expectTargetSize(disclosure);
-    await disclosure.press("Tab");
-    await expectFocusRing(row.getByRole("link", { name: /pdf-tools/ }));
-    await page.keyboard.press("Shift+Tab");
-    await expectFocusRing(disclosure);
-  });
-});
-
 test("Target disclosures keep their focus rings in forced colours at 200% zoom", async () => {
   await withCaptureSession(
     { width: 640, height: 480, zoom: 200, fakeGitHub: true },
@@ -355,6 +336,25 @@ test("Target disclosures keep their focus rings in forced colours at 200% zoom",
       await expectFocusRing(others);
     }
   );
+});
+
+test("icon buttons have 24px targets and keyboard focus fits inside the Skills list", async () => {
+  await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
+    const { row } = await showUpdate(page, github!);
+    const dismiss = page
+      .getByRole("button", { name: /^Dismiss notification/ })
+      .last();
+    await expectTargetSize(dismiss);
+    await dismiss.click();
+    await page.getByRole("searchbox").fill("pdf");
+    await expectTargetSize(page.getByRole("button", { name: "Clear search" }));
+    const disclosure = row.getByRole("button", { name: /^Expand/ });
+    await expectTargetSize(disclosure);
+    await disclosure.press("Tab");
+    await expectFocusRing(row.getByRole("link", { name: /pdf-tools/ }));
+    await page.keyboard.press("Shift+Tab");
+    await expectFocusRing(disclosure);
+  });
 });
 
 test("reduced motion stops switch and Add Skill disclosure transitions", async () => {
