@@ -11,6 +11,7 @@ import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
+import { repositorySections } from "./skill-sections";
 
 const props = defineProps<{
   skills: LibrarySkill[];
@@ -55,14 +56,11 @@ const groups = computed(() => {
   };
 });
 const filteredSkills = computed(() => groups.value[status.value]);
-const visibleSkills = computed(
-  () => props.affectedSkills ?? filteredSkills.value
-);
 const announceResults = useAnnouncement();
 // A confirmation can delay speech beyond the timer. Read the latest count
 // on delivery without announcing background Library refreshes on their own.
 function resultCount() {
-  const count = visibleSkills.value.length;
+  const count = filteredSkills.value.length;
   return count
     ? `${count} managed ${count === 1 ? "Skill" : "Skills"} shown.`
     : "No matching managed Skills.";
@@ -83,16 +81,34 @@ watch([query, targetId, status], ([text], [previous], onCleanup) => {
     searchTimer = window.setTimeout(() => announceResults(resultCount), 300);
   else announceResults(resultCount);
 });
-// Keep original rows mounted so the control that led to the toast can
-// receive focus again. Put hidden rows last to preserve the list dividers.
-const affected = computed(() => new Set(props.affectedSkills));
-const renderedSkills = computed(() => {
-  if (!props.affectedSkills) return filteredSkills.value;
-  return [
-    ...props.affectedSkills,
-    ...filteredSkills.value.filter((skill) => !affected.value.has(skill)),
-  ];
+const sections = computed(() =>
+  repositorySections(filteredSkills.value, targetId.value)
+);
+const closed = reactive(new Set<string>());
+// A newly discovered Skill can reveal its repository unless the user
+// closed it after the refresh started.
+const closedDuringRefresh = new Set<string>();
+function beginRefresh() {
+  closedDuringRefresh.clear();
+}
+// A retry after a failed load starts while this list is deactivated.
+onDeactivated(() => closedDuringRefresh.clear());
+function closeGroup(key: string) {
+  closed.add(key);
+  closedDuringRefresh.add(key);
+}
+watch([query, targetId, status], () => closed.clear());
+watch(sections, (current) => {
+  const keys = new Set(current.map((section) => section.key));
+  for (const key of closed) if (!keys.has(key)) closed.delete(key);
 });
+function toggleGroup(key: string) {
+  if (!closed.delete(key)) closeGroup(key);
+}
+function toggleGroups() {
+  if (closed.size) closed.clear();
+  else for (const section of sections.value) closeGroup(section.key);
+}
 const expandedDuringInspection = reactive(new Set<string>());
 function expandAffected(skills: LibrarySkill[]) {
   expandedDuringInspection.clear();
@@ -106,32 +122,32 @@ function focusClearFilters() {
 }
 
 const expanded = reactive(new Set<string>());
-const activeExpansion = computed(() =>
-  props.affectedSkills ? expandedDuringInspection : expanded
-);
 watch(
   () => props.skills,
-  (skills) => {
+  (skills, previous) => {
     const installed = new Set(skills.map((skill) => skill.name));
     for (const name of expanded) {
       if (!installed.has(name)) expanded.delete(name);
     }
+    const known = new Set(previous.map((skill) => skill.name));
+    for (const section of sections.value) {
+      if (closedDuringRefresh.has(section.key)) continue;
+      if (section.skills.some((skill) => !known.has(skill.name)))
+        closed.delete(section.key);
+    }
   }
 );
-const allExpanded = computed(
-  () =>
-    visibleSkills.value.length > 0 &&
-    visibleSkills.value.every((skill) => activeExpansion.value.has(skill.name))
-);
 
-function setExpanded(name: string, open: boolean) {
-  if (open) activeExpansion.value.add(name);
-  else activeExpansion.value.delete(name);
-}
-
-function toggleAll() {
-  const open = !allExpanded.value;
-  for (const skill of visibleSkills.value) setExpanded(skill.name, open);
+function rowProps(skill: LibrarySkill, expansion: Set<string>) {
+  return {
+    skill,
+    enabledTargets: props.enabledTargets,
+    expanded: expansion.has(skill.name),
+    setExpanded(open: boolean) {
+      if (open) expansion.add(skill.name);
+      else expansion.delete(skill.name);
+    },
+  };
 }
 
 function clearSearch() {
@@ -153,11 +169,17 @@ function clearFilters() {
 function focusSearch() {
   search.value?.focus({ preventScroll: true });
 }
-defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
+defineExpose({
+  beginRefresh,
+  resetFilters,
+  focusSearch,
+  focusClearFilters,
+  expandAffected,
+});
 </script>
 
 <template>
-  <div class="managed-skill-list">
+  <div class="managed-skill-list" role="group" aria-label="Managed Skills">
     <div
       v-show="!affectedSkills"
       class="library-filters"
@@ -209,27 +231,71 @@ defineExpose({ resetFilters, focusSearch, focusClearFilters, expandAffected });
           v-if="filteredSkills.length"
           class="toggle-all"
           type="button"
-          @click="toggleAll"
+          @click="toggleGroups"
         >
-          {{ allExpanded ? "Collapse all" : "Expand all" }}
+          {{ closed.size ? "Expand groups" : "Collapse groups" }}
         </button>
       </div>
     </div>
-    <ul v-if="visibleSkills.length" class="skill-list" aria-label="Skills">
-      <template v-for="skill in renderedSkills" :key="skill.name">
+    <!-- Keep the original controls mounted for focus return after inspection. -->
+    <div
+      v-for="section in sections"
+      :key="section.key"
+      v-show="!affectedSkills"
+      class="repository-group"
+    >
+      <h2>
+        <button
+          type="button"
+          :aria-expanded="!closed.has(section.key)"
+          @click="toggleGroup(section.key)"
+        >
+          <span class="skill-group-title">
+            <OutlineIcon name="chevron-right" class="group-chevron" />
+            <OutlineIcon name="branch" />
+            <span>{{ section.label }}</span>{{ " " }}
+            <span class="skill-group-count"
+              >{{ section.skills.length }}
+              <span class="visually-hidden">{{
+                section.skills.length === 1 ? "Skill" : "Skills"
+              }}</span>
+            </span></span
+          >{{ " " }}
+          <span
+            v-if="
+              closed.has(section.key) && (section.updates || section.attention)
+            "
+            class="skill-group-notices"
+          >
+            <span v-if="section.updates"
+              >{{ section.updates }}
+              {{ section.updates === 1 ? "update" : "updates" }}</span
+            >{{ " " }}
+            <span v-if="section.attention"
+              >{{ section.attention }}
+              {{ section.attention === 1 ? "needs" : "need" }} attention</span
+            >
+          </span>
+        </button>
+      </h2>
+      <ul
+        v-if="!closed.has(section.key)"
+        class="skill-list"
+        :aria-label="section.label"
+      >
         <slot
-          :skill="skill"
-          :shown="!affectedSkills || affected.has(skill)"
-          :last="skill === visibleSkills.at(-1)"
-          :enabled-targets="enabledTargets"
-          :expanded="
-            affected.has(skill)
-              ? expandedDuringInspection.has(skill.name)
-              : expanded.has(skill.name)
-          "
-          :set-expanded="setExpanded"
+          v-for="skill in section.skills"
+          :key="skill.name"
+          v-bind="rowProps(skill, expanded)"
         />
-      </template>
+      </ul>
+    </div>
+    <ul v-if="affectedSkills" class="skill-list" aria-label="Skills">
+      <slot
+        v-for="skill in affectedSkills"
+        :key="skill.name"
+        v-bind="rowProps(skill, expandedDuringInspection)"
+      />
     </ul>
     <!-- Keep Clear filters mounted during inspection for the same focus return as a row. -->
     <div

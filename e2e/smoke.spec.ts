@@ -41,6 +41,7 @@ import {
   dismissNotifications,
   expandSkillRow,
   installSkill,
+  installSkills,
   libraryRow,
   openLibrary,
   openSettings,
@@ -1111,8 +1112,9 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   const search = filters.getByRole("searchbox", {
     name: "Search managed Skills",
   });
-  const target = filters.getByRole("combobox");
-  await filters.getByRole("button", { name: "Expand all" }).click();
+  const target = filters.getByRole("combobox", { name: "Filter by Target" });
+  await expandSkillRow(row);
+  await expandSkillRow(slides);
   await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
   await expect(slides.getByText("Build slide decks.")).toBeVisible();
   await setSwitch(slides, "Cursor — slides", false);
@@ -1127,10 +1129,8 @@ test("filters the Library, toggles matching rows and clears an empty result", as
       (button) => getComputedStyle(button.parentElement!).outlineStyle
     )
   ).toBe("none");
-  await filters.getByRole("button", { name: "Collapse all" }).click();
-  await expect(
-    row.getByRole("button", { name: "Expand pdf-tools" })
-  ).toBeVisible();
+  await filters.getByRole("button", { name: "Collapse groups" }).click();
+  await expect(row).toBeHidden();
   await filters.getByRole("button", { name: "Clear search" }).click();
   await expect(slides.getByText("Build slide decks.")).toBeVisible();
 
@@ -1220,10 +1220,13 @@ test("keeps short Skill links selectable and long names and Unmanaged actions in
         .evaluate((el) => el.scrollWidth - el.clientWidth)
     ).toBeLessThanOrEqual(1);
     await expectLibraryFits(page);
+    await page.getByRole("button", { name: "Collapse groups" }).click();
+    await expectLibraryFits(page);
+    await page.getByRole("button", { name: "Expand groups" }).click();
   }
 });
 
-test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
+test("a single repository fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% in the smallest window", async () => {
   const claude = await sandbox.installClaudeCode();
   await sandbox.installCursor();
   await seedUnmanagedNotes(claude);
@@ -1233,24 +1236,30 @@ test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% 
   const page = await app.firstWindow();
   await setTargetEnabled(page, "Claude Code", true);
   await setTargetEnabled(page, "Cursor", true);
-  for (const name of [
+  const names = [
     "code-review",
     "pdf-tools",
     "release-notes",
     "slides",
     "writing",
-  ]) {
-    const files = name === "pdf-tools" ? pdfToolsFiles : namedSkillFiles(name);
-    github.publish(`acme/${name}`, { files });
-    await installSkill(page, `acme/${name}`, name);
-    await dismissNotifications(page);
+  ];
+  const files: Record<string, string> = {};
+  for (const name of names) {
+    const skill = name === "pdf-tools" ? pdfToolsFiles : namedSkillFiles(name);
+    for (const [path, content] of Object.entries(skill))
+      files[`${name}/${path}`] = content;
   }
+  github.publish("acme/tools", { files });
+  await installSkills(page, "acme/tools", names);
+  await dismissNotifications(page);
   await seedMixedDrift(homeDir);
   await regainFocus(page);
   const pdf = libraryRow(page, "pdf-tools");
   await expect(pdf.getByText("Modified")).toBeVisible();
   await expect(pdf.getByText("Missing")).toBeVisible();
-  github.publish("acme/slides", { files: slidesFiles });
+  github.publish("acme/tools", {
+    files: { ...files, "slides/SKILL.md": slidesFiles["SKILL.md"] },
+  });
   await checkForUpdates(page);
   await dismissNotifications(page);
   await expect(
@@ -1261,6 +1270,9 @@ test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% 
   ).toBeDisabled();
 
   const main = page.getByRole("main");
+  await expect(
+    main.getByRole("button", { name: "acme/tools 5 Skills" })
+  ).toBeVisible();
   const rows = main.getByRole("listitem");
   const counts = main.getByText("2/2 Targets", { exact: true });
   await expect(counts).toHaveCount(5);
@@ -1301,6 +1313,38 @@ test("fits five collapsed Skills and an Unmanaged Skill, or four Skills at 125% 
     expect(new Set(edges).size).toBe(1);
     await expectLibraryFits(page);
   }
+});
+
+test("keeps the next repository heading above the removal notification at high zoom", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  for (const name of ["alpha", "bravo", "charlie"]) {
+    github.publish(`repo/${name}`, { files: namedSkillFiles(name) });
+    await installSkill(page, `repo/${name}`, name);
+    await dismissNotifications(page);
+  }
+  await setPageZoom(app, page, 2);
+  const next = page.getByRole("button", { name: "repo/charlie 1 Skill" });
+  await next.press("Enter");
+  await page.getByRole("button", { name: "Expand bravo" }).press("Enter");
+  await page
+    .getByRole("button", { name: /Remove from Library.*bravo/ })
+    .press("Enter");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove from Library" })
+    .press("Enter");
+  const notice = page.getByRole("region", { name: "Notifications" });
+  await expect(notice).toBeVisible();
+  await expect(next).toBeFocused();
+  await waitForFontsAndFrame(page);
+  const heading = (await next.boundingBox())!;
+  expect(heading.y).toBeGreaterThanOrEqual(0);
+  expect(heading.y + heading.height).toBeLessThanOrEqual(
+    (await notice.boundingBox())!.y
+  );
+  await next.click({ trial: true, timeout: 2000 });
+  await expect(notice).toBeVisible();
 });
 
 test("keeps a collapsed Update reachable above notifications through failure and keyboard retry", async () => {

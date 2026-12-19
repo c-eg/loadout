@@ -9,6 +9,7 @@ import {
   skillMarkdown,
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
+import { installLibraryPair } from "../testing/library-pair";
 import { installWithMixedDrift } from "../testing/mixed-drift";
 import {
   findDismissNotification,
@@ -37,13 +38,8 @@ function button(name: string) {
   return screen.getByRole("button", { name });
 }
 
-async function installPair() {
-  await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
-  await sandbox.installSkill("studio/presentations", slidesFiles, []);
-}
-
 async function warnAboutSlides() {
-  await installPair();
+  await installLibraryPair(sandbox);
   sandbox.github.publish("studio/presentations", {
     files: slidesFiles,
     private: true,
@@ -61,7 +57,7 @@ async function warnAboutSlides() {
 
 describe("Library filters", () => {
   it("filters immediately but announces once after each pause in typing, even for equal counts", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
     await waitForAnnouncer();
@@ -73,6 +69,7 @@ describe("Library filters", () => {
     await vi.advanceTimersByTimeAsync(200);
     await fireEvent.update(search, "pd");
     expect(button("All 1")).toBeVisible();
+    await fireEvent.click(button("Collapse groups"));
     await vi.advanceTimersByTimeAsync(299);
     expect(messages).toEqual([]);
     await vi.advanceTimersByTimeAsync(1);
@@ -128,7 +125,7 @@ describe("Library filters", () => {
   });
 
   it("reads the latest result count after a confirmation delays speech", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
     await waitForAnnouncer();
@@ -231,6 +228,25 @@ describe("Library filters", () => {
     expect(button("Remove from Library — pdf-tools")).toHaveFocus();
   });
 
+  it("restores the focused collapsed group and its row details after inspecting a hidden failure", async () => {
+    const { user, inspect } = await warnAboutSlides();
+    await user.click(button("Expand slides"));
+    const group = button("studio/presentations 1 Skill");
+    await user.click(group);
+    await user.tab();
+    expect(inspect).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(button("Collapse slides")).toBeVisible();
+    expect(group).not.toBeVisible();
+    await user.click(button("Collapse slides"));
+    await user.click(button("Show all Skills"));
+    expect(group).toHaveFocus();
+    expect(group).toHaveAttribute("aria-expanded", "false");
+    expect(button("Expand pdf-tools")).toBeVisible();
+    await user.keyboard(" ");
+    expect(button("Collapse slides")).toBeVisible();
+  });
+
   it("returns to Clear filters after inspecting a failed Source from an empty managed search", async () => {
     const { user, inspect } = await warnAboutSlides();
     const search = screen.getByRole("searchbox");
@@ -249,7 +265,7 @@ describe("Library filters", () => {
   });
 
   it("leaves inspection on recovery even when a different Source fails", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const slides = "studio/presentations";
     sandbox.github.publish(slides, { files: slidesFiles, private: true });
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -283,7 +299,7 @@ describe("Library filters", () => {
   });
 
   it("keeps a recovered Skill out of an open inspection until the next warning is followed", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const slides = "studio/presentations";
     sandbox.github.publish(slides, { files: slidesFiles, private: true });
     sandbox.github.publish("acme/documents", {
@@ -375,7 +391,7 @@ describe("Library filters", () => {
   });
 
   it("discards an old refresh and restores the filtered Library after retrying a failed removal reload", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     sandbox.github.publish("studio/presentations", {
       files: slidesFiles,
       private: true,
@@ -449,6 +465,14 @@ describe("Library filters", () => {
     expect(target).toHaveFocus();
     await user.selectOptions(target, "Cursor");
     expect(screen.getByRole("listitem", { name: "pdf-tools" })).toBeVisible();
+    await user.click(button("All 1"));
+    await user.click(button("Collapse groups"));
+    expect(button("acme/pdf-tools 1 Skill 1 needs attention")).toBeVisible();
+    await user.selectOptions(target, "Claude Code");
+    expect(button("acme/pdf-tools 1 Skill")).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
   });
 
   it("keeps matching a Greek description as the search reaches a sigma", async () => {
@@ -467,7 +491,7 @@ describe("Library filters", () => {
   });
 
   it("echoes an unmatched managed Skill query as text and explains which fields are searched", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -489,7 +513,7 @@ describe("Library filters", () => {
     await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -518,7 +542,7 @@ describe("Library filters", () => {
   });
 
   it("offers keyboard recovery when filters alone hide all managed Skills", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
@@ -528,13 +552,15 @@ describe("Library filters", () => {
         name: "No managed Skills match your filters",
       })
     ).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Collapse groups" })
+    ).toBeNull();
     await user.tab();
     expect(button("Clear filters")).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(search).toHaveFocus();
     expect(button("All 2")).toHaveAttribute("aria-pressed", "true");
-    expect(button("Expand all")).toBeVisible();
+    expect(button("Collapse groups")).toBeVisible();
   });
 
   it("clears all three filters from a no-match result", async () => {
@@ -550,7 +576,9 @@ describe("Library filters", () => {
     await user.click(screen.getByRole("button", { name: "Needs attention 0" }));
     expect(screen.getByText("No managed Skills match “pdf”")).toBeVisible();
     expect(screen.queryByText(/Your Library is empty/)).toBeNull();
-    expect(screen.queryByRole("button", { name: "Expand all" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Collapse groups" })
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
@@ -561,32 +589,18 @@ describe("Library filters", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("expands and collapses visible rows while preserving hidden disclosures", async () => {
-    await installPair();
+  it("preserves Skill details across a filtered group collapse and clear", async () => {
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
-    const click = (name: string) => user.click(button(name));
-
-    await click("Expand pdf-tools");
-    await click("Expand all");
-    expect(screen.getAllByRole("button", { expanded: true })).toHaveLength(2);
+    await user.click(button("Expand pdf-tools"));
     await user.type(search, "slides");
-    await click("Collapse all");
-    await click("Clear search");
-    expect(
-      screen.getByRole("button", { name: "Collapse pdf-tools" })
-    ).toBeVisible();
-    await click("Collapse pdf-tools");
-    await user.type(search, "slides");
-    await click("Expand all");
-    await click("Clear search");
-    expect(
-      screen.getByRole("button", { name: "Expand pdf-tools" })
-    ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Collapse slides" })
-    ).toBeVisible();
+    await user.click(button("Collapse groups"));
+    expect(screen.queryByRole("listitem")).toBeNull();
+    await user.click(button("Clear search"));
+    expect(button("Collapse pdf-tools")).toBeVisible();
+    expect(button("Expand slides")).toBeVisible();
   });
 
   it("counts each Skill once per status within the search and enabled Target", async () => {
@@ -629,7 +643,7 @@ describe("Library filters", () => {
   });
 
   it("labels the search for managed Skills and matches collapsed rows by name, description or Source repository", async () => {
-    await installPair();
+    await installLibraryPair(sandbox);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
 

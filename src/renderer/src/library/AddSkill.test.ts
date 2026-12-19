@@ -167,7 +167,10 @@ describe("Add Skill", () => {
     await sandbox.installSkill("acme/slides", slidesFiles, []);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    await user.click(await screen.findByRole("button", { name: "Expand all" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Expand pdf-tools" })
+    );
+    await user.click(screen.getByRole("button", { name: "Expand slides" }));
     const pdf = await findManagedSkillRow("pdf-tools");
     await user.click(
       within(pdf).getByRole("button", {
@@ -682,7 +685,7 @@ describe("Add Skill from a multi-skill Source", () => {
     ).toBeInTheDocument();
   });
 
-  it("selects all available Skills for installation and allows individual changes", async () => {
+  it("allows changes after Select all and returns to the top of the Library after installation", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/slides", slidesFiles, []);
     sandbox.github.publish("acme/skills", {
@@ -713,9 +716,15 @@ describe("Add Skill from a multi-skill Source", () => {
     await user.click(pdf);
     expect(pdf).not.toBeChecked();
     await user.click(selectAll);
+    const main = screen.getByRole("main");
+    main.scrollTop = 574;
     await user.click(screen.getByRole("button", { name: "Install 2 Skills" }));
 
     await expectToast("Added 2 Skills to your Library.");
+    expect(
+      await screen.findByRole("heading", { name: "Library" })
+    ).toHaveFocus();
+    expect(main.scrollTop).toBe(0);
     for (const name of ["pdf-tools", "release-notes"]) {
       expect(await findActiveTargets(name)).toEqual(["Claude Code", "Cursor"]);
     }

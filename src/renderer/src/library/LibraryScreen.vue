@@ -200,17 +200,17 @@ const pendingChoice = computed(() =>
     : undefined
 );
 
-// Remember the next row before Vue detaches the old one. In an inspection
-// the list can also contain hidden rows from the user's original filters.
+// Remember the next row or group before Vue detaches the current one.
 function fallbackFor(focused: Element) {
   const row = focused.closest<HTMLElement>(".skill-row");
-  const next = row?.nextElementSibling;
+  const group = row?.closest(".repository-group");
+  const next = row?.nextElementSibling ?? group?.nextElementSibling;
   const section = row?.closest(".unmanaged-skills");
   return () => {
     if (!visible) return;
     const destination = row?.isConnected ? row : next;
     const action = destination?.querySelector<HTMLButtonElement>(
-      ".skill-disclosure, .unmanaged-actions button"
+      '.skill-disclosure, .unmanaged-actions button, .repository-group > h2 button[aria-expanded="false"]'
     );
     if (
       action?.isConnected &&
@@ -267,6 +267,7 @@ watch(state, (current, previous) => {
 });
 
 function readOverview(): Promise<LibraryOverview> {
+  managedList.value?.beginRefresh();
   return bridge.getLibraryOverview();
 }
 
@@ -379,12 +380,14 @@ function focusHeading() {
   else if (!pendingChoice.value) focusScreenHeading(heading.value);
 }
 
-// A Drift action can hand focus back to the row before the completion
-// notification has been measured. Use the updated scroll padding then.
+// Focus can return to a row or repository before the completion notification
+// has been measured. Reveal it again with the updated scroll padding.
 function revealRowFocus() {
   if (!visible) return;
   library.value
-    ?.querySelector(".managed-skill-row :focus-visible")
+    ?.querySelector(
+      ".managed-skill-row :focus-visible, .repository-group > h2 button:focus-visible"
+    )
     ?.scrollIntoView({ block: "nearest" });
 }
 
@@ -851,8 +854,12 @@ async function onSkillsAdded(skills: LibrarySkill[]) {
   // Land on the new Library before the shell tries to restore the control
   // that was focused before inspecting affected Skills.
   await nextTick();
-  if (visible && document.activeElement === document.body)
+  if (visible && document.activeElement === document.body) {
+    // Focusing the heading alone can retain part of a long checklist's scroll.
+    const main = library.value?.closest("main");
+    if (main) main.scrollTop = 0;
     focusScreenHeading(heading.value);
+  }
   if (inspection.value) showAllSkills();
   emit("changed");
 }
@@ -1075,14 +1082,12 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :skills="state.overview.skills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
-        v-slot="{ skill, shown, last, enabledTargets, expanded, setExpanded }"
+        v-slot="{ skill, enabledTargets, expanded, setExpanded }"
       >
         <ManagedSkillRow
-          v-show="shown"
-          :class="{ 'last-visible-skill': last }"
           :skill="skill"
           :expanded="expanded"
-          @update:expanded="setExpanded(skill.name, $event)"
+          @update:expanded="setExpanded"
           :checking="checking"
           :enabled-targets="enabledTargets"
           :busy="working"

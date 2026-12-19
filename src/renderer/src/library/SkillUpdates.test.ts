@@ -318,7 +318,7 @@ describe("Library updates", () => {
     let now = 0;
     const engine = sandbox.launchEngine(undefined, () => now);
     const { finishScheduledCheck } = renderLoadout(engine);
-    const row = within(await expandManagedSkillRow("pdf-tools"));
+    await expandManagedSkillRow("pdf-tools");
     const user = userEvent.setup();
     await check(user);
     await user.click(
@@ -336,7 +336,9 @@ describe("Library updates", () => {
     sandbox.github.publish(replacement, { files: revised, private: true });
     now += 24 * 3_600_000;
     finishScheduledCheck(await scheduledResult(engine));
-    expect(await row.findByText(replacement)).toBeVisible();
+    await screen.findByRole("list", { name: replacement });
+    const row = within(await findManagedSkillRow("pdf-tools"));
+    expect(row.getByText(replacement)).toBeVisible();
     expect(row.getByText("Source unavailable")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Show all Skills" })

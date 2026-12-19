@@ -147,12 +147,12 @@ export function capturePagePng(
 }
 
 /**
- * Scoped to the Library's Skills list because the Add Skill picker also labels
+ * Scoped to the Library's Managed Skills because the Add Skill picker also labels
  * its choices with Skill names.
  */
 export function libraryRow(page: Page, skillName: string): Locator {
   return page
-    .getByRole("list", { name: "Skills" })
+    .getByRole("group", { name: "Managed Skills" })
     .getByRole("listitem", { name: skillName, exact: true });
 }
 
@@ -304,6 +304,33 @@ export async function removeAllManagedSkills(
   return (await report.textContent()) ?? "";
 }
 
+async function findSkills(page: Page, repository: string) {
+  await openLibrary(page);
+  await page
+    .getByRole("button", { name: /^Add (Skill|your first Skill|to Library)$/ })
+    .click();
+  await page
+    .getByRole("textbox", { name: "GitHub repository" })
+    .fill(repository);
+  await page.getByRole("button", { name: "Find Skill" }).click();
+}
+
+/** Choose several Skills from one repository, keeping the default Targets. */
+export async function installSkills(
+  page: Page,
+  repository: string,
+  names: string[]
+) {
+  await findSkills(page, repository);
+  for (const name of names) {
+    await page.getByRole("checkbox", { name, exact: true }).check();
+  }
+  await page
+    .getByRole("button", { name: /^(Install \d+ Skills|Add to Library)$/ })
+    .click();
+  for (const name of names) await libraryRow(page, name).waitFor();
+}
+
 /**
  * Adds the only Skill in `repository` to the Library and any enabled Targets.
  * Returns its Library row once it appears.
@@ -313,14 +340,7 @@ export async function installSkill(
   repository: string,
   skillName: string
 ): Promise<Locator> {
-  await openLibrary(page);
-  await page
-    .getByRole("button", { name: /^Add (Skill|your first Skill|to Library)$/ })
-    .click();
-  await page
-    .getByRole("textbox", { name: "GitHub repository" })
-    .fill(repository);
-  await page.getByRole("button", { name: "Find Skill" }).click();
+  await findSkills(page, repository);
   await page.getByRole("region", { name: skillName }).waitFor();
   await page
     .getByRole("button", { name: /^(Install Skill|Add to Library)$/ })

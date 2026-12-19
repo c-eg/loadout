@@ -2004,6 +2004,82 @@ h2 {
   font-size: 0.9rem;
 }
 
+.repository-group > h2 {
+  font: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.repository-group > h2 button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  scroll-margin-block: 6px;
+}
+
+.repository-group > h2 button[aria-expanded="false"] {
+  padding-block: 12px;
+  background: var(--surface-raised);
+  border-color: var(--control-border);
+}
+
+.repository-group > h2 button:hover {
+  background: var(--surface-hover);
+}
+
+.repository-group > h2 .icon {
+  color: var(--accent-text);
+}
+
+.repository-group > h2 .group-chevron {
+  color: var(--text-muted);
+}
+
+.repository-group > h2 [aria-expanded="true"] .group-chevron {
+  transform: rotate(90deg);
+}
+
+.skill-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.skill-group-count,
+.skill-group-notices {
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.skill-group-count {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--badge-surface);
+}
+
+.skill-group-notices {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  font-weight: 500;
+}
+
 .skill-list {
   margin: 0;
   padding: 0;
@@ -2018,7 +2094,7 @@ h2 {
   border-radius: 9px 9px 0 0;
 }
 
-.last-visible-skill
+.managed-skill-row:last-child
   .skill-header:has(.skill-disclosure[aria-expanded="false"]) {
   border-bottom-left-radius: 9px;
   border-bottom-right-radius: 9px;
@@ -2344,9 +2420,13 @@ h2 {
     font-size: 1.4rem;
   }
 
+  .repository-group > h2 button[aria-expanded="true"] {
+    padding-block: 4px;
+  }
+
   .skill-header {
-    min-height: 43px;
-    padding-block: 6px;
+    min-height: 40px;
+    padding-block: 4px;
   }
 }
 
@@ -2454,6 +2534,21 @@ h2 {
 }
 
 @media (max-width: 200px) {
+  .skill-group-title {
+    display: grid;
+    grid-template-columns: auto auto 1fr;
+    width: 100%;
+  }
+
+  .skill-group-title > span:first-of-type {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .skill-group-count {
+    justify-self: end;
+  }
+
   .skill-header .skill-name {
     max-width: 100%;
   }
@@ -3043,6 +3138,7 @@ h2 {
   }
 
   .copy-badge,
+  .skill-group-count,
   .unmanaged-badge,
   .target-paused,
   .target-skill-count {

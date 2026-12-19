@@ -161,7 +161,7 @@ describe("Managed Skill rows", () => {
     await engine.setTargetEnabled("cursor", false);
     renderLoadout(engine);
     const row = within(await expandManagedSkillRow("pdf-tools"));
-    expect(row.getByText("1/2 Targets")).toBeVisible();
+    expect(row.getByText("1/2 Targets (1 disabled)")).toBeVisible();
     expect(row.getByText(/Cursor isn't enabled/)).toBeVisible();
     expect(
       row.queryByRole("switch", { name: "Cursor — pdf-tools" })
