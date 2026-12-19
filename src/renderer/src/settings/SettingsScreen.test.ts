@@ -183,6 +183,7 @@ describe("GitHub in Settings", () => {
     expect(politeRegion()).toHaveTextContent("Cancelling…");
     cancel.release();
     await screen.findByRole("button", { name: "Sign in with GitHub" });
+    await expectToast("Sign-in cancelled.");
     expect(messages).toEqual([
       "Requesting a one-time code…",
       "Your GitHub one-time code is ready.",
@@ -236,6 +237,8 @@ describe("GitHub in Settings", () => {
     async (action, message) => {
       const { click } = await openSettings();
       await click("Sign in with GitHub");
+      await screen.findByRole("button", { name: action });
+      const messages = observeAnnouncements();
       await click(action);
       const region = within(
         await screen.findByRole("region", { name: "Notifications" })
@@ -252,6 +255,7 @@ describe("GitHub in Settings", () => {
       await click(action);
       observer.disconnect();
       expect(announced).toHaveBeenCalled();
+      expect(messages).toEqual([]);
       expect(region.getByRole("status")).toHaveTextContent(message);
       expect(screen.getByRole("button", { name: action })).toHaveFocus();
       expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
