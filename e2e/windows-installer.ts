@@ -14,6 +14,7 @@ import {
   openLibrary,
   openSettings,
   setAppearance,
+  setSwitch,
   setTargetEnabled,
 } from "./loadout-ui";
 import { checkPackagedApp } from "./packaged-smoke";
@@ -108,6 +109,26 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   await expectEarlierCopyUnmanaged(page);
   await openSettings(page);
   await setAppearance(page, "light");
+
+  // This suite runs only on disposable desktops. Exercise the real Run key,
+  // including the arguments Windows needs to select this temporary profile.
+  const loginItems = () =>
+    first.evaluate(({ app }) => app.getLoginItemSettings().launchItems);
+  expect(await loginItems()).toEqual([]);
+  try {
+    await setSwitch(page, "Start Loadout with Windows", true);
+    expect(await loginItems()).toMatchObject([
+      {
+        name: "Loadout",
+        enabled: true,
+        scope: "user",
+        args: [`--user-data-dir=${sandbox.root}`, "--loadout-sign-in"],
+      },
+    ]);
+  } finally {
+    await setSwitch(page, "Start Loadout with Windows", false);
+  }
+  expect(await loginItems()).toEqual([]);
   await first.close();
   expect(await filesIn(realSkills)).toEqual(before);
   expect(await filesIn(oldProfile)).toEqual(original);

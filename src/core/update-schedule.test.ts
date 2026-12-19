@@ -666,6 +666,14 @@ it("doesn't write settings or history into a Skills Folder linked to Loadout's d
   await linkFolder(sandbox.dataDir, folder);
   const before = await filesIn(folder);
   await engine.checkForUpdatesIfDue();
+  await engine.recordScheduledCheck(true, []);
+  await expect(
+    engine.setWindowSettings({
+      startWithWindows: true,
+      minimiseToTray: false,
+      closeToTray: false,
+    })
+  ).rejects.toThrow(/overlaps.*data folder/);
   expect(await filesIn(folder)).toEqual(before);
   const settings = { frequency: "manual", autoApplyUpdates: false } as const;
   await expect(engine.setUpdateSettings(settings)).rejects.toThrow(
@@ -904,6 +912,26 @@ it.each([
     expect(await sandbox.launchEngine().getUpdateSettings()).toEqual(choice);
   }
 );
+
+it("keeps invalid or absent Windows preferences off and preserves valid independent choices", async () => {
+  const path = join(sandbox.dataDir, "window-settings.json");
+  const off = {
+    startWithWindows: false,
+    minimiseToTray: false,
+    closeToTray: false,
+  };
+  await sandbox.launchEngine().setWindowSettings(off);
+  await writeFile(path, "{");
+  expect(await sandbox.launchEngine().getWindowSettings()).toEqual(off);
+  await writeFile(
+    path,
+    JSON.stringify({ startWithWindows: "true", closeToTray: true })
+  );
+  expect(await sandbox.launchEngine().getWindowSettings()).toEqual({
+    ...off,
+    closeToTray: true,
+  });
+});
 
 it("defaults to daily checks without auto-apply and remembers both choices across restarts", async () => {
   const engine = sandbox.launchEngine();

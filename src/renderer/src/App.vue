@@ -30,7 +30,7 @@ const screens = [
 
 type ScreenId = (typeof screens)[number]["id"];
 
-const { platform } = useLoadoutBridge();
+const { platform, onOpenLibrary } = useLoadoutBridge();
 const { visible: visibleToasts, getToast } = useToasts();
 const modalOpen = useModalOpen();
 const announcements = provideAnnouncer(modalOpen);
@@ -165,6 +165,14 @@ async function show(id: ScreenId) {
   await nextTick();
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
 }
+
+onBeforeUnmount(
+  onOpenLibrary(async (destination) => {
+    await show("library");
+    views.library.value?.openResult(destination);
+    if (content.value) content.value.scrollTop = 0;
+  })
+);
 
 async function signInFromLibrary() {
   await show("settings");

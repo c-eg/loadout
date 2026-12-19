@@ -126,6 +126,15 @@ Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The 
 
 The test redirects the home and profile root. A Modified copy from the earlier source-run Library should appear as an Unmanaged Skill on first launch. With Loadout closed, the Core Engine installs another Skill from a local GitHub fixture into the packaged profile. The test edits that copy and checks the installed app's Source metadata, Appearance, Target and Modified and Unmanaged states, plus the files on disk. No live account is needed.
 
+#### Windows tray and sign-in checks
+
+Use the installed app on a disposable standard-user desktop with a temporary Library. The installer test checks the login item and its arguments. These steps cover Windows sign-in, Explorer and notification delivery.
+
+1. After a fresh install, confirm Loadout is absent from Startup apps and all three General switches are off. Enable only **Start Loadout with Windows**. Sign out and back in. Expect one tray icon and no window or taskbar button.
+2. Double-click the icon. Minimise to the taskbar, then close and confirm the icon disappears. Open Loadout from Start. Enable both tray actions and check that minimise and close each remove the taskbar button. Restore the same screen by launching from Start and by double-clicking the icon.
+3. With a pending Skill revision and Auto-apply updates off, hide Loadout. Select **Check for Skill Updates** from the tray. Expect one Windows notification without a window opening. Click it and verify the Library shows **Updates available**.
+4. Select **Exit Loadout**. Verify that the process exits and the next sign-in still starts silently. Disable startup, exit and sign in again. Expect no Loadout process. Disable both remaining switches before continuing installer checks.
+
 #### Manual checks for the installation guide
 
 Use a disposable **standard user** account with no developer tools. A hosted Windows run cannot establish that setup works without elevation. Record the Windows version, artifact versions, warnings and results. The automated check invokes the registered uninstaller silently and uses temporary profiles. Check the actual Settings flow and default profile by hand.

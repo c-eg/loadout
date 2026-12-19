@@ -941,6 +941,14 @@ for (const theme of ["light", "dark"] as const) {
           name: "Sign in with GitHub",
         });
         await expect(signIn).toBeVisible();
+        if (process.platform === "win32") {
+          for (const name of [
+            "Start Loadout with Windows",
+            "Minimise to tray",
+            "Close to tray",
+          ])
+            await expect(page.getByRole("switch", { name })).toBeVisible();
+        }
         await scan(page, "Signed out");
         await page.getByText("GitHub request limits").click();
         await expect(page.getByText(/60 to 5,000/)).toBeVisible();

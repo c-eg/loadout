@@ -14,6 +14,7 @@ import { useAnnouncement } from "../announcements";
 import type {
   ActiveTarget,
   LibrarySkill,
+  LibraryDestination,
   LibraryOverview,
   SkillTargetChange,
   SkillUpdateRequest,
@@ -333,6 +334,7 @@ const {
   showProgress,
   checkForUpdates,
   inspection,
+  inspect,
   showAllSkills,
 } = useUpdateCheckFeedback({
   skills: () =>
@@ -443,7 +445,33 @@ function revealRowFocus() {
     ?.scrollIntoView({ block: "nearest" });
 }
 
+// Leave a dialog or an in-progress change alone until its overview is current.
+const destination = shallowRef<LibraryDestination>();
+watchEffect(
+  () => {
+    const target = destination.value;
+    if (
+      !target ||
+      !visible ||
+      refreshingCheck.value ||
+      state.value.view !== "loaded" ||
+      state.value.activity.kind !== "idle"
+    )
+      return;
+    destination.value = undefined;
+    if (target.kind === "affected" && inspect(target.skills)) return;
+    showAllSkills();
+    if (target.kind === "updates") managedList.value?.showUpdates();
+    else managedList.value?.resetFilters();
+    focusHeading();
+  },
+  { flush: "post" }
+);
+
 defineExpose({
+  openResult(target: LibraryDestination) {
+    destination.value = target;
+  },
   adding,
   backgroundProgress,
   attentionNote,

@@ -115,7 +115,12 @@ interface UpdateCheckOutcomes {
   available: number;
   unavailable: number;
   // Revisions at the start of this check, including unsuccessful attempts.
-  skills: { name: string; source: SkillSource; unavailableReason?: string }[];
+  skills: {
+    name: string;
+    source: SkillSource;
+    availableCommitSha?: string;
+    unavailableReason?: string;
+  }[];
 }
 
 export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
@@ -153,6 +158,12 @@ export type UpdateCheckState =
       retryAt: number;
       interruption: UpdateCheckInterruption;
     };
+
+export interface WindowSettings {
+  startWithWindows: boolean;
+  minimiseToTray: boolean;
+  closeToTray: boolean;
+}
 
 export interface UpdateSettings {
   frequency: "manual" | "6h" | "daily";
@@ -264,6 +275,11 @@ export interface GitHubAccount {
 }
 
 export interface CoreEngine extends GitHubAccount {
+  recordScheduledCheck(
+    failed: boolean,
+    pending: CompletedUpdateCheck["skills"]
+  ): Promise<{ thirdFailure: boolean; newlyAvailable: number }>;
+  prepareToQuit(): Promise<void>;
   listTargets(): Promise<Target[]>;
   openTargetSkillsFolder(targetId: BuiltInTargetId): Promise<void>;
   setTargetEnabled(
@@ -282,6 +298,8 @@ export interface CoreEngine extends GitHubAccount {
   checkSkillForUpdate(skillName: string): Promise<boolean>;
   getAppearance(): Promise<Appearance>;
   setAppearance(appearance: Appearance): Promise<void>;
+  getWindowSettings(): Promise<WindowSettings>;
+  setWindowSettings(settings: WindowSettings): Promise<void>;
   getUpdateSettings(): Promise<UpdateSettings>;
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
   getUpdateCheckState(): Promise<UpdateCheckState>;

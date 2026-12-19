@@ -63,6 +63,9 @@ function outcomes(
     return {
       name,
       source,
+      ...(entry?.kind === "available" && {
+        availableCommitSha: entry.commitSha,
+      }),
       unavailableReason:
         entry?.kind === "unavailable" ? entry.reason : undefined,
     };

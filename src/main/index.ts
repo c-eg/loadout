@@ -1,7 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, clipboard, dialog, Menu, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  Menu,
+  Notification,
+  shell,
+} from "electron";
 import {
   createCoreEngine,
   createGitHubConnection,
@@ -12,7 +20,10 @@ import {
   type FileManager,
 } from "../core";
 import { appId } from "../shared/app-identity";
-import { previewSourceForRenderer } from "../shared/loadout-bridge";
+import {
+  openLibrary,
+  previewSourceForRenderer,
+} from "../shared/loadout-bridge";
 import {
   desktopPlatform,
   defaultWindowHeight,
@@ -26,6 +37,7 @@ import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
 import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
 import { windowIconFileName } from "./window-icon";
+import { registerWindowsTray, signInSwitch } from "./windows-tray";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
 // Select the profile before Electron starts its session. The old source
@@ -113,10 +125,10 @@ function rendererLocation() {
     .href;
 }
 
-function createMainWindow(
-  engine: CoreEngine,
-  headless: boolean
-): BrowserWindow {
+let restoreWindow: (() => void) | undefined;
+let explicitLaunch = false;
+
+async function createMainWindow(engine: CoreEngine, headless: boolean) {
   const { width, height } = initialWindowSize();
   const window = createLoadoutWindow(
     {
@@ -145,12 +157,13 @@ function createMainWindow(
     platform
   );
 
-  if (!headless) {
-    window.once("ready-to-show", () => window.show());
-  }
   const contents = window.webContents;
   const rendererUrl = rendererLocation();
   contents.on("will-prevent-unload", (event) => {
+    if (tray?.exiting) {
+      event.preventDefault();
+      return;
+    }
     const choice = dialog.showMessageBoxSync(window, {
       type: "warning",
       buttons: ["Keep open", "Leave anyway"],
@@ -178,10 +191,55 @@ function createMainWindow(
     return status.userCode;
   }
 
+  const windows = platform === "win32" && !headless;
+  const checks = registerWindowUpdateChecks(
+    window,
+    engine,
+    windows
+      ? {
+          background: () => !window.isVisible() || window.isMinimized(),
+          notify(body, destination) {
+            if (contents.isDestroyed() || !Notification.isSupported()) return;
+            const notification = new Notification({
+              title: "Loadout Skill updates",
+              body,
+              icon: windowIcon,
+            });
+            notification.once("click", () => {
+              if (contents.isDestroyed()) return;
+              restoreWindow?.();
+              contents.send(openLibrary, destination);
+            });
+            notification.show();
+          },
+        }
+      : undefined
+  );
+  const tray = windows
+    ? await registerWindowsTray(
+        window,
+        engine,
+        windowIcon,
+        checks.checkFromTray,
+        app.commandLine.getSwitchValue("user-data-dir")
+          ? profileRoot
+          : undefined
+      )
+    : undefined;
+  if (!headless) {
+    window.once("ready-to-show", () => {
+      if (!tray) return window.show();
+      restoreWindow = tray.restore;
+      if (explicitLaunch) tray.restore();
+      else tray.open(app.commandLine.hasSwitch(signInSwitch));
+    });
+  }
+
   registerLoadoutBridgeHandlers(contents, rendererUrl, {
     ...engine,
     previewSource: previewSourceForRenderer(engine),
-    checkForUpdates: registerWindowUpdateChecks(window, engine),
+    checkForUpdates: checks.checkForUpdates,
+    setWindowSettings: tray?.setWindowSettings ?? engine.setWindowSettings,
     async copyGitHubCode() {
       clipboard.writeText(await pendingCode());
     },
@@ -198,7 +256,7 @@ function createMainWindow(
   return window;
 }
 
-void app.whenReady().then(async () => {
+async function start() {
   const headless = isHeadlessLaunch({
     isPackaged: app.isPackaged,
     env: process.env,
@@ -232,14 +290,29 @@ void app.whenReady().then(async () => {
     openExternal: (url) => shell.openExternal(url),
   });
   const engine = await withWindowAppearance(core);
-  createMainWindow(engine, headless);
+  await createMainWindow(engine, headless);
 
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow(engine, headless);
+      void createMainWindow(engine, headless);
     }
   });
-});
+}
+
+// Electron scopes the Windows lock to userData. Select the profile first,
+// and remember a relaunch even while the first window is still loading.
+if (platform === "win32" && !app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  if (platform === "win32") {
+    app.on("second-instance", (_event, argv) => {
+      if (argv.includes(`--${signInSwitch}`)) return;
+      explicitLaunch = true;
+      restoreWindow?.();
+    });
+  }
+  void app.whenReady().then(start);
+}
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

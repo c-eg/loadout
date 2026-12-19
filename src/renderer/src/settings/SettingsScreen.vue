@@ -17,6 +17,7 @@ import { useLoadoutBridge, type GitHubAccess } from "../loadout-bridge";
 import { handOffLostFocus } from "../focus-handoff";
 import { focusScreenHeading } from "../screen-heading";
 import { useToasts } from "../toasts";
+import GeneralPanel from "./GeneralPanel.vue";
 import AppearancePanel from "./AppearancePanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 
@@ -28,6 +29,7 @@ const gitHubPanel = useTemplateRef("gitHubPanel");
 const accountAction = useTemplateRef("accountAction");
 const bridge = useLoadoutBridge();
 const { notify, dismiss, getToast } = useToasts();
+const generalPanel = useTemplateRef("generalPanel");
 const appearancePanel = useTemplateRef("appearancePanel");
 const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
 type State =
@@ -166,6 +168,7 @@ function refreshAccount() {
 // reads that failed may work now.
 function revisit() {
   refreshAccount();
+  generalPanel.value?.reload();
   appearancePanel.value?.reload();
   updateSettingsPanel.value?.reload();
 }
@@ -270,6 +273,11 @@ const openGitHub = useCodeActionToast(
       <h1 ref="heading">Settings</h1>
       <small class="app-version">Loadout v{{ version }}</small>
     </div>
+    <GeneralPanel
+      v-if="bridge.platform === 'win32'"
+      ref="generalPanel"
+      :visible="visible"
+    />
     <AppearancePanel ref="appearancePanel" :visible="visible" />
     <UpdateSettingsPanel ref="updateSettingsPanel" :visible="visible" />
     <section

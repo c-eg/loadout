@@ -211,6 +211,11 @@ function focusSearch() {
 }
 defineExpose({
   beginRefresh,
+  showUpdates() {
+    resetFilters();
+    closed.clear();
+    status.value = "Updates available";
+  },
   resetFilters,
   focusSearch,
   focusClearFilters,

@@ -24,6 +24,38 @@ import {
 
 const sandbox = useCoreSandbox();
 
+it("saves independent Windows switches with the keyboard and keeps focus", async () => {
+  const user = userEvent.setup();
+  const open = async () => {
+    renderLoadout({ ...sandbox.launchEngine(), platform: "win32" });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    return within(await screen.findByRole("region", { name: "General" }));
+  };
+  const general = await open();
+  const names = [
+    "Start Loadout with Windows",
+    "Minimise to tray",
+    "Close to tray",
+  ];
+  for (const name of names) {
+    const control = await general.findByRole("switch", { name });
+    expect(control).not.toBeChecked();
+    control.focus();
+    await user.keyboard(" ");
+    await waitFor(() => expect(control).toBeChecked());
+    expect(control).toHaveFocus();
+  }
+  await user.click(general.getByRole("switch", { name: names[1] }));
+  await waitFor(() =>
+    expect(general.getByRole("switch", { name: names[1] })).not.toBeChecked()
+  );
+  cleanup();
+  const restored = await open();
+  expect(await restored.findByRole("switch", { name: names[0] })).toBeChecked();
+  expect(restored.getByRole("switch", { name: names[1] })).not.toBeChecked();
+  expect(restored.getByRole("switch", { name: names[2] })).toBeChecked();
+});
+
 async function openSettings() {
   const user = userEvent.setup();
   const copyGitHubCode = vi
@@ -42,6 +74,7 @@ async function openSettings() {
 
 it("offers System, Light and Dark in Settings and restores the last selection", async () => {
   const { user, click } = await openSettings();
+  expect(screen.queryByRole("region", { name: "General" })).toBeNull();
   const select = async (name: string) => {
     const option = await screen.findByRole("radio", { name });
     await waitFor(() => expect(option).toBeEnabled());
