@@ -626,6 +626,30 @@ describe("Add Skill while Targets change", () => {
       messages.filter((text) => text.includes("folders will be kept"))
     ).toEqual(["All existing folders will be kept."]);
   });
+
+  it("checks the remaining tool for new folders when focus returns and a Target has been disabled", async () => {
+    await sandbox.enableTargets("cursor", "claude-code");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { user } = openLoadout(engine);
+    await findSkill(user, "acme/pdf-tools");
+    await screen.findByText("No matching folders found.");
+    await engine.setTargetEnabled("cursor", false);
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      "SKILL.md": "local",
+    });
+    await fireEvent.focus(window);
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Replace pdf-tools in Claude Code",
+      })
+    ).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Cursor" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Add to Library" })
+    ).toBeVisible();
+  });
+
   it("keeps Clear all focused when a refresh leaves one Target", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });

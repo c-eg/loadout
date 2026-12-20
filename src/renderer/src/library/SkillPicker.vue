@@ -21,7 +21,6 @@ const props = defineProps<{
   preview: SourcePreview;
   disabled: boolean;
   selectedCount: number;
-  libraryOnly: Set<string>;
 }>();
 
 const folderChoices = defineModel<Map<string, string | null>>({
@@ -92,6 +91,13 @@ function selectFolder(skill: SkillPreview, event: Event) {
   const input = event.target as HTMLInputElement;
   choose(skill.name, input.checked ? skill.source.path : null);
 }
+
+// Announce the risk on the choice itself, even when arrowing past a folder's details.
+function describedBy(skill: SkillPreview, id: string, competing = false) {
+  const ids = competing ? [id] : [];
+  if (skill.scriptFiles.length) ids.push(id + "-scripts");
+  return ids.join(" ") || undefined;
+}
 </script>
 
 <template>
@@ -146,24 +152,21 @@ function selectFolder(skill: SkillPreview, event: Event) {
               :checked="isSkillSelected(entry.skill, folderChoices)"
               :disabled="!isNewToLibrary(entry.skill)"
               :aria-disabled="disabled || undefined"
+              :aria-describedby="describedBy(entry.skill, groupPrefix + index)"
               @click="disabled && $event.preventDefault()"
               @change="selectFolder(entry.skill, $event)"
             />
             <span class="skill-name">{{ entry.skill.name }}</span>
           </label>
-          <span
-            class="library-only-mark"
-            v-if="libraryOnly.has(entry.skill.name)"
-            >Library only</span
-          >
-          <SkillChoiceDetails :skill="entry.skill" show-folder />
+          <SkillChoiceDetails
+            :skill="entry.skill"
+            :description-id="groupPrefix + index"
+            show-folder
+          />
         </li>
         <li v-else class="skill-choice skill-group" :aria-label="entry.name">
           <div class="skill-group-header">
             <span class="skill-name">{{ entry.name }}</span>
-            <span class="library-only-mark" v-if="libraryOnly.has(entry.name)"
-              >Library only</span
-            >
             <span
               v-if="entry.competing"
               :id="groupPrefix + index"
@@ -192,9 +195,11 @@ function selectFolder(skill: SkillPreview, event: Event) {
                     :name="groupPrefix + index"
                     :aria-label="`${skill.source.path} (${entry.name})`"
                     :aria-describedby="
-                      entry.competing
-                        ? `${groupPrefix}${index}-${folder}`
-                        : undefined
+                      describedBy(
+                        skill,
+                        `${groupPrefix}${index}-${folder}`,
+                        entry.competing
+                      )
                     "
                     :checked="isSkillSelected(skill, folderChoices)"
                     :disabled="!isNewToLibrary(skill)"

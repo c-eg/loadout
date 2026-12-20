@@ -8,21 +8,22 @@ import ScriptSafetyNotice from "./ScriptSafetyNotice.vue";
 const { skill } = defineProps<{
   skill: SkillPreview;
   showFolder?: boolean;
-  descriptionId?: string;
+  descriptionId: string;
 }>();
 
 const fileCount = computed(() =>
   skill.files.length === 1 ? "1 file" : `${skill.files.length} files`
 );
+const scriptCount = computed(() =>
+  skill.scriptFiles.length === 1
+    ? "1 script"
+    : `${skill.scriptFiles.length} scripts`
+);
 </script>
 
 <template>
   <p :id="descriptionId" class="skill-description">{{ skill.description }}</p>
-  <code v-if="showFolder && skill.source.path !== ''" class="skill-folder">
-    {{ skill.source.path }}
-  </code>
   <LibraryStatusNote :status="skill.libraryStatus" />
-  <ScriptSafetyNotice :script-files="skill.scriptFiles" />
   <details class="skill-files">
     <summary
       :aria-label="`${fileCount} in ${skill.source.path || 'Repository root'}`"
@@ -30,10 +31,29 @@ const fileCount = computed(() =>
       <OutlineIcon name="chevron-right" class="disclosure-icon" />
       {{ fileCount }}
     </summary>
+    <div v-if="showFolder" class="skill-file-folder">
+      <OutlineIcon name="folder" />
+      <code>{{ skill.source.path || "Repository root" }}</code>
+    </div>
     <ul class="file-list" aria-label="Files">
       <li v-for="file in skill.files" :key="file">
         <code>{{ file }}</code>
       </li>
     </ul>
+  </details>
+  <details v-if="skill.scriptFiles.length" class="skill-scripts">
+    <summary>
+      <OutlineIcon name="chevron-right" class="disclosure-icon" />
+      <span :id="descriptionId + '-scripts'"
+        >AI tools may run <strong>{{ scriptCount }}</strong> on your
+        computer</span
+      >
+      <span class="visually-hidden">{{
+        " (" +
+        (showFolder ? skill.name : skill.source.path || "Repository root") +
+        ")"
+      }}</span>
+    </summary>
+    <ScriptSafetyNotice :script-files="skill.scriptFiles" compact />
   </details>
 </template>
