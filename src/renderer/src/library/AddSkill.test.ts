@@ -573,7 +573,7 @@ describe("Add Skill", () => {
     await reviewInstallation(user);
     expect(
       await screen.findByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       })
     ).not.toBeChecked();
     expect(screen.queryByRole("button", { name: "Review folders" })).toBeNull();
@@ -610,7 +610,7 @@ describe("Add Skill", () => {
     await reviewInstallation(user);
     await user.click(
       await screen.findByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       })
     );
     expect(
@@ -1199,11 +1199,11 @@ describe("Add Skill from a multi-skill Source", () => {
     await sandbox.enableTargets("cursor");
     const { user } = await selectBothWithCursorCollisions();
     await reviewInstallation(user);
-    await user.click(checkbox("Replace pdf-tools in Cursor"));
+    await user.click(checkbox("pdf-tools, replace in Cursor"));
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(checkbox("release-notes"));
     await reviewInstallation(user);
-    expect(checkbox("Replace pdf-tools in Cursor")).not.toBeChecked();
+    expect(checkbox("pdf-tools, replace in Cursor")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(checkbox("release-notes"));
     await reviewInstallation(user);
@@ -1215,7 +1215,7 @@ describe("Add Skill from a multi-skill Source", () => {
 
   it("clears every approval even if the original selection is restored during a folder refresh", async () => {
     await sandbox.enableTargets("claude-code");
-    const names = ["one", "two", "three"];
+    const names = ["all", "two", "three"];
     for (const name of names)
       await sandbox.seedTargetFolder("claude-code", name, {
         "SKILL.md": "own",
@@ -1257,7 +1257,7 @@ describe("Add Skill from a multi-skill Source", () => {
     const all = checkbox("Replace all in Claude Code");
     expect(all).not.toBeChecked();
     expect(all).not.toBePartiallyChecked();
-    await user.click(checkbox("Replace three in Claude Code"));
+    await user.click(checkbox("three, replace in Claude Code"));
     await user.click(
       screen.getByRole("button", { name: "Install and replace 1 folder" })
     );
@@ -1319,7 +1319,7 @@ describe("Add Skill from a multi-skill Source", () => {
       expect(all).not.toBeChecked();
       await user.click(all);
       expect(all).toBeChecked();
-      await user.click(checkbox("Replace code-review in " + tool));
+      await user.click(checkbox("code-review, replace in " + tool));
       expect(all).toBePartiallyChecked();
       expect(choice).toHaveTextContent(
         tool === "OpenAI Codex" ? "1 kept · 1 replaced" : "1 kept · 2 replaced"
@@ -1383,7 +1383,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await reviewInstallation(user);
     expect(
       await screen.findByRole("checkbox", {
-        name: "Replace release-notes in Cursor",
+        name: "release-notes, replace in Cursor",
       })
     ).not.toBeChecked();
     await user.click(
@@ -1403,12 +1403,12 @@ describe("Add Skill from a multi-skill Source", () => {
     await reviewInstallation(user);
     const all = checkbox("Replace all in Cursor");
     await user.click(all);
-    await user.click(checkbox("Replace pdf-tools in Cursor"));
+    await user.click(checkbox("pdf-tools, replace in Cursor"));
     expect(all).toBePartiallyChecked();
     await user.click(all);
     expect(all).not.toBeChecked();
     expect(all).not.toBePartiallyChecked();
-    expect(checkbox("Replace release-notes in Cursor")).not.toBeChecked();
+    expect(checkbox("release-notes, replace in Cursor")).not.toBeChecked();
     expect(await sandbox.launchEngine().listLibrarySkills()).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
     await expectToast("Added 2 Skills to your Library.");
@@ -1485,7 +1485,7 @@ describe("Add Skill from a multi-skill Source", () => {
     const stable = screen.getByRole("radio", { name: /^stable/ });
     expect(stable).not.toBeChecked();
     await user.click(stable);
-    const replacement = "Replace pdf-tools in Cursor";
+    const replacement = "pdf-tools, replace in Cursor";
     await reviewInstallation(user);
     await user.click(checkbox(replacement));
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -1570,18 +1570,18 @@ describe("Add Skill from a multi-skill Source", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(cursor).not.toBeChecked();
     await reviewInstallation(user);
-    await user.click(checkbox("Replace pdf-tools in Claude Code"));
+    await user.click(checkbox("pdf-tools, replace in Claude Code"));
     pending.release();
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(checkbox("Cursor"));
     await reviewInstallation(user);
-    expect(checkbox("Replace pdf-tools in Claude Code")).not.toBeChecked();
+    expect(checkbox("pdf-tools, replace in Claude Code")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: /Cursor/ }));
-    await user.click(checkbox("Replace pdf-tools in Cursor"));
+    await user.click(checkbox("pdf-tools, replace in Cursor"));
     await user.click(screen.getByRole("button", { name: "Back" }));
     await user.click(checkbox("Claude Code"));
     await reviewInstallation(user);
-    expect(checkbox("Replace pdf-tools in Cursor")).not.toBeChecked();
+    expect(checkbox("pdf-tools, replace in Cursor")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
     expect(await findActiveTargets("pdf-tools")).toEqual([]);
     for (const tool of ["claude-code", "cursor"] as const)
@@ -1611,7 +1611,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await findSkill(user, "acme/pdf-tools");
     await reviewInstallation(user);
     const replace = await screen.findByRole("checkbox", {
-      name: "Replace pdf-tools in Cursor",
+      name: "pdf-tools, replace in Cursor",
     });
     await user.click(replace);
     fail = true;
@@ -1634,7 +1634,7 @@ describe("Add Skill from a multi-skill Source", () => {
         name: "Install and replace 1 folder",
       })
     ).toHaveFocus();
-    expect(checkbox("Replace pdf-tools in Cursor")).toBeChecked();
+    expect(checkbox("pdf-tools, replace in Cursor")).toBeChecked();
     expect(await engine.listLibrarySkills()).toEqual([]);
   });
 
@@ -1768,7 +1768,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await reviewInstallation(user);
     await user.click(
       await screen.findByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       })
     );
     const action = screen.getByRole("button", {
@@ -1784,9 +1784,9 @@ describe("Add Skill from a multi-skill Source", () => {
     });
     await user.click(screen.getByRole("button", { name: "Retry" }));
     await reviewInstallation(user);
-    expect(checkbox("Replace pdf-tools in Claude Code")).not.toBeChecked();
+    expect(checkbox("pdf-tools, replace in Claude Code")).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: /Cursor/ }));
-    expect(checkbox("Replace pdf-tools in Cursor")).toBeChecked();
+    expect(checkbox("pdf-tools, replace in Cursor")).toBeChecked();
     expect(await engine.listLibrarySkills()).toEqual([]);
   });
 
@@ -1846,7 +1846,7 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(
       await screen.findByText("1 existing folder in Cursor")
     ).toBeVisible();
-    expect(checkbox("Replace release-notes in Cursor")).toBeChecked();
+    expect(checkbox("release-notes, replace in Cursor")).toBeChecked();
     expect(
       screen.getByRole("button", { name: "Install and replace 1 folder" })
     ).toBeVisible();
@@ -1856,7 +1856,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await fireEvent.focus(window);
     expect(
       await screen.findByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       })
     ).not.toBeChecked();
     expect(checkbox("Replace all in Cursor")).toBePartiallyChecked();
@@ -1880,7 +1880,7 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await screen.findByRole("alert")).toHaveFocus();
     expect(await sandbox.launchEngine().listLibrarySkills()).toEqual([]);
     await reviewInstallation(user);
-    expect(checkbox("Replace pdf-tools in Claude Code")).not.toBeChecked();
+    expect(checkbox("pdf-tools, replace in Claude Code")).not.toBeChecked();
     await user.click(
       screen.getByRole("button", { name: "Install and replace 2 folders" })
     );
@@ -1920,7 +1920,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await reviewInstallation(user);
     expect(
       await screen.findByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       })
     ).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
@@ -1939,7 +1939,7 @@ describe("Add Skill from a multi-skill Source", () => {
     const { user, pdf, notes, own } = await selectBothWithCursorCollisions();
     async function resolveBoth() {
       await reviewInstallation(user);
-      const replace = checkbox("Replace pdf-tools in Cursor");
+      const replace = checkbox("pdf-tools, replace in Cursor");
       expect(replace).not.toBeChecked();
       await user.click(replace);
       await user.click(
@@ -1975,7 +1975,7 @@ describe("Add Skill from a multi-skill Source", () => {
     if (sameFolder)
       await user.click(
         await screen.findByRole("checkbox", {
-          name: "Replace pdf-tools in Cursor",
+          name: "pdf-tools, replace in Cursor",
         })
       );
     await user.click(

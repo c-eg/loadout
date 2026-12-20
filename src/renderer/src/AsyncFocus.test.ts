@@ -243,7 +243,7 @@ it("guards the review during final checks and hands focus to the incoming Skill 
     screen.getByRole("heading", { name: "Review folders by AI tool" })
   ).toHaveFocus();
   const replace = screen.getByRole("checkbox", {
-    name: "Replace pdf-tools in Cursor",
+    name: "pdf-tools, replace in Cursor",
   });
   await user.click(replace);
   const install = button("Install and replace 1 folder");

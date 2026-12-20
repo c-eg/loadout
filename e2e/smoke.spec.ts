@@ -2194,7 +2194,11 @@ async function finishCooldown(app: ElectronApplication) {
   ).toBeEnabled();
 }
 
-async function selectCollection(names: string[], existing: string[] = []) {
+async function selectCollection(
+  names: string[],
+  existing: string[] = [],
+  otherTools: string[] = []
+) {
   github.publish("acme/examples", { files: collectionFiles(names) });
   const app = await launchNarrowWindowWithSkillSource();
   for (const name of existing) {
@@ -2204,6 +2208,7 @@ async function selectCollection(names: string[], existing: string[] = []) {
   }
   const page = await app.firstWindow();
   await setTargetEnabled(page, "Claude Code", true);
+  for (const tool of otherTools) await setTargetEnabled(page, tool, true);
   await openLibrary(page);
   await page.getByRole("button", { name: /^Add (your first )?Skill$/ }).click();
   const input = page.getByRole("textbox", { name: "GitHub repository" });
@@ -2219,7 +2224,7 @@ test("a wrapping Skill name keeps the replacement checkbox under the pointer", a
   const { app, page } = await selectCollection([name, "slides"], [name]);
   await page.getByRole("button", { name: "Review folders" }).click();
   const replace = page.getByRole("checkbox", {
-    name: "Replace " + name + " in Claude Code",
+    name: name + ", replace in Claude Code",
   });
   await expect(replace).toBeVisible();
   await page.getByRole("main").evaluate((el) => {
@@ -2366,6 +2371,64 @@ test("a press on Install cannot confirm a plan changed by a background folder ch
   ).toBeVisible();
 });
 
+async function expectVisibleFocus(choice: Locator) {
+  await expect(choice).toBeFocused();
+  // A control behind the sticky footer still counts as being in the viewport.
+  expect(
+    await choice.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(
+        document.elementFromPoint(x + width / 2, y + height / 2)
+      );
+    })
+  ).toBe(true);
+}
+
+async function tabToVisibleControl(choice: Locator) {
+  await choice.page().keyboard.press("Tab");
+  await expectVisibleFocus(choice);
+}
+
+test("keeps every matching AI tool reachable by keyboard in a small window and at high zoom", async () => {
+  const tools = [
+    ["OpenAI Codex", ".agents"],
+    ["Cursor", ".cursor"],
+    ["GitHub Copilot", ".copilot"],
+    ["Google Antigravity", ".gemini/config"],
+    ["OpenCode", ".config/opencode"],
+  ] as const;
+  await mkdir(join(homeDir, ".codex"), { recursive: true });
+  for (const [, root] of tools) {
+    const folder = join(homeDir, root, "skills", "notes");
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, "SKILL.md"), "original");
+  }
+  const names = [
+    "notes",
+    ...Array.from({ length: 15 }, (_, i) => "example-" + i),
+  ];
+  const { app, page } = await selectCollection(
+    names,
+    names,
+    tools.map(([name]) => name)
+  );
+  const buttons = page
+    .getByRole("group", { name: "AI tools with existing folders" })
+    .getByRole("button");
+  for (const zoom of [1, 2.5]) {
+    if (zoom !== 1) {
+      await page.getByRole("button", { name: "Back" }).click();
+      await setPageZoom(app, page, zoom);
+      await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
+    }
+    await page.getByRole("button", { name: "Review folders" }).click();
+    await expect(buttons).toHaveCount(tools.length + 1);
+    for (const button of await buttons.all()) await tabToVisibleControl(button);
+    await page.keyboard.press("Enter");
+    await expectVisibleFocus(buttons.last());
+  }
+});
+
 test("reviews a long list of existing folders by keyboard in a small window", async () => {
   const names = Array.from(
     { length: 39 },
@@ -2396,21 +2459,10 @@ test("reviews a long list of existing folders by keyboard in a small window", as
     name: "Install and replace 39 folders",
   });
   const tab = () => page.keyboard.press("Tab");
-  async function tabToCheckbox(choice: Locator) {
-    await tab();
-    await expect(choice).toBeFocused();
-    // A box behind a sticky footer still counts as being in the viewport.
-    expect(
-      await choice.evaluate((el) => {
-        const { x, y, width, height } = el.getBoundingClientRect();
-        return document.elementFromPoint(x + width / 2, y + height / 2) === el;
-      })
-    ).toBe(true);
-  }
 
   await all.focus();
   for (const name of names.slice(0, 5)) {
-    await tabToCheckbox(page.getByRole("checkbox", { name }));
+    await tabToVisibleControl(page.getByRole("checkbox", { name }));
     await tab(); // file disclosure
   }
   const last = page.getByRole("checkbox", { name: "example-38" });
@@ -2426,11 +2478,11 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   await expect(
     page.getByRole("button", { name: /Claude Code/, pressed: true })
   ).toBeFocused();
-  await tabToCheckbox(bulk);
+  await tabToVisibleControl(bulk);
   await page.keyboard.press("Space");
   await expect(bulk).toBeChecked();
   const middle = page.getByRole("checkbox", {
-    name: "Replace example-19 in Claude Code",
+    name: "example-19, replace in Claude Code",
   });
   await middle.scrollIntoViewIfNeeded();
   await expect(replace).toBeInViewport({ ratio: 1 });
@@ -2476,9 +2528,9 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   await expect(replace).toBeEnabled();
   for (const name of names) {
     const choice = page.getByRole("checkbox", {
-      name: "Replace " + name + " in Claude Code",
+      name: name + ", replace in Claude Code",
     });
-    await tabToCheckbox(choice);
+    await tabToVisibleControl(choice);
     await expect(choice).toBeChecked();
   }
   await page.keyboard.press("Space");

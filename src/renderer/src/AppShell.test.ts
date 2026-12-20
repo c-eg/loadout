@@ -611,7 +611,7 @@ describe("Add Skill while Targets change", () => {
     await reviewInstallation(user);
     await user.click(
       screen.getByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       })
     );
     const messages = observeAnnouncements();
@@ -627,7 +627,7 @@ describe("Add Skill while Targets change", () => {
     await user.click(claude);
     expect(
       screen.getByRole("checkbox", {
-        name: "Replace pdf-tools in Claude Code",
+        name: "pdf-tools, replace in Claude Code",
       })
     ).not.toBeChecked();
     await removePath(cursorFolder);
@@ -656,7 +656,7 @@ describe("Add Skill while Targets change", () => {
     await reviewInstallation(user);
     expect(
       screen.getByRole("checkbox", {
-        name: "Replace pdf-tools in Claude Code",
+        name: "pdf-tools, replace in Claude Code",
       })
     ).not.toBeChecked();
     expect(

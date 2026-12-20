@@ -16,6 +16,7 @@ import {
   skillMarkdown,
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
+import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
 import { createElectronSandbox } from "./electron";
 import {
   checkForUpdates,
@@ -592,7 +593,7 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeChecked();
       await page.getByRole("button", { name: "Review folders" }).click();
       const replace = page.getByRole("checkbox", {
-        name: "Replace notes in Claude Code",
+        name: "notes, replace in Claude Code",
       });
       await expect(replace).not.toBeChecked();
       await scan(page, "Keep an existing Skill");
@@ -718,7 +719,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): empty Library and Add Skill`, async () => {
     await withCaptureSession(
       { theme, fakeGitHub: true },
-      async ({ page, github, homeDir }) => {
+      async ({ app, page, github, homeDir }) => {
         github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
         github!.publish("acme/collection", {
           files: {
@@ -904,7 +905,7 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeVisible();
         await scan(page, "Existing folders kept by default");
         await page
-          .getByRole("checkbox", { name: "Replace notes in Claude Code" })
+          .getByRole("checkbox", { name: "notes, replace in Claude Code" })
           .press("Space");
         await expect(
           page.getByRole("checkbox", { name: "Replace all in Claude Code" })
@@ -913,6 +914,16 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("button", { name: "Install and replace 1 folder" })
         ).toBeEnabled();
         await scan(page, "Mixed replacement choices");
+        await page.emulateMedia({ forcedColors: "active" });
+        const active = page.getByRole("button", {
+          name: /Claude Code/,
+          pressed: true,
+        });
+        await expect(active.locator("small")).toHaveCSS(
+          "color",
+          await active.evaluate((el) => getComputedStyle(el).color)
+        );
+        await page.emulateMedia({ forcedColors: "none" });
         await page
           .getByRole("button", { name: /OpenAI Codex/, pressed: false })
           .press("Enter");
@@ -944,6 +955,28 @@ for (const theme of ["light", "dark"] as const) {
         expect(await filesIn(join(codexSkills, "slides"))).toMatchObject(
           slidesFiles
         );
+
+        await page.getByRole("button", { name: "Add Skill" }).click();
+        await submitRepository(input, "acme/pdf-tools");
+        await review.click();
+        const ready = page.getByRole("heading", { name: "Ready to install" });
+        await expect(ready).toBeVisible();
+        // Fail just the window's folder check on its next background refresh.
+        await app.evaluate(({ BrowserWindow }, channel) => {
+          const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
+          ipc.removeHandler(channel);
+          ipc.handle(channel, () => ({
+            ok: false,
+            message: "Folder unavailable",
+          }));
+        }, loadoutBridgeChannels.findUnmanagedCollisions);
+        await regainFocus(page);
+        await expect(main.getByRole("alert")).toContainText(
+          "Folder unavailable"
+        );
+        await expect(main.getByRole("button", { name: "Retry" })).toBeVisible();
+        await expect(ready).toBeHidden();
+        await scan(page, "Review after a failed folder check");
       }
     );
   });

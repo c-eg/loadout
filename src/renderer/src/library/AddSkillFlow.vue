@@ -198,6 +198,10 @@ const signInUnavailable = computed(
       !problem.value.signInAvailable)
 );
 
+function cancel() {
+  if (!busy.value) emit("cancel");
+}
+
 function clearSourceProblem() {
   if (fetchFailed.value) state.value = { step: "entering-source" };
 }
@@ -591,7 +595,7 @@ async function proceed(event: MouseEvent) {
           type="button"
           class="secondary-button"
           :aria-disabled="busy || undefined"
-          @click="!busy && emit('cancel')"
+          @click="cancel"
         >
           Cancel
         </button>
@@ -681,7 +685,7 @@ async function proceed(event: MouseEvent) {
         <button
           type="button"
           :aria-disabled="busy || undefined"
-          @click="!busy && emit('cancel')"
+          @click="cancel"
         >
           Cancel
         </button>
@@ -756,7 +760,6 @@ async function proceed(event: MouseEvent) {
           v-model="folderChoices"
           :preview="shownPreview"
           :selected-count="chosenSkills.length"
-          :disabled="busy"
           @update:model-value="clearInstallProblem"
         />
       </template>

@@ -26,14 +26,16 @@ const active = computed(
     groups.value.find((group) => group.target.id === current.value) ??
     groups.value[0]
 );
-const review = useTemplateRef("review");
+const tools = useTemplateRef("tools");
 const bulk = useTemplateRef("bulk");
 defineExpose({ bulk });
 
 function choose(id: BuiltInTargetId) {
   current.value = id;
   // The tool list can stay pinned while the user scrolls down a long list.
-  const container = review.value;
+  const list = tools.value;
+  if (!list || getComputedStyle(list).position !== "sticky") return;
+  const container = list.parentElement;
   const main = container?.closest("main");
   if (
     container &&
@@ -55,8 +57,9 @@ function toggle(rows: ExistingFolder[], clear: boolean) {
 </script>
 
 <template>
-  <div v-if="active" ref="review" class="folder-review">
+  <div v-if="active" class="folder-review">
     <div
+      ref="tools"
       class="review-tools"
       role="group"
       aria-label="AI tools with existing folders"
@@ -106,7 +109,7 @@ function toggle(rows: ExistingFolder[], clear: boolean) {
       <label v-for="row in active.rows" :key="row.key">
         <input
           type="checkbox"
-          :aria-label="`Replace ${row.skillName} in ${active.target.name}`"
+          :aria-label="`${row.skillName}, replace in ${active.target.name}`"
           :checked="approved.has(row.key)"
           :aria-disabled="disabled || undefined"
           @click="disabled && $event.preventDefault()"
