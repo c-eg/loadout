@@ -852,9 +852,12 @@ describe("Add Skill from a multi-skill Source", () => {
         return engine.installSkills(requests);
       },
     });
+    await findManagedSkillRow("slides");
+    // The preview sees Cursor before the Library has refreshed its AI tools.
+    await sandbox.enableTargets("cursor");
     await findSkill(user, "acme/pdf-tools");
     await user.click(
-      await screen.findByRole("button", { name: "Add to Library" })
+      await screen.findByRole("button", { name: "Install 1 Skill" })
     );
     await expandManagedSkillRow("slides");
     await user.click(
@@ -862,7 +865,11 @@ describe("Add Skill from a multi-skill Source", () => {
     );
     const dialog = await screen.findByRole("alertdialog");
     pending.release();
-    await screen.findByRole("listitem", { name: "pdf-tools", hidden: true });
+    const installed = await screen.findByRole("listitem", {
+      name: "pdf-tools",
+      hidden: true,
+    });
+    expect(within(installed).getByText("1/1 AI tool")).toBeInTheDocument();
     expect(dialog).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await findManagedSkillRow("pdf-tools")).toBeVisible();

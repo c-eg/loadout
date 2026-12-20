@@ -49,7 +49,10 @@ const coverage = computed(() => {
   const active = props.skill.activeTargets.length;
   if (!active) return "Not active in any AI tool";
   const unchecked = retainedTargets.value.length;
-  const total = props.enabledTargets.length + unchecked;
+  // An install can reach this row before the Library refreshes its enabled Targets.
+  const total = new Set(
+    [...props.enabledTargets, ...props.skill.activeTargets].map(({ id }) => id)
+  ).size;
   const count = `${active}/${countLabel(total, "AI tool")}`;
   return unchecked ? `${count} (${unchecked} not checked)` : count;
 });
