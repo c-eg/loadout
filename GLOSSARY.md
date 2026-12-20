@@ -34,6 +34,10 @@ _Avoid_: Start minimised, start at boot
 
 ### Profiles
 
+**Default packaged profile**:
+The current user's **Library**, preferences, **Target** settings, tracking records and local GitHub sign-in when running installed Loadout without a custom profile. It is separate from the **Development profile** and from copies of **Skills** in **Targets**.
+_Avoid_: Installation folder, default Library
+
 **Development profile**
 
 The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile.
