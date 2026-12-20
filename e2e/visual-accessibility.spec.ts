@@ -15,13 +15,14 @@ import {
   installSkill,
   installSkills,
   libraryRow,
+  openLibrary,
   openSettings,
   openTargets,
   regainFocus,
   setTargetEnabled,
   showScreen,
 } from "./loadout-ui";
-import { modifyPdfTools } from "./profiles";
+import { modifyPdfTools, seedClaudeAndCodex } from "./profiles";
 
 // Paint the computed backgrounds from the page up to the control. In particular,
 // the translucent Update button changes color when the row is hovered.
@@ -228,6 +229,82 @@ for (const theme of ["light", "dark"]) {
     );
   });
 }
+
+test("Install into keeps its heading inside the panel and Target actions in view at high zoom", async () => {
+  await withCaptureSession(
+    {
+      width: 640,
+      height: 480,
+      zoom: 200,
+      fakeGitHub: true,
+      setupSandbox: seedClaudeAndCodex,
+    },
+    async ({ page, github, app }) => {
+      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      await setTargetEnabled(page, "OpenAI Codex", true);
+      await openLibrary(page);
+      await page.getByRole("button", { name: "Add your first Skill" }).click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/pdf-tools");
+      await input.press("Enter");
+      const panel = page.getByRole("group", { name: "Install into" });
+      async function checkLayout(firstTarget: string) {
+        const first = panel.getByRole("checkbox", { name: firstTarget });
+        await expect(first).toBeVisible();
+        const box = (await panel.boundingBox())!;
+        const title = (await panel
+          .getByText("Install into", { exact: true })
+          .boundingBox())!;
+        expect(title.y).toBeGreaterThan(box.y);
+        expect(title.y + title.height).toBeLessThan(
+          (await first.boundingBox())!.y
+        );
+        await expectContentFits(page);
+      }
+      await checkLayout("OpenAI Codex");
+      await page.emulateMedia({ forcedColors: "active" });
+      await panel
+        .getByRole("button", { name: "Install Skill" })
+        .press("Shift+Tab");
+      const codex = panel.getByRole("checkbox", { name: "OpenAI Codex" });
+      await expectFocusRing(codex);
+      await expect(codex).toHaveCSS(
+        "outline-color",
+        await panel.evaluate((el) => getComputedStyle(el).color)
+      );
+      await setTargetEnabled(page, "Claude Code", true);
+      await showScreen(page, "Library");
+      await checkLayout("Claude Code");
+      const selectAll = panel.getByRole("button", {
+        name: "Select all Targets",
+      });
+      const clearAll = panel.getByRole("button", { name: "Clear all Targets" });
+      await expect(selectAll).toBeVisible();
+      await expect(clearAll).toBeVisible();
+      await selectAll.press("Enter");
+      await expectFocusRing(clearAll);
+      await clearAll.press("Space");
+      await expectFocusRing(selectAll);
+      const add = panel.getByRole("button", { name: "Add to Library" });
+      await expect(add).toBeEnabled();
+
+      const win = await app.browserWindow(page);
+      await win.evaluate((window) => window.webContents.setZoomFactor(5));
+      await expect
+        .poll(() => page.evaluate(() => innerWidth))
+        .toBeLessThanOrEqual(128);
+      await expectContentFits(page);
+      await selectAll.press("Tab");
+      await expectFocusRing(
+        panel.getByRole("checkbox", { name: "Claude Code" })
+      );
+      await page.keyboard.press("Tab");
+      await expectFocusRing(codex);
+      await page.keyboard.press("Tab");
+      await expectFocusRing(add);
+    }
+  );
+});
 
 test("first Skill choices stack below their explanations at 200% with visible keyboard focus in forced colours", async () => {
   await withCaptureSession(

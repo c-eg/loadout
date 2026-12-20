@@ -197,7 +197,7 @@ it("holds focus through a failed Find Skill, then moves to the preview on retry"
 
 it("hands focus from the picker to the incoming Skill and then the installed row", async () => {
   const user = userEvent.setup();
-  await sandbox.enableTargets("cursor");
+  await sandbox.enableTargets("claude-code", "cursor");
   sandbox.github.publish("acme/tools", {
     files: {
       "pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
@@ -222,6 +222,8 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   const skill = await screen.findByRole("checkbox", { name: "pdf-tools" });
   expect(screen.getByText("Skills in acme/tools")).toHaveFocus();
   await user.click(skill);
+  const claude = screen.getByRole("checkbox", { name: "Claude Code" });
+  await user.click(claude);
   const install = button("Install Skill");
   await user.click(install);
   expectBusy(install);
@@ -230,7 +232,14 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   expectBusy(selectAll);
   await user.click(selectAll);
   expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
+  for (const name of ["Clear all Targets", "Select all Targets"]) {
+    const action = button(name);
+    expectBusy(action);
+    await user.click(action);
+  }
+  expect(claude).not.toBeChecked();
   const target = screen.getByRole("checkbox", { name: "Cursor" });
+  expect(target).toBeChecked();
   for (const choice of [skill, target]) {
     expectBusy(choice);
     await user.click(choice);

@@ -53,6 +53,11 @@ export function modifyPdfTools(skillsFolder: string) {
   );
 }
 
+export async function seedClaudeAndCodex({ homeDir }: { homeDir: string }) {
+  await mkdir(join(homeDir, ".claude"));
+  await mkdir(join(homeDir, ".codex"));
+}
+
 export async function seedMixedDrift(homeDir: string) {
   await modifyPdfTools(join(homeDir, ".claude", "skills"));
   await removePath(join(homeDir, ".cursor", "skills", "pdf-tools"));

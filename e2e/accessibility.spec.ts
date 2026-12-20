@@ -26,10 +26,13 @@ import {
   openSettings,
   openTargets,
   regainFocus,
+  setTargetEnabled,
+  showScreen,
   waitForFontsAndFrame,
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
+  seedClaudeAndCodex,
   seedClaudeSkill,
   seedMixedDrift,
   seedUnmanagedNotes,
@@ -688,7 +691,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): empty Library and Add Skill`, async () => {
     await withCaptureSession(
       { theme, fakeGitHub: true },
-      async ({ page, github }) => {
+      async ({ page, github, homeDir }) => {
         github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
         github!.publish("acme/collection", {
           files: {
@@ -769,6 +772,25 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("button", { name: "Add to Library" })
         ).toBeEnabled();
         await scan(page, "Skipped folders and all independent Skills selected");
+
+        await seedClaudeAndCodex({ homeDir });
+        await regainFocus(page);
+        await setTargetEnabled(page, "Claude Code", true);
+        await setTargetEnabled(page, "OpenAI Codex", true);
+        await showScreen(page, "Library");
+        const targets = page.getByRole("group", { name: "Install into" });
+        await targets.getByRole("checkbox", { name: "OpenAI Codex" }).check();
+        await expect(
+          targets.getByRole("button", { name: "Clear all Targets" })
+        ).toBeVisible();
+        await scan(page, "Selected and unselected installation Targets");
+        await targets
+          .getByRole("button", { name: "Clear all Targets" })
+          .click();
+        await expect(
+          targets.getByRole("button", { name: "Select all Targets" })
+        ).toBeFocused();
+        await scan(page, "All installation Targets cleared");
       }
     );
   });

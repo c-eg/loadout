@@ -590,6 +590,27 @@ describe("tab attention dots", () => {
 });
 
 describe("Add Skill while Targets change", () => {
+  it("moves focus from Clear all to the remaining Target when a refresh removes the bulk actions", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { user } = openLoadout(engine);
+    await findSkill(user, "acme/pdf-tools");
+    const clear = await screen.findByRole("button", {
+      name: "Clear all Targets",
+    });
+    clear.focus();
+    await engine.setTargetEnabled("cursor", false);
+    await fireEvent.focus(window);
+    const claude = screen.getByRole("checkbox", { name: "Claude Code" });
+    await vi.waitFor(() => expect(claude).toHaveFocus());
+    expect(claude).toBeChecked();
+    expect(clear).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Select all Targets" })
+    ).toBeNull();
+  });
+
   it("retries a failed preview refresh on return and hands focus from Choose Targets to the replacement checkbox", async () => {
     await sandbox.installAiTool("cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
