@@ -285,6 +285,7 @@ test("a new completion notification keeps the focused Skill above the footer", a
       const input = page.getByRole("textbox", { name: "GitHub repository" });
       await input.fill("acme/pdf-tools");
       await input.press("Enter");
+      await page.getByRole("button", { name: "Review installation" }).click();
       await expect(add).toBeEnabled();
       const pending = gate();
       const choice = page.getByRole("checkbox", { name: "one" });
@@ -324,7 +325,7 @@ test("a new completion notification keeps the focused Skill above the footer", a
   );
 });
 
-test("the sticky Add to Library action sits just above a completion notification", async () => {
+test("the sticky Review installation action sits just above a completion notification", async () => {
   await withCaptureSession(
     { width: 640, height: 480, fakeGitHub: true },
     async ({ page, github }) => {
@@ -341,7 +342,7 @@ test("the sticky Add to Library action sits just above a completion notification
         .getByRole("checkbox", { name: "Select all Skills" })
         .press("Space");
 
-      const action = page.getByRole("button", { name: "Add to Library" });
+      const action = page.getByRole("button", { name: "Review installation" });
       const toast = page.getByRole("region", { name: "Notifications" });
       await expect(action).toBeInViewport({ ratio: 1 });
       await toast.hover();
@@ -359,7 +360,7 @@ test("the sticky Add to Library action sits just above a completion notification
   );
 });
 
-test("Install into keeps its heading inside the panel and Target actions in view at high zoom", async () => {
+test("AI tool toggles precede the Skill preview and remain usable at high zoom", async () => {
   await withCaptureSession(
     {
       width: 640,
@@ -376,25 +377,21 @@ test("Install into keeps its heading inside the panel and Target actions in view
       const input = page.getByRole("textbox", { name: "GitHub repository" });
       await input.fill("acme/pdf-tools");
       await input.press("Enter");
-      const panel = page.getByRole("group", { name: "Install into" });
+      const panel = page.getByRole("group", { name: "Install copies in" });
+      const preview = page.getByRole("region", { name: "pdf-tools" });
+      const review = page.getByRole("button", { name: "Review installation" });
       async function checkLayout(firstTarget: string) {
         const first = panel.getByRole("checkbox", { name: firstTarget });
         await expect(first).toBeVisible();
         const box = (await panel.boundingBox())!;
-        const title = (await panel
-          .getByText("Install into", { exact: true })
-          .boundingBox())!;
-        expect(title.y).toBeGreaterThan(box.y);
-        expect(title.y + title.height).toBeLessThan(
-          (await first.boundingBox())!.y
+        expect(box.y + box.height).toBeLessThanOrEqual(
+          (await preview.boundingBox())!.y
         );
         await expectContentFits(page);
       }
       await checkLayout("OpenAI Codex");
       await page.emulateMedia({ forcedColors: "active" });
-      await panel
-        .getByRole("button", { name: "Install 1 Skill" })
-        .press("Shift+Tab");
+      await review.press("Shift+Tab");
       const codex = panel.getByRole("checkbox", { name: "OpenAI Codex" });
       await expectFocusRing(codex);
       await expect(codex).toHaveCSS(
@@ -404,20 +401,12 @@ test("Install into keeps its heading inside the panel and Target actions in view
       await setTargetEnabled(page, "Claude Code", true);
       await showScreen(page, "Library");
       await checkLayout("Claude Code");
-      const selectAll = panel.getByRole("button", {
-        name: "Select all AI tools",
-      });
-      const clearAll = panel.getByRole("button", {
-        name: "Clear all AI tools",
-      });
-      await expect(selectAll).toBeHidden();
-      await clearAll.press("Space");
-      await selectAll.press("Enter");
-      await expectFocusRing(clearAll);
-      await clearAll.press("Space");
-      await expectFocusRing(selectAll);
-      const add = panel.getByRole("button", { name: "Add to Library" });
-      await expect(add).toBeEnabled();
+      const claude = panel.getByRole("checkbox", { name: "Claude Code" });
+      await expect(claude).not.toBeChecked();
+      await expect(codex).toBeChecked();
+      await codex.press("Space");
+      await expectFocusRing(codex);
+      await expect(review).toBeEnabled();
 
       const win = await app.browserWindow(page);
       await win.evaluate((window) => window.webContents.setZoomFactor(5));
@@ -425,14 +414,17 @@ test("Install into keeps its heading inside the panel and Target actions in view
         .poll(() => page.evaluate(() => innerWidth))
         .toBeLessThanOrEqual(128);
       await expectContentFits(page);
-      await selectAll.press("Tab");
-      await expectFocusRing(
-        panel.getByRole("checkbox", { name: "Claude Code" })
-      );
+      await codex.press("Shift+Tab");
+      await expectFocusRing(claude);
       await page.keyboard.press("Tab");
       await expectFocusRing(codex);
       await page.keyboard.press("Tab");
-      await expectFocusRing(add);
+      await expectFocusRing(review);
+      await page.keyboard.press("Enter");
+      await expect(
+        page.getByRole("heading", { name: "Save to your Library" })
+      ).toBeFocused();
+      await expectContentFits(page);
     }
   );
 });
@@ -476,7 +468,7 @@ test("first Skill choices stack below their explanations at 200% with visible ke
         .fill("acme/pdf-tools");
       await page.keyboard.press("Enter");
       await expect(
-        page.getByRole("heading", { name: "pdf-tools" })
+        page.getByRole("heading", { name: "Choose Skills and AI tools" })
       ).toBeFocused();
       await expectContentFits(page);
       await page.keyboard.press("Tab");
@@ -485,12 +477,14 @@ test("first Skill choices stack below their explanations at 200% with visible ke
         page.getByText("Loadout isn’t managing Skills for any AI tools")
       );
       await page.keyboard.press("Tab");
+      const review = page.getByRole("button", { name: "Review installation" });
+      await expectFocusRing(review);
+      await expectContrast(review);
+      await page.keyboard.press("Enter");
+      await expectContentFits(page);
+      await page.getByRole("button", { name: "Back" }).press("Tab");
       await expectFocusRing(add);
       await expectContrast(add);
-      const save = (await add.boundingBox())!;
-      const destination = (await choose.boundingBox())!;
-      expect(save.x).toBeCloseTo(destination.x);
-      expect(save.width).toBeCloseTo(destination.width);
     }
   );
 });
@@ -505,6 +499,7 @@ test("keeps download progress and keyboard focus visible at maximum zoom", async
       const input = page.getByRole("textbox", { name: "GitHub repository" });
       await input.fill("acme/pdf-tools");
       await input.press("Enter");
+      await page.getByRole("button", { name: "Review installation" }).click();
       await expect(add).toBeEnabled();
       const pending = gate();
       github!.pauseResponsesUntil(pending.waiting);

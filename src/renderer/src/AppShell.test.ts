@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
-import { filesIn } from "../../core/testing/folder-files";
+import { filesIn, removePath } from "../../core/testing/folder-files";
 import { gate } from "../../core/testing/gate";
 import {
   pdfToolsFiles,
@@ -16,6 +16,7 @@ import {
   expandManagedSkillRow,
   findManagedSkillRow,
   findSkill,
+  reviewInstallation,
   waitForSwitch,
 } from "./testing/loadout-queries";
 import { installWithMixedDrift } from "./testing/mixed-drift";
@@ -596,18 +597,20 @@ describe("tab attention dots", () => {
 });
 
 describe("Add Skill while Targets change", () => {
-  it("refreshes existing folders on focus without extending a previous approval", async () => {
+  it("refreshes folders on focus without switching AI tools or extending a previous approval", async () => {
     await sandbox.enableTargets("cursor", "claude-code");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const { user } = openLoadout(sandbox.launchEngine());
     await findSkill(user, "acme/pdf-tools");
-    await screen.findByText("No matching folders found.");
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    await screen.findByText("No existing folders to review");
+    const cursorFolder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "local",
     });
     await fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Review folders" });
+    await reviewInstallation(user);
     await user.click(
-      await screen.findByRole("checkbox", {
+      screen.getByRole("checkbox", {
         name: "Replace pdf-tools in Cursor",
       })
     );
@@ -616,18 +619,21 @@ describe("Add Skill while Targets change", () => {
       "SKILL.md": "local",
     });
     await fireEvent.focus(window);
-    expect(
-      await screen.findByRole("checkbox", {
-        name: "Replace 1 of 2 existing folders",
-      })
-    ).toBePartiallyChecked();
+    const claude = await screen.findByRole("button", { name: /^Claude Code/ });
+    const cursor = screen.getByRole("button", { name: /^Cursor/ });
+    expect(cursor).toHaveAttribute("aria-pressed", "true");
+    expect(cursor).toHaveTextContent("0 kept · 1 replaced");
     expect(messages).toEqual([]);
-    await user.click(screen.getByRole("checkbox", { name: "Cursor" }));
+    await user.click(claude);
     expect(
-      await screen.findByRole("checkbox", {
+      screen.getByRole("checkbox", {
         name: "Replace pdf-tools in Claude Code",
       })
     ).not.toBeChecked();
+    await removePath(cursorFolder);
+    await fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Install 1 Skill" });
+    expect(screen.queryByRole("button", { name: /^Cursor/ })).toBeNull();
     expect(
       messages.filter((text) => text.includes("folders will be kept"))
     ).toEqual(["All existing folders will be kept."]);
@@ -639,44 +645,42 @@ describe("Add Skill while Targets change", () => {
     const engine = sandbox.launchEngine();
     const { user } = openLoadout(engine);
     await findSkill(user, "acme/pdf-tools");
-    await screen.findByText("No matching folders found.");
+    await screen.findByText("No existing folders to review");
     await engine.setTargetEnabled("cursor", false);
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
       "SKILL.md": "local",
     });
     await fireEvent.focus(window);
+    await screen.findByRole("button", { name: "Review folders" });
+    expect(screen.queryByRole("checkbox", { name: "Cursor" })).toBeNull();
+    await reviewInstallation(user);
     expect(
-      await screen.findByRole("checkbox", {
+      screen.getByRole("checkbox", {
         name: "Replace pdf-tools in Claude Code",
       })
     ).not.toBeChecked();
-    expect(screen.queryByRole("checkbox", { name: "Cursor" })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Add to Library" })
     ).toBeVisible();
   });
 
-  it("keeps Clear all focused when a refresh leaves one Target", async () => {
+  it("keeps a selected Target focused when a refresh removes the other Target", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
     const { user } = openLoadout(engine);
     await findSkill(user, "acme/pdf-tools");
-    const clear = await screen.findByRole("button", {
-      name: "Clear all AI tools",
+    const claude = await screen.findByRole("checkbox", {
+      name: "Claude Code",
     });
-    clear.focus();
+    claude.focus();
     await engine.setTargetEnabled("cursor", false);
     await fireEvent.focus(window);
-    const claude = screen.getByRole("checkbox", { name: "Claude Code" });
     await vi.waitFor(() =>
       expect(screen.queryByRole("checkbox", { name: "Cursor" })).toBeNull()
     );
     expect(claude).toBeChecked();
-    expect(clear).toHaveFocus();
-    expect(
-      screen.queryByRole("button", { name: "Select all AI tools" })
-    ).toBeNull();
+    expect(claude).toHaveFocus();
   });
 
   it("retries a failed preview refresh on return and hands focus from Choose AI Tools to the replacement checkbox", async () => {
@@ -732,8 +736,8 @@ describe("Add Skill while Targets change", () => {
     await setTarget(user, "Claude Code", "on");
     await show("Library");
     expect(
-      screen.getByRole("textbox", { name: "GitHub repository" })
-    ).toHaveValue("acme/collection");
+      screen.getByRole("heading", { name: "Skills in acme/collection" })
+    ).toBeVisible();
     expect(forms).toBeChecked();
     await user.click(forms);
     const decks = screen.getByRole("checkbox", { name: "slides" });
@@ -749,6 +753,7 @@ describe("Add Skill while Targets change", () => {
     expect(await filesIn(sandbox.homeDir)).toEqual({});
 
     await user.click(claude);
+    await reviewInstallation(user);
     await click("Install 1 Skill");
     const row = await expandManagedSkillRow("slides");
     expect(within(row).getByText("decks")).toBeVisible();
@@ -800,9 +805,8 @@ describe("Add Skill while Targets change", () => {
     });
     expect(claude).toBeChecked();
     expect(claude).toHaveFocus();
-    expect(
-      screen.getByRole("textbox", { name: "GitHub repository" })
-    ).toHaveValue("acme/pdf-tools");
+    await reviewInstallation(user);
+    expect(screen.getByText("acme/pdf-tools")).toBeVisible();
     await user.click(
       await screen.findByRole("button", { name: "Install 1 Skill" })
     );
@@ -881,7 +885,7 @@ describe("Add Skill while Targets change", () => {
       ).not.toBeInTheDocument()
     );
     expect(
-      screen.getByRole("button", { name: "Add to Library" })
+      screen.getByRole("button", { name: "Review installation" })
     ).toHaveFocus();
   });
 });

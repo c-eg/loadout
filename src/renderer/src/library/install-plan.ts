@@ -5,6 +5,7 @@ import type {
   UnmanagedCollision,
   InstallSkillRequest,
 } from "../../../shared/loadout-bridge";
+import { countLabel } from "../count-label";
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 
@@ -52,8 +53,7 @@ export function useInstallPlan(
   );
 
   // Existence depends on name and Target. Keep the last read intact while
-  // filtering it for the picker, even during a refresh. Consent also depends
-  // on the exact Source and must never come back with a reselected folder.
+  // filtering it for the picker, even during a refresh.
   const folders = shallowRef<ExistingFolder[]>([]);
   const approved = shallowRef(new Set<string>());
   function updateFolders() {
@@ -154,6 +154,9 @@ export function useInstallPlan(
   watch(
     selection,
     () => {
+      // Consent belongs to the whole selection, including each exact Source.
+      // A refresh alone can preserve approvals for folders that still match.
+      approved.value = new Set();
       if (!installableSkills.value.length) state.value = { kind: "idle" };
       updateFolders();
       const current = state.value;
@@ -186,18 +189,6 @@ export function useInstallPlan(
       };
     })
   );
-  const withoutPlacement = computed(
-    () =>
-      new Set(
-        chosenSkills.value
-          .filter((_, i) => !requests.value[i]!.targetIds.length)
-          .map((s) => s.name)
-      )
-  );
-  const replaceCount = computed(
-    () =>
-      requests.value.filter((r) => r.overwriteUnmanagedSkillIn?.length).length
-  );
   return {
     folders,
     approved,
@@ -207,13 +198,11 @@ export function useInstallPlan(
     checkError,
     refreshFolders,
     planUnchanged: () => check("submit"),
-    withoutPlacement,
-    replaceCount,
   };
 }
 
 export function impact(count: number) {
   return count
-    ? `Installing will permanently delete all files in ${count} selected ${count === 1 ? "folder" : "folders"}.`
+    ? `All existing files in ${countLabel(count, "folder")} will be permanently deleted.`
     : "All existing folders will be kept.";
 }

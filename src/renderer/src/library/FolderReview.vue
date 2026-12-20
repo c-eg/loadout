@@ -1,116 +1,120 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, useId } from "vue";
-import { useModalDialog, wrapTab } from "../dialogs/modal-state";
-import { useDialogAnnouncement } from "../announcements";
-import OutlineIcon from "../icons/OutlineIcon.vue";
+import { computed, ref, useTemplateRef } from "vue";
+import type { BuiltInTargetId, Target } from "../../../shared/loadout-bridge";
+import { countLabel } from "../count-label";
 import TargetIcon from "../icons/TargetIcon.vue";
-import { type ExistingFolder, impact } from "./install-plan";
-const { folders, approved } = defineProps<{
-  folders: ExistingFolder[];
-  approved: Set<string>;
-}>();
-const emit = defineEmits<{ cancel: []; apply: [draft: Set<string>] }>();
-const dialog = useTemplateRef("dialog");
-const title = useId();
-const description = useId();
-useModalDialog(dialog);
-const draft = shallowRef(new Set(approved));
-const totalId = useId();
-const impactId = useId();
-useDialogAnnouncement(dialog, () => impact(draft.value.size));
+import type { ExistingFolder } from "./install-plan";
 
-const groups = computed(() => {
-  const targets = new Map(folders.map((f) => [f.target.id, f.target]));
-  return Array.from(targets.values(), (target) => {
-    const rows = folders.filter((f) => f.target.id === target.id);
-    return {
-      target,
-      rows,
-      count: rows.filter((row) => draft.value.has(row.key)).length,
-    };
-  });
-});
-function toggle(rows: ExistingFolder[], count: number) {
-  const next = new Set(draft.value);
-  for (const row of rows) {
-    if (count) next.delete(row.key);
-    else next.add(row.key);
+const { targets, folders, disabled } = defineProps<{
+  targets: Target[];
+  folders: ExistingFolder[];
+  disabled: boolean;
+}>();
+const approved = defineModel<Set<string>>({ required: true });
+const groups = computed(() =>
+  targets
+    .map((target) => {
+      const rows = folders.filter((folder) => folder.target.id === target.id);
+      const replaced = rows.filter((row) => approved.value.has(row.key)).length;
+      return { target, rows, replaced };
+    })
+    .filter((group) => group.rows.length)
+);
+const current = ref(groups.value[0]?.target.id);
+const active = computed(
+  () =>
+    groups.value.find((group) => group.target.id === current.value) ??
+    groups.value[0]
+);
+const review = useTemplateRef("review");
+const bulk = useTemplateRef("bulk");
+defineExpose({ bulk });
+
+function choose(id: BuiltInTargetId) {
+  current.value = id;
+  // The tool list can stay pinned while the user scrolls down a long list.
+  const container = review.value;
+  const main = container?.closest("main");
+  if (
+    container &&
+    main &&
+    container.getBoundingClientRect().top < main.getBoundingClientRect().top
+  )
+    container.scrollIntoView({ block: "start" });
+}
+
+function toggle(rows: ExistingFolder[], clear: boolean) {
+  if (disabled) return;
+  const next = new Set(approved.value);
+  for (const { key } of rows) {
+    if (clear) next.delete(key);
+    else next.add(key);
   }
-  draft.value = next;
+  approved.value = next;
 }
 </script>
+
 <template>
-  <dialog
-    class="dialog folder-review"
-    ref="dialog"
-    aria-modal="true"
-    :aria-labelledby="title"
-    :aria-describedby="[description, impactId].join(' ')"
-    @cancel.prevent="emit('cancel')"
-    @keydown.tab="wrapTab"
-  >
-    <h2 :id="title" autofocus tabindex="-1" class="dialog-title">
-      Choose folders to replace
-    </h2>
-    <p :id="description">
-      Checked folders will be replaced with copies from your Library. Leave a
-      folder unchecked to keep its files.
-    </p>
-    <label class="folder-heading">
-      <input
-        type="checkbox"
-        :aria-label="`Replace all ${folders.length} folders`"
-        :aria-describedby="totalId"
-        :checked="draft.size > 0"
-        :indeterminate="draft.size > 0 && draft.size < folders.length"
-        @change="toggle(folders, draft.size)"
-      />
-      Replace all {{ folders.length }} folders
-      <span :id="totalId">{{ draft.size }} selected</span>
-    </label>
-    <div class="folder-list">
-      <div v-for="{ target, rows, count } in groups" :key="target.id">
-        <label class="folder-heading">
-          <input
-            type="checkbox"
-            :aria-label="`${target.name}, replace all`"
-            :aria-describedby="totalId + target.id"
-            :checked="count > 0"
-            :indeterminate="count > 0 && count < rows.length"
-            @change="toggle(rows, count)"
-          />
-          <TargetIcon :id="target.id" />{{ target.name }}
-          <span :id="totalId + target.id"
-            >{{ count }} of {{ rows.length }}</span
-          >
-        </label>
-        <label v-for="folder in rows" :key="folder.key" class="folder-row">
-          <input
-            type="checkbox"
-            :aria-label="`${folder.skillName}, replace in ${target.name}`"
-            v-model="draft"
-            :value="folder.key"
-          />
-          {{ folder.skillName }}
-        </label>
-      </div>
-    </div>
-    <div class="folder-impact" :class="{ warning: draft.size }" :id="impactId">
-      <OutlineIcon :name="draft.size ? 'warning' : 'info'" />{{
-        impact(draft.size)
-      }}
-    </div>
-    <div class="dialog-actions">
-      <button type="button" class="secondary-button" @click="emit('cancel')">
-        Cancel
-      </button>
+  <div v-if="active" ref="review" class="folder-review">
+    <div
+      class="review-tools"
+      role="group"
+      aria-label="AI tools with existing folders"
+    >
       <button
+        v-for="{ target, rows, replaced } in groups"
+        :key="target.id"
         type="button"
-        class="primary-button"
-        @click="emit('apply', draft)"
+        :aria-pressed="active.target.id === target.id"
+        @click="choose(target.id)"
       >
-        Done
+        <TargetIcon :id="target.id" />
+        <span>
+          <strong>{{ target.name }}</strong>
+          <small
+            >{{ rows.length - replaced }} kept · {{ replaced }} replaced</small
+          >
+        </span>
       </button>
     </div>
-  </dialog>
+    <section :aria-label="active.target.name">
+      <header>
+        <strong
+          >{{ countLabel(active.rows.length, "existing folder") }} in
+          {{ active.target.name }}</strong
+        >
+        <code>{{ active.target.skillsFolder }}</code>
+      </header>
+      <!-- A press spanning a refresh must not approve a different set on release. -->
+      <label
+        class="replace-all"
+        :key="JSON.stringify(active.rows.map((row) => row.key))"
+      >
+        <input
+          ref="bulk"
+          type="checkbox"
+          :checked="active.replaced > 0"
+          :indeterminate="
+            active.replaced > 0 && active.replaced < active.rows.length
+          "
+          :aria-disabled="disabled || undefined"
+          @click="disabled && $event.preventDefault()"
+          @change="toggle(active.rows, active.replaced > 0)"
+        />
+        Replace all in {{ active.target.name }}
+      </label>
+      <label v-for="row in active.rows" :key="row.key">
+        <input
+          type="checkbox"
+          :aria-label="`Replace ${row.skillName} in ${active.target.name}`"
+          :checked="approved.has(row.key)"
+          :aria-disabled="disabled || undefined"
+          @click="disabled && $event.preventDefault()"
+          @change="toggle([row], approved.has(row.key))"
+        />
+        {{ row.skillName }}
+        <small>{{ approved.has(row.key) ? "Replace" : "Keep" }}</small>
+      </label>
+    </section>
+  </div>
 </template>

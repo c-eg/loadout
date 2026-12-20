@@ -14,6 +14,7 @@ import { renderLoadout } from "../testing/render-loadout";
 import {
   expectToast,
   findSkill,
+  reviewInstallation,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import {
@@ -445,7 +446,7 @@ describe("GitHub sign-in after a failed lookup", () => {
     expect(sandbox.github.branchRequests).toHaveLength(0);
     await user.keyboard("{Enter}");
     expect(
-      await screen.findByRole("heading", { name: "pdf-tools" })
+      await screen.findByRole("heading", { name: "Choose Skills and AI tools" })
     ).toHaveFocus();
     expect(sandbox.github.branchRequests).toHaveLength(1);
     expect(await engine.listLibrarySkills()).toEqual([]);
@@ -714,6 +715,7 @@ describe("GitHub in Settings", () => {
       "acme/private"
     );
     await click("Find Skill");
+    await reviewInstallation(user);
     await click("Add to Library");
     expect(
       await screen.findByRole("listitem", { name: "pdf-tools" })

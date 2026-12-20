@@ -907,15 +907,18 @@ export function createCoreEngine({
             mode: "create",
           });
           for (const target of targets) {
+            const replacing = overwriteUnmanagedSkillIn.includes(target.id);
+            const mode = await choosePlacementMode(target, name, replacing);
+            if (replacing && mode === "create") {
+              throw new Error(
+                `${target.name} no longer has a folder named ${name}. Review the installation and try again.`
+              );
+            }
             plannedCopies.push({
               parentFolder: target.skillsFolder,
               skillName: name,
               files,
-              mode: await choosePlacementMode(
-                target,
-                name,
-                overwriteUnmanagedSkillIn.includes(target.id)
-              ),
+              mode,
             });
           }
           skills.push({

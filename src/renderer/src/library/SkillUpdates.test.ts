@@ -33,6 +33,7 @@ import {
   findDismissNotification,
   findSkill,
   findManagedSkillRow,
+  reviewInstallation,
 } from "../testing/loadout-queries";
 
 const sandbox = useCoreSandbox();
@@ -1589,6 +1590,7 @@ describe("Library updates", () => {
     const user = userEvent.setup();
     await check(user);
     await findSkill(user, "acme/slides");
+    await reviewInstallation(user);
     await user.click(
       await screen.findByRole("button", { name: "Add to Library" })
     );

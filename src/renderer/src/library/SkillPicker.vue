@@ -101,7 +101,7 @@ function describedBy(skill: SkillPreview, id: string, competing = false) {
 </script>
 
 <template>
-  <SourceFacts :source="preview" />
+  <SourceFacts v-if="preview.path || !entries.length" :source="preview" />
   <div
     v-if="entries.length > 0"
     role="group"

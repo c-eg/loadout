@@ -1,5 +1,5 @@
 import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { screen, within } from "@testing-library/vue";
+import { screen, waitFor, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
 
 export function findDismissNotification() {
@@ -25,6 +25,18 @@ export async function findSkill(user: UserEvent, sourceInput: string) {
     sourceInput
   );
   await user.click(screen.getByRole("button", { name: "Find Skill" }));
+}
+
+export async function reviewInstallation(user: UserEvent) {
+  const review = await waitFor(() => {
+    const button = screen.getByRole("button", {
+      name: /^Review (installation|folders)$/,
+    });
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    return button;
+  });
+  await user.click(review);
 }
 
 /**
