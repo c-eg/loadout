@@ -2,6 +2,7 @@ import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
 import { createCoreEngine, createGitHubConnection } from "../src/core";
+import { gitHubAppClientId } from "../src/core/sources/github-app";
 import type {
   FakeGitHub,
   FakeRepository,
@@ -67,6 +68,43 @@ export async function seedUnmanagedNotes(skillsFolder: string) {
   const notes = join(skillsFolder, "notes");
   await mkdir(notes, { recursive: true });
   await writeFile(join(notes, "SKILL.md"), "my notes Skill");
+}
+
+export async function signInWithFixture(app: ElectronApplication) {
+  await app.evaluate((_electron, clientId) => {
+    globalThis.fetch = async (url, init) => {
+      if (
+        url === "https://github.com/login/device/code" &&
+        init?.body === `client_id=${clientId}`
+      ) {
+        return Response.json({
+          device_code: "a".repeat(40),
+          user_code: "WDJB-MJHT",
+          verification_uri: "https://github.com/login/device",
+          interval: 1,
+          expires_in: 900,
+        });
+      }
+      if (url === "https://github.com/login/oauth/access_token") {
+        return Response.json({
+          access_token: "ghu_windowsfixture",
+          token_type: "bearer",
+          scope: "",
+          expires_in: 28800,
+          refresh_token: "ghr_windowsfixture",
+          refresh_token_expires_in: 15897600,
+        });
+      }
+      if (url === "https://api.github.com/user")
+        return Response.json({ login: "octocat" });
+      throw new Error("Unexpected request");
+    };
+  }, gitHubAppClientId);
+  const window = await app.firstWindow();
+  await openSettings(window);
+  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
+  await expect(window.getByText("WDJB-MJHT")).toBeVisible();
+  await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();
 }
 
 export async function expectFreshProfile(

@@ -23,6 +23,7 @@ import {
   expectFreshProfile,
   seedClaudeSkill,
   seedEarlierProfile,
+  signInWithFixture,
 } from "./profiles";
 
 async function runPowerShell(
@@ -109,6 +110,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   await expectEarlierCopyUnmanaged(page);
   await openSettings(page);
   await setAppearance(page, "light");
+  await signInWithFixture(first);
 
   // This suite runs only on disposable desktops. Exercise the real Run key,
   // including the arguments Windows needs to select this temporary profile.
@@ -192,6 +194,8 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       await instance.evaluate(({ app }) => [app.getVersion(), process.arch])
     ).toEqual([pkg.version, "x64"]);
     const reopened = await instance.firstWindow();
+    await openSettings(reopened);
+    await expect(reopened.getByText(/Signed in as @octocat/)).toBeVisible();
     await openLibrary(reopened);
     expect(
       await reopened.evaluate(() => window.loadout.getWindowSettings())

@@ -19,11 +19,11 @@ import {
 import { inspectSkill } from "../skills/skill-inspector";
 import { parseGitHubSourceLink } from "./github-source-link";
 import type { GitHubFetch } from "./github-device-flow";
-import type { Credential } from "./github-credentials";
 import { SourceNetworkError, SourceUnavailableError } from "./source-adapter";
 import {
   createGitHubSession,
   GitHubAuthorizationError,
+  type ActiveCredential,
   type GitHubSignInOptions,
 } from "./github-session";
 import type {
@@ -341,25 +341,34 @@ function createGitHubSourceAdapter(
 
   async function getWithCredential(
     path: string,
-    credential: Credential | undefined,
+    credential: ActiveCredential | undefined,
     { publicFileUrl, etag }: { publicFileUrl?: string; etag?: string | null }
   ) {
     const raw = !credential && publicFileUrl;
     const release = raw
       ? undefined
       : allowance.beforeRequest(credential?.login, mode);
+    function sendApiRequest(current: ActiveCredential | undefined) {
+      return send(request, `${apiBaseUrl}${path}`, {
+        ...apiHeaders,
+        ...(etag && { "If-None-Match": etag }),
+        ...(current && {
+          Authorization: `Bearer ${current.accessToken}`,
+        }),
+        ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
+      });
+    }
     let response: Response;
     try {
       response = raw
         ? await send(request, publicFileUrl, userAgentHeaders)
-        : await send(request, `${apiBaseUrl}${path}`, {
-            ...apiHeaders,
-            ...(etag && { "If-None-Match": etag }),
-            ...(credential && {
-              Authorization: `Bearer ${credential.accessToken}`,
-            }),
-            ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
-          });
+        : await sendApiRequest(credential);
+      if (credential?.refresh && response.status === 401) {
+        // GitHub can expire the token before our local deadline. Retry once.
+        credential = await session.currentCredential(credential);
+        if (!credential) throw new GitHubAuthorizationError();
+        response = await sendApiRequest(credential);
+      }
       if (credential && response.status === 401) {
         await session.invalidate(credential);
         throw new GitHubAuthorizationError();
@@ -411,7 +420,7 @@ function createGitHubSourceAdapter(
     branch: string
   ): Promise<BranchSnapshot> {
     const credential = await session.currentCredential();
-    const account = credential ?? anonymous;
+    const account = credential?.sessionKey ?? anonymous;
     const cache =
       branchCaches.get(account) ?? new Map<string, BranchSnapshot>();
     branchCaches.set(account, cache);

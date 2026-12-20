@@ -40,6 +40,15 @@ export function createFakeGitHubAccount(
   const device = { interval: 5, expires_in: 900 };
   const replies: Record<string, unknown>[] = [];
   const accessToken = "ghu_fixture";
+  const tokens = {
+    access_token: accessToken,
+    expires_in: 28800,
+    token_type: "bearer",
+    scope: "",
+    refresh_token: "ghr_fixture",
+    refresh_token_expires_in: 15897600,
+  };
+  const refreshes: string[] = [];
   const deviceCode = "0123456789abcdef0123456789abcdef01234567";
   const request: GitHubFetch = async (url, init) => {
     const headers = new Headers(init.headers);
@@ -90,17 +99,23 @@ export function createFakeGitHubAccount(
       if (!isDeviceApproved()) {
         return Response.json({ error: "authorization_pending" });
       }
+      return Response.json(replies.shift() ?? tokens);
+    }
+    if (
+      url === "https://github.com/login/oauth/access_token" &&
+      form.get("grant_type") === "refresh_token" &&
+      form.size === 3 &&
+      !headers.has("authorization")
+    ) {
+      refreshes.push(form.get("refresh_token") ?? "");
       return Response.json(
         replies.shift() ?? {
-          access_token: accessToken,
-          expires_in: 28800,
-          token_type: "bearer",
-          scope: "",
-          refresh_token: "ghr_fixture",
+          ...tokens,
+          refresh_token: `ghr_rotated${refreshes.length}`,
         }
       );
     }
     throw new Error("Unexpected request");
   };
-  return { clientId, secretStore, request, replies, device };
+  return { clientId, secretStore, request, replies, device, refreshes };
 }

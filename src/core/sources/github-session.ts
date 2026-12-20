@@ -1,5 +1,6 @@
 import type { GitHubAccount, GitHubStatus } from "../api";
 import { createSerialQueue } from "../serial-queue";
+import { SourceNetworkError } from "./source-adapter";
 import {
   gitHubCredentials,
   type Credential,
@@ -16,12 +17,26 @@ export interface GitHubSignInOptions {
   secretStore: SecretStore;
 }
 
+// Stable through token rotation, unique to each sign-in (even for the same login).
+export type ActiveCredential = Credential & { sessionKey: object };
+
 type StoredAccount =
   | Extract<
       GitHubStatus,
       { kind: "signed-out" | "storage-error" | "reauthorize" }
     >
-  | { kind: "signed-in"; credential: Credential };
+  | {
+      kind: "signed-in";
+      credential: ActiveCredential;
+      renewal?: {
+        controller: AbortController;
+        result: Promise<ActiveCredential>;
+      };
+    };
+
+function sessionExpiry(credential: Credential) {
+  return credential.refresh?.expiresAt ?? credential.expiresAt;
+}
 
 type SignInAttempt =
   | { kind: "starting"; controller: AbortController }
@@ -53,7 +68,11 @@ export function createGitHubSession(
   const loaded = (async () => {
     try {
       const credential = await credentials?.read();
-      if (credential) stored = { kind: "signed-in", credential };
+      if (credential)
+        stored = {
+          kind: "signed-in",
+          credential: { ...credential, sessionKey: {} },
+        };
     } catch {
       stored = {
         kind: "storage-error",
@@ -91,10 +110,52 @@ export function createGitHubSession(
     await loaded;
     if (stored.kind !== "signed-in") return false;
     const { credential } = stored;
-    if (credential.expiresAt === undefined || Date.now() < credential.expiresAt)
-      return false;
+    const expiry = sessionExpiry(credential);
+    if (expiry === undefined || Date.now() < expiry) return false;
     await invalidate(credential);
     return true;
+  }
+
+  async function renew(
+    previous: ActiveCredential,
+    token: string,
+    signal: AbortSignal
+  ): Promise<ActiveCredential> {
+    if (!flow || !credentials) throw new GitHubAuthorizationError();
+    let tokens;
+    try {
+      tokens = await flow.refresh(token, signal);
+    } catch {
+      if (signal.aborted) throw new GitHubAuthorizationError();
+      throw new SourceNetworkError("Couldn't renew GitHub access. Try again.");
+    }
+    if (!tokens) {
+      await invalidate(previous);
+      throw new GitHubAuthorizationError();
+    }
+    const next = {
+      ...tokens,
+      login: previous.login,
+      sessionKey: previous.sessionKey,
+    };
+    return saveSerially(async () => {
+      if (stored.kind !== "signed-in" || stored.credential !== previous)
+        throw new GitHubAuthorizationError();
+      try {
+        await credentials.write(next);
+      } catch {
+        // GitHub has consumed the saved refresh token.
+        const message =
+          "Couldn't save your renewed GitHub sign-in securely. Sign out and try again.";
+        if (stored.kind === "signed-in" && stored.credential === previous)
+          stored = { kind: "storage-error", message };
+        throw new Error(message);
+      }
+      if (stored.kind !== "signed-in" || stored.credential !== previous)
+        throw new GitHubAuthorizationError();
+      stored = { kind: "signed-in", credential: next };
+      return next;
+    });
   }
 
   async function status(): Promise<GitHubStatus> {
@@ -121,8 +182,12 @@ export function createGitHubSession(
       };
     }
     if (stored.kind === "signed-in") {
-      const { login, expiresAt } = stored.credential;
-      return { kind: "signed-in", login, expiresAt };
+      const { credential } = stored;
+      return {
+        kind: "signed-in",
+        login: credential.login,
+        expiresAt: sessionExpiry(credential),
+      };
     }
     return stored;
   }
@@ -158,7 +223,10 @@ export function createGitHubSession(
           await clearStoredAccount();
           return;
         }
-        stored = { kind: "signed-in", credential: result };
+        stored = {
+          kind: "signed-in",
+          credential: { ...result, sessionKey: {} },
+        };
       } catch {
         throw new Error("Couldn't save your GitHub sign-in securely.");
       } finally {
@@ -228,6 +296,7 @@ export function createGitHubSession(
     async signOutOfGitHub() {
       cancel();
       await loaded;
+      if (stored.kind === "signed-in") stored.renewal?.controller.abort();
       stored = { kind: "signed-out" };
       await saveSerially(clearStoredAccount);
       const outcome = await status();
@@ -240,9 +309,37 @@ export function createGitHubSession(
     async canStoreSignIn() {
       return credentials ? credentials.isAvailable() : false;
     },
-    async currentCredential() {
+    async currentCredential(rejected?: ActiveCredential) {
       if (await expireIfNeeded()) throw new GitHubAuthorizationError();
-      return stored.kind === "signed-in" ? stored.credential : undefined;
+      // A delayed 401 may reuse a completed rotation but never a different sign-in.
+      if (
+        rejected &&
+        (stored.kind !== "signed-in" ||
+          stored.credential.sessionKey !== rejected.sessionKey)
+      )
+        throw new GitHubAuthorizationError();
+      if (stored.kind !== "signed-in") return undefined;
+      const active = stored;
+      const { credential } = active;
+      if (active.renewal) return active.renewal.result;
+      // Leave a minute for an in-flight GitHub request to complete.
+      if (
+        !credential.refresh ||
+        credential.expiresAt === undefined ||
+        (rejected !== credential && Date.now() + 60000 < credential.expiresAt)
+      )
+        return credential;
+      // A refresh token is single-use. Share the exchange across concurrent requests.
+      const controller = new AbortController();
+      const result = renew(
+        credential,
+        credential.refresh.token,
+        controller.signal
+      ).finally(() => {
+        delete active.renewal;
+      });
+      active.renewal = { controller, result };
+      return result;
     },
   };
 }

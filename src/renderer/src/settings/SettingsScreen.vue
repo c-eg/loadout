@@ -147,7 +147,8 @@ async function update(operation: () => Promise<State>) {
     } else if (status.kind === "signed-in" && status.expiresAt !== undefined) {
       timer = window.setTimeout(
         refreshAccount,
-        Math.max(0, status.expiresAt - Date.now())
+        // A renewable session can outlast the browser's signed 32-bit timer.
+        Math.min(2 ** 31 - 1, Math.max(0, status.expiresAt - Date.now()))
       );
     }
   } catch (error) {

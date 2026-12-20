@@ -1,4 +1,9 @@
-import { isAccessToken, isLogin, type Credential } from "./github-credentials";
+import {
+  isAccessToken,
+  isLogin,
+  isRefreshToken,
+  type Credential,
+} from "./github-credentials";
 
 export const gitHubVerificationUrl = "https://github.com/login/device";
 
@@ -12,13 +17,48 @@ export interface DeviceGrant {
   expiresAt: number;
 }
 
-function positiveSeconds(value: unknown): value is number {
+function positiveSeconds(value: unknown, maximum = 86400): value is number {
   return (
     typeof value === "number" &&
     Number.isSafeInteger(value) &&
     value > 0 &&
-    value <= 86400
+    value <= maximum
   );
+}
+
+function readTokens(
+  result: Record<string, unknown>
+): Omit<Credential, "login"> {
+  const {
+    access_token: accessToken,
+    expires_in: lifetime,
+    refresh_token: token,
+    refresh_token_expires_in: refreshLifetime,
+  } = result;
+  if (
+    result.error ||
+    !isAccessToken(accessToken) ||
+    result.token_type !== "bearer" ||
+    result.scope !== "" ||
+    (lifetime !== undefined && !positiveSeconds(lifetime))
+  )
+    throw new Error("Invalid GitHub authorization.");
+
+  const now = Date.now();
+  const expiresAt = lifetime === undefined ? undefined : now + lifetime * 1000;
+  if (token === undefined && refreshLifetime === undefined)
+    return { accessToken, expiresAt };
+  if (
+    expiresAt === undefined ||
+    !isRefreshToken(token) ||
+    !positiveSeconds(refreshLifetime, 366 * 86400)
+  )
+    throw new Error("Invalid GitHub renewal.");
+  return {
+    accessToken,
+    expiresAt,
+    refresh: { token, expiresAt: now + refreshLifetime * 1000 },
+  };
 }
 
 export function createDeviceFlow(clientId: string, request: GitHubFetch) {
@@ -28,8 +68,12 @@ export function createDeviceFlow(clientId: string, request: GitHubFetch) {
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
     });
-    if (!response.ok) throw new Error("GitHub request failed.");
-    return (await response.json()) as Record<string, unknown>;
+    if (!response.ok && response.status !== 400)
+      throw new Error("GitHub request failed.");
+    const result = (await response.json()) as Record<string, unknown>;
+    if (!response.ok && result.error !== "bad_refresh_token")
+      throw new Error("GitHub request failed.");
+    return result;
   }
 
   function post(
@@ -108,29 +152,12 @@ export function createDeviceFlow(clientId: string, request: GitHubFetch) {
         grant.nextPoll = Date.now() + grant.interval;
         return "pending";
       }
-      const accessToken = result.access_token;
-      if (
-        result.error ||
-        !isAccessToken(accessToken) ||
-        result.token_type !== "bearer" ||
-        result.scope !== ""
-      ) {
-        throw new Error("Invalid GitHub authorization.");
-      }
-      if (
-        result.expires_in !== undefined &&
-        !positiveSeconds(result.expires_in)
-      )
-        throw new Error("Invalid GitHub token expiration.");
-      const expiresAt =
-        result.expires_in === undefined
-          ? undefined
-          : Date.now() + result.expires_in * 1000;
+      const tokens = readTokens(result);
       const { login } = await json(
         "https://api.github.com/user",
         {
           headers: {
-            Authorization: `Bearer ${accessToken}`,
+            Authorization: `Bearer ${tokens.accessToken}`,
             "User-Agent": "loadout",
             Accept: "application/vnd.github+json",
           },
@@ -138,7 +165,22 @@ export function createDeviceFlow(clientId: string, request: GitHubFetch) {
         signal
       );
       if (!isLogin(login)) throw new Error("Invalid GitHub account.");
-      return { accessToken, login, expiresAt };
+      return { ...tokens, login };
+    },
+
+    async refresh(token: string, signal: AbortSignal) {
+      const result = await post(
+        "oauth/access_token",
+        {
+          grant_type: "refresh_token",
+          refresh_token: token,
+        },
+        signal
+      );
+      if (result.error === "bad_refresh_token") return undefined;
+      const tokens = readTokens(result);
+      if (!tokens.refresh) throw new Error("Missing GitHub renewal.");
+      return tokens;
     },
   };
 }

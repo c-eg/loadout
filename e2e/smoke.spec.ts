@@ -8,7 +8,6 @@ import {
 } from "@playwright/test";
 import { runHidden } from "../scripts/hidden-process";
 import pkg from "../package.json" with { type: "json" };
-import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
 import {
   startFakeGitHub,
@@ -64,6 +63,7 @@ import {
   seedEarlierProfile,
   seedMixedDrift,
   seedUnmanagedNotes,
+  signInWithFixture,
 } from "./profiles";
 
 let sandbox: Awaited<ReturnType<typeof createElectronSandbox>>;
@@ -92,6 +92,14 @@ async function launchLoadout(
   preloads: string[] = []
 ): Promise<ElectronApplication> {
   return sandbox.launch({ env, switches, preloads });
+}
+
+function launchPackagedProfile(env: Record<string, string>) {
+  return launchLoadout(
+    env,
+    [],
+    ["-r", join(import.meta.dirname, "packaged-profile.cjs")]
+  );
 }
 
 function signInEnvironment() {
@@ -196,8 +204,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await installSkill(devWindow, "acme/pdf-tools", "pdf-tools");
   await development.close();
 
-  const preload = ["-r", join(import.meta.dirname, "packaged-profile.cjs")];
-  const packaged = await launchLoadout(env, [], preload);
+  const packaged = await launchPackagedProfile(env);
   const window = await expectFreshProfile(
     packaged,
     join(sandbox.root, "Loadout Desktop")
@@ -212,11 +219,10 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await expect(window.getByRole("radio", { name: "System" })).toBeEnabled();
   await packaged.close();
 
-  const reopened = await launchLoadout(
-    { ...env, LOADOUT_REAL_TARGETS: "1" },
-    [],
-    preload
-  );
+  const reopened = await launchPackagedProfile({
+    ...env,
+    LOADOUT_REAL_TARGETS: "1",
+  });
   const restarted = await reopened.firstWindow();
   await openSettings(restarted);
   await expect(restarted.getByRole("radio", { name: "Light" })).toBeChecked();
@@ -257,46 +263,47 @@ test("protects a GitHub sign-in with Windows safeStorage across restarts and cle
     process.platform !== "win32",
     "Exercises DPAPI without unlocking a desktop keychain."
   );
-  const env = signInEnvironment();
-  const app = await launchLoadout(env);
-  await app.evaluate((_electron, clientId) => {
+  const app = await launchPackagedProfile(signInEnvironment());
+  await signInWithFixture(app);
+  const path = join(sandbox.root, "Loadout Desktop", "github.enc");
+  const encrypted = await readFile(path);
+  expect(encrypted.includes("ghu_windowsfixture")).toBe(false);
+  expect(encrypted.includes("ghr_windowsfixture")).toBe(false);
+  await app.close();
+  const restarted = await launchPackagedProfile(signInEnvironment());
+  await restarted.evaluate(() => {
+    const tomorrow = Date.now() + 86400000;
+    Date.now = () => tomorrow;
     globalThis.fetch = async (url, init) => {
       if (
-        url === "https://github.com/login/device/code" &&
-        init?.body === `client_id=${clientId}`
+        url === "https://github.com/login/oauth/access_token" &&
+        new URLSearchParams(String(init?.body)).get("refresh_token") ===
+          "ghr_windowsfixture"
       ) {
         return Response.json({
-          device_code: "a".repeat(40),
-          user_code: "WDJB-MJHT",
-          verification_uri: "https://github.com/login/device",
-          interval: 1,
-          expires_in: 900,
-        });
-      }
-      if (url === "https://github.com/login/oauth/access_token") {
-        return Response.json({
-          access_token: "ghu_windowsfixture",
+          access_token: "ghu_renewed",
           token_type: "bearer",
           scope: "",
           expires_in: 28800,
+          refresh_token: "ghr_renewed",
+          refresh_token_expires_in: 15897600,
         });
       }
-      if (url === "https://api.github.com/user")
-        return Response.json({ login: "octocat" });
+      if (
+        url === "https://api.github.com/repos/acme/missing" &&
+        new Headers(init?.headers).get("authorization") === "Bearer ghu_renewed"
+      )
+        return new Response(null, { status: 404 });
       throw new Error("Unexpected request");
     };
-  }, gitHubAppClientId);
-  const window = await app.firstWindow();
-  await openSettings(window);
-  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
-  await expect(window.getByText("WDJB-MJHT")).toBeVisible();
-  await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();
-  const path = join(userDataDir, "github.enc");
-  expect((await readFile(path)).includes("ghu_windowsfixture")).toBe(false);
-  await app.close();
-  const reopened = await (await launchLoadout(env)).firstWindow();
+  });
+  const reopened = await restarted.firstWindow();
   await openSettings(reopened);
   await expect(reopened.getByText(/Signed in as @octocat/)).toBeVisible();
+  await expect(
+    reopened.evaluate(() => window.loadout.previewSource("acme/missing"))
+  ).rejects.toThrow(/GitHub couldn't find/);
+  expect(await readFile(path)).not.toEqual(encrypted);
   await reopened.getByRole("button", { name: "Sign out" }).click();
   await expect(
     reopened.getByRole("button", { name: "Sign in with GitHub" })
