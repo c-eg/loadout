@@ -326,7 +326,7 @@ export async function installSkills(
     await page.getByRole("checkbox", { name, exact: true }).check();
   }
   await page
-    .getByRole("button", { name: /^(Install \d+ Skills|Add to Library)$/ })
+    .getByRole("button", { name: /^(Install \d+ Skills?|Add to Library)$/ })
     .click();
   for (const name of names) await libraryRow(page, name).waitFor();
 }
@@ -343,7 +343,7 @@ export async function installSkill(
   await findSkills(page, repository);
   await page.getByRole("region", { name: skillName }).waitFor();
   await page
-    .getByRole("button", { name: /^(Install Skill|Add to Library)$/ })
+    .getByRole("button", { name: /^(Install 1 Skill|Add to Library)$/ })
     .click();
   const row = libraryRow(page, skillName);
   await row.waitFor();

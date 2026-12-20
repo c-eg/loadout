@@ -264,7 +264,7 @@ test("Install into keeps its heading inside the panel and Target actions in view
       await checkLayout("OpenAI Codex");
       await page.emulateMedia({ forcedColors: "active" });
       await panel
-        .getByRole("button", { name: "Install Skill" })
+        .getByRole("button", { name: "Install 1 Skill" })
         .press("Shift+Tab");
       const codex = panel.getByRole("checkbox", { name: "OpenAI Codex" });
       await expectFocusRing(codex);
@@ -279,8 +279,8 @@ test("Install into keeps its heading inside the panel and Target actions in view
         name: "Select all Targets",
       });
       const clearAll = panel.getByRole("button", { name: "Clear all Targets" });
-      await expect(selectAll).toBeVisible();
-      await expect(clearAll).toBeVisible();
+      await expect(selectAll).toBeHidden();
+      await clearAll.press("Space");
       await selectAll.press("Enter");
       await expectFocusRing(clearAll);
       await clearAll.press("Space");
@@ -882,7 +882,11 @@ test("reduced motion stops switch and Add Skill disclosure transitions", async (
     const files = page.locator("summary").first();
     await expect(files.locator("svg")).toHaveCSS("transition-duration", "0s");
     await expectTargetSize(files);
-    await page.getByRole("checkbox").first().press("Tab");
+    await page
+      .getByRole("checkbox", { name: "Select all Skills" })
+      .press("Tab");
+    await expectFocusRing(page.getByRole("checkbox", { name: "pdf-tools" }));
+    await page.keyboard.press("Tab");
     await expectFocusRing(files);
     await files.press("Enter");
     await expect(page.getByRole("list", { name: "Files" })).toHaveText(

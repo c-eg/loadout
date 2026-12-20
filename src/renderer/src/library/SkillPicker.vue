@@ -20,6 +20,8 @@ type SkillChoiceEntry =
 const props = defineProps<{
   preview: SourcePreview;
   disabled: boolean;
+  selectedCount: number;
+  libraryOnly: Set<string>;
 }>();
 
 const folderChoices = defineModel<Map<string, string | null>>({
@@ -62,21 +64,25 @@ const checkboxSkills = computed(() =>
     })
     .filter(isNewToLibrary)
 );
-const allChecked = computed(() =>
-  checkboxSkills.value.every((skill) =>
-    isSkillSelected(skill, folderChoices.value)
-  )
-);
 
+const checkedCount = computed(
+  () =>
+    checkboxSkills.value.filter((skill) =>
+      isSkillSelected(skill, folderChoices.value)
+    ).length
+);
+const allChecked = computed(
+  () =>
+    checkedCount.value > 0 && checkedCount.value === checkboxSkills.value.length
+);
 function selectAll() {
-  if (props.disabled || allChecked.value) return;
+  if (props.disabled) return;
   const choices = new Map(folderChoices.value);
   for (const skill of checkboxSkills.value) {
-    choices.set(skill.name, skill.source.path);
+    choices.set(skill.name, allChecked.value ? null : skill.source.path);
   }
   folderChoices.value = choices;
 }
-
 function choose(name: string, path: string | null) {
   if (props.disabled) return;
   folderChoices.value = new Map(folderChoices.value).set(name, path);
@@ -97,6 +103,18 @@ function selectFolder(skill: SkillPreview, event: Event) {
     :aria-disabled="disabled || undefined"
   >
     <div class="skill-checklist-header">
+      <label v-if="entries.length > 1">
+        <input
+          type="checkbox"
+          aria-label="Select all Skills"
+          :disabled="!checkboxSkills.length"
+          :checked="allChecked"
+          :indeterminate="checkedCount > 0 && !allChecked"
+          :aria-disabled="disabled || undefined"
+          @click="disabled && $event.preventDefault()"
+          @change="selectAll"
+        />
+      </label>
       <h2 :id="checklistHeadingId">
         <template v-if="preview.path">
           Skills in the <code>{{ preview.path }}</code> folder of
@@ -104,15 +122,9 @@ function selectFolder(skill: SkillPreview, event: Event) {
         </template>
         <template v-else>Skills in {{ preview.repository }}</template>
       </h2>
-      <button
-        v-if="checkboxSkills.length > 1"
-        type="button"
-        class="secondary-button"
-        :aria-disabled="disabled || allChecked || undefined"
-        @click="selectAll"
+      <span v-if="entries.length > 1"
+        >{{ selectedCount }} of {{ entries.length }} selected</span
       >
-        Select all
-      </button>
     </div>
     <ul class="skill-choices">
       <template
@@ -139,11 +151,19 @@ function selectFolder(skill: SkillPreview, event: Event) {
             />
             <span class="skill-name">{{ entry.skill.name }}</span>
           </label>
+          <span
+            class="library-only-mark"
+            v-if="libraryOnly.has(entry.skill.name)"
+            >Library only</span
+          >
           <SkillChoiceDetails :skill="entry.skill" show-folder />
         </li>
         <li v-else class="skill-choice skill-group" :aria-label="entry.name">
           <div class="skill-group-header">
             <span class="skill-name">{{ entry.name }}</span>
+            <span class="library-only-mark" v-if="libraryOnly.has(entry.name)"
+              >Library only</span
+            >
             <span
               v-if="entry.competing"
               :id="groupPrefix + index"

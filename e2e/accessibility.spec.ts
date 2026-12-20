@@ -566,13 +566,19 @@ for (const theme of ["light", "dark"] as const) {
         page.getByRole("textbox", { name: "GitHub repository" }),
         "acme/notes"
       );
-      await scanConfirmation(
-        page.getByRole("button", { name: "Install Skill" }),
-        "Claude Code already has an Unmanaged Skill named notes",
-        { initialFocus: "Skip that Target" }
-      );
+
+      const replace = page.getByRole("checkbox", {
+        name: "Replace notes in Claude Code",
+      });
+      await expect(replace).not.toBeChecked();
+      await scan(page, "Keep an existing Skill");
+      await replace.check();
       await expect(
-        page.getByRole("checkbox", { name: "Claude Code" })
+        page.getByRole("button", { name: "Install and replace 1 skill" })
+      ).toBeVisible();
+      await scan(page, "Replace a single folder");
+      await expect(
+        page.getByRole("checkbox", { name: "Claude Code", exact: true })
       ).toBeChecked();
       await page.getByRole("button", { name: "Cancel" }).click();
 
@@ -731,7 +737,9 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Single Skill preview with no enabled Targets");
 
         await submitRepository(input, "acme/collection");
-        const selectAll = page.getByRole("button", { name: "Select all" });
+        const selectAll = page.getByRole("checkbox", {
+          name: "Select all Skills",
+        });
         await expect(selectAll).toBeVisible();
         const folders = page.getByRole("radiogroup", { name: "pdf-tools" });
         await expect(folders).toHaveAccessibleDescription(
@@ -758,9 +766,9 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Selected folder with expanded files");
         const skip = folders.getByRole("radio", { name: "Skip pdf-tools" });
         await skip.check();
-        await selectAll.press("Enter");
+        await selectAll.press("Space");
         await expect(selectAll).toBeFocused();
-        await expect(selectAll).toBeDisabled();
+        await expect(selectAll).toBeChecked();
         await expect(skip).toBeChecked();
         await expect(
           page.getByRole("checkbox", { name: "slides" })
@@ -791,6 +799,33 @@ for (const theme of ["light", "dark"] as const) {
           targets.getByRole("button", { name: "Select all Targets" })
         ).toBeFocused();
         await scan(page, "All installation Targets cleared");
+        for (const tool of [".claude", ".agents"])
+          await seedUnmanagedNotes(join(homeDir, tool, "skills"));
+        await targets
+          .getByRole("button", { name: "Select all Targets" })
+          .click();
+        const review = page.getByRole("button", { name: "Review folders" });
+        await expect(review).toBeVisible();
+        await scan(page, "Existing folders kept by default");
+        await review.press("Enter");
+        const dialog = page.getByRole("dialog");
+        await expect(
+          dialog.getByText("All existing folders will be kept.")
+        ).toBeVisible();
+        await scan(page, "Choose folders");
+        await dialog
+          .getByRole("checkbox", { name: "notes, replace in Claude Code" })
+          .press("Space");
+        await expect(
+          dialog.getByText("1 selected", { exact: true })
+        ).toBeVisible();
+        await scan(page, "Mixed replacement choices");
+        await dialog.getByRole("button", { name: "Done" }).press("Enter");
+        await expect(review).toBeFocused();
+        await expect(
+          page.getByRole("button", { name: "Install and replace 1 skill" })
+        ).toBeVisible();
+        await scan(page, "Mixed replacement warning");
       }
     );
   });

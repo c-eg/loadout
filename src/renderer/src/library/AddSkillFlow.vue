@@ -11,16 +11,15 @@ import {
 } from "vue";
 import type {
   BuiltInTargetId,
-  InstallSkillRequest,
   MissingPublicRepository,
   SkillPreview,
   SourcePreview,
   Target,
-  UnmanagedCollision,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useAnnouncement } from "../announcements";
-import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
+import FolderReview from "./FolderReview.vue";
+import TargetIcon from "../icons/TargetIcon.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
@@ -34,16 +33,7 @@ import {
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
 import { isNewToLibrary, isSkillSelected } from "./skill-source";
-import UnmanagedCollisionDialog from "./UnmanagedCollisionDialog.vue";
-
-interface Installation {
-  skills: SkillPreview[];
-  targetIds: BuiltInTargetId[];
-}
-
-interface CollisionChoice extends UnmanagedCollision {
-  overwrite: boolean;
-}
+import { useInstallPlan, impact } from "./install-plan";
 
 type LookupProblem =
   MissingPublicRepository | { kind: "source" | "targets"; message: string };
@@ -58,18 +48,10 @@ type AddSkillState =
   | { step: "entering-source"; problem?: LookupProblem }
   | { step: "fetching" }
   | {
-      step: "previewing";
+      step: "previewing" | "reviewing";
       preview: SourcePreview;
       enabledTargets: Target[];
       problem?: string;
-    }
-  | {
-      step: "choosing";
-      preview: SourcePreview;
-      enabledTargets: Target[];
-      installation: Installation;
-      collisions: [UnmanagedCollision, ...UnmanagedCollision[]];
-      choices: CollisionChoice[];
     }
   | {
       step: "installing";
@@ -104,10 +86,11 @@ const problemId = useId();
 const destinationId = useId();
 const libraryOnlyId = useId();
 const summaryId = useId();
+const warningId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 const findButton = useTemplateRef("findButton");
-const targetActions = useTemplateRef("targetActions");
+
 const targetChoice = useTemplateRef("targetChoice");
 const installButton = useTemplateRef("installButton");
 const flow = useTemplateRef("flow");
@@ -137,7 +120,9 @@ function onlySkillIn(preview: SourcePreview): SkillPreview | undefined {
     : undefined;
 }
 
+const newlyInstalled = shallowRef(new Set<string>());
 function reservation(name: string, preview: SourcePreview) {
+  if (newlyInstalled.value.has(name)) return "Already in your Library.";
   const job = reserved.get(name);
   if (job && job === review && job.batch.preview === preview) return;
   if (job === null) return "Already in your Library.";
@@ -165,6 +150,9 @@ const shownPreview = computed<SourcePreview | undefined>(() => {
     }),
   };
 });
+const distinctSkillCount = computed(
+  () => new Set(shownPreview.value?.skills.map((skill) => skill.name)).size
+);
 const onlySkill = computed(
   () => shownPreview.value && onlySkillIn(shownPreview.value)
 );
@@ -176,20 +164,28 @@ const chosenSkills = computed(() =>
     isSkillSelected(skill, folderChoices.value)
   )
 );
+
+const {
+  folders,
+  approved,
+  requests,
+  checking,
+  checkError,
+  checkFolders,
+  refreshFolders,
+  planUnchanged,
+  withoutPlacement,
+  replaceCount,
+} = useInstallPlan(chosenSkills, selectedTargetIds);
 const busy = computed(
-  () =>
-    state.value.step === "fetching" ||
-    state.value.step === "choosing" ||
-    state.value.step === "installing"
+  () => state.value.step === "fetching" || state.value.step === "installing"
 );
-useDialogFocusRestoration(() => {
-  const { step } = state.value;
-  if (step === "installing") return "working";
-  return step === "choosing" ? "choosing" : "idle";
-});
 const problem = computed(() => {
   if (state.value.step === "entering-source") return state.value.problem;
-  if (state.value.step === "previewing" && state.value.problem)
+  if (
+    (state.value.step === "previewing" || state.value.step === "reviewing") &&
+    state.value.problem
+  )
     return { kind: "install" as const, message: state.value.problem };
   return undefined;
 });
@@ -221,21 +217,88 @@ watch(
   }
 );
 
+function countLabel(count: number, noun: string) {
+  return count + " " + noun + (count === 1 ? "" : "s");
+}
+
 const installLabel = computed(() => {
-  if (selectedTargetIds.value.length === 0) {
+  if (!chosenSkills.value.length) return "Install";
+  if (checking.value) return "Checking folders…";
+  if (replaceCount.value)
+    return `Install and replace ${countLabel(replaceCount.value, "skill")}`;
+  if (withoutPlacement.value.size === chosenSkills.value.length)
     return "Add to Library";
-  }
-  const count = chosenSkills.value.length;
-  return count > 1 ? `Install ${count} Skills` : "Install Skill";
+  return `Install ${skillCount.value}`;
 });
-const skillCount = computed(() => {
-  const skills = chosenSkills.value.length;
-  return `${skills} ${skills === 1 ? "Skill" : "Skills"}`;
-});
+const skillCount = computed(() =>
+  countLabel(chosenSkills.value.length, "Skill")
+);
 const selectionSummary = computed(() => {
   const targets = selectedTargetIds.value.length;
-  return `${skillCount.value} selected · ${targets} ${targets === 1 ? "Target" : "Targets"}`;
+  return `${skillCount.value} selected · ${countLabel(targets, "Target")}`;
 });
+
+const reviewing = computed(() => state.value.step === "reviewing");
+function openReview() {
+  if (state.value.step === "previewing" && !checking.value)
+    state.value = { ...state.value, step: "reviewing" };
+}
+function closeReview(draft?: Set<string>) {
+  if (state.value.step !== "reviewing") return;
+  if (draft) approved.value = draft;
+  state.value = { ...state.value, step: "previewing" };
+}
+function retryCheck() {
+  installButton.value?.focus({ preventScroll: true });
+  void checkFolders();
+}
+watch(folders, () => {
+  closeReview();
+  void handOffLostFocus(flow.value, () => {
+    if (visible) installButton.value?.focus();
+  });
+});
+const replacementLabel = computed(() => {
+  const [first] = folders.value;
+  if (first && folders.value.length === 1)
+    return "Replace " + first.skillName + " in " + first.target.name;
+  const count = approved.value.size;
+  return (
+    "Replace " +
+    (count && count < folders.value.length ? count + " of " : "all ") +
+    folders.value.length +
+    " existing folders"
+  );
+});
+function toggleReplacement() {
+  if (!busy.value)
+    approved.value = approved.value.size
+      ? new Set()
+      : new Set(folders.value.map((f) => f.key));
+}
+// With no tools selected the whole batch is Library only. Mark individual
+// Skills only when the selected tools already have their own copies.
+const markedSkills = computed(() =>
+  selectedTargetIds.value.length ? withoutPlacement.value : new Set<string>()
+);
+const warning = computed(() =>
+  replaceCount.value ? impact(approved.value.size) : undefined
+);
+const announceImpact = useAnnouncement();
+// Ignore transient states while checking a changed selection.
+const settledCount = computed<number>((previous) =>
+  checking.value || checkError.value ? (previous ?? 0) : approved.value.size
+);
+watch([settledCount, reviewing], ([count], [previous, wasReviewing]) => {
+  // The dialog has already announced the draft that Done applies.
+  if (wasReviewing || count === previous) return;
+  announceImpact(
+    visible && folders.value.length && !reviewing.value
+      ? impact(count)
+      : undefined
+  );
+});
+
 const installMessage = computed(() =>
   state.value.step === "installing" ? "Preparing installation…" : undefined
 );
@@ -262,11 +325,13 @@ async function findSkill() {
     return;
   }
   const trigger = document.activeElement;
+  newlyInstalled.value = new Set();
   state.value = { step: "fetching" };
   announcePreview(fetching);
   // These Targets start ticked. Any changed while the Skill is being found
   // are caught up with once the preview shows.
   targetRefresh.clearPending();
+  restoringBatch = false;
   retryTargetsOnReturn = false;
   try {
     const [preview, targets] = await Promise.all([
@@ -289,18 +354,16 @@ async function findSkill() {
       skill && isNewToLibrary(skill) ? [[skill.name, skill.source.path]] : []
     );
     state.value = { step: "previewing", preview, enabledTargets };
-    const count = new Set(preview.skills.map(({ name }) => name)).size;
-    const folders = preview.skills.length;
+    const count = distinctSkillCount.value;
+    const folderCount = preview.skills.length;
     const rejected = preview.rejectedFolders.length;
-    const libraryOnly =
+    const noTargets =
       !enabledTargets.length && installableSkills.value.length > 0;
     announcePreview(
-      `Found ${count} ${count === 1 ? "Skill" : "Skills"}` +
-        (folders > count ? ` in ${folders} folders.` : ".") +
-        (rejected
-          ? ` ${rejected} ${rejected === 1 ? "folder" : "folders"} rejected.`
-          : "") +
-        (libraryOnly ? " Library only." : "")
+      `Found ${countLabel(count, "Skill")}` +
+        (folderCount > count ? ` in ${folderCount} folders.` : ".") +
+        (rejected ? ` ${countLabel(rejected, "folder")} rejected.` : "") +
+        (noTargets ? " Library only." : "")
     );
     await nextTick();
     if (
@@ -309,7 +372,8 @@ async function findSkill() {
       document.activeElement === trigger
     ) {
       focusScreenHeading(
-        flow.value?.querySelector<HTMLElement>("h2, h3") ?? null
+        flow.value?.querySelector<HTMLElement>("h2, h3") ?? null,
+        { preventScroll: true }
       );
     }
   } catch (error) {
@@ -335,9 +399,6 @@ async function findSkill() {
 function setSelectedTargets(targets: Target[]) {
   if (busy.value) return;
   selectedTargetIds.value = targets.map((target) => target.id);
-  void handOffLostFocus(targetActions.value, () => {
-    targetActions.value?.querySelector("button")?.focus();
-  });
 }
 
 function selectTarget(id: BuiltInTargetId, event: Event) {
@@ -354,6 +415,8 @@ function selectTarget(id: BuiltInTargetId, event: Event) {
 // The Target change can succeed while the preview's read fails or is still
 // in flight. Queue a retry on return without re-running the Source lookup.
 let retryTargetsOnReturn = false;
+// Restoring a failed batch already starts a fresh check on mount.
+let restoringBatch = !!review;
 watch(
   () => visible,
   (shown) => {
@@ -361,20 +424,35 @@ watch(
   }
 );
 
+function refreshSelection(targets: Target[], selected: BuiltInTargetId[]) {
+  const enabledTargets = targets.filter((target) => target.enabled);
+  const remaining = selected.filter((id) =>
+    enabledTargets.some((target) => target.id === id)
+  );
+  return { enabledTargets, remaining };
+}
+
 // Only drop disabled Targets. A new Target is offered unticked, and a
 // selection made while the read was in flight still counts.
 const targetRefresh = useBackgroundRefresh(
   () => (state.value.step === "previewing" ? state.value : undefined),
   () => {
     retryTargetsOnReturn = true;
-    return bridge.listTargets();
+    const rescan = !restoringBatch;
+    restoringBatch = false;
+    return bridge.listTargets().then((targets) => ({ targets, rescan }));
   },
-  (shown, targets) => {
+  (shown, { targets, rescan }) => {
     retryTargetsOnReturn = false;
-    const enabledTargets = targets.filter((target) => target.enabled);
-    selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
-      enabledTargets.some((target) => target.id === id)
+    const { enabledTargets, remaining } = refreshSelection(
+      targets,
+      selectedTargetIds.value
     );
+    // Selection changes start their own check. Otherwise a folder may
+    // still have appeared or disappeared while the window was away.
+    if (remaining.length !== selectedTargetIds.value.length)
+      selectedTargetIds.value = remaining;
+    else if (rescan && remaining.length) void refreshFolders();
     state.value = { ...shown, enabledTargets };
     void handOffLostFocus(flow.value, () => {
       if (!visible) return;
@@ -389,140 +467,83 @@ const targetRefresh = useBackgroundRefresh(
 function focusHeading() {
   if (state.value.step === "entering-source" && sourceInput.value.trim())
     return repositoryInput.value?.focus();
-  if (state.value.step !== "choosing") focusScreenHeading(heading.value);
+  focusScreenHeading(heading.value);
 }
 defineExpose({ refreshTargets: targetRefresh.request, focusHeading });
 
-function showInstallProblem(
-  preview: SourcePreview,
-  enabledTargets: Target[],
-  { skills }: Installation,
-  error: unknown
-) {
-  state.value = {
-    step: "previewing",
-    preview,
-    enabledTargets,
-    problem: installFailure(skills, error),
-  };
-}
-
-function requestsFor(
-  { skills, targetIds }: Installation,
-  choices: CollisionChoice[]
-): InstallSkillRequest[] {
-  return skills.map(({ name, source }) => {
-    const choicesForSkill = choices.filter(
-      (choice) => choice.skillName === name
-    );
-    const skippedTargetIds = choicesForSkill
-      .filter((choice) => !choice.overwrite)
-      .map((choice) => choice.target.id);
-    return {
-      source,
-      targetIds: targetIds.filter(
-        (targetId) => !skippedTargetIds.includes(targetId)
-      ),
-      overwriteUnmanagedSkillIn: choicesForSkill
-        .filter((choice) => choice.overwrite)
-        .map((choice) => choice.target.id),
-    };
-  });
-}
-
-function installChosen(
-  preview: SourcePreview,
-  enabledTargets: Target[],
-  installation: Installation,
-  choices: CollisionChoice[]
-) {
-  emit("install", {
-    preview,
-    enabledTargets,
-    skills: installation.skills,
-    requests: requestsFor(installation, choices),
-    sourceInput: sourceInput.value,
-    folderChoices: folderChoices.value,
-    targetIds: installation.targetIds,
-  });
-}
-
 async function install() {
-  if (state.value.step !== "previewing" || chosenSkills.value.length === 0) {
+  if (
+    state.value.step !== "previewing" ||
+    !chosenSkills.value.length ||
+    checking.value ||
+    checkError.value
+  )
     return;
-  }
   const { preview, enabledTargets } = state.value;
-  const installation: Installation = {
-    skills: chosenSkills.value,
-    targetIds: [...selectedTargetIds.value],
-  };
-  const duplicates = preview.skills.filter(
-    (skill) =>
-      isSkillSelected(skill, folderChoices.value) &&
-      reservation(skill.name, preview)
-  );
-  if (duplicates.length) {
-    state.value = {
-      ...state.value,
-      problem:
-        "Check these Skills in your Library before trying again: " +
-        duplicates.map((skill) => skill.name).join(", "),
-    };
-    return;
-  }
-  state.value = {
-    step: "installing",
-    preview,
-    enabledTargets,
-  };
-  let collisions: UnmanagedCollision[];
+  const skills = chosenSkills.value;
+  const targetIds = [...selectedTargetIds.value];
+  state.value = { step: "installing", preview, enabledTargets };
   try {
-    collisions = await bridge.findUnmanagedCollisions(
-      installation.skills.map((skill) => skill.name),
-      installation.targetIds
+    const [targets, installed] = await Promise.all([
+      bridge.listTargets(),
+      bridge.listLibrarySkills(),
+    ]);
+    const { enabledTargets: enabled, remaining } = refreshSelection(
+      targets,
+      targetIds
     );
-  } catch (error) {
-    showInstallProblem(preview, enabledTargets, installation, error);
-    return;
-  }
-  const [firstCollision, ...otherCollisions] = collisions;
-  if (firstCollision) {
-    state.value = {
-      step: "choosing",
+    newlyInstalled.value = new Set(installed.map((s) => s.name));
+    void handOffLostFocus(flow.value, () => {
+      if (visible)
+        focusScreenHeading(
+          flow.value?.querySelector<HTMLElement>("h2, h3") ?? heading.value
+        );
+    });
+    const eligible = skills.filter(
+      (skill) => !reservation(skill.name, preview)
+    );
+    if (eligible.length !== skills.length) {
+      const choices = new Map(folderChoices.value);
+      for (const skill of skills)
+        if (!eligible.includes(skill)) choices.delete(skill.name);
+      folderChoices.value = choices;
+    }
+    const changed =
+      remaining.length !== targetIds.length ||
+      eligible.length !== skills.length;
+    if (
+      changed ||
+      !(await planUnchanged()) ||
+      skills.some((skill) => reservation(skill.name, preview))
+    ) {
+      selectedTargetIds.value = remaining;
+      state.value = {
+        step: "previewing",
+        preview,
+        enabledTargets: enabled,
+        problem: checkError.value
+          ? undefined
+          : "The installation has changed. Review the updated plan before installing.",
+      };
+      return;
+    }
+    emit("install", {
       preview,
       enabledTargets,
-      installation,
-      collisions: [firstCollision, ...otherCollisions],
-      choices: [],
-    };
-    return;
-  }
-  installChosen(preview, enabledTargets, installation, []);
-}
-
-function cancelInstallation() {
-  if (state.value.step !== "choosing") return;
-  const { preview, enabledTargets } = state.value;
-  state.value = { step: "previewing", preview, enabledTargets };
-}
-
-function resolveCollision(overwrite: boolean) {
-  if (state.value.step !== "choosing") {
-    return;
-  }
-  const { preview, enabledTargets, installation, collisions, choices } =
-    state.value;
-  const [current, next, ...rest] = collisions;
-  const updatedChoices = [...choices, { ...current, overwrite }];
-  if (next) {
+      skills,
+      requests: requests.value,
+      sourceInput: sourceInput.value,
+      folderChoices: folderChoices.value,
+      targetIds,
+    });
+  } catch (error) {
     state.value = {
-      ...state.value,
-      collisions: [next, ...rest],
-      choices: updatedChoices,
+      step: "previewing",
+      preview,
+      enabledTargets,
+      problem: installFailure(skills, error),
     };
-    return;
   }
-  installChosen(preview, enabledTargets, installation, updatedChoices);
 }
 </script>
 
@@ -530,8 +551,14 @@ function resolveCollision(overwrite: boolean) {
   <div ref="flow" class="add-skill">
     <header class="screen-header">
       <div>
-        <h1 ref="heading">Add Skill</h1>
-        <p class="screen-intro">
+        <h1 ref="heading">
+          {{ distinctSkillCount > 1 ? "Add Skills" : "Add Skill" }}
+        </h1>
+        <p v-if="shownPreview" class="screen-intro">
+          Save Skills to your Library and choose which tools should also get a
+          copy.
+        </p>
+        <p v-else class="screen-intro">
           Paste a GitHub repository link or a folder on its default branch.
           <template v-if="gitHubAccess === 'signed-out' && !signInUnavailable">
             For private repositories, sign in with GitHub in Settings.
@@ -604,11 +631,17 @@ function resolveCollision(overwrite: boolean) {
       {{ fetching }}
     </p>
     <template v-if="shownPreview && 'preview' in state">
-      <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />
+      <SkillPreviewDetails
+        v-if="onlySkill"
+        :preview="onlySkill"
+        :library-only="markedSkills.has(onlySkill.name)"
+      />
       <SkillPicker
         v-else
         v-model="folderChoices"
         :preview="shownPreview"
+        :selected-count="chosenSkills.length"
+        :library-only="markedSkills"
         :disabled="busy"
       />
       <div
@@ -623,28 +656,22 @@ function resolveCollision(overwrite: boolean) {
             <strong :id="destinationId"
               ><OutlineIcon name="targets" />Install into</strong
             >
-            <div
-              v-if="state.enabledTargets.length > 1"
-              ref="targetActions"
-              class="target-actions"
-            >
+            <div class="target-actions">
               <button
-                v-if="selectedTargetIds.length < state.enabledTargets.length"
                 type="button"
-                aria-label="Select all Targets"
+                :aria-label="
+                  selectedTargetIds.length
+                    ? 'Clear all Targets'
+                    : 'Select all Targets'
+                "
                 :aria-disabled="busy || undefined"
-                @click="setSelectedTargets(state.enabledTargets)"
+                @click="
+                  setSelectedTargets(
+                    selectedTargetIds.length ? [] : state.enabledTargets
+                  )
+                "
               >
-                Select all
-              </button>
-              <button
-                v-if="selectedTargetIds.length"
-                type="button"
-                aria-label="Clear all Targets"
-                :aria-disabled="busy || undefined"
-                @click="setSelectedTargets([])"
-              >
-                Clear all
+                {{ selectedTargetIds.length ? "Clear all" : "Select all" }}
               </button>
             </div>
           </div>
@@ -663,7 +690,7 @@ function resolveCollision(overwrite: boolean) {
               <OutlineIcon
                 :name="selectedTargetIds.includes(target.id) ? 'check' : 'add'"
               />
-              {{ target.name }}
+              <TargetIcon :id="target.id" /> {{ target.name }}
             </label>
           </div>
         </template>
@@ -686,6 +713,69 @@ function resolveCollision(overwrite: boolean) {
             Choose Targets
           </button>
         </div>
+
+        <div
+          v-if="state.enabledTargets.length || checkError"
+          class="folder-check"
+        >
+          <div v-if="checkError" role="alert">
+            {{ checkError }}
+            <button class="secondary-button" type="button" @click="retryCheck">
+              Retry
+            </button>
+          </div>
+          <span v-else-if="checking && !folders.length"
+            >Checking for existing folders…</span
+          >
+          <template v-else-if="folders.length">
+            <div>
+              <label>
+                <input
+                  type="checkbox"
+                  :checked="approved.size > 0"
+                  :indeterminate="
+                    approved.size > 0 && approved.size < folders.length
+                  "
+                  :aria-disabled="busy || undefined"
+                  @click="busy && $event.preventDefault()"
+                  @change="toggleReplacement"
+                />
+                {{ replacementLabel }}
+              </label>
+              <p>
+                Unchecked folders keep their files. Library copies replace all
+                files in checked folders, including local additions.
+              </p>
+            </div>
+            <div class="target-actions" v-if="folders.length > 1">
+              <button
+                type="button"
+                :aria-disabled="busy || checking || undefined"
+                @click="openReview"
+              >
+                Review folders
+              </button>
+            </div>
+          </template>
+          <span v-else-if="chosenSkills.length && selectedTargetIds.length"
+            >No matching folders found.</span
+          >
+          <span v-else-if="!selectedTargetIds.length"
+            >No tools selected. Only your Library will change.</span
+          >
+          <span v-else
+            >Existing folders will be kept unless you choose to replace
+            them.</span
+          >
+          <span v-if="markedSkills.size"
+            >{{
+              markedSkills.size === 1
+                ? [...markedSkills][0] + " is"
+                : "Skills marked “Library only” are"
+            }}
+            already in every selected tool.</span
+          >
+        </div>
         <div class="form-actions">
           <div
             v-if="state.step === 'installing'"
@@ -697,7 +787,14 @@ function resolveCollision(overwrite: boolean) {
           </div>
           <template v-else>
             <span :id="summaryId" hidden>{{ selectionSummary }}</span>
-            <div class="install-summary">
+            <div
+              v-if="warning"
+              :id="warningId"
+              class="install-summary replacement-warning"
+            >
+              <OutlineIcon name="warning" />{{ warning }}
+            </div>
+            <div v-else class="install-summary">
               <OutlineIcon name="library" />
               <span v-if="!chosenSkills.length"
                 >Select a Skill above to continue</span
@@ -705,7 +802,8 @@ function resolveCollision(overwrite: boolean) {
               <span v-else>
                 <strong>{{ skillCount }}</strong>
                 {{
-                  selectedTargetIds.length
+                  selectedTargetIds.length &&
+                  markedSkills.size !== chosenSkills.length
                     ? "will also be saved in your Library"
                     : "will be saved in your Library only"
                 }}
@@ -714,15 +812,17 @@ function resolveCollision(overwrite: boolean) {
           </template>
           <button
             type="button"
-            class="primary-button"
+            :class="warning ? 'danger-button' : 'primary-button'"
             ref="installButton"
             :aria-describedby="
               state.enabledTargets.length
-                ? summaryId
+                ? warning
+                  ? summaryId + ' ' + warningId
+                  : summaryId
                 : `${summaryId} ${libraryOnlyId}`
             "
             :disabled="chosenSkills.length === 0"
-            :aria-disabled="busy || undefined"
+            :aria-disabled="busy || checking || !!checkError || undefined"
             @click="install"
           >
             {{ state.step === "installing" ? "Installing…" : installLabel }}
@@ -730,15 +830,12 @@ function resolveCollision(overwrite: boolean) {
         </div>
       </div>
     </template>
-    <UnmanagedCollisionDialog
-      v-if="visible && state.step === 'choosing'"
-      :key="`${state.collisions[0].skillName}:${state.collisions[0].target.id}`"
-      :skill-name="state.collisions[0].skillName"
-      :target-name="state.collisions[0].target.name"
-      installing
-      @cancel="cancelInstallation"
-      @skip="resolveCollision(false)"
-      @overwrite="resolveCollision(true)"
+    <FolderReview
+      v-if="visible && reviewing"
+      :folders="folders"
+      :approved="approved"
+      @apply="closeReview"
+      @cancel="closeReview()"
     />
   </div>
 </template>

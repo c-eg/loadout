@@ -206,11 +206,12 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   });
   const pending = gate();
   const preflight = gate();
+  let submitting = false;
   const engine = sandbox.launchEngine();
   renderLoadout({
     ...engine,
     async findUnmanagedCollisions(names, targets) {
-      await preflight.waiting;
+      if (submitting) await preflight.waiting;
       return engine.findUnmanagedCollisions(names, targets);
     },
     async installSkills(requests) {
@@ -224,19 +225,20 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   await user.click(skill);
   const claude = screen.getByRole("checkbox", { name: "Claude Code" });
   await user.click(claude);
-  const install = button("Install Skill");
+  const install = await screen.findByRole("button", {
+    name: "Install 1 Skill",
+  });
+  submitting = true;
   await user.click(install);
   expectBusy(install);
   expect(install).toHaveFocus();
-  const selectAll = button("Select all");
+  const selectAll = screen.getByRole("checkbox", { name: "Select all Skills" });
   expectBusy(selectAll);
   await user.click(selectAll);
   expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
-  for (const name of ["Clear all Targets", "Select all Targets"]) {
-    const action = button(name);
-    expectBusy(action);
-    await user.click(action);
-  }
+  const action = button("Clear all Targets");
+  expectBusy(action);
+  await user.click(action);
   expect(claude).not.toBeChecked();
   const target = screen.getByRole("checkbox", { name: "Cursor" });
   expect(target).toBeChecked();

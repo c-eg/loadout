@@ -37,3 +37,27 @@ export function useModalDialog(
   onBeforeUnmount(() => dialog.value?.close());
   onUnmounted(() => count.value--);
 }
+
+// Electron can move focus to the document at either end of a native modal.
+// Let Chromium handle travel between controls, including any in the slot.
+export function wrapTab(event: KeyboardEvent) {
+  const dialog = event.currentTarget as HTMLDialogElement;
+  const stops = [...dialog.querySelectorAll<HTMLElement>("*")].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      // Only the selected radio is a Tab stop in the file choices.
+      !element.matches(':disabled, input[type="radio"]:not(:checked)') &&
+      element.checkVisibility?.({ visibilityProperty: true }) !== false
+  );
+  const first = stops[0];
+  const last = stops.at(-1);
+  if (
+    event.target === (event.shiftKey ? first : last) ||
+    (event.shiftKey &&
+      event.target instanceof HTMLElement &&
+      event.target.tabIndex < 0)
+  ) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+}
