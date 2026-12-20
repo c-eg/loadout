@@ -1429,9 +1429,11 @@ describe("Add Skill from a multi-skill Source", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     await user.click(install);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /review the updated plan/i
+      "The installation has changed. No Skills are available to add."
     );
     expect(screen.getByRole("alert")).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Add Skill" })).toBeVisible();
+    expect(screen.queryByText("Review")).toBeNull();
     expect(await filesIn(sandbox.homeDir)).toEqual({});
   });
 
@@ -1846,6 +1848,7 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(
       await screen.findByText("1 existing folder in Cursor")
     ).toBeVisible();
+    expect(checkbox("Replace all in Cursor")).toHaveFocus();
     expect(checkbox("release-notes, replace in Cursor")).toBeChecked();
     expect(
       screen.getByRole("button", { name: "Install and replace 1 folder" })
@@ -2376,11 +2379,17 @@ describe("Add Skill when the Library already has a Skill with that name", () => 
     expect(
       within(preview).getByText("Already in your Library")
     ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Add Skill" })).toHaveFocus();
+    expect(screen.queryByText("Select")).toBeNull();
+    expect(screen.queryByText("Review")).toBeNull();
+    expect(screen.queryByText(/Choose which AI tools get a copy/)).toBeNull();
     expect(
       screen.queryByRole("button", {
         name: /Review installation|Review folders|Install|Add to Library/,
       })
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
   });
 
   it("blocks a same-named Skill from a different Source and tells the user to remove the existing one first", async () => {

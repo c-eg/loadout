@@ -3116,7 +3116,7 @@ h2 {
   color: var(--accent-contrast);
   border-color: transparent;
 }
-button.install-step:not(:disabled) > span {
+button.install-step > span {
   background: var(--accent-soft);
   border-color: transparent;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef } from "vue";
+import { computed, ref, useTemplateRef, watch } from "vue";
 import type { BuiltInTargetId, Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import TargetIcon from "../icons/TargetIcon.vue";
@@ -26,16 +26,39 @@ const active = computed(
     groups.value.find((group) => group.target.id === current.value) ??
     groups.value[0]
 );
+// Stay on the fallback tool even if a later refresh restores the old one.
+watch(
+  () => active.value?.target.id,
+  (id) => {
+    current.value = id;
+  }
+);
+const review = useTemplateRef("review");
 const tools = useTemplateRef("tools");
 const bulk = useTemplateRef("bulk");
-defineExpose({ bulk });
+
+// Capture the old tool before Vue replaces its controls. Moving to another
+// tool's bulk checkbox would give a repeated Space press a different meaning.
+function focusFallback() {
+  const focused = document.activeElement;
+  if (!review.value?.contains(focused)) return;
+  const fromTool = tools.value?.contains(focused);
+  const previous = active.value?.target.id;
+  return () =>
+    fromTool || previous !== active.value?.target.id
+      ? tools.value?.querySelector<HTMLButtonElement>(
+          'button[aria-pressed="true"]'
+        )
+      : bulk.value;
+}
+defineExpose({ focusFallback });
 
 function choose(id: BuiltInTargetId) {
   current.value = id;
   // The tool list can stay pinned while the user scrolls down a long list.
   const list = tools.value;
   if (!list || getComputedStyle(list).position !== "sticky") return;
-  const container = list.parentElement;
+  const container = review.value;
   const main = container?.closest("main");
   if (
     container &&
@@ -57,7 +80,7 @@ function toggle(rows: ExistingFolder[], clear: boolean) {
 </script>
 
 <template>
-  <div v-if="active" class="folder-review">
+  <div v-if="active" ref="review" class="folder-review">
     <div
       ref="tools"
       class="review-tools"

@@ -323,16 +323,30 @@ useAnnouncement(() =>
     ? impact(approved.value.size)
     : undefined
 );
-watch([folders, checkError], () => {
-  const inReview =
-    reviewing.value &&
-    document.activeElement?.matches('input[type="checkbox"]');
-  if (checkError.value) clearInstallProblem();
+function handOffPlanFocus() {
+  const reviewFallback = folderReview.value?.focusFallback();
+  const fromFooter = installFooter.value?.contains(document.activeElement);
   void handOffLostFocus(flow.value, () => {
     if (!visible) return;
-    if (inReview && folderReview.value?.bulk) folderReview.value.bulk.focus();
-    else (retryButton.value ?? installButton.value)?.focus();
+    if (retryButton.value) return retryButton.value.focus();
+    // Keep Retry and the action interchangeable. If submission removes the
+    // entire footer, proceed() focuses the reason the plan is unavailable.
+    if (fromFooter) return installButton.value?.focus();
+    if (reviewFallback) {
+      const control = reviewFallback();
+      if (control) control.focus();
+      else focusHeading();
+    } else if (targetChoice.value) {
+      targetChoice.value.querySelector("input")?.focus();
+    } else if (installButton.value && !installButton.value.disabled) {
+      installButton.value.focus();
+    } else focusHeading();
   });
+}
+
+watch([folders, checkError], () => {
+  if (checkError.value) clearInstallProblem();
+  handOffPlanFocus();
 });
 
 const installMessage = computed(() =>
@@ -473,14 +487,7 @@ const targetRefresh = useBackgroundRefresh(
     if (dropped) selectedTargetIds.value = remaining;
     if (rescan || dropped) refreshFolders();
     state.value = { ...shown, enabledTargets };
-    void handOffLostFocus(flow.value, () => {
-      if (!visible) return;
-      if (targetChoice.value)
-        targetChoice.value.querySelector("input")?.focus();
-      else if (installButton.value && !installButton.value.disabled)
-        installButton.value.focus();
-      else focusHeading();
-    });
+    handOffPlanFocus();
   }
 );
 function focusHeading() {
@@ -540,8 +547,9 @@ async function proceed(event: MouseEvent) {
         enabledTargets: enabled,
       };
       if (!checkError.value)
-        installError.value =
-          "The installation has changed. Review the updated plan before installing.";
+        installError.value = installableSkills.value.length
+          ? "The installation has changed. Review the updated plan before installing."
+          : "The installation has changed. No Skills are available to add.";
       return;
     }
     emit("install", {
@@ -578,28 +586,62 @@ async function proceed(event: MouseEvent) {
 
 <template>
   <div ref="flow" class="add-skill">
-    <template v-if="!shownPreview">
-      <header class="screen-header">
-        <div>
-          <h1 ref="heading">Add Skill</h1>
-          <p class="screen-intro">
-            Paste a GitHub repository link or a folder on its default branch.
-            <template
-              v-if="gitHubAccess === 'signed-out' && !signInUnavailable"
-            >
-              For private repositories, sign in with GitHub in Settings.
-            </template>
-          </p>
-        </div>
+    <header
+      v-if="!shownPreview || (!reviewing && !installableSkills.length)"
+      class="screen-header"
+    >
+      <div>
+        <h1 ref="heading">Add Skill</h1>
+        <p v-if="!shownPreview" class="screen-intro">
+          Paste a GitHub repository link or a folder on its default branch.
+          <template v-if="gitHubAccess === 'signed-out' && !signInUnavailable">
+            For private repositories, sign in with GitHub in Settings.
+          </template>
+        </p>
+      </div>
+      <button
+        type="button"
+        class="secondary-button"
+        :aria-disabled="busy || undefined"
+        @click="cancel"
+      >
+        Cancel
+      </button>
+    </header>
+    <template v-else>
+      <div class="install-steps">
+        <span v-if="!reviewing" class="install-step" aria-current="step">
+          <span aria-hidden="true">1</span> Select
+        </span>
+        <button
+          v-else
+          type="button"
+          class="install-step"
+          :aria-disabled="busy || undefined"
+          @click="back"
+        >
+          <span aria-hidden="true"><OutlineIcon name="check" /></span>
+          Select
+        </button>
+        <span
+          class="install-step"
+          :aria-current="reviewing ? 'step' : undefined"
+          ><span aria-hidden="true">2</span> Review</span
+        >
         <button
           type="button"
-          class="secondary-button"
           :aria-disabled="busy || undefined"
           @click="cancel"
         >
           Cancel
         </button>
+      </div>
+      <header>
+        <h1 ref="heading">{{ stepCopy.title }}</h1>
+        <p v-if="stepCopy.intro" class="screen-intro">{{ stepCopy.intro }}</p>
       </header>
+    </template>
+    <template v-if="!shownPreview">
       <form class="source-form" @submit.prevent="findSkill">
         <label :for="sourceInputId" class="field-label"
           >GitHub repository</label
@@ -661,39 +703,6 @@ async function proceed(event: MouseEvent) {
       </p>
     </template>
     <template v-else-if="'preview' in state">
-      <div class="install-steps">
-        <button
-          type="button"
-          class="install-step"
-          :aria-current="!reviewing ? 'step' : undefined"
-          :disabled="!reviewing"
-          :aria-disabled="busy || undefined"
-          @click="back"
-        >
-          <span aria-hidden="true"
-            ><OutlineIcon v-if="reviewing" name="check" /><template v-else
-              >1</template
-            ></span
-          >
-          Select
-        </button>
-        <span
-          class="install-step"
-          :aria-current="reviewing ? 'step' : undefined"
-          ><span aria-hidden="true">2</span> Review</span
-        >
-        <button
-          type="button"
-          :aria-disabled="busy || undefined"
-          @click="cancel"
-        >
-          Cancel
-        </button>
-      </div>
-      <header>
-        <h1 ref="heading">{{ stepCopy.title }}</h1>
-        <p v-if="stepCopy.intro" class="screen-intro">{{ stepCopy.intro }}</p>
-      </header>
       <div
         v-if="installError"
         ref="installProblem"

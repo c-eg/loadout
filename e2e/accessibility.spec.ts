@@ -750,6 +750,26 @@ for (const theme of ["light", "dark"] as const) {
         await expect(page.getByRole("alert")).toContainText("acme/missing");
         await scan(page, "Source error");
 
+        github!.publish("acme/rejected", {
+          files: {
+            "notes/SKILL.md": skillMarkdown("name: notes"),
+            "slides/SKILL.md": skillMarkdown("name: slides"),
+          },
+        });
+        await submitRepository(input, "acme/rejected");
+        await expect(
+          page.getByRole("region", { name: "Folders Loadout can't install" })
+        ).toContainText("notes");
+        await expect(
+          page.getByRole("heading", { name: "Add Skill" })
+        ).toBeFocused();
+        await expect(page.locator('[aria-current="step"]')).toHaveCount(0);
+        await expect(
+          page.getByText(/Choose which AI tools get a copy/)
+        ).toHaveCount(0);
+        await scan(page, "No Skills available to add");
+        await page.getByRole("button", { name: "Cancel" }).click();
+        await add.click();
         await submitRepository(input, "acme/pdf-tools");
         await expect(
           page.getByRole("region", { name: "pdf-tools" })
@@ -761,6 +781,22 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("button", { name: "Choose AI Tools" })
         ).toBeVisible();
         await scan(page, "Library-only Skill preview");
+
+        await page.emulateMedia({ forcedColors: "active" });
+        const step = page.locator('[aria-current="step"]');
+        await expect(step).toContainText("Select");
+        await expect(step).toHaveCSS(
+          "color",
+          await page
+            .getByRole("main")
+            .evaluate((el) => getComputedStyle(el).color)
+        );
+        const badge = step.locator('[aria-hidden="true"]');
+        await expect(badge).not.toHaveCSS(
+          "background-color",
+          await badge.evaluate((el) => getComputedStyle(el).color)
+        );
+        await page.emulateMedia({ forcedColors: "none" });
 
         const review = page.getByRole("button", {
           name: "Review installation",

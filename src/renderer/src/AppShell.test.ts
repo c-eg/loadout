@@ -597,6 +597,67 @@ describe("tab attention dots", () => {
 });
 
 describe("Add Skill while Targets change", () => {
+  it("keeps focus in review when the focused AI tool loses its last match", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const local = { "SKILL.md": "local" };
+    const claudeFolder = await sandbox.seedTargetFolder(
+      "claude-code",
+      "pdf-tools",
+      local
+    );
+    const cursorFolder = await sandbox.seedTargetFolder(
+      "cursor",
+      "pdf-tools",
+      local
+    );
+    const { user } = openLoadout();
+    await findSkill(user, "acme/pdf-tools");
+    await reviewInstallation(user);
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: "pdf-tools, replace in Claude Code",
+      })
+    );
+    const cursor = screen.getByRole("button", { name: /^Cursor/ });
+    await user.click(cursor);
+    expect(cursor).toHaveFocus();
+
+    await removePath(cursorFolder);
+    await fireEvent.focus(window);
+    const claude = await screen.findByRole("button", {
+      name: /^Claude Code/,
+      pressed: true,
+    });
+    expect(claude).toHaveFocus();
+    expect(
+      screen.getByRole("button", { name: "Install and replace 1 folder" })
+    ).toBeVisible();
+
+    const replacement = screen.getByRole("checkbox", {
+      name: "pdf-tools, replace in Claude Code",
+    });
+    replacement.focus();
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", local);
+    await fireEvent.focus(window);
+    const returned = await screen.findByRole("button", { name: /^Cursor/ });
+    expect(returned).toHaveAttribute("aria-pressed", "false");
+    expect(replacement).toHaveFocus();
+    expect(replacement).toBeChecked();
+
+    await removePath(claudeFolder);
+    await fireEvent.focus(window);
+    await vi.waitFor(() => expect(returned).toHaveFocus());
+    expect(
+      screen.getByRole("checkbox", { name: "Replace all in Cursor" })
+    ).not.toBeChecked();
+    await removePath(cursorFolder);
+    await fireEvent.focus(window);
+    expect(
+      await screen.findByRole("heading", { name: "Ready to install" })
+    ).toHaveFocus();
+  });
+
   it("refreshes folders on focus without switching AI tools or extending a previous approval", async () => {
     await sandbox.enableTargets("cursor", "claude-code");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
