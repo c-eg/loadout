@@ -7,7 +7,7 @@ export default {
   appId,
   productName,
   extraMetadata: { productName, desktopName: `${appId}.desktop` },
-  files: ["out/**/*"],
+  files: ["out/**/*", "!out/setup/**/*"],
   // electron-vite renders the Midnight Blue Fold. Builder converts it for each OS.
   icon: "out/main/loadout.png",
   // Leave the main-process inspector available for Playwright.

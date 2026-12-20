@@ -87,11 +87,13 @@ if ($Scenario -eq 'BlockedRepair') {
 
 function Save-Page([string]$Name) {
   if ($Evidence) {
+    # UI Automation can see a new page before its first paint completes.
+    Start-Sleep -Milliseconds 350
     & (Join-Path $PSScriptRoot '../scripts/print-window.ps1') -MatchWindowDpi -Handle $dialog.Current.NativeWindowHandle -Path (Join-Path $Evidence "$Name.png")
   }
 }
 
-if ($Scenario -in 'Delete','Keep') {
+if ($Scenario -in 'Delete','Keep','DeleteRunning') {
   $path = Join-Path (Get-ItemProperty -LiteralPath $key).InstallLocation 'Uninstall Loadout.exe'
   $null = Start-Process -FilePath $path -ArgumentList '/currentuser' -PassThru -WindowStyle Normal
   $option = 'Also delete my Loadout data'
@@ -103,12 +105,21 @@ if ($Scenario -in 'Delete','Keep') {
   Click 'No'
   Start-Sleep -Milliseconds 200
   Assert-Checked $option $false
-  if ($Scenario -eq 'Delete') { Click $option }
+  if ($Scenario -eq 'DeleteRunning') {
+    Click $option
+    Click 'Uninstall'
+    Click 'Yes'
+    $null = Find-Control 'Close Loadout and continue'
+    Click 'Cancel'
+    Assert-Checked $option $false
+  }
+  if ($Scenario -ne 'Keep') { Click $option }
   Click 'Uninstall'
-  if ($Scenario -eq 'Delete') {
+  if ($Scenario -ne 'Keep') {
     $lock = [IO.File]::Open("$env:APPDATA\Loadout Desktop\held.txt", 'Create', 'Write', 'None')
     try {
       Click 'Yes'
+      if ($Scenario -eq 'DeleteRunning') { Click 'Close Loadout and continue' }
       $null = Find-Control 'Open folder'
       $null = Find-Control '*Loadout Desktop*'
     } finally { $lock.Dispose() }
@@ -133,10 +144,20 @@ if ($Scenario -eq 'CheckConflict') {
   Remove-Item -LiteralPath $link
   return
 }
+if ($Scenario -eq 'LockedApp') {
+  $lock = [IO.File]::Open("$default\resources\app.asar", 'Open', 'Read', 'Read')
+  try {
+    $process = Start-Process -FilePath (Join-Path $default 'Uninstall Loadout.exe') -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+    if ($process.ExitCode -eq 0 -or !(Test-Path "$default\Loadout.exe") -or !(Test-Path $key)) {
+      throw 'Failed removal should restore the installation and report failure.'
+    }
+  } finally { $lock.Dispose() }
+  return
+}
 if ($Scenario -eq 'LockedCache') {
   $log = Join-Path $env:TEMP 'Loadout-uninstall.log'
   $length = (Get-Item -LiteralPath $log -ErrorAction SilentlyContinue).Length
-  $lock = [IO.File]::Open("$env:LOCALAPPDATA\loadout-updater\held.txt", 'Create', 'Write', 'None')
+  $lock = [IO.File]::Open("$env:LOCALAPPDATA\loadout-updater\installer.exe", 'Open', 'Write', 'None')
   try {
     $process = Start-Process -FilePath (Join-Path $default 'Uninstall Loadout.exe') -ArgumentList '/S', '--delete-app-data' -WindowStyle Hidden -Wait -PassThru
     if ($process.ExitCode -ne 0 -or (Test-Path $key) -or (Get-Item -LiteralPath $log).Length -le $length) {
@@ -153,6 +174,8 @@ if ($Scenario -eq 'Replace') {
 $action = switch ($Scenario) {
   'Conflict' { 'Reinstall' }
   'Consent' { 'Reinstall' }
+  'Drain' { 'Reinstall' }
+  'Run' { 'Reinstall' }
   'Decline' { 'Downgrade' }
   default { $Scenario }
 }
@@ -164,7 +187,7 @@ try {
   if ($From) { $null = Find-Control "$From $([char]0x2192) $Version" }
   else { $null = Find-Control "Version $Version" }
   Save-Page $Scenario
-  if ($Scenario -eq 'Replace') { return }
+  if ($Scenario -eq 'Replace' -and !$From) { return }
   if ($Scenario -eq 'Repair') {
     $old = (Get-ItemProperty -LiteralPath $key).InstallLocation
     $folder = Find-Control $old
@@ -186,6 +209,7 @@ try {
     }
     Click 'Yes'
   }
+  if ($Scenario -eq 'Drain') { Click 'Close Loadout and continue' }
   if ($Scenario -eq 'Consent') {
     $null = Find-Control 'Close Loadout and continue'
     Click 'Cancel'
@@ -202,22 +226,34 @@ try {
   $null = Find-Control 'Finish'
   Assert-Checked 'Run Loadout' $true
   $choice = 'Create a desktop shortcut'
-  Assert-Checked $choice ($Scenario -in 'Upgrade','Reinstall','Repair')
+  Assert-Checked $choice ($Scenario -in 'Upgrade','Reinstall','Repair','Replace')
   $null = Find-Control 'View release notes'
   Save-Page "finish-$Scenario"
   if ($Scenario -eq 'Conflict') {
     if ((Find-Control $choice).Current.IsEnabled) { throw 'Conflict enabled.' }
     $null = Find-Control '*left it unchanged*'
   }
-  Click 'Run Loadout'
+  if ($Scenario -ne 'Run') { Click 'Run Loadout' }
   if ($Scenario -in 'Install','Reinstall','Downgrade') { Click $choice }
   Click 'Finish'
   if (!$wizard.WaitForExit(15000) -or $wizard.ExitCode -ne 0) { throw 'Wizard did not finish.' }
   $location = (Get-ItemProperty -LiteralPath $key).InstallLocation
   if ((Get-ItemProperty -LiteralPath $entry).DisplayVersion -ne $Version) { throw 'Incorrect version.' }
+  if ($Scenario -eq 'Run') {
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    do {
+      $windows = [AutomationElement]::RootElement.FindAll([TreeScope]::Children, [Condition]::TrueCondition)
+      $opened = @($windows | Where-Object { $_.Current.Name -like '* Loadout' -and
+        (Get-Process -Id $_.Current.ProcessId -ErrorAction Ignore).Path -eq (Join-Path $location 'Loadout.exe') })
+      if ($opened.Count -eq 1) { return }
+      Start-Sleep -Milliseconds 200
+    } until ([DateTime]::UtcNow -ge $deadline)
+    throw 'Expected one Loadout window.'
+  }
+  if (Get-Process Loadout -ErrorAction Ignore) { throw 'Unexpected launch.' }
   if ($Scenario -eq 'Reinstall') {
     if (Test-Path -LiteralPath $link) { throw 'Deselected shortcut remains.' }
-  } elseif ($Scenario -ne 'Conflict') {
+  } elseif ($Scenario -notin 'Conflict','Drain') {
     if ($shell.CreateShortcut($link).TargetPath -ne (Join-Path $location 'Loadout.exe')) {
       throw 'Missing or incorrect desktop shortcut.'
     }

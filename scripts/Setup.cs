@@ -17,38 +17,75 @@ static class Setup {
     [STAThread]
     static int Main(string[] args) {
         try {
-            // NSIS normally relaunches its uninstaller and returns zero before
-            // un.onInit runs. Do the silent shutdown in the registered launcher
-            // so deployment tools can observe a timeout on the original process.
-            if (Same(Path.GetFileName(Application.ExecutablePath), "Uninstall Loadout.exe")) {
-                silent = args.Contains("/S");
-                string folder = Application.StartupPath;
-                if (silent) {
-                    int status = Shutdown(folder);
-                    if (status != 0) return status;
-                }
-                Process.Start(Path.Combine(folder, "Remove.exe"), silent ? "/S" : "");
-                return 0;
-            }
+            if (Same(Path.GetFileName(Application.ExecutablePath), "Uninstall Loadout.exe"))
+                return LaunchRemoval(args);
             silent = args[0] == "0";
             if (!silent) Application.EnableVisualStyles();
             switch (args[1]) {
                 case "validate":
                     int result = Validate(args[2], args[3]);
                     return result == 0 ? Shutdown(args[2]) : result;
-                case "shutdown": return Shutdown(args[2]);
+                case "shutdown":
+                    int status = Shutdown(args[2]);
+                    if (status != 0) ReportRemoval(status);
+                    return status;
+                case "failed": ReportRemoval(1); return 1;
                 case "install": return Install(args[2], args[3], args[4]);
-                case "remove": return ReplaceFiles(args[2], null, null, null);
+                case "remove":
+                    int removal = ReplaceFiles(args[2], null, null, null);
+                    if (removal != 0) ReportRemoval(removal);
+                    return removal;
                 case "shortcut":
                     try { return Shortcut(args[2], args[3]); }
                     catch (Exception) { return 2; }
-                case "cleanup": return Cleanup(args[2]);
+                case "profile": return Cleanup(args[2], false);
+                case "cache": return Cleanup(args[2], true);
+                case "store":
+                    CheckParents(Path.GetDirectoryName(args[3]));
+                    Directory.CreateDirectory(Path.GetDirectoryName(args[3]));
+                    if (!File.Exists(args[3])) File.Copy(args[2], args[3]);
+                    return 0;
                 default: return 1;
             }
         } catch (Exception error) {
+            if (args.Length > 1 && (args[1] == "remove" || args[1] == "shutdown")) ReportRemoval(1);
             if (!silent) MessageBox.Show(error.Message, "Loadout Setup");
             return 1;
         }
+    }
+
+    // NSIS self-copies before un.onInit and returns zero from the original
+    // process. Keep the registered silent launcher alive until the worker
+    // has moved the payload out of service or rolled back a failed removal.
+    const string ResultChannel = "LOADOUT_UNINSTALL_RESULT";
+
+    static int LaunchRemoval(string[] args) {
+        bool replacement = args.Contains("--updated");
+        silent = args.Contains("/S") || replacement;
+        var worker = new ProcessStartInfo(Path.Combine(Application.StartupPath, "Remove.exe")) {
+            UseShellExecute = false, WorkingDirectory = Path.GetTempPath()
+        };
+        if (!silent) {
+            Process.Start(worker);
+            return 0;
+        }
+        string channel = "Loadout-" + Guid.NewGuid();
+        worker.EnvironmentVariables[ResultChannel] = channel;
+        worker.Arguments = replacement ? "/S --updated" : "/S";
+        using (var removed = new EventWaitHandle(false, EventResetMode.ManualReset, channel + 0))
+        using (var failed = new EventWaitHandle(false, EventResetMode.ManualReset, channel + 1))
+        using (var timeout = new EventWaitHandle(false, EventResetMode.ManualReset, channel + TimeoutExit))
+        using (var process = Process.Start(worker)) {
+            int result = WaitHandle.WaitAny(new WaitHandle[] { removed, failed, timeout }, 90000);
+            return result == 0 ? 0 : result == 2 ? TimeoutExit : 1;
+        }
+    }
+
+    static void ReportRemoval(int status) {
+        string channel = Environment.GetEnvironmentVariable(ResultChannel);
+        EventWaitHandle signal;
+        if (channel != null && EventWaitHandle.TryOpenExisting(channel + status, out signal))
+            using (signal) signal.Set();
     }
 
     static bool Same(string a, string b) {
@@ -93,9 +130,11 @@ static class Setup {
             Path.Combine(roaming, "loadout"), Path.Combine(roaming, "Loadout Desktop"),
             Path.Combine(roaming, "Loadout Development") }) {
             if (Same(destination, reserved) || Inside(destination, reserved) || Inside(reserved, destination))
-                throw new IOException("Choose a folder outside Loadout data and installer cache folders.");
+            {
+                if (!silent) MessageBox.Show("Choose a folder outside Loadout data and installer cache folders.", "Loadout Setup");
+                return InvalidFolder;
+            }
         }
-        CheckParents(destination);
         if (old == "" || !Same(old, destination)) {
             if (!Empty(destination) || (old != "" && (Inside(destination, old) || Inside(old, destination)))) {
                 if (!silent) MessageBox.Show("Choose an empty folder outside the existing installation.", "Loadout Setup");
@@ -103,6 +142,7 @@ static class Setup {
             }
         }
         try {
+            CheckParents(destination);
             Directory.CreateDirectory(destination);
             using (new FileStream(Path.Combine(destination, Path.GetRandomFileName()),
                 FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) {}
@@ -177,9 +217,24 @@ static class Setup {
             throw;
         }
         if (old != "") {
-            Directory.Delete(backup, true);
-            foreach (string path in new[] { Path.Combine(old, "locales"), Path.Combine(old, "resources"), old })
-                if (Directory.Exists(path) && Empty(path)) Directory.Delete(path);
+            if (payload == null) ReportRemoval(0);
+            // The launcher just released above may still have its image
+            // mapped. Cleanup cannot invalidate an already committed move.
+            for (int attempt = 0; ; ++attempt) {
+                try {
+                    foreach (string saved in moved.Values)
+                        if (File.Exists(saved) && !IsLink(saved) && (File.GetAttributes(saved) & FileAttributes.ReadOnly) != 0)
+                            File.SetAttributes(saved, FileAttributes.Normal);
+                    if (Directory.Exists(backup)) Directory.Delete(backup, true);
+                    foreach (string path in new[] { Path.Combine(old, "locales"), Path.Combine(old, "resources"), old })
+                        if (Directory.Exists(path) && Empty(path)) Directory.Delete(path);
+                    break;
+                } catch (IOException) { }
+                  catch (UnauthorizedAccessException) { }
+                if (attempt < 10) { Thread.Sleep(100); continue; }
+                if (silent) { LogRemaining(backup); break; }
+                if (!RetryFolder("Old files remain", "Setup finished but could not clear all old files.", backup)) break;
+            }
         }
         return 0;
     }
@@ -196,20 +251,48 @@ static class Setup {
         return Same(link.TargetPath, Path.Combine(folder, "Loadout.exe")) && link.Arguments == "" ? 1 : 2;
     }
 
-    static int Cleanup(string folder) {
+    static void LogRemaining(string folder) {
+        try {
+            File.AppendAllText(Path.Combine(Path.GetTempPath(), "Loadout-uninstall.log"),
+                "Could not clear " + folder + Environment.NewLine);
+        } catch (IOException) { }
+          catch (UnauthorizedAccessException) { }
+    }
+
+    // A custom --user-data-dir or an AI Tool can point inside the profile.
+    // Refuse an ambiguous tree instead of walking through it during deletion.
+    static void VerifyProfile(string folder, string library) {
+        if (File.Exists(Path.Combine(folder, "SKILL.md")) &&
+            !Same(Path.GetDirectoryName(folder), library))
+            throw new IOException("Unexpected Skill in the profile.");
+        foreach (string child in Directory.EnumerateDirectories(folder)) {
+            string name = Path.GetFileName(child);
+            if (IsLink(child) || Same(name, "Loadout Desktop") || Same(name, "Loadout Development"))
+                throw new IOException("Another profile or linked folder is present.");
+            VerifyProfile(child, library);
+        }
+    }
+
+    static int Cleanup(string folder, bool cache) {
         do {
             try {
                 if (IsLink(folder)) throw new IOException("Linked folder.");
-                // Directory.Delete does not descend into directory junctions.
-                Directory.Delete(folder, true);
+                CheckParents(folder);
+                if (cache) {
+                    // The installer is the only disposable file we put here.
+                    File.Delete(Path.Combine(folder, "installer.exe"));
+                    if (Empty(folder)) Directory.Delete(folder);
+                } else {
+                    VerifyProfile(folder, Path.Combine(folder, "library"));
+                    Directory.Delete(folder, true);
+                }
                 return 0;
             } catch (DirectoryNotFoundException) { return 0; }
               catch (FileNotFoundException) { return 0; }
               catch (IOException) { }
               catch (UnauthorizedAccessException) { }
         } while (RetryFolder("Loadout was removed", "Some files remain. Close any programs using this folder and retry.", folder));
-        if (silent) File.AppendAllText(Path.Combine(Path.GetTempPath(), "Loadout-uninstall.log"),
-            "Loadout removed. Could not clear " + folder + Environment.NewLine);
+        if (silent) LogRemaining(folder);
         return 1;
     }
 

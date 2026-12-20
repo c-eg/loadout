@@ -226,8 +226,7 @@ Section "Install"
       WriteRegStr HKCU "${LOADOUT_RUN}" "Loadout" '"$appExe" $0'
     ${EndIf}
   ${EndIf}
-  CreateDirectory "$LOCALAPPDATA\loadout-updater"
-  System::Call 'kernel32::CopyFileW(w "$EXEPATH", w "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}", i 0)'
+  ExecWait '"$PLUGINSDIR\Setup.exe" 0 store "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"' $0
   ${If} ${Silent}
     !insertmacro inspectShortcut "$previous"
     ${If} $desktopState == 1
@@ -248,10 +247,14 @@ Function un.onInit
   !insertmacro prepareHelper
   ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${If} $0 != $INSTDIR
+    ExecWait '"$PLUGINSDIR\Setup.exe" 0 failed'
     SetErrorLevel 1
     Quit
   ${EndIf}
   StrCpy $deleteData 0
+  ${If} ${isUpdated}
+    SetSilent silent
+  ${EndIf}
   ${If} ${Silent}
     Call un.confirmRemoval
   ${EndIf}
@@ -283,13 +286,18 @@ Function un.confirmRemoval
   ExecWait '"$PLUGINSDIR\Setup.exe" $interactive shutdown "$INSTDIR"' $0
   ${IfNot} ${Silent}
     BringToFront
+    ${If} $0 != 0
+      ${NSD_Uncheck} $deleteBox
+      StrCpy $deleteData 0
+      Abort
+    ${EndIf}
   ${EndIf}
   !insertmacro requireSuccess
 FunctionEnd
 
-!macro cleanup folder
+!macro cleanup kind folder
   StrCpy $0 1
-  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive cleanup "${folder}"' $0
+  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive ${kind} "${folder}"' $0
   ${If} $0 != 0
     StrCpy $cleanupResult "Some files remain. Check the folders reported during cleanup."
   ${EndIf}
@@ -301,6 +309,11 @@ Section "Uninstall"
   ExecWait '"$PLUGINSDIR\Setup.exe" $interactive remove "$INSTDIR"' $0
   ${If} $0 != 0
     SetErrorLevel $0
+    Quit
+  ${EndIf}
+  ; An older installer may still invoke this uninstaller internally.
+  ${If} ${isUpdated}
+    SetErrorLevel 0
     Quit
   ${EndIf}
   !insertmacro inspectShortcut "$INSTDIR"
@@ -318,8 +331,8 @@ Section "Uninstall"
   StrCpy $cleanupResult "Your Loadout profile and Skills in AI Tools were kept."
   ${If} $deleteData == 1
     StrCpy $cleanupResult "Your default Loadout profile was deleted. Skills in AI Tools were kept."
-    !insertmacro cleanup "$APPDATA\Loadout Desktop"
+    !insertmacro cleanup profile "$APPDATA\Loadout Desktop"
   ${EndIf}
-  !insertmacro cleanup "$LOCALAPPDATA\loadout-updater"
+  !insertmacro cleanup cache "$LOCALAPPDATA\loadout-updater"
   SetErrorLevel 0
 SectionEnd
