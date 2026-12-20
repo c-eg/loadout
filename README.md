@@ -54,8 +54,8 @@ Loadout pauses Targets if their folders overlap. When you disable a Target with 
 
 1. Under **Assets** on the latest release, download `Loadout-<version>-Windows-x64.exe`. The **Source code** archives are for developers.
 2. Confirm the file came from [Loadout's releases](https://github.com/c-eg/loadout/releases) and [review the unsigned download warning](#check-the-download). Double-click the installer in File Explorer. Setup installs for your Windows account without administrator access.
-3. Keep the suggested folder (`%LOCALAPPDATA%\Programs\loadout`) or use **Browse** to choose an empty folder you can write to. Reserve it for Loadout because uninstalling removes the installation folder. Select **Install** and finish setup.
-4. Open **Start**, search for **Loadout** and launch it. Setup adds no desktop shortcut and Loadout doesn't start at sign-in.
+3. Keep the suggested folder (`%LOCALAPPDATA%\Programs\loadout`) or use **Browse** to choose an empty folder you can write to. Reserve it for Loadout because uninstalling removes the installation folder. Select **Install**.
+4. Leave **Run Loadout** checked and select **Finish** to open the app. To open it later, clear the checkbox and launch **Loadout** from **Start**. Setup adds no desktop shortcut and Loadout doesn't start at sign-in.
 
 #### Check the download
 
@@ -90,7 +90,7 @@ Skills already in enabled Targets appear under **Unmanaged Skills**. The install
 
 ### Upgrade or uninstall on Windows
 
-- **Upgrade manually.** Quit Loadout, [download and check the newer installer](#download-and-install-on-windows-x64) and run it. Setup offers your current folder. Keep it or choose a new empty folder, then launch Loadout from **Start**.
+- **Upgrade manually.** Quit Loadout, [download and check the newer installer](#download-and-install-on-windows-x64) and run it. On **Choose Install Location**, check the installed and incoming versions. Keep your current folder or choose a new empty one, then select **Install**. If setup asks you to downgrade, select **No**, cancel setup and check the download. Leave **Run Loadout** checked to reopen it when you select **Finish**.
 - **Uninstall.** Quit Loadout. In Windows **Settings → Apps → Installed apps**, find **Loadout**, select **… → Uninstall** and follow the prompts. This removes the app and its Start shortcut.
 
 Both actions preserve your Library, Source details, settings, enabled Targets and all Skills in their folders, including **Modified** and **Unmanaged** copies. Reinstalling under the same Windows account reuses your profile.

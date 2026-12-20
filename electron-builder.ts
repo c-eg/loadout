@@ -30,7 +30,7 @@ export default {
     packElevateHelper: false,
     createStartMenuShortcut: true,
     createDesktopShortcut: false,
-    runAfterFinish: false,
+    runAfterFinish: true,
     // NSIS targets %APPDATA%\loadout, the earlier source-run profile (ADR-0010).
     deleteAppDataOnUninstall: false,
   },
