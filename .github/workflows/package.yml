@@ -40,6 +40,15 @@ jobs:
         if: runner.os == 'Windows'
         run: pnpm test:win
 
+      - name: Save native wizard evidence
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Windows-wizard-attempt-${{ github.run_attempt }}
+          path: test-results/**/wizard/*.png
+          if-no-files-found: warn
+          retention-days: 3
+
       - name: Prepare the virtual desktop and allow Chromium's sandbox
         if: runner.os == 'Linux'
         run: |

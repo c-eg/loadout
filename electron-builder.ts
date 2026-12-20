@@ -7,7 +7,7 @@ export default {
   appId,
   productName,
   extraMetadata: { productName, desktopName: `${appId}.desktop` },
-  files: ["out/**/*"],
+  files: ["out/**/*", "!out/setup/**/*"],
   // electron-vite renders the Midnight Blue Fold. Builder converts it for each OS.
   icon: "out/main/loadout.png",
   // Leave the main-process inspector available for Playwright.
@@ -24,8 +24,11 @@ export default {
     artifactName: "${productName}-${version}-Windows-${arch}.${ext}",
     oneClick: false,
     allowElevation: false,
-    // The custom directory page validates the exact folder the user chose.
-    include: "scripts/installer.nsh",
+    // Own both removal paths. The stock script can force termination and
+    // honours --delete-app-data even with deleteAppDataOnUninstall off.
+    script: "scripts/installer.nsi",
+    installerHeader: "out/setup/header.bmp",
+    installerSidebar: "out/setup/sidebar.bmp",
     perMachine: false,
     packElevateHelper: false,
     createStartMenuShortcut: true,

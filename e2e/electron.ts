@@ -35,11 +35,13 @@ export async function createElectronSandbox() {
       switches = [],
       preloads = [],
       executablePath,
+      defaultProfile = false,
     }: {
       env: Record<string, string>;
       switches?: string[];
       preloads?: string[];
       executablePath?: string;
+      defaultProfile?: boolean;
     }) {
       const app = await electron.launch({
         executablePath,
@@ -48,7 +50,7 @@ export async function createElectronSandbox() {
         cwd: homeDir,
         args: [
           ...(executablePath ? [] : [...preloads, mainEntry]),
-          `--user-data-dir=${root}`,
+          ...(defaultProfile ? [] : [`--user-data-dir=${root}`]),
           ...switches,
         ],
         // Let Electron drive prefers-color-scheme instead of emulating light.

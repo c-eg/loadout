@@ -57,7 +57,7 @@ The Library marks retained copies **not checked** while the switch is off, the A
 1. Under **Assets** on the latest release, download `Loadout-<version>-Windows-x64.exe`. The **Source code** archives are for developers.
 2. Confirm the file came from [Loadout's releases](https://github.com/c-eg/loadout/releases) and [review the unsigned download warning](#check-the-download). Double-click the installer in File Explorer. Setup installs for your Windows account without administrator access.
 3. Keep the suggested folder (`%LOCALAPPDATA%\Programs\loadout`) or use **Browse** to choose an empty folder you can write to. Reserve it for Loadout because uninstalling removes the installation folder. Select **Install**.
-4. Leave **Run Loadout** checked and select **Finish** to open the app. To open it later, clear the checkbox and launch **Loadout** from **Start**. Setup adds no desktop shortcut and Loadout doesn't start at sign-in.
+4. Leave **Run Loadout** checked and select **Finish** to open the app. To open it later, clear the checkbox and launch **Loadout** from **Start**. Select **Create a desktop shortcut** if you want one. **View release notes** opens this version's release on GitHub. Setup works offline. You can enable **Start Loadout with Windows** later in Settings.
 
 #### Check the download
 
@@ -93,20 +93,23 @@ When Loadout starts managing Skills for an AI tool, existing Skills it didn’t 
 
 ### Upgrade or uninstall on Windows
 
-- **Upgrade manually.** Quit Loadout, [download and check the newer installer](#download-and-install-on-windows-x64) and run it. On **Choose Install Location**, check the installed and incoming versions. Keep your current folder or choose a new empty one, then select **Install**. If setup asks you to downgrade, select **No**, cancel setup and check the download. Leave **Run Loadout** checked to reopen it when you select **Finish**.
-- **Uninstall.** Quit Loadout. In Windows **Settings → Apps → Installed apps**, find **Loadout**, select **… → Uninstall** and follow the prompts. This removes the app and its Start shortcut.
+[Download and check the installer](#download-and-install-on-windows-x64). Check the action and versions above the folder picker. **Upgrade** installs a newer version, **Reinstall** restores the same version and **Replace** means setup can't tell which version is newer. **Downgrade** asks again because an older release might not understand newer settings or data. Press Enter to decline.
 
-Both actions preserve your Library, Source details, settings, AI tool choices and all Skills in their folders, including **Modified** and **Unmanaged** copies. Reinstalling under the same Windows account reuses your profile.
+Keep the suggested folder or choose another empty, writable folder. Your Library, settings, sign-in and Skills stay in place. Setup remembers a standard desktop shortcut and updates it after a move. Clear the checkbox to remove it. If another shortcut uses the same name with a different destination or arguments, setup leaves it alone.
+
+**Repair a missing app.** If Windows still lists Loadout but its executable is missing, choose **Repair**. If setup finds files in the old folder, use **Open folder** to inspect them. Back them up and move them somewhere safe, then select **Retry**. Choosing a different destination still requires the old folder to be empty or missing.
+
+**Close Loadout safely.** Setup and uninstall ask before closing a running app. Select **Close Loadout and continue** to let ongoing Skill operations finish. If prompted, right-click the tray icon and choose **Exit Loadout** when available. Closing the window alone may leave Loadout running. After 30 seconds you can retry or cancel without replacing or removing the app.
+
+**Uninstall.** In Windows **Settings → Apps → Installed apps**, find **Loadout** and select **… → Uninstall**. Leave **Also delete my Loadout data** clear to reuse your Library, settings and local GitHub sign-in when you reinstall. Removal clears the installer cache, startup entry, Start shortcut and matching standard desktop shortcut.
 
 ### Remove local data as well
 
-Start **before uninstalling**. Back up anything you want to keep, especially Skills stored only in the Library.
+**Back up Skills stored only in your Library first.** To permanently remove your default profile, check **Also delete my Loadout data** and confirm deletion. This removes `%APPDATA%\Loadout Desktop`, including Source details, tracking records, settings and local GitHub sign-in. Custom, development and earlier source-run profiles stay in place. You can [revoke authorization separately on GitHub](https://github.com/settings/apps/authorizations).
 
-1. If signed in, open Loadout's **Settings → GitHub → Sign out**. This clears the saved account on this computer. You can also [revoke access on GitHub](https://github.com/settings/apps/authorizations).
-2. **Optional** — To clean up copies while Loadout still tracks them, open **AI Tools**. Choose **… → Remove all Managed Skills** and confirm for each AI tool you want to clean up. The menu appears only when the AI tool’s switch is on and it has at least one Managed Skill. If you previously chose **Keep all files**, turn the switch back on to resume management before cleaning up. It removes only **Synced** copies (those that still match what Loadout placed there). **Modified** and **Unmanaged** Skills stay in place. Skip this step to keep every copy.
-3. [Uninstall Loadout](#upgrade-or-uninstall-on-windows). In File Explorer's address bar, enter `%APPDATA%` and delete only the **Loadout Desktop** folder. This deletes your Library, settings and tracking records. In `%LOCALAPPDATA%`, you can also delete the **loadout-updater** installer cache if present.
+All Skills in AI tools stay in place, including modified copies. When you turn the switches back on in a new profile, those copies appear as **Unmanaged Skills**. To remove synced copies, use **AI Tools → … → Remove all Managed Skills** before uninstalling while Loadout can still track them.
 
-Deleting the profile leaves the remaining files in each Skills Folder in place. After reinstalling, those Skills appear as **Unmanaged** when you start managing Skills for those AI tools again. **Never delete an entire Skills Folder** to remove Loadout.
+If cleanup is incomplete, use **Open folder** to see what remains. Close programs using those files and select **Retry**. You don't need to uninstall again.
 
 ## GitHub access
 
