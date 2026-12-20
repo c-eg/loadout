@@ -2201,6 +2201,14 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   ).toBeVisible();
   expect(await review.boundingBox()).toEqual(before);
   await setPageZoom(app, page, 2);
+  const buttonTop = (name: string) =>
+    page
+      .getByRole("button", { name })
+      .evaluate((button) => (button as HTMLElement).offsetTop);
+  const installTop = await buttonTop("Install and replace 16 skills");
+  await replace.press("Space");
+  expect(await buttonTop("Add to Library")).toBe(installTop);
+  await replace.press("Space");
   await review.press("Enter");
   const dialog = page.getByRole("dialog");
   const done = dialog.getByRole("button", { name: "Done" });
@@ -2220,7 +2228,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   for (const name of names) {
     await page.keyboard.press("Tab");
     const choice = dialog.getByRole("checkbox", {
-      name: "Replace " + name + " in Claude Code",
+      name: name + ", replace in Claude Code",
     });
     await expect(choice).toBeFocused();
     await expect(choice).toBeInViewport({ ratio: 1 });

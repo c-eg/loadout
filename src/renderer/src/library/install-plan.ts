@@ -65,7 +65,7 @@ export function useInstallPlan(
       );
       if (!selected.size || !ids.length) {
         state.value = { kind: "ready", folders: [] };
-        return;
+        return previous.length === 0;
       }
       state.value = {
         kind: "checking",
@@ -115,7 +115,7 @@ export function useInstallPlan(
       };
     })
   );
-  const libraryOnly = computed(
+  const withoutPlacement = computed(
     () =>
       new Set(
         skills.value
@@ -133,10 +133,10 @@ export function useInstallPlan(
     requests,
     checking,
     checkError,
-    check: () => check(),
+    checkFolders: () => check(),
     refreshFolders: () => check("refresh"),
-    verify: () => check("submit"),
-    libraryOnly,
+    planUnchanged: () => check("submit"),
+    withoutPlacement,
     replaceCount,
   };
 }

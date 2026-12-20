@@ -19,7 +19,7 @@ const icons = {
   antigravity,
   devin,
   opencode,
-};
+} satisfies Record<BuiltInTargetId, string>;
 </script>
 <template>
   <img
@@ -31,5 +31,6 @@ const icons = {
     :src="icons[id]"
     alt=""
   />
+  <!-- Custom Targets have no tool logo. -->
   <OutlineIcon v-else name="folder" />
 </template>

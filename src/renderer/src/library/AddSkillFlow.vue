@@ -48,7 +48,7 @@ type AddSkillState =
   | { step: "entering-source"; problem?: LookupProblem }
   | { step: "fetching" }
   | {
-      step: "previewing";
+      step: "previewing" | "reviewing";
       preview: SourcePreview;
       enabledTargets: Target[];
       problem?: string;
@@ -171,10 +171,10 @@ const {
   requests,
   checking,
   checkError,
-  check,
+  checkFolders,
   refreshFolders,
-  verify,
-  libraryOnly,
+  planUnchanged,
+  withoutPlacement,
   replaceCount,
 } = useInstallPlan(chosenSkills, selectedTargetIds);
 const busy = computed(
@@ -182,7 +182,10 @@ const busy = computed(
 );
 const problem = computed(() => {
   if (state.value.step === "entering-source") return state.value.problem;
-  if (state.value.step === "previewing" && state.value.problem)
+  if (
+    (state.value.step === "previewing" || state.value.step === "reviewing") &&
+    state.value.problem
+  )
     return { kind: "install" as const, message: state.value.problem };
   return undefined;
 });
@@ -214,31 +217,43 @@ watch(
   }
 );
 
+function countLabel(count: number, noun: string) {
+  return count + " " + noun + (count === 1 ? "" : "s");
+}
+
 const installLabel = computed(() => {
   if (!chosenSkills.value.length) return "Install";
   if (checking.value) return "Checking folders…";
   if (replaceCount.value)
-    return `Install and replace ${replaceCount.value} ${replaceCount.value === 1 ? "skill" : "skills"}`;
-  if (libraryOnly.value.size === chosenSkills.value.length)
+    return `Install and replace ${countLabel(replaceCount.value, "skill")}`;
+  if (withoutPlacement.value.size === chosenSkills.value.length)
     return "Add to Library";
   return `Install ${skillCount.value}`;
 });
-const skillCount = computed(() => {
-  const skills = chosenSkills.value.length;
-  return `${skills} ${skills === 1 ? "Skill" : "Skills"}`;
-});
+const skillCount = computed(() =>
+  countLabel(chosenSkills.value.length, "Skill")
+);
 const selectionSummary = computed(() => {
   const targets = selectedTargetIds.value.length;
-  return `${skillCount.value} selected · ${targets} ${targets === 1 ? "Target" : "Targets"}`;
+  return `${skillCount.value} selected · ${countLabel(targets, "Target")}`;
 });
 
-const reviewing = ref(false);
+const reviewing = computed(() => state.value.step === "reviewing");
+function openReview() {
+  if (state.value.step === "previewing" && !checking.value)
+    state.value = { ...state.value, step: "reviewing" };
+}
+function closeReview(draft?: Set<string>) {
+  if (state.value.step !== "reviewing") return;
+  if (draft) approved.value = draft;
+  state.value = { ...state.value, step: "previewing" };
+}
 function retryCheck() {
   installButton.value?.focus({ preventScroll: true });
-  void check();
+  void checkFolders();
 }
 watch(folders, () => {
-  reviewing.value = false;
+  closeReview();
   void handOffLostFocus(flow.value, () => {
     if (visible) installButton.value?.focus();
   });
@@ -261,8 +276,10 @@ function toggleReplacement() {
       ? new Set()
       : new Set(folders.value.map((f) => f.key));
 }
+// With no tools selected the whole batch is Library only. Mark individual
+// Skills only when the selected tools already have their own copies.
 const markedSkills = computed(() =>
-  selectedTargetIds.value.length ? libraryOnly.value : new Set<string>()
+  selectedTargetIds.value.length ? withoutPlacement.value : new Set<string>()
 );
 const warning = computed(() =>
   replaceCount.value ? impact(approved.value.size) : undefined
@@ -343,11 +360,9 @@ async function findSkill() {
     const noTargets =
       !enabledTargets.length && installableSkills.value.length > 0;
     announcePreview(
-      `Found ${count} ${count === 1 ? "Skill" : "Skills"}` +
+      `Found ${countLabel(count, "Skill")}` +
         (folderCount > count ? ` in ${folderCount} folders.` : ".") +
-        (rejected
-          ? ` ${rejected} ${rejected === 1 ? "folder" : "folders"} rejected.`
-          : "") +
+        (rejected ? ` ${countLabel(rejected, "folder")} rejected.` : "") +
         (noTargets ? " Library only." : "")
     );
     await nextTick();
@@ -409,13 +424,18 @@ watch(
   }
 );
 
+function refreshSelection(targets: Target[], selected: BuiltInTargetId[]) {
+  const enabledTargets = targets.filter((target) => target.enabled);
+  const remaining = selected.filter((id) =>
+    enabledTargets.some((target) => target.id === id)
+  );
+  return { enabledTargets, remaining };
+}
+
 // Only drop disabled Targets. A new Target is offered unticked, and a
 // selection made while the read was in flight still counts.
 const targetRefresh = useBackgroundRefresh(
-  () =>
-    state.value.step === "previewing" && !reviewing.value
-      ? state.value
-      : undefined,
+  () => (state.value.step === "previewing" ? state.value : undefined),
   () => {
     retryTargetsOnReturn = true;
     const rescan = !restoringBatch;
@@ -424,9 +444,9 @@ const targetRefresh = useBackgroundRefresh(
   },
   (shown, { targets, rescan }) => {
     retryTargetsOnReturn = false;
-    const enabledTargets = targets.filter((target) => target.enabled);
-    const remaining = selectedTargetIds.value.filter((id) =>
-      enabledTargets.some((target) => target.id === id)
+    const { enabledTargets, remaining } = refreshSelection(
+      targets,
+      selectedTargetIds.value
     );
     // Selection changes start their own check. Otherwise a folder may
     // still have appeared or disappeared while the window was away.
@@ -454,7 +474,6 @@ defineExpose({ refreshTargets: targetRefresh.request, focusHeading });
 async function install() {
   if (
     state.value.step !== "previewing" ||
-    reviewing.value ||
     !chosenSkills.value.length ||
     checking.value ||
     checkError.value
@@ -469,9 +488,9 @@ async function install() {
       bridge.listTargets(),
       bridge.listLibrarySkills(),
     ]);
-    const enabled = targets.filter((t) => t.enabled);
-    const remaining = targetIds.filter((id) =>
-      enabled.some((t) => t.id === id)
+    const { enabledTargets: enabled, remaining } = refreshSelection(
+      targets,
+      targetIds
     );
     newlyInstalled.value = new Set(installed.map((s) => s.name));
     void handOffLostFocus(flow.value, () => {
@@ -494,7 +513,7 @@ async function install() {
       eligible.length !== skills.length;
     if (
       changed ||
-      !(await verify()) ||
+      !(await planUnchanged()) ||
       skills.some((skill) => reservation(skill.name, preview))
     ) {
       selectedTargetIds.value = remaining;
@@ -732,7 +751,7 @@ async function install() {
               <button
                 type="button"
                 :aria-disabled="busy || checking || undefined"
-                @click="!busy && !checking && (reviewing = true)"
+                @click="openReview"
               >
                 Review folders
               </button>
@@ -793,7 +812,7 @@ async function install() {
           </template>
           <button
             type="button"
-            :class="approved.size ? 'danger-button' : 'primary-button'"
+            :class="warning ? 'danger-button' : 'primary-button'"
             ref="installButton"
             :aria-describedby="
               state.enabledTargets.length
@@ -815,11 +834,8 @@ async function install() {
       v-if="visible && reviewing"
       :folders="folders"
       :approved="approved"
-      @apply="
-        approved = $event;
-        reviewing = false;
-      "
-      @cancel="reviewing = false"
+      @apply="closeReview"
+      @cancel="closeReview()"
     />
   </div>
 </template>

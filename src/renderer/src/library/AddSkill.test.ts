@@ -1133,10 +1133,10 @@ describe("Add Skill from a multi-skill Source", () => {
       "Installing will permanently delete all files in 8 selected folders.",
     ]);
     for (const tool of ["Claude Code", "Cursor", "OpenAI Codex"])
-      await user.click(checkbox("Replace code-review in " + tool));
+      await user.click(checkbox("code-review, replace in " + tool));
     expect(dialog.getByText("5 selected")).toBeVisible();
-    expect(checkbox("Replace all in Cursor")).toBePartiallyChecked();
-    expect(checkbox("Replace all in Cursor")).toHaveAccessibleDescription(
+    expect(checkbox("Cursor, replace all")).toBePartiallyChecked();
+    expect(checkbox("Cursor, replace all")).toHaveAccessibleDescription(
       "2 of 3"
     );
     expect(dialog.getAllByText("2 of 3")).toHaveLength(2);
@@ -1237,7 +1237,7 @@ describe("Add Skill from a multi-skill Source", () => {
     ).toBeVisible();
     await user.click(review);
     await user.click(
-      screen.getByRole("checkbox", { name: "Replace pdf-tools in Cursor" })
+      screen.getByRole("checkbox", { name: "pdf-tools, replace in Cursor" })
     );
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(all).toBePartiallyChecked();
@@ -1245,11 +1245,11 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(all).not.toBeChecked();
     await user.click(review);
     const tool = screen.getByRole("checkbox", {
-      name: "Replace all in Cursor",
+      name: "Cursor, replace all",
     });
     await user.click(tool);
     await user.click(
-      screen.getByRole("checkbox", { name: "Replace pdf-tools in Cursor" })
+      screen.getByRole("checkbox", { name: "pdf-tools, replace in Cursor" })
     );
     expect(tool).toBePartiallyChecked();
     await user.click(tool);
@@ -1518,7 +1518,7 @@ describe("Add Skill from a multi-skill Source", () => {
         await screen.findByRole("button", { name: "Review folders" })
       );
       const replace = screen.getByRole("checkbox", {
-        name: "Replace pdf-tools in Cursor",
+        name: "pdf-tools, replace in Cursor",
       });
       expect(replace).not.toBeChecked();
       await user.click(replace);

@@ -814,7 +814,7 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeVisible();
         await scan(page, "Choose folders");
         await dialog
-          .getByRole("checkbox", { name: "Replace notes in Claude Code" })
+          .getByRole("checkbox", { name: "notes, replace in Claude Code" })
           .press("Space");
         await expect(
           dialog.getByText("1 selected", { exact: true })

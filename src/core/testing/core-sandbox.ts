@@ -18,14 +18,16 @@ import { createFakeGitHubAccount } from "./fake-github-account";
 import { namedSkillFiles } from "./skill-fixtures";
 import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 
-const aiToolConfigFolders = {
-  "claude-code": ".claude",
-  cursor: ".cursor",
-  codex: ".codex",
-  "github-copilot": ".copilot",
-} as const satisfies Partial<Record<BuiltInTargetId, string>>;
+const toolFolders = {
+  "claude-code": { config: ".claude", skills: ".claude" },
+  cursor: { config: ".cursor", skills: ".cursor" },
+  codex: { config: ".codex", skills: ".agents" },
+  "github-copilot": { config: ".copilot", skills: ".copilot" },
+} satisfies Partial<
+  Record<BuiltInTargetId, { config: string; skills: string }>
+>;
 
-export type SandboxTargetId = keyof typeof aiToolConfigFolders;
+export type SandboxTargetId = keyof typeof toolFolders;
 
 export interface HiddenAiTool {
   readonly movedFolder: string;
@@ -175,7 +177,7 @@ export function useCoreSandbox(): CoreSandbox {
     env: {},
   });
   const aiToolConfigFolder = (targetId: SandboxTargetId) =>
-    join(homeDir(), aiToolConfigFolders[targetId]);
+    join(homeDir(), toolFolders[targetId].config);
   const runningGitHub = (): FakeGitHub => {
     if (!github) {
       throw new Error(
@@ -294,8 +296,7 @@ export function useCoreSandbox(): CoreSandbox {
       return { cursor, claude };
     },
     skillsFolderOf(targetId) {
-      if (targetId === "codex") return join(homeDir(), ".agents", "skills");
-      return join(aiToolConfigFolder(targetId), "skills");
+      return join(homeDir(), toolFolders[targetId].skills, "skills");
     },
     skillFolderIn(targetId, skillName) {
       return join(sandbox.skillsFolderOf(targetId), skillName);

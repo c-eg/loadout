@@ -3147,7 +3147,7 @@ h2 {
   .folder-check {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
-    min-height: 10rem;
+    min-height: 10.5rem;
   }
   .form-actions {
     flex-direction: column;
@@ -3182,6 +3182,12 @@ h2 {
   }
   .skill-checklist-header {
     padding-inline: 8px;
+  }
+}
+/* Reserve the wrapped Library only explanation and Review folders row. */
+@media (max-width: 420px) {
+  .folder-check {
+    min-height: 14rem;
   }
 }
 @media (max-width: 220px) {

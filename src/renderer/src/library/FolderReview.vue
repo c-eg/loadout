@@ -73,7 +73,7 @@ function toggle(rows: ExistingFolder[], count: number) {
         <label class="folder-heading">
           <input
             type="checkbox"
-            :aria-label="`Replace all in ${target.name}`"
+            :aria-label="`${target.name}, replace all`"
             :aria-describedby="totalId + target.id"
             :checked="count > 0"
             :indeterminate="count > 0 && count < rows.length"
@@ -87,7 +87,7 @@ function toggle(rows: ExistingFolder[], count: number) {
         <label v-for="folder in rows" :key="folder.key" class="folder-row">
           <input
             type="checkbox"
-            :aria-label="`Replace ${folder.skillName} in ${target.name}`"
+            :aria-label="`${folder.skillName}, replace in ${target.name}`"
             v-model="draft"
             :value="folder.key"
           />
