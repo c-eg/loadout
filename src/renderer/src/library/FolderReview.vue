@@ -39,7 +39,7 @@ const bulk = useTemplateRef("bulk");
 
 // Capture the old tool before Vue replaces its controls. Moving to another
 // tool's bulk checkbox would give a repeated Space press a different meaning.
-function focusFallback() {
+function captureFocusFallback() {
   const focused = document.activeElement;
   if (!review.value?.contains(focused)) return;
   const fromTool = tools.value?.contains(focused);
@@ -51,7 +51,7 @@ function focusFallback() {
         )
       : bulk.value;
 }
-defineExpose({ focusFallback });
+defineExpose({ captureFocusFallback });
 
 function choose(id: BuiltInTargetId) {
   current.value = id;

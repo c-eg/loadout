@@ -164,6 +164,7 @@ const onlySkill = computed(
 const installableSkills = computed(
   () => shownPreview.value?.skills.filter(isNewToLibrary) ?? []
 );
+const hasInstallableSkills = computed(() => installableSkills.value.length > 0);
 const chosenSkills = computed(() =>
   installableSkills.value.filter((skill) =>
     isSkillSelected(skill, folderChoices.value)
@@ -324,7 +325,7 @@ useAnnouncement(() =>
     : undefined
 );
 function handOffPlanFocus() {
-  const reviewFallback = folderReview.value?.focusFallback();
+  const reviewFallback = folderReview.value?.captureFocusFallback();
   const fromFooter = installFooter.value?.contains(document.activeElement);
   void handOffLostFocus(flow.value, () => {
     if (!visible) return;
@@ -415,8 +416,7 @@ async function findSkill() {
     const count = distinctSkillCount.value;
     const folderCount = preview.skills.length;
     const rejected = preview.rejectedFolders.length;
-    const noTargets =
-      !enabledTargets.length && installableSkills.value.length > 0;
+    const noTargets = !enabledTargets.length && hasInstallableSkills.value;
     announcePreview(
       `Found ${countLabel(count, "Skill")}` +
         (folderCount > count ? ` in ${folderCount} folders.` : ".") +
@@ -547,7 +547,7 @@ async function proceed(event: MouseEvent) {
         enabledTargets: enabled,
       };
       if (!checkError.value)
-        installError.value = installableSkills.value.length
+        installError.value = hasInstallableSkills.value
           ? "The installation has changed. Review the updated plan before installing."
           : "The installation has changed. No Skills are available to add.";
       return;
@@ -586,10 +586,7 @@ async function proceed(event: MouseEvent) {
 
 <template>
   <div ref="flow" class="add-skill">
-    <header
-      v-if="!shownPreview || (!reviewing && !installableSkills.length)"
-      class="screen-header"
-    >
+    <header v-if="!reviewing && !hasInstallableSkills" class="screen-header">
       <div>
         <h1 ref="heading">Add Skill</h1>
         <p v-if="!shownPreview" class="screen-intro">
@@ -714,7 +711,7 @@ async function proceed(event: MouseEvent) {
       </div>
       <template v-if="!reviewing">
         <div
-          v-if="installableSkills.length && state.enabledTargets.length"
+          v-if="hasInstallableSkills && state.enabledTargets.length"
           role="group"
           aria-label="Install copies in"
         >
@@ -743,7 +740,7 @@ async function proceed(event: MouseEvent) {
           />
         </div>
         <div
-          v-else-if="installableSkills.length"
+          v-else-if="hasInstallableSkills"
           class="skill-destination no-targets-note"
         >
           <div>
@@ -797,7 +794,7 @@ async function proceed(event: MouseEvent) {
         </section>
       </template>
       <div
-        v-if="installableSkills.length"
+        v-if="hasInstallableSkills"
         ref="installFooter"
         class="install-footer"
       >

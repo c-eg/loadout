@@ -782,22 +782,6 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeVisible();
         await scan(page, "Library-only Skill preview");
 
-        await page.emulateMedia({ forcedColors: "active" });
-        const step = page.locator('[aria-current="step"]');
-        await expect(step).toContainText("Select");
-        await expect(step).toHaveCSS(
-          "color",
-          await page
-            .getByRole("main")
-            .evaluate((el) => getComputedStyle(el).color)
-        );
-        const badge = step.locator('[aria-hidden="true"]');
-        await expect(badge).not.toHaveCSS(
-          "background-color",
-          await badge.evaluate((el) => getComputedStyle(el).color)
-        );
-        await page.emulateMedia({ forcedColors: "none" });
-
         const review = page.getByRole("button", {
           name: "Review installation",
         });

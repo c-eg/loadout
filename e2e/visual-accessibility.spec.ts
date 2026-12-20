@@ -471,6 +471,20 @@ test("first Skill choices stack below their explanations at 200% with visible ke
         page.getByRole("heading", { name: "Choose Skills and AI tools" })
       ).toBeFocused();
       await expectContentFits(page);
+      const step = page.locator('[aria-current="step"]');
+      await expect(step).toContainText("Select");
+      const badge = step.locator('[aria-hidden="true"]');
+      for (const colorScheme of ["dark", "light"] as const) {
+        await page.emulateMedia({ forcedColors: "active", colorScheme });
+        await expect(step).toHaveCSS(
+          "color",
+          await page
+            .getByRole("main")
+            .evaluate((el) => getComputedStyle(el).color)
+        );
+        await expectContrast(badge, "fill");
+        await expectContrast(badge);
+      }
       await page.keyboard.press("Tab");
       await checkChoice(
         choose,
