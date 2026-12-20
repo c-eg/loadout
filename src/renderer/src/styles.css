@@ -2013,7 +2013,7 @@ h2 {
   gap: 8px;
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid transparent;
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   font: inherit;
   font-weight: 600;
@@ -2024,25 +2024,28 @@ h2 {
   scroll-margin-block: 6px;
 }
 
-.repository-group > h2 button[aria-expanded="false"] {
-  padding-block: 12px;
-  background: var(--surface-raised);
-  border-color: var(--control-border);
+.repository-group > h2 button:focus-visible {
+  outline-offset: 1px;
 }
 
 .repository-group > h2 button:hover {
-  background: var(--surface-hover);
+  --group-hover: var(--accent-text);
+  border-color: var(--group-hover);
 }
 
 .repository-group > h2 .icon {
   color: var(--accent-text);
 }
 
-.repository-group > h2 .group-chevron {
+.repository-group > h2 .disclosure-icon {
   color: var(--text-muted);
 }
 
-.repository-group > h2 [aria-expanded="true"] .group-chevron {
+.repository-group > h2 button:hover .disclosure-icon {
+  color: var(--group-hover);
+}
+
+.repository-group > h2 [aria-expanded="true"] .disclosure-icon {
   transform: rotate(90deg);
 }
 
@@ -2058,12 +2061,12 @@ h2 {
 .skill-group-notices {
   font-size: 0.8rem;
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
 }
 
 .skill-group-count {
   padding: 1px 7px;
   border-radius: 6px;
+  color: var(--text-muted);
   background: var(--badge-surface);
 }
 
@@ -2074,6 +2077,18 @@ h2 {
   justify-content: flex-end;
   gap: 4px 12px;
   font-weight: 500;
+}
+
+.skill-group-updates {
+  color: var(--accent-text);
+}
+
+.skill-group-attention {
+  color: var(--warning-text);
+}
+
+.repository-group > .skill-list {
+  margin-top: 4px;
 }
 
 .skill-list {
@@ -2416,7 +2431,7 @@ h2 {
     font-size: 1.4rem;
   }
 
-  .repository-group > h2 button[aria-expanded="true"] {
+  .repository-group > h2 button {
     padding-block: 4px;
   }
 
@@ -3342,6 +3357,10 @@ h2 {
   .app-menu-item[aria-current="page"]:focus-visible {
     /* This menu's focus outline sits inside the selected item. */
     outline-color: HighlightText;
+  }
+
+  .repository-group > h2 button:hover {
+    --group-hover: Highlight;
   }
 
   .copy-badge,

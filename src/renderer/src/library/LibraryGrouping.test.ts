@@ -69,7 +69,7 @@ it("starts with open repositories, keeping group and Skill disclosures independe
   expect(button("Collapse notes")).toBeVisible();
 });
 
-it("summarizes overlapping updates and multiple drifted copies once per Skill in closed repositories", async () => {
+it("keeps update and attention counts per Skill when a repository opens", async () => {
   await installWithMixedDrift(sandbox);
   await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
   await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
@@ -83,14 +83,14 @@ it("summarizes overlapping updates and multiple drifted copies once per Skill in
   await user.click(button("Check for Updates"));
   await screen.findByRole("button", { name: "Updates available 2" });
   expect(button("Needs attention 1")).toBeVisible();
-  expect(
-    button("acme/pdf-tools 1 Skill 1 update 1 needs attention")
-  ).toBeVisible();
+  const summary = "acme/pdf-tools 1 Skill 1 update 1 needs attention";
+  expect(button(summary)).toBeVisible();
   expect(button("acme/slides 1 Skill 1 update")).toBeVisible();
   expect(button("acme/notes 1 Skill")).toBeVisible();
   expect(screen.queryByRole("listitem")).toBeNull();
   await user.click(button("Expand groups"));
   expect(screen.getAllByRole("listitem")).toHaveLength(3);
+  expect(button(summary)).toBeVisible();
 });
 
 it("opens a collapsed destination for a new Skill and drops closed sections when they empty", async () => {
