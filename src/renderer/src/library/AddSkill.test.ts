@@ -314,9 +314,23 @@ describe("Add Skill", () => {
       await screen.findByRole("group", { name: "Install into" })
     );
     await user.click(screen.getByRole("checkbox", { name: "pdf-tools" }));
+    const cursor = choices.getByRole("checkbox", { name: "Cursor" });
+    await user.click(cursor);
+    await user.click(
+      choices.getByRole("button", { name: "Select all Targets" })
+    );
+    expect(cursor).toBeChecked();
+    expect(
+      choices.getByRole("button", { name: "Clear all Targets" })
+    ).toHaveFocus();
+
+    await user.click(cursor);
     await user.click(
       choices.getByRole("button", { name: "Clear all Targets" })
     );
+    expect(
+      choices.getByRole("button", { name: "Select all Targets" })
+    ).toHaveFocus();
     expect(choices.queryAllByRole("checkbox", { checked: true })).toHaveLength(
       0
     );
@@ -347,6 +361,9 @@ describe("Add Skill", () => {
       await screen.findByRole("heading", { name: "Library only", level: 2 })
     ).toBeVisible();
     expect(screen.getByRole("heading", { name: "pdf-tools" })).toHaveFocus();
+    expect(
+      screen.getByText(/will be saved in your Library only/)
+    ).toHaveTextContent("1 Skill will be saved in your Library only");
     const explanation =
       "No Targets are enabled. This Skill won’t be installed in an AI tool yet.";
     expect(

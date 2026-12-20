@@ -222,6 +222,8 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   const skill = await screen.findByRole("checkbox", { name: "pdf-tools" });
   expect(screen.getByText("Skills in acme/tools")).toHaveFocus();
   await user.click(skill);
+  const claude = screen.getByRole("checkbox", { name: "Claude Code" });
+  await user.click(claude);
   const install = button("Install Skill");
   await user.click(install);
   expectBusy(install);
@@ -230,9 +232,12 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   expectBusy(selectAll);
   await user.click(selectAll);
   expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
-  const clear = button("Clear all Targets");
-  expectBusy(clear);
-  await user.click(clear);
+  for (const name of ["Clear all Targets", "Select all Targets"]) {
+    const action = button(name);
+    expectBusy(action);
+    await user.click(action);
+  }
+  expect(claude).not.toBeChecked();
   const target = screen.getByRole("checkbox", { name: "Cursor" });
   expect(target).toBeChecked();
   for (const choice of [skill, target]) {

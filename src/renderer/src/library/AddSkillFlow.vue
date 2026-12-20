@@ -107,6 +107,7 @@ const summaryId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 const findButton = useTemplateRef("findButton");
+const targetActions = useTemplateRef("targetActions");
 const targetChoice = useTemplateRef("targetChoice");
 const installButton = useTemplateRef("installButton");
 const flow = useTemplateRef("flow");
@@ -227,9 +228,6 @@ const installLabel = computed(() => {
   const count = chosenSkills.value.length;
   return count > 1 ? `Install ${count} Skills` : "Install Skill";
 });
-const targetAction = computed(() =>
-  selectedTargetIds.value.length ? "Clear all" : "Select all"
-);
 const skillCount = computed(() => {
   const skills = chosenSkills.value.length;
   return `${skills} ${skills === 1 ? "Skill" : "Skills"}`;
@@ -334,11 +332,12 @@ async function findSkill() {
   }
 }
 
-function toggleAllTargets(targets: Target[]) {
+function setSelectedTargets(targets: Target[]) {
   if (busy.value) return;
-  selectedTargetIds.value = selectedTargetIds.value.length
-    ? []
-    : targets.map((target) => target.id);
+  selectedTargetIds.value = targets.map((target) => target.id);
+  void handOffLostFocus(targetActions.value, () => {
+    targetActions.value?.querySelector("button")?.focus();
+  });
 }
 
 function selectTarget(id: BuiltInTargetId, event: Event) {
@@ -624,16 +623,30 @@ function resolveCollision(overwrite: boolean) {
             <strong :id="destinationId"
               ><OutlineIcon name="targets" />Install into</strong
             >
-            <button
+            <div
               v-if="state.enabledTargets.length > 1"
-              type="button"
-              class="toggle-all-targets"
-              :aria-label="`${targetAction} Targets`"
-              :aria-disabled="busy || undefined"
-              @click="toggleAllTargets(state.enabledTargets)"
+              ref="targetActions"
+              class="target-actions"
             >
-              {{ targetAction }}
-            </button>
+              <button
+                v-if="selectedTargetIds.length < state.enabledTargets.length"
+                type="button"
+                aria-label="Select all Targets"
+                :aria-disabled="busy || undefined"
+                @click="setSelectedTargets(state.enabledTargets)"
+              >
+                Select all
+              </button>
+              <button
+                v-if="selectedTargetIds.length"
+                type="button"
+                aria-label="Clear all Targets"
+                :aria-disabled="busy || undefined"
+                @click="setSelectedTargets([])"
+              >
+                Clear all
+              </button>
+            </div>
           </div>
           <div ref="targetChoice" class="target-choice">
             <label
@@ -684,7 +697,7 @@ function resolveCollision(overwrite: boolean) {
           </div>
           <template v-else>
             <span :id="summaryId" hidden>{{ selectionSummary }}</span>
-            <div v-if="state.enabledTargets.length" class="install-summary">
+            <div class="install-summary">
               <OutlineIcon name="library" />
               <span v-if="!chosenSkills.length"
                 >Select a Skill above to continue</span
@@ -698,7 +711,6 @@ function resolveCollision(overwrite: boolean) {
                 }}
               </span>
             </div>
-            <span v-else>{{ skillCount }} selected</span>
           </template>
           <button
             type="button"

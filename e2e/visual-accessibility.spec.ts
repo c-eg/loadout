@@ -146,7 +146,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("Install into sits inside the panel above the first Target at 200% zoom", async () => {
+test("Install into keeps its heading inside the panel and Target actions in view at high zoom", async () => {
   await withCaptureSession(
     {
       width: 640,
@@ -155,7 +155,7 @@ test("Install into sits inside the panel above the first Target at 200% zoom", a
       fakeGitHub: true,
       setupSandbox: seedClaudeAndCodex,
     },
-    async ({ page, github }) => {
+    async ({ page, github, app }) => {
       github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
       await setTargetEnabled(page, "OpenAI Codex", true);
       await openLibrary(page);
@@ -191,6 +191,33 @@ test("Install into sits inside the panel above the first Target at 200% zoom", a
       await setTargetEnabled(page, "Claude Code", true);
       await showScreen(page, "Library");
       await checkLayout("Claude Code");
+      const selectAll = panel.getByRole("button", {
+        name: "Select all Targets",
+      });
+      const clearAll = panel.getByRole("button", { name: "Clear all Targets" });
+      await expect(selectAll).toBeVisible();
+      await expect(clearAll).toBeVisible();
+      await selectAll.press("Enter");
+      await expectFocusRing(clearAll);
+      await clearAll.press("Space");
+      await expectFocusRing(selectAll);
+      const add = panel.getByRole("button", { name: "Add to Library" });
+      await expect(add).toBeEnabled();
+
+      const win = await app.browserWindow(page);
+      await win.evaluate((window) => window.webContents.setZoomFactor(5));
+      await expect
+        .poll(() => page.evaluate(() => innerWidth))
+        .toBeLessThanOrEqual(128);
+      await expectContentFits(page);
+      await selectAll.press("Tab");
+      await expectFocusRing(
+        panel.getByRole("checkbox", { name: "Claude Code" })
+      );
+      await page.keyboard.press("Tab");
+      await expectFocusRing(codex);
+      await page.keyboard.press("Tab");
+      await expectFocusRing(add);
     }
   );
 });

@@ -1706,7 +1706,7 @@ h2 {
 .update-setting select[aria-disabled="true"],
 .text-input[aria-disabled="true"],
 .remove-skill[aria-disabled="true"],
-.toggle-all-targets[aria-disabled="true"],
+.target-actions button[aria-disabled="true"],
 .target-option:has(input[aria-disabled="true"]),
 .skill-choice-label:has(input[aria-disabled="true"]) {
   cursor: not-allowed;
@@ -2922,7 +2922,12 @@ h2 {
 .target-choice-header .icon {
   color: var(--text-muted);
 }
-.toggle-all-targets {
+.target-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.target-actions button {
   background: transparent;
   color: var(--accent-text);
   font: inherit;
@@ -2932,7 +2937,7 @@ h2 {
   padding: 3px 0;
   cursor: pointer;
 }
-.toggle-all-targets:hover:not([aria-disabled="true"]) {
+.target-actions button:hover:not([aria-disabled="true"]) {
   text-decoration: underline;
 }
 .target-choice {
@@ -2997,6 +3002,28 @@ h2 {
 .install-summary strong {
   color: var(--text);
   font-weight: 600;
+}
+
+/* At maximum zoom the shortest window has 52px below the toolbar. */
+@media (max-width: 200px) {
+  .install-panel {
+    padding: 10px 5px;
+  }
+  .target-option {
+    padding: 3px 2px;
+    min-height: 26px;
+    gap: 2px;
+    line-height: 1.2;
+  }
+  .target-option .icon {
+    width: 14px;
+    height: 14px;
+  }
+  .install-panel button {
+    padding: 3px 4px;
+    line-height: 1.2;
+    min-height: 24px;
+  }
 }
 
 .background-install {
