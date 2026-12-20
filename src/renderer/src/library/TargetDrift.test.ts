@@ -85,7 +85,7 @@ describe("showing Target copies that drifted from the Library", () => {
     const row = within(await findManagedSkillRow("pdf-tools"));
     expect(row.getByText("Modified")).toBeVisible();
     expect(row.getByText("Missing")).toBeVisible();
-    expect(row.getByText("2/2 Targets")).toBeVisible();
+    expect(row.getByText("2/2 AI tools")).toBeVisible();
     await expandManagedSkillRow("pdf-tools");
     const targets = within(row.getByRole("group", { name: "Active in" }));
     expect(targets.getByText("Modified")).toBeVisible();
@@ -98,7 +98,7 @@ describe("showing Target copies that drifted from the Library", () => {
     expect(cursor).toHaveAccessibleDescription("Modified");
     expect(claude).toBeChecked();
     expect(claude).toHaveAccessibleDescription("Missing");
-    expect(row.getByText("2 Targets need attention")).toBeVisible();
+    expect(row.getByText("2 AI tools need attention")).toBeVisible();
     const disclosure = row.getByRole("button", { name: "Collapse pdf-tools" });
     const details = managedSkillDetails(disclosure);
     expect(details).toContainElement(
@@ -111,13 +111,13 @@ describe("showing Target copies that drifted from the Library", () => {
       row.getByRole("button", { name: "Restore pdf-tools in Claude Code" })
     );
     await expectCopyNoticeCleared("Claude Code");
-    expect(row.getByText("2/2 Targets")).toBeVisible();
+    expect(row.getByText("2/2 AI tools")).toBeVisible();
     expect(claude).toBeChecked();
     expect(claude).not.toHaveAccessibleDescription();
     expect(cursor).toBeChecked();
     expect(cursor).toHaveAccessibleDescription("Modified");
     expect(disclosure).toHaveFocus();
-    expect(row.queryByText(/Targets need attention/)).toBeNull();
+    expect(row.queryByText(/AI tools need attention/)).toBeNull();
     expect(row.queryByText("Missing")).toBeNull();
     expect(targets.getByText("Modified")).toBeVisible();
     expect(
@@ -148,7 +148,7 @@ describe("showing Target copies that drifted from the Library", () => {
     const cursorCopy = within(row).getByRole("group", {
       name: "pdf-tools in Cursor",
     });
-    expect(within(row).queryByText(/Targets need attention/)).toBeNull();
+    expect(within(row).queryByText(/AI tools need attention/)).toBeNull();
     expect(cursorCopy).toHaveTextContent(
       "Cursor's copy has changes made outside Loadout."
     );
@@ -183,14 +183,14 @@ describe("resolving a Modified copy", () => {
     const row = within(await findManagedSkillRow("pdf-tools"));
     expect(row.getByText("Modified")).toBeVisible();
     await expandManagedSkillRow("pdf-tools");
-    expect(row.getByText("2 Targets need attention")).toBeVisible();
+    expect(row.getByText("2 AI tools need attention")).toBeVisible();
     await user.click(
       within(await findCopyNotice("Cursor")).getByRole("button", {
         name: "Keep local copy of pdf-tools in Cursor",
       })
     );
     await expectCopyNoticeCleared("Cursor");
-    expect(row.queryByText(/Targets need attention/)).toBeNull();
+    expect(row.queryByText(/AI tools need attention/)).toBeNull();
     expect(
       row.getByRole("switch", { name: "Cursor — pdf-tools" })
     ).not.toBeChecked();
@@ -237,7 +237,7 @@ describe("resolving a Modified copy", () => {
 
     await expectToast("Discarded local changes to pdf-tools in Cursor.");
     await expectCopyNoticeCleared("Cursor");
-    expect(within(row).getByText("2/2 Targets")).toBeVisible();
+    expect(within(row).getByText("2/2 AI tools")).toBeVisible();
     expect(
       within(row).getByRole("switch", { name: "Cursor — pdf-tools" })
     ).toBeChecked();
@@ -263,7 +263,7 @@ describe("resolving a Modified copy", () => {
     await expectToast(
       "Kept the local copy of pdf-tools in Cursor as an Unmanaged Skill."
     );
-    expect(within(row).getByText("1/2 Targets")).toBeVisible();
+    expect(within(row).getByText("1/2 AI tools")).toBeVisible();
     await expectClaudeStillMissing(row);
     expect(
       within(row).queryByRole("group", { name: "pdf-tools in Cursor" })
@@ -295,7 +295,7 @@ describe("resolving a Modified copy", () => {
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(discard).toHaveFocus();
-    expect(within(row).getByText("2/2 Targets")).toBeVisible();
+    expect(within(row).getByText("2/2 AI tools")).toBeVisible();
     expect(
       within(row).getByRole("switch", { name: "Cursor — pdf-tools" })
     ).toBeChecked();
@@ -367,7 +367,7 @@ describe("resolving a Missing copy", () => {
 
     await expectToast("Turned off pdf-tools in Claude Code.");
     await expectCopyNoticeCleared("Claude Code");
-    expect(within(row).getByText("1/2 Targets")).toBeVisible();
+    expect(within(row).getByText("1/2 AI tools")).toBeVisible();
     expect(
       within(row).getByRole("switch", { name: "Claude Code — pdf-tools" })
     ).not.toBeChecked();

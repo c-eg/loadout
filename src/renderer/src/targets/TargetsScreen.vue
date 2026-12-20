@@ -235,7 +235,7 @@ function setTargetEnabled(
         };
       }
       announceTarget(
-        `${updated.name} ${updated.enabled ? "enabled" : "disabled"}.`
+        `Loadout ${updated.enabled ? "started" : "stopped"} managing Skills for ${updated.name}.`
       );
       return { kind: "idle", feedback: noFeedback };
     },
@@ -278,8 +278,8 @@ function describeRemoval({ target, removedSkills }: TargetCleanup) {
       : `Loadout didn't remove any Managed Skills from ${target.name}.`;
   }
   return removedSkills.length > 0
-    ? `Loadout disabled ${target.name} and removed ${removed} from it.`
-    : `Loadout disabled ${target.name} without removing any Managed Skills.`;
+    ? `Loadout stopped managing Skills for ${target.name} and removed ${removed}.`
+    : `Loadout stopped managing Skills for ${target.name} without removing any Managed Skills.`;
 }
 
 function describeCleanup(cleanup: TargetCleanup) {
@@ -315,7 +315,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
     },
     (message) =>
       disableTarget
-        ? `Loadout couldn't disable ${target.name}: ${message}`
+        ? `Loadout couldn't stop managing Skills for ${target.name}: ${message}`
         : `Loadout couldn't remove the Managed Skills from ${target.name}: ${message}`
   );
 }
@@ -324,9 +324,9 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
 <template>
   <div v-show="visible" ref="targetsScreen" class="targets-screen">
     <header>
-      <h1 ref="heading">Targets</h1>
+      <h1 ref="heading">AI Tools</h1>
       <p class="targets-intro">
-        Enable an AI tool to install Skills in its folder.
+        Choose which AI tools Loadout manages Skills for.
       </p>
     </header>
     <p v-if="errorMessage" role="alert" class="error-message">
@@ -380,7 +380,8 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         from your Library. Loadout will delete the copies that still match what
         Loadout placed there. Unmanaged Skills and copies with changes made
         outside Loadout stay where they are, every Skill stays in your Library,
-        and {{ pendingChoice.target.name }} stays enabled.
+        and Loadout will keep managing Skills for
+        {{ pendingChoice.target.name }}.
       </p>
     </ConfirmationDialog>
   </div>

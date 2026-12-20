@@ -452,7 +452,7 @@ describe("installing a Skill", () => {
       engine.installSkills([
         { source: preview.source, targetIds: ["claude-code", "cursor"] },
       ])
-    ).rejects.toThrow("Cursor isn't enabled, so it can't receive Skills.");
+    ).rejects.toThrow("Loadout isn't managing Skills for Cursor.");
     expect(await engine.listLibrarySkills()).toEqual([]);
     await expect(readdir(skillsFolderOf("claude-code"))).rejects.toThrow(
       "ENOENT"
@@ -488,7 +488,7 @@ describe("installing a Skill", () => {
           targetIds: ["not-a-tool" as BuiltInTargetId],
         },
       ])
-    ).rejects.toThrow("Unknown Target: not-a-tool");
+    ).rejects.toThrow("Unknown AI tool: not-a-tool");
   });
 
   it("installs exactly the version that was previewed, even if the Source has changed since", async () => {

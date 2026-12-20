@@ -119,7 +119,7 @@ export async function expectFreshProfile(
     ])
   ).toEqual([directory, directory]);
   await expect(
-    window.getByRole("button", { name: "Choose Targets" })
+    window.getByRole("button", { name: "Choose AI Tools" })
   ).toBeVisible();
   await openSettings(window);
   await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
@@ -131,7 +131,7 @@ export async function expectFreshProfile(
   });
   await openTargets(window);
   await expect(
-    window.getByRole("switch", { name: "Enable Claude Code" })
+    window.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).not.toBeChecked();
   return window;
 }

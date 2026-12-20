@@ -125,7 +125,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     id: "codex",
     name: "OpenAI Codex",
     sharedSkillsNote:
-      "Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.",
+      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even if you don't select them.",
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
       return buildTargetPaths(home(".agents", "skills"), [

@@ -228,7 +228,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
     screen.getByText("Check daily and let me apply updates")
   ).toBeVisible();
   expect(toggle).toHaveAccessibleDescription(
-    /^If enabled, Loadout automatically updates your Library and managed copies in enabled Targets\. It skips Modified copies/
+    /^If enabled, Loadout automatically updates your Library and the copies it manages for your AI tools\. It skips Modified copies/
   );
   const dark = await screen.findByRole("radio", { name: "Dark" });
   await waitForAnnouncer();
@@ -244,7 +244,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   await user.click(toggle);
   await waitForSwitch("Auto-apply updates", "on");
   expect(toggle).toHaveAccessibleDescription(
-    /^Loadout automatically updates your Library and managed copies in enabled Targets\. It skips Modified copies/
+    /^Loadout automatically updates your Library and the copies it manages for your AI tools\. It skips Modified copies/
   );
   expect(messages).toEqual([
     "Appearance saved. Dark.",
@@ -610,8 +610,10 @@ describe("GitHub in Settings", () => {
     copyGitHubCode.mockReturnValueOnce(delayed.waiting);
     await click("Sign in with GitHub");
     await click("Copy code");
-    await click("Targets");
-    const toggle = await screen.findByRole("switch", { name: "Enable Cursor" });
+    await click("AI Tools");
+    const toggle = await screen.findByRole("switch", {
+      name: "Manage Skills for Cursor",
+    });
     await user.click(toggle);
     const dialog = await screen.findByRole("alertdialog");
     delayed.release();

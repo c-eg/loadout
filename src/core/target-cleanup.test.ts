@@ -82,7 +82,7 @@ const unavailableClaudeCode = {
       return engine;
     },
     copyWhileUnavailable: claudeCopy,
-    refusal: "Claude Code isn't enabled",
+    refusal: "Loadout isn't managing Skills for Claude Code.",
   },
   undetected: {
     async interrupt() {
@@ -91,7 +91,7 @@ const unavailableClaudeCode = {
     },
     copyWhileUnavailable: () =>
       join(hiddenClaude!.movedFolder, "skills", "pdf-tools"),
-    refusal: "Claude Code isn't enabled",
+    refusal: "Loadout isn't managing Skills for Claude Code.",
   },
   "paused by a Skills Folder clash": {
     async interrupt() {
@@ -537,7 +537,7 @@ describe("disabling a Target and keeping its files", () => {
       targetId: "claude-code",
     } as const;
     const notes = { targetId: "claude-code", name: "notes" } as const;
-    const refusal = "Claude Code isn't enabled";
+    const refusal = "Loadout isn't managing Skills for Claude Code.";
     sandbox.github.publish("acme/charts", { files: chartsFiles });
     const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
       files: {

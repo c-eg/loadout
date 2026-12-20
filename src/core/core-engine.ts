@@ -177,7 +177,7 @@ function resolveTargetById(
     (candidate) => candidate.preset.id === targetId
   );
   if (!entry) {
-    throw new Error(`Unknown Target: ${targetId}`);
+    throw new Error(`Unknown AI tool: ${targetId}`);
   }
   return entry;
 }
@@ -312,9 +312,7 @@ async function enabledTarget(
     throw new Error(target.pause.explanation);
   }
   if (!target.enabled) {
-    throw new Error(
-      `${target.name} isn't enabled, so it can't receive Skills.`
-    );
+    throw new Error(`Loadout isn't managing Skills for ${target.name}.`);
   }
   return target;
 }
@@ -764,7 +762,7 @@ export function createCoreEngine({
         if (enabled) {
           if (!(await anyTargetMarkerExists(entry.paths.detectionPaths))) {
             throw new Error(
-              `Cannot enable undetected Target: ${entry.preset.name}`
+              `Loadout can't manage Skills for ${entry.preset.name} because it isn't detected.`
             );
           }
         } else if (options?.onlyIfEmpty) {

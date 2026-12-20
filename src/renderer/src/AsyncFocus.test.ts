@@ -65,9 +65,9 @@ it("keeps a Target switch focused and blocks the actions menu while saving", asy
       return engine.setTargetEnabled(...args);
     },
   });
-  await user.click(button("Targets"));
+  await user.click(button("AI Tools"));
   const toggle = await screen.findByRole("switch", {
-    name: "Enable Claude Code",
+    name: "Manage Skills for Claude Code",
   });
   await user.click(toggle);
   expectBusy(toggle);
@@ -236,7 +236,7 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   expectBusy(selectAll);
   await user.click(selectAll);
   expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
-  const action = button("Clear all Targets");
+  const action = button("Clear all AI tools");
   expectBusy(action);
   await user.click(action);
   expect(claude).not.toBeChecked();
@@ -423,10 +423,10 @@ it("hands off to the Targets heading if a failed change loses its switch", async
       throw new Error("Tool removed");
     },
   });
-  await user.click(button("Targets"));
+  await user.click(button("AI Tools"));
   await user.click(
-    await screen.findByRole("switch", { name: "Enable Claude Code" })
+    await screen.findByRole("switch", { name: "Manage Skills for Claude Code" })
   );
   await screen.findByRole("alert");
-  expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
+  expect(screen.getByRole("heading", { name: "AI Tools" })).toHaveFocus();
 });

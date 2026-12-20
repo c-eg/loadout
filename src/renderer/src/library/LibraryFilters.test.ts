@@ -105,7 +105,7 @@ describe("Library filters", () => {
     expect(messages).toEqual(["2 managed Skills shown."]);
     await fireEvent.update(search, "p");
     await fireEvent.update(
-      screen.getByRole("combobox", { name: "Filter by Target" }),
+      screen.getByRole("combobox", { name: "Filter by AI tool" }),
       "cursor"
     );
     expect(messages.at(-1)).toBe("1 managed Skill shown.");
@@ -160,7 +160,7 @@ describe("Library filters", () => {
     const messages = observeAnnouncements();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await fireEvent.update(search, "p");
-    await fireEvent.click(button("Targets"));
+    await fireEvent.click(button("AI Tools"));
     await fireEvent.click(button("Library"));
     await vi.advanceTimersByTimeAsync(300);
     expect(messages).toEqual([]);
@@ -198,7 +198,7 @@ describe("Library filters", () => {
     renderLoadout(engine);
     const search = await screen.findByRole("searchbox");
     await user.type(search, "pdf");
-    const target = screen.getByRole("combobox", { name: "Filter by Target" });
+    const target = screen.getByRole("combobox", { name: "Filter by AI tool" });
     await user.selectOptions(target, "Cursor");
     await user.click(button("Needs attention 1"));
     await user.click(button("Expand pdf-tools"));
@@ -456,7 +456,7 @@ describe("Library filters", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const target = await screen.findByRole("combobox", {
-      name: "Filter by Target",
+      name: "Filter by AI tool",
     });
     await user.click(button("Needs attention 1"));
     await user.selectOptions(target, "Claude Code");
@@ -570,7 +570,7 @@ describe("Library filters", () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
     const search = await screen.findByRole("searchbox");
-    const target = screen.getByRole("combobox", { name: "Filter by Target" });
+    const target = screen.getByRole("combobox", { name: "Filter by AI tool" });
     await user.type(search, "pdf");
     await user.selectOptions(target, "Cursor");
     await user.click(screen.getByRole("button", { name: "Needs attention 0" }));
@@ -582,7 +582,7 @@ describe("Library filters", () => {
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(search).toHaveValue("");
     expect(search).toHaveFocus();
-    expect(target).toHaveDisplayValue("All Targets");
+    expect(target).toHaveDisplayValue("All AI tools");
     expect(
       screen.getByRole("button", { name: "All 2", pressed: true })
     ).toBeVisible();
@@ -626,7 +626,7 @@ describe("Library filters", () => {
     expect(screen.getByRole("listitem", { name: "pdf-tools" })).toBeVisible();
     expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull();
     await user.type(search, "acme");
-    const target = screen.getByRole("combobox", { name: "Filter by Target" });
+    const target = screen.getByRole("combobox", { name: "Filter by AI tool" });
     await user.selectOptions(target, "Claude Code");
     expect(button("All 1")).toBeVisible();
     expect(button("Updates available 0")).toBeVisible();

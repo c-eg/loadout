@@ -25,7 +25,7 @@ const headingId = useId();
         {{
           hasLibrarySearch
             ? "These Skills are outside your Library search."
-            : "Skills already in your Targets that Loadout didn't install."
+            : "Skills in your AI tools’ folders that Loadout didn't install."
         }}
         Loadout leaves them alone unless you remove them.
       </p>

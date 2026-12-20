@@ -133,7 +133,7 @@ describe("turning a managed Skill on or off per Target", () => {
         targetId: "claude-code",
         active: false,
       })
-    ).rejects.toThrow("Claude Code isn't enabled");
+    ).rejects.toThrow("Loadout isn't managing Skills for Claude Code.");
     expect(
       await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
@@ -218,7 +218,7 @@ describe("removing a Skill from the Library", () => {
     ).toMatchObject([{ name: "pdf-tools", activeTargets: [claudeCode] }]);
   });
 
-  it("removes a parked Skill that isn't active in any Target", async () => {
+  it("removes a parked Skill that isn't active in any AI tool", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
 
     await sandbox.launchEngine().removeSkillFromLibrary("pdf-tools");

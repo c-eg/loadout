@@ -52,7 +52,8 @@ const expanded = computed(
   <section class="target-group" :aria-labelledby="headingId">
     <h2 v-if="variant === 'detected'">
       <span :id="headingId">{{ title }}</span>
-      · {{ enabledCount }} of {{ targets.length }} enabled
+      · Managing Skills for {{ enabledCount }} of {{ targets.length }}
+      {{ targets.length === 1 ? "AI tool" : "AI tools" }}
     </h2>
     <h2 v-else>
       <button
@@ -128,7 +129,7 @@ const expanded = computed(
               role="switch"
               :checked="target.enabled"
               :aria-disabled="busy || undefined"
-              :aria-label="`Enable ${target.name}`"
+              :aria-label="`Manage Skills for ${target.name}`"
               :aria-describedby="
                 target.sharedSkillsNote ? notePrefix + target.id : undefined
               "

@@ -155,7 +155,7 @@ describe("built-in Target auto-detection", () => {
 
     expect(findTarget(await engine.listTargets(), "codex")).toMatchObject({
       sharedSkillsNote:
-        "Also read by Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode.",
+        "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even if you don't select them.",
     });
   });
 
@@ -329,7 +329,7 @@ describe("enabling and disabling Targets", () => {
     const engine = sandbox.launchEngine();
 
     await expect(engine.setTargetEnabled("opencode", true)).rejects.toThrow(
-      "Cannot enable undetected Target: OpenCode"
+      "Loadout can't manage Skills for OpenCode because it isn't detected."
     );
   });
 
@@ -355,7 +355,7 @@ describe("enabling and disabling Targets", () => {
     const engine = sandbox.launchEngine();
 
     await expect(engine.setTargetEnabled("not-a-tool", true)).rejects.toThrow(
-      "Unknown Target: not-a-tool"
+      "Unknown AI tool: not-a-tool"
     );
   });
 });
@@ -377,7 +377,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "opencode", name: "OpenCode" }],
         sharedFolder,
-        explanation: `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`,
+        explanation: `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout. Loadout will automatically apply your saved choices for both AI tools.`,
       },
     });
     expect(findTarget(targets, "opencode")).toMatchObject({
@@ -388,7 +388,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "claude-code", name: "Claude Code" }],
         sharedFolder,
-        explanation: `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`,
+        explanation: `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout. Loadout will automatically apply your saved choices for both AI tools.`,
       },
     });
     expect(findTarget(targets, "cursor")?.pause).toBeUndefined();
@@ -408,7 +408,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "opencode", name: "OpenCode" }],
         sharedFolder: outerFolder,
-        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`,
+        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout. Loadout will automatically apply your saved choices for both AI tools.`,
       },
     });
     expect(findTarget(targets, "opencode")).toMatchObject({
@@ -417,7 +417,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
         kind: "skills-folder-clash",
         otherTargets: [{ id: "claude-code", name: "Claude Code" }],
         sharedFolder: outerFolder,
-        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout - both Targets will resume automatically with your saved choices.`,
+        explanation: `OpenCode's Skills Folder is inside Claude Code's (${outerFolder}), so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR, then restart Loadout. Loadout will automatically apply your saved choices for both AI tools.`,
       },
     });
   });
@@ -450,13 +450,13 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       kind: "skills-folder-clash",
       otherTargets: [{ id: "opencode", name: "OpenCode" }],
       sharedFolder,
-      explanation: `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR and restart Loadout, or remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
+      explanation: `Claude Code and OpenCode both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR and restart Loadout, or remove or repoint the folder link. Loadout will automatically apply your saved choices for both AI tools.`,
     });
     expect(findTarget(targets, "opencode")?.pause).toMatchObject({
       kind: "skills-folder-clash",
       otherTargets: [{ id: "claude-code", name: "Claude Code" }],
       sharedFolder,
-      explanation: `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR and restart Loadout, or remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
+      explanation: `OpenCode and Claude Code both use ${sharedFolder}, so Loadout won't add Skills to either until they point at different folders. Change or unset OPENCODE_CONFIG_DIR and restart Loadout, or remove or repoint the folder link. Loadout will automatically apply your saved choices for both AI tools.`,
     });
   });
 
@@ -475,13 +475,13 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       kind: "skills-folder-clash",
       otherTargets: [{ id: "opencode", name: "OpenCode" }],
       sharedFolder: claudeSkills,
-      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so Loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
+      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so Loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link. Loadout will automatically apply your saved choices for both AI tools.`,
     });
     expect(findTarget(targets, "opencode")?.pause).toMatchObject({
       kind: "skills-folder-clash",
       otherTargets: [{ id: "claude-code", name: "Claude Code" }],
       sharedFolder: claudeSkills,
-      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so Loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link - both Targets will resume automatically with your saved choices.`,
+      explanation: `OpenCode's Skills Folder is inside Claude Code's (${claudeSkills}), so Loadout won't add Skills to either until they point at different folders. Remove or repoint the folder link. Loadout will automatically apply your saved choices for both AI tools.`,
     });
   });
 
@@ -703,7 +703,7 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
       ],
       sharedFolder,
       explanationParts: expect.arrayContaining([{ path: sharedFolder }]),
-      explanation: `Claude Code, Cursor, and OpenCode all use ${sharedFolder}, so Loadout won't add Skills to any of them until they point at different folders. Change or unset CLAUDE_CONFIG_DIR or OPENCODE_CONFIG_DIR, then restart Loadout - these Targets will resume automatically with your saved choices.`,
+      explanation: `Claude Code, Cursor, and OpenCode all use ${sharedFolder}, so Loadout won't add Skills to any of them until they point at different folders. Change or unset CLAUDE_CONFIG_DIR or OPENCODE_CONFIG_DIR, then restart Loadout. Loadout will automatically apply your saved choices for these AI tools.`,
     });
   });
 

@@ -230,7 +230,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await revealTargetPath(restarted, "Claude Code");
   await expect(restarted.getByText(realSkills, { exact: true })).toBeVisible();
   await expect(
-    restarted.getByRole("switch", { name: "Enable Claude Code" })
+    restarted.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).toBeChecked();
   await reopened.close();
   expect(await filesIn(realSkills)).toEqual(before);
@@ -325,8 +325,8 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   const window = await app.firstWindow();
   await expectBrand(app, window);
 
-  const choose = window.getByRole("button", { name: "Choose Targets" });
-  // The banner mounts before the first Library read makes Choose Targets available.
+  const choose = window.getByRole("button", { name: "Choose AI Tools" });
+  // The banner mounts before the first Library read makes Choose AI Tools available.
   await choose.waitFor();
   await window.emulateMedia({ colorScheme: "light" });
   await expect(choose).toHaveCSS("background-color", "rgb(37, 99, 235)");
@@ -385,7 +385,7 @@ test("pins Loadout's own top bar above scrolling content in place of the system 
   // The unfinished Add Skill flow is still open in the Library.
   await showScreen(window, "Library");
   await expect(source).toHaveValue("acme/pdf-tools");
-  await showScreen(window, "Targets");
+  await showScreen(window, "AI Tools");
   expect(await content.evaluate((region) => region.scrollTop)).toBe(scrolled);
 });
 
@@ -522,7 +522,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
   await openLibrary(window);
   await expect(
     nav.getByRole("button", { name: "Library", exact: true })
-  ).toHaveAccessibleDescription("Target copies need attention");
+  ).toHaveAccessibleDescription("Skill copies need attention");
   await expect(settingsTab).toBeVisible();
   await expect(menuButton).toBeHidden();
 
@@ -542,7 +542,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
   // macOS's traffic lights, then 249%, then the 500% limit.
   for (const [times, screenName, zoomPercent] of [
     [5, "Settings", 158],
-    [5, "Targets", 249],
+    [5, "AI Tools", 249],
     [8, "Settings", 500],
   ] as const) {
     expect(await zoomIn(times)).toBe(zoomPercent);
@@ -667,7 +667,7 @@ test("reveals exact Skills Folders with a common prefix in both Target groups at
     await inspectPath("Claude Code", claude, ".claude");
     await page.keyboard.press("Tab");
     await expect(
-      page.getByRole("switch", { name: "Enable Claude Code" })
+      page.getByRole("switch", { name: "Manage Skills for Claude Code" })
     ).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(otherTools).toBeFocused();
@@ -1170,7 +1170,7 @@ test("filters the Library, toggles matching rows and clears an empty result", as
   const search = filters.getByRole("searchbox", {
     name: "Search managed Skills",
   });
-  const target = filters.getByRole("combobox", { name: "Filter by Target" });
+  const target = filters.getByRole("combobox", { name: "Filter by AI tool" });
   await expandSkillRow(row);
   await expandSkillRow(slides);
   await expect(row.getByText("Fill in and merge PDF forms.")).toBeVisible();
@@ -1332,7 +1332,7 @@ test("a single repository fits five collapsed Skills and an Unmanaged Skill, or 
     main.getByRole("button", { name: "acme/tools 5 Skills" })
   ).toBeVisible();
   const rows = main.getByRole("listitem");
-  const counts = main.getByText("2/2 Targets", { exact: true });
+  const counts = main.getByText("2/2 AI tools", { exact: true });
   await expect(counts).toHaveCount(5);
   await expect(rows).toHaveCount(6);
   const win = await app.browserWindow(page);
@@ -1521,7 +1521,7 @@ test("fits Library, Drift, Add Skill, Targets and Settings in a 640px window", a
   github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   await checkForUpdates(window);
   await expandSkillRow(row);
-  await expect(row.getByText("2 Targets need attention")).toBeVisible();
+  await expect(row.getByText("2 AI tools need attention")).toBeVisible();
 
   async function expectFit(screen: string) {
     const overflow = await window
@@ -1548,7 +1548,7 @@ test("fits Library, Drift, Add Skill, Targets and Settings in a 640px window", a
   await expect(window.getByText(repo, { exact: true })).toBeVisible();
   await expectFit("Add Skill");
   await openTargets(window);
-  await expectFit("Targets");
+  await expectFit("AI Tools");
   await openSettings(window);
   await expectFit("Settings");
 });
@@ -1680,7 +1680,7 @@ async function openZoomedDrift() {
   await setPageZoom(app, window, 2);
   await expect.poll(() => window.evaluate(() => innerWidth)).toBe(320);
   await row.getByRole("button", { name: "Expand pdf-tools" }).press("Enter");
-  await expect(row.getByText("2 Targets need attention")).toBeVisible();
+  await expect(row.getByText("2 AI tools need attention")).toBeVisible();
   await waitForFontsAndFrame(window);
   return { app, window, row };
 }
@@ -1805,8 +1805,8 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
 
   const targets = row.getByRole("group", { name: "Active in" });
   await expect(targets).toBeHidden();
-  await row.getByText("2/2 Targets").click();
-  await expect(row.getByText("2 Targets need attention")).toBeVisible();
+  await row.getByText("2/2 AI tools").click();
+  await expect(row.getByText("2 AI tools need attention")).toBeVisible();
   await expect(targets.getByText("Modified")).toHaveCSS(
     "color",
     "rgb(255, 207, 123)"
@@ -1817,7 +1817,7 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
   );
   await row.getByRole("button", { name: "Restore" }).click();
   await expect(missing).toHaveCount(0);
-  await expect(row.getByText("2 Targets need attention")).toBeHidden();
+  await expect(row.getByText("2 AI tools need attention")).toBeHidden();
   await expect(
     row.getByRole("button", { name: "Discard changes" })
   ).toBeEnabled();
@@ -1898,7 +1898,7 @@ test("chooses a first Target by keyboard from a Library-only preview and install
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const page = await (await launchLoadout()).firstWindow();
   const press = (key: string) => page.keyboard.press(key);
-  const choose = page.getByRole("button", { name: "Choose Targets" });
+  const choose = page.getByRole("button", { name: "Choose AI Tools" });
   const add = page.getByRole("button", { name: "Add to Library" });
   await expect(choose).toBeVisible();
   await press("Tab");
@@ -1930,8 +1930,12 @@ test("chooses a first Target by keyboard from a Library-only preview and install
     /won’t be installed in an AI tool/
   );
   await press("Enter");
-  await expect(page.getByRole("heading", { name: "Targets" })).toBeFocused();
-  const toggle = page.getByRole("switch", { name: "Enable Claude Code" });
+  await expect(
+    page.getByRole("heading", { name: "AI Tools", exact: true })
+  ).toBeFocused();
+  const toggle = page.getByRole("switch", {
+    name: "Manage Skills for Claude Code",
+  });
   await press("Tab");
   await expect(
     page.getByRole("button", { name: /Open Skills Folder for Claude Code$/ })
@@ -1978,7 +1982,7 @@ test("adds a Skill to the Library when no Targets are enabled", async () => {
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const window = await (await launchLoadout()).firstWindow();
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
-  await expect(row.getByText("Not active in any Target")).toBeVisible();
+  await expect(row.getByText("Not active in any AI tool")).toBeVisible();
 });
 
 test("Windows sign-in updates a hidden Library and relaunch restores its existing screen", async () => {
@@ -2142,7 +2146,7 @@ test("keeps a Target enabled after the app restarts", async () => {
   await openTargets(firstWindow);
 
   await expect(
-    firstWindow.getByRole("switch", { name: "Enable Claude Code" })
+    firstWindow.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).not.toBeChecked();
   await setTargetEnabled(firstWindow, "Claude Code", true);
   await firstRun.close();
@@ -2150,7 +2154,7 @@ test("keeps a Target enabled after the app restarts", async () => {
   await openTargets(secondWindow);
 
   await expect(
-    secondWindow.getByRole("switch", { name: "Enable Claude Code" })
+    secondWindow.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).toBeChecked();
 });
 
@@ -2361,7 +2365,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   ).toBeInViewport({ ratio: 1 });
   await skill.press("Space");
   await expect(
-    main.getByText("39 Skills selected · 1 Target", { exact: true })
+    main.getByText("39 Skills selected · 1 AI tool", { exact: true })
   ).toBeInViewport({ ratio: 1 });
   await expect(
     main.getByText(/permanently delete all files in 38/)
@@ -2533,7 +2537,7 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(
-    page.getByRole("button", { name: "Clear all Targets" })
+    page.getByRole("button", { name: "Clear all AI tools" })
   ).toBeFocused();
   await page.keyboard.press("Tab");
   const target = page.getByRole("checkbox", { name: "Claude Code" });
@@ -2567,7 +2571,9 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   await page.keyboard.press("Tab");
   const add = page.getByRole("button", { name: "Add to Library" });
   await expect(add).toBeFocused();
-  await expect(add).toHaveAccessibleDescription("1 Skill selected · 0 Targets");
+  await expect(add).toHaveAccessibleDescription(
+    "1 Skill selected · 0 AI tools"
+  );
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
@@ -2732,7 +2738,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
     await regainFocus(window);
     await openTargets(window);
     await expect(
-      window.getByRole("switch", { name: "Enable Claude Code" })
+      window.getByRole("switch", { name: "Manage Skills for Claude Code" })
     ).toBeChecked();
     const copy = join(claudeFolder(), "skills", "pdf-tools", "SKILL.md");
     expect(await readFile(copy, "utf8")).toBe(updated);
@@ -2791,9 +2797,11 @@ async function openNarrowTargetsWithManagedSkill() {
   await installSkill(page, "acme/pdf-tools", "pdf-tools");
   await dismissNotifications(page);
   await openTargets(page);
-  const trigger = page.getByRole("switch", { name: "Enable Claude Code" });
+  const trigger = page.getByRole("switch", {
+    name: "Manage Skills for Claude Code",
+  });
   const dialog = page.getByRole("alertdialog", {
-    name: "Disable Claude Code?",
+    name: "Stop managing Skills for Claude Code?",
   });
   return { app, page, trigger, dialog };
 }
@@ -2813,7 +2821,7 @@ test("keeps the Target switch in view during failed disable cleanup and lets the
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Shift+Tab");
   await expect(
-    dialog.getByRole("button", { name: "Disable and delete unchanged copies" })
+    dialog.getByRole("button", { name: "Stop and delete unchanged copies" })
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(trigger).toHaveAttribute("aria-disabled", "true");
@@ -2830,13 +2838,13 @@ test("keeps the Target switch in view during failed disable cleanup and lets the
   await expect(keep).toBeChecked();
   await page.keyboard.press("Shift+Tab");
   await expect(
-    dialog.getByRole("button", { name: "Disable and keep files" })
+    dialog.getByRole("button", { name: "Stop and keep files" })
   ).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(trigger).not.toBeChecked();
   await expect(trigger).toBeFocused();
   await expect(page.locator('[aria-live="polite"]')).toContainText(
-    "Claude Code disabled."
+    "Loadout stopped managing Skills for Claude Code."
   );
   expect(
     await filesIn(join(homeDir, ".claude", "skills", "pdf-tools"))
@@ -2850,7 +2858,7 @@ test("keeps the disable file choices and confirmation reachable by keyboard at h
   const keep = dialog.getByRole("radio", { name: "Keep all files" });
   const remove = dialog.getByRole("radio", { name: "Delete unchanged copies" });
   const confirm = dialog.getByRole("button", {
-    name: "Disable and delete unchanged copies",
+    name: "Stop and delete unchanged copies",
   });
   for (const zoom of [2, 5]) {
     await setPageZoom(app, page, zoom);
@@ -2911,10 +2919,12 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
   await writeFile(join(skillsFolder, "slides", "notes.md"), "mine");
 
   await openTargets(window);
-  const trigger = window.getByRole("switch", { name: "Enable Claude Code" });
+  const trigger = window.getByRole("switch", {
+    name: "Manage Skills for Claude Code",
+  });
   await trigger.press("Space");
   const dialog = window.getByRole("alertdialog", {
-    name: "Disable Claude Code?",
+    name: "Stop managing Skills for Claude Code?",
   });
   await expect(
     dialog.getByRole("radio", { name: "Keep all files" })
@@ -2931,9 +2941,9 @@ test("cleans up unmodified managed copies when disabling a Target, then leaves i
     window
       .getByRole("region", { name: "Notifications" })
       .getByRole("status")
-      .filter({ hasText: /^Loadout disabled/ })
+      .filter({ hasText: /^Loadout stopped managing Skills/ })
   ).toHaveText(
-    "Loadout disabled Claude Code and removed 1 Managed Skill from it. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
+    "Loadout stopped managing Skills for Claude Code and removed 1 Managed Skill. Its copy of slides has changes made outside Loadout, so Loadout left it in place."
   );
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);
 
@@ -2983,7 +2993,7 @@ test("removes all managed skills from an enabled Target on request, keeping it e
     "Loadout removed 1 Managed Skill from Claude Code."
   );
   await expect(
-    window.getByRole("switch", { name: "Enable Claude Code" })
+    window.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).toBeChecked();
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
   await openLibrary(window);

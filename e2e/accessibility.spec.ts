@@ -282,17 +282,22 @@ for (const theme of ["light", "dark"] as const) {
           "Other supported AI tools 8 not detected"
         );
         await expect(page.getByText(/No supported AI tools/)).toBeVisible();
-        await scan(page, "No detected tools");
+        await scan(page, "No detected AI tools");
 
         await others.press("Space");
         await mkdir(join(homeDir, ".codex"));
         await regainFocus(page);
-        const codex = page.getByRole("switch", { name: "Enable OpenAI Codex" });
+        const codex = page.getByRole("switch", {
+          name: "Manage Skills for OpenAI Codex",
+        });
         await expect(codex).toHaveAccessibleDescription(
-          /Shared folder Also read by Cursor/
+          /Shared folder Skills installed for OpenAI Codex are also visible to Cursor/
         );
         await expect(others).toHaveAttribute("aria-expanded", "false");
-        await scan(page, "Shared Skills Folder and collapsed supported tools");
+        await scan(
+          page,
+          "Shared Skills Folder and collapsed supported AI tools"
+        );
 
         await page
           .getByRole("button", { name: "Full path for OpenAI Codex" })
@@ -389,14 +394,16 @@ for (const theme of ["light", "dark"] as const) {
       const page = await app.firstWindow();
       await expectTheme(page, theme);
       await openTargets(page);
-      const trigger = page.getByRole("switch", { name: "Enable Claude Code" });
+      const trigger = page.getByRole("switch", {
+        name: "Manage Skills for Claude Code",
+      });
       await trigger.press("Space");
       const dialog = page.getByRole("alertdialog", {
-        name: "Disable Claude Code?",
+        name: "Stop managing Skills for Claude Code?",
       });
       await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
       await expect(dialog).toHaveAccessibleDescription(
-        /1 Skill in Claude Code.*Library stays intact/
+        /1 Skill for Claude Code.*Library stays intact/
       );
       const choices = dialog.getByRole("radiogroup", {
         name: "What happens to the files?",
@@ -408,12 +415,12 @@ for (const theme of ["light", "dark"] as const) {
       await expect(keep).toBeFocused();
       await expect(keep).toBeChecked();
       await expect(keep).toHaveAccessibleDescription(
-        /Leave the Claude Code Skills Folder/
+        /leave the Claude Code Skills Folder/
       );
       await expect(
-        dialog.getByRole("button", { name: "Disable and keep files" })
+        dialog.getByRole("button", { name: "Stop and keep files" })
       ).toBeVisible();
-      await scan(page, "Disable and keep files");
+      await scan(page, "Stop and keep files");
 
       await page.keyboard.press("ArrowDown");
       await expect(remove).toBeFocused();
@@ -423,10 +430,10 @@ for (const theme of ["light", "dark"] as const) {
         /Modified copies and Unmanaged Skills stay/
       );
       const confirm = dialog.getByRole("button", {
-        name: "Disable and delete unchanged copies",
+        name: "Stop and delete unchanged copies",
       });
       await expect(confirm).toBeVisible();
-      await scan(page, "Disable and delete unchanged copies");
+      await scan(page, "Stop and delete unchanged copies");
 
       // Another installation finishes while the user is deciding.
       await page.evaluate(
@@ -444,7 +451,7 @@ for (const theme of ["light", "dark"] as const) {
 
       await page.keyboard.press("Space");
       await expect(dialog).toHaveAccessibleDescription(
-        /2 Skills in Claude Code/
+        /2 Skills for Claude Code/
       );
       await expect(keep).toBeFocused();
       await expect(keep).toBeChecked();
@@ -456,10 +463,10 @@ for (const theme of ["light", "dark"] as const) {
       await expect(trigger).toBeFocused();
       const notices = page.getByRole("region", { name: "Notifications" });
       await expect(notices.getByRole("status")).toContainText(
-        "Loadout disabled Claude Code and removed 1 Managed Skill"
+        "Loadout stopped managing Skills for Claude Code and removed 1 Managed Skill"
       );
       await trigger.click({ trial: true });
-      await scan(page, "Target disabled with a Modified copy retained");
+      await scan(page, "Stopped managing Skills with a Modified copy retained");
     } finally {
       await Promise.all([sandbox.close(), github.close()]);
     }
@@ -597,7 +604,7 @@ for (const theme of ["light", "dark"] as const) {
 
       await openTargets(page);
       await expect(
-        page.getByRole("switch", { name: "Enable Claude Code" })
+        page.getByRole("switch", { name: "Manage Skills for Claude Code" })
       ).toBeChecked();
       const detected = page.getByRole("region", {
         name: "Detected on this computer",
@@ -605,7 +612,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         detected.getByText("Paused", { exact: true }).filter({ visible: true })
       ).toHaveCount(2);
-      await scan(page, "Detected and Paused Targets");
+      await scan(page, "Detected and paused AI tools");
       const actions = page.getByRole("button", {
         name: "More actions for Claude Code",
       });
@@ -614,7 +621,7 @@ for (const theme of ["light", "dark"] as const) {
         name: "Remove all Managed Skills",
       });
       await expect(cleanup).toBeFocused();
-      await scan(page, "Target actions menu");
+      await scan(page, "AI tool actions menu");
       await scanConfirmation(
         cleanup,
         "Remove all Managed Skills from Claude Code?",
@@ -715,7 +722,7 @@ for (const theme of ["light", "dark"] as const) {
         const add = page.getByRole("button", { name: "Add to Library" });
         await expect(add).toBeVisible();
         await expect(
-          page.getByRole("button", { name: "Choose Targets" })
+          page.getByRole("button", { name: "Choose AI Tools" })
         ).toBeVisible();
         await expectTheme(page, theme);
         await scan(page, "Empty Library");
@@ -736,9 +743,9 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("heading", { name: "Library only" })
         ).toBeVisible();
         await expect(
-          page.getByRole("button", { name: "Choose Targets" })
+          page.getByRole("button", { name: "Choose AI Tools" })
         ).toBeVisible();
-        await scan(page, "Single Skill preview with no enabled Targets");
+        await scan(page, "Library-only Skill preview");
 
         await submitRepository(input, "acme/collection");
         const selectAll = page.getByRole("checkbox", {
@@ -831,20 +838,20 @@ for (const theme of ["light", "dark"] as const) {
         const targets = page.getByRole("group", { name: "Install into" });
         await targets.getByRole("checkbox", { name: "OpenAI Codex" }).check();
         await expect(
-          targets.getByRole("button", { name: "Clear all Targets" })
+          targets.getByRole("button", { name: "Clear all AI tools" })
         ).toBeVisible();
-        await scan(page, "Selected and unselected installation Targets");
+        await scan(page, "Selected and unselected AI tools");
         await targets
-          .getByRole("button", { name: "Clear all Targets" })
+          .getByRole("button", { name: "Clear all AI tools" })
           .click();
         await expect(
-          targets.getByRole("button", { name: "Select all Targets" })
+          targets.getByRole("button", { name: "Select all AI tools" })
         ).toBeFocused();
-        await scan(page, "All installation Targets cleared");
+        await scan(page, "All AI tools cleared");
         for (const tool of [".claude", ".agents"])
           await seedUnmanagedNotes(join(homeDir, tool, "skills"));
         await targets
-          .getByRole("button", { name: "Select all Targets" })
+          .getByRole("button", { name: "Select all AI tools" })
           .click();
         const review = page.getByRole("button", { name: "Review folders" });
         await expect(review).toBeVisible();

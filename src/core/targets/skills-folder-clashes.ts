@@ -62,7 +62,7 @@ function formatRecoveryGuidance(
     ),
   ];
   const viaLink = overlaps.some((overlap) => overlap.viaLink);
-  const subject = overlaps.length === 1 ? "both Targets" : "these Targets";
+  const affected = overlaps.length === 1 ? "both AI tools" : "these AI tools";
 
   let action: string;
   if (envVars.length > 0 && viaLink) {
@@ -75,7 +75,7 @@ function formatRecoveryGuidance(
     action = "Point them at different folders";
   }
 
-  return `${action} - ${subject} will resume automatically with your saved choices.`;
+  return `${action}. Loadout will automatically apply your saved choices for ${affected}.`;
 }
 
 // Keep the error text and the path boundaries shown in the UI in sync.
@@ -234,7 +234,7 @@ async function sandboxClashCheck(
           ? `${name}'s sandbox folder overlaps a real Skills Folder (`
           : `${name}'s Skills Folder points outside the development sandbox (`,
         { path: folder },
-        "). Check folder links and AI tool settings before using this Target."
+        "). Check folder links and AI tool settings before managing Skills here."
       ),
     };
   };

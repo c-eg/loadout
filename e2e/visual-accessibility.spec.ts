@@ -155,7 +155,7 @@ for (const theme of ["light", "dark"]) {
           "border"
         );
         await expectContrast(
-          filters.getByRole("combobox", { name: "Filter by Target" }),
+          filters.getByRole("combobox", { name: "Filter by AI tool" }),
           "border"
         );
         const search = filters.getByRole("searchbox");
@@ -405,9 +405,11 @@ test("Install into keeps its heading inside the panel and Target actions in view
       await showScreen(page, "Library");
       await checkLayout("Claude Code");
       const selectAll = panel.getByRole("button", {
-        name: "Select all Targets",
+        name: "Select all AI tools",
       });
-      const clearAll = panel.getByRole("button", { name: "Clear all Targets" });
+      const clearAll = panel.getByRole("button", {
+        name: "Clear all AI tools",
+      });
       await expect(selectAll).toBeHidden();
       await clearAll.press("Space");
       await selectAll.press("Enter");
@@ -444,7 +446,7 @@ test("first Skill choices stack below their explanations at 200% with visible ke
         forcedColors: "active",
         reducedMotion: "reduce",
       });
-      const choose = page.getByRole("button", { name: "Choose Targets" });
+      const choose = page.getByRole("button", { name: "Choose AI Tools" });
       const add = page.getByRole("button", { name: "Add to Library" });
       async function checkChoice(button: Locator, explanation: Locator) {
         await expectFocusRing(button);
@@ -462,7 +464,10 @@ test("first Skill choices stack below their explanations at 200% with visible ke
       await expect(choose).toBeVisible();
       await expectContentFits(page);
       await page.getByRole("button", { name: "Menu" }).press("Tab");
-      await checkChoice(choose, page.getByText("Enable a Target to install"));
+      await checkChoice(
+        choose,
+        page.getByText("Choose where Loadout should manage")
+      );
       await page.keyboard.press("Tab");
       await checkChoice(add, page.getByText("Save a Skill from GitHub"));
       await page.keyboard.press("Enter");
@@ -475,7 +480,10 @@ test("first Skill choices stack below their explanations at 200% with visible ke
       ).toBeFocused();
       await expectContentFits(page);
       await page.keyboard.press("Tab");
-      await checkChoice(choose, page.getByText("No Targets are enabled"));
+      await checkChoice(
+        choose,
+        page.getByText("Loadout isn’t managing Skills for any AI tools")
+      );
       await page.keyboard.press("Tab");
       await expectFocusRing(add);
       await expectContrast(add);
@@ -778,7 +786,7 @@ test("long managed search results wrap and Clear filters is keyboard accessible 
       const clear = page.getByRole("button", { name: "Clear filters" });
       for (const control of [
         page.getByRole("button", { name: "Clear search" }),
-        page.getByRole("combobox", { name: "Filter by Target" }),
+        page.getByRole("combobox", { name: "Filter by AI tool" }),
         page.getByRole("button", { name: "All 0" }),
         page.getByRole("button", { name: "Updates available 0" }),
         page.getByRole("button", { name: "Needs attention 0" }),

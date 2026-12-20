@@ -26,7 +26,7 @@ import NotificationToast from "./NotificationToast.vue";
 
 const screens = [
   { id: "library", label: "Library", icon: "library" },
-  { id: "targets", label: "Targets", icon: "targets" },
+  { id: "targets", label: "AI Tools", icon: "targets" },
   { id: "settings", label: "Settings", icon: "settings" },
 ] as const;
 
