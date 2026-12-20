@@ -271,12 +271,32 @@ const stepCopy = computed(() => {
     };
   if (checkError.value || loading.value)
     return { title: "Review installation" };
-  if (folders.value.length)
+  const [first] = folders.value;
+  if (first) {
+    const oneSkill = folders.value.every(
+      ({ skillName }) => skillName === first.skillName
+    );
+    const oneTool = folders.value.every(
+      ({ target }) => target.id === first.target.id
+    );
+    let context: string;
+    if (!oneTool)
+      context = "Only AI tools with matching Skill folders are shown.";
+    else if (selectedTargetIds.value.length > 1)
+      context = oneSkill
+        ? `Only ${first.target.name} has a matching Skill folder.`
+        : `Only ${first.target.name} has matching Skill folders.`;
+    else
+      context = oneSkill
+        ? `This Skill already exists in ${first.target.name}.`
+        : `These Skills already exist in ${first.target.name}.`;
     return {
-      title: "Review folders by AI tool",
-      intro:
-        "Check the folders you want to replace in each AI tool. Unchecked folders keep their existing files.",
+      title: oneSkill
+        ? "Keep or overwrite this Skill?"
+        : "Choose which Skills to overwrite",
+      intro: `${context} When you install, Loadout replaces each checked folder with the version from GitHub. Unchecked folders keep their files.`,
     };
+  }
   if (destinations.value.length)
     return {
       title: "Ready to install",

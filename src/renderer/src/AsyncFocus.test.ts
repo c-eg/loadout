@@ -240,7 +240,7 @@ it("guards the review during final checks and hands focus to the incoming Skill 
   await user.click(claude);
   await reviewInstallation(user);
   expect(
-    screen.getByRole("heading", { name: "Review folders by AI tool" })
+    screen.getByRole("heading", { name: "Keep or overwrite this Skill?" })
   ).toHaveFocus();
   const replace = screen.getByRole("checkbox", {
     name: "pdf-tools, replace in Cursor",

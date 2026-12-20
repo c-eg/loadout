@@ -1302,7 +1302,7 @@ describe("Add Skill from a multi-skill Source", () => {
     ).toBeVisible();
     await reviewInstallation(user);
     expect(
-      screen.getByRole("heading", { name: "Review folders by AI tool" })
+      screen.getByRole("heading", { name: "Choose which Skills to overwrite" })
     ).toHaveFocus();
     expect(screen.getByText("5 Skills · 3 AI tools")).toBeVisible();
     const main = within(screen.getByRole("main"));
@@ -1401,6 +1401,14 @@ describe("Add Skill from a multi-skill Source", () => {
     await sandbox.enableTargets("cursor");
     const { user, pdf, notes, own } = await selectBothWithCursorCollisions();
     await reviewInstallation(user);
+    expect(
+      screen.getByRole("heading", { name: "Choose which Skills to overwrite" })
+    ).toHaveFocus();
+    expect(
+      screen.getByText(
+        "These Skills already exist in Cursor. When you install, Loadout replaces each checked folder with the version from GitHub. Unchecked folders keep their files."
+      )
+    ).toBeVisible();
     const all = checkbox("Replace all in Cursor");
     await user.click(all);
     await user.click(checkbox("pdf-tools, replace in Cursor"));
@@ -1869,6 +1877,9 @@ describe("Add Skill from a multi-skill Source", () => {
     await sandbox.enableTargets("claude-code", "cursor");
     const { user, pdf, notes } = await selectBothWithCursorCollisions();
     await reviewInstallation(user);
+    expect(
+      screen.getByText(/^Only Cursor has matching Skill folders\./)
+    ).toBeVisible();
     await user.click(checkbox("Replace all in Cursor"));
     const local = { "SKILL.md": "new conflict", "local.txt": "keep me" };
     const late = await sandbox.seedTargetFolder(

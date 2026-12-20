@@ -613,9 +613,12 @@ describe("Add Skill while Targets change", () => {
     });
     await fireEvent.focus(window);
     const heading = await screen.findByRole("heading", {
-      name: "Review folders by AI tool",
+      name: "Keep or overwrite this Skill?",
     });
     expect(heading).toHaveFocus();
+    expect(
+      screen.getByText(/^This Skill already exists in Cursor\./)
+    ).toBeVisible();
     await user.keyboard("{Enter}");
     expect(
       screen.getByRole("checkbox", { name: "pdf-tools, replace in Cursor" })
@@ -696,6 +699,9 @@ describe("Add Skill while Targets change", () => {
     await fireEvent.focus(window);
     await screen.findByRole("button", { name: "Review folders" });
     await reviewInstallation(user);
+    expect(
+      screen.getByText(/^Only Cursor has a matching Skill folder\./)
+    ).toBeVisible();
     await user.click(
       screen.getByRole("checkbox", {
         name: "pdf-tools, replace in Cursor",
@@ -709,6 +715,12 @@ describe("Add Skill while Targets change", () => {
     const claude = await screen.findByRole("button", { name: /^Claude Code/ });
     const cursor = screen.getByRole("button", { name: /^Cursor/ });
     expect(cursor).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByText(/^Only AI tools with matching Skill folders are shown\./)
+    ).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Keep or overwrite this Skill?" })
+    ).toBeVisible();
     expect(cursor).toHaveTextContent("0 kept · 1 replaced");
     expect(messages).toEqual([]);
     await user.click(claude);
@@ -721,6 +733,9 @@ describe("Add Skill while Targets change", () => {
     await fireEvent.focus(window);
     await screen.findByRole("button", { name: "Install 1 Skill" });
     expect(screen.queryByRole("button", { name: /^Cursor/ })).toBeNull();
+    expect(
+      screen.getByText(/^Only Claude Code has a matching Skill folder\./)
+    ).toBeVisible();
     expect(
       messages.filter((text) => text.includes("folders will be kept"))
     ).toEqual(["All existing folders will be kept."]);

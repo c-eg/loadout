@@ -2448,7 +2448,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
     name: "Choose Skills and AI tools",
   });
   const folders = page.getByRole("heading", {
-    name: "Review folders by AI tool",
+    name: "Choose which Skills to overwrite",
   });
   const bulk = page.getByRole("checkbox", {
     name: "Replace all in Claude Code",
@@ -2472,6 +2472,9 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await review.press("Enter");
   await expect(folders).toBeFocused();
+  await expect(
+    page.getByText(/^These Skills already exist in Claude Code\./)
+  ).toBeVisible();
   await expect(main).toHaveJSProperty("scrollTop", 0);
   await expect(add).toBeInViewport({ ratio: 1 });
   await tab();

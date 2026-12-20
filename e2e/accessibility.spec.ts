@@ -918,7 +918,9 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Skills with existing folders");
         await reviewFolders.press("Enter");
         await expect(
-          page.getByRole("heading", { name: "Review folders by AI tool" })
+          page.getByRole("heading", {
+            name: "Choose which Skills to overwrite",
+          })
         ).toBeFocused();
         await expect(
           main.getByText("All existing folders will be kept.")
