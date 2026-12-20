@@ -79,7 +79,7 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
         :aria-controls="detailsId"
         :aria-label="`${expanded ? 'Collapse' : 'Expand'} ${skill.name}`"
       >
-        <OutlineIcon name="chevron-right" />
+        <OutlineIcon name="chevron-right" class="disclosure-icon" />
       </button>
       <a
         v-if="sourceUrl"

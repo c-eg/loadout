@@ -294,7 +294,7 @@ defineExpose({
           @click="toggleGroup(section.key)"
         >
           <span class="skill-group-title">
-            <OutlineIcon name="chevron-right" class="group-chevron" />
+            <OutlineIcon name="chevron-right" class="disclosure-icon" />
             <OutlineIcon name="branch" />
             <span>{{ section.label }}</span>{{ " " }}
             <span class="skill-group-count"
@@ -308,11 +308,11 @@ defineExpose({
             v-if="section.updates || section.attention"
             class="skill-group-notices"
           >
-            <span v-if="section.updates"
+            <span v-if="section.updates" class="skill-group-updates"
               >{{ section.updates }}
               {{ section.updates === 1 ? "update" : "updates" }}</span
             >{{ " " }}
-            <span v-if="section.attention"
+            <span v-if="section.attention" class="skill-group-attention"
               >{{ section.attention }}
               {{ section.attention === 1 ? "needs" : "need" }} attention</span
             >
