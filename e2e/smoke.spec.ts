@@ -2172,16 +2172,10 @@ async function finishCooldown(app: ElectronApplication) {
   ).toBeEnabled();
 }
 
-test("reviews a long list of existing folders by keyboard in a small window", async () => {
-  const names = Array.from(
-    { length: 16 },
-    (_, i) => "example-" + String(i).padStart(2, "0")
-  );
-  github.publish("acme/examples", {
-    files: collectionFiles(names),
-  });
+async function selectCollection(names: string[], existing: string[] = []) {
+  github.publish("acme/examples", { files: collectionFiles(names) });
   const app = await launchNarrowWindowWithSkillSource();
-  for (const name of names) {
+  for (const name of existing) {
     const folder = join(homeDir, ".claude", "skills", name);
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, "SKILL.md"), "original");
@@ -2195,25 +2189,209 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   await input.press("Enter");
   const all = page.getByRole("checkbox", { name: "Select all Skills" });
   await all.press("Space");
+  return { app, page, all };
+}
+
+test("a wrapping Skill name keeps the replacement checkbox under the pointer", async () => {
+  const name = "review-a-detailed-proposal-for-improving-codebase-architecture";
+  const { app, page } = await selectCollection([name, "slides"], [name]);
+  const replace = page.getByRole("checkbox", {
+    name: "Replace " + name + " in Claude Code",
+  });
+  await expect(replace).toBeVisible();
+  await page.getByRole("main").evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  const bounds = (await replace.boundingBox())!;
+  await replace.click();
+  await expect(replace).toBeChecked();
+  expect(await replace.boundingBox()).toEqual(bounds);
+  await page.mouse.click(bounds.x + 6, bounds.y + 6);
+  await expect(replace).not.toBeChecked();
+  expect(await replace.boundingBox()).toEqual(bounds);
+
+  // At 256 CSS pixels the file disclosure moves onto its own line.
+  await setPageZoom(app, page, 2.5);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(256);
+  const skill = page.getByRole("listitem", { name, exact: true });
+  const files = skill.getByText("1 file", { exact: true });
+  await files.press("Enter");
+  const description = skill.getByText("Test Skill.", { exact: true });
+  expect((await files.boundingBox())!.x).toBe(
+    (await description.boundingBox())!.x
+  );
+  expect(
+    (await skill.getByText("SKILL.md", { exact: true }).boundingBox())!.x
+  ).toBeGreaterThanOrEqual((await files.boundingBox())!.x);
+});
+
+test("keeps the sticky action steady and brings a changed plan into view", async () => {
+  const names = Array.from({ length: 24 }, (_, i) => "sample-" + (10 + i));
+  const { page } = await selectCollection(names);
+  const install = page.getByRole("button", { name: "Install 24 Skills" });
+  await expect(install).toBeEnabled();
+  const row = page.getByRole("checkbox", { name: "sample-22" });
+  await row.scrollIntoViewIfNeeded();
+  await row.focus();
+  // Inspect the very next paint. Waiting for a locator to settle would miss
+  // a flash of the loading state or a temporary shift in the sticky footer.
+  const frames = await row.evaluate(async (choice) => {
+    if (!(choice instanceof HTMLInputElement))
+      throw new Error("Missing Skill checkbox");
+    const main = choice.closest("main")!;
+    const action = main.querySelector(".form-actions button")!;
+    const samples = [];
+    for (let i = 0; i < 12; i++) {
+      choice.click();
+      await new Promise(requestAnimationFrame);
+      samples.push({
+        row: choice.getBoundingClientRect().top,
+        button: action.getBoundingClientRect().top,
+        text: action.textContent?.trim(),
+      });
+    }
+    return samples;
+  });
+  for (const [index, frame] of frames.entries()) {
+    expect(frame).toEqual({
+      ...frames[0],
+      text: index % 2 ? "Install 24 Skills" : "Install 23 Skills",
+    });
+  }
+  await expect(row).toBeFocused();
+  const folder = join(homeDir, ".claude", "skills", "sample-22");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "SKILL.md"), "original");
+  await install.click();
+  const alert = page
+    .getByRole("alert")
+    .filter({ hasText: "Review the updated plan" });
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  await expect(alert).toBeFocused();
+  const replace = page.getByRole("checkbox", {
+    name: "Replace sample-22 in Claude Code",
+  });
+  await expect(replace).not.toBeChecked();
+  // A press begun on one folder must not approve a different set on release.
+  await replace.hover();
+  await page.mouse.down();
+  const both = page.getByRole("checkbox", {
+    name: "Replace all 2 existing folders",
+  });
+  try {
+    const second = join(homeDir, ".claude", "skills", "sample-23");
+    await mkdir(second, { recursive: true });
+    await writeFile(join(second, "SKILL.md"), "other");
+    await regainFocus(page);
+    await expect(both).toBeVisible();
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(both).not.toBeChecked();
+  await expect(both).toBeFocused();
+  await both.press("Space");
+  await expect(
+    page.getByRole("checkbox", { name: "Replace 2 of 2 existing folders" })
+  ).toBeChecked();
+  expect(await filesIn(folder)).toEqual({ "SKILL.md": "original" });
+});
+
+test("reviews a long list of existing folders by keyboard in a small window", async () => {
+  const names = Array.from(
+    { length: 39 },
+    (_, i) => "example-" + String(i).padStart(2, "0")
+  );
+  const { app, page, all } = await selectCollection(names, names);
   const review = page.getByRole("button", { name: "Review folders" });
   await expect(review).toBeVisible();
   const replace = page.getByRole("checkbox", {
-    name: "Replace all 16 existing folders",
+    name: "Replace all 39 existing folders",
   });
+  const add = page.getByRole("button", { name: "Add to Library" });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await add.click({ trial: true });
+  const pinnedButton = await add.boundingBox();
+  const main = page.getByRole("main");
+  const list = page
+    .getByRole("group", { name: "Skills in acme/examples" })
+    .getByRole("list", { name: "" });
+  expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(
+    0
+  );
+  // Tab through the first screenful, including the file disclosures. An
+  // element behind a sticky footer still counts as being in the viewport.
+  await all.focus();
+  for (const name of names.slice(0, 5)) {
+    await page.keyboard.press("Tab");
+    const choice = page.getByRole("checkbox", { name });
+    await expect(choice).toBeFocused();
+    expect(
+      await choice.evaluate((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2) === el;
+      })
+    ).toBe(true);
+    await page.keyboard.press("Tab");
+  }
+  const last = page.getByRole("checkbox", { name: "example-38" });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  expect(await main.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
   await review.scrollIntoViewIfNeeded();
   const before = await review.boundingBox();
   await replace.click();
-  await expect(
-    page.getByRole("button", { name: "Install and replace 16 skills" })
-  ).toBeVisible();
+  const full = page.getByRole("checkbox", {
+    name: "Replace 39 of 39 existing folders",
+  });
+  await expect(full).toBeChecked();
   expect(await review.boundingBox()).toEqual(before);
+  const skill = page.getByRole("checkbox", { name: "example-19" });
+  await skill.scrollIntoViewIfNeeded();
+  const replaceAll = page.getByRole("button", {
+    name: "Install and replace 39 skills",
+  });
+  expect(await replaceAll.boundingBox()).toEqual(pinnedButton);
+  await expect(main.getByText(/permanently delete/)).toBeInViewport({
+    ratio: 1,
+  });
+  await skill.press("Space");
+  await expect(
+    page.getByRole("button", { name: "Install and replace 38 skills" })
+  ).toBeInViewport({ ratio: 1 });
+  await skill.press("Space");
+  await expect(
+    main.getByText("39 Skills selected · 1 Target", { exact: true })
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    main.getByText(/permanently delete all files in 38/)
+  ).toBeInViewport({ ratio: 1 });
+  const mixed = page.getByRole("checkbox", {
+    name: "Replace 38 of 39 existing folders",
+  });
+  await mixed.press("Space");
+  await replace.press("Space");
   await setPageZoom(app, page, 2);
   const buttonTop = (name: string) =>
     page
       .getByRole("button", { name })
       .evaluate((button) => (button as HTMLElement).offsetTop);
-  const installTop = await buttonTop("Install and replace 16 skills");
-  await replace.press("Space");
+  const installTop = await buttonTop("Install and replace 39 skills");
+  await skill.scrollIntoViewIfNeeded();
+  await expect(replaceAll).not.toBeInViewport();
+  const row = await skill.boundingBox();
+  await skill.click();
+  await expect(
+    page.getByRole("checkbox", {
+      name: "Replace 38 of 38 existing folders",
+    })
+  ).toBeChecked();
+  await skill.press("Space");
+  await expect(mixed).toBeChecked({ indeterminate: true });
+  await expect(skill).toBeFocused();
+  expect(await skill.boundingBox()).toEqual(row);
+  expect(await buttonTop("Install and replace 38 skills")).toBe(installTop);
+  await mixed.press("Space");
   expect(await buttonTop("Add to Library")).toBe(installTop);
   await replace.press("Space");
   await review.press("Enter");
@@ -2224,7 +2402,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   await expect(done).toBeFocused();
   await page.keyboard.press("Tab");
   const master = dialog.getByRole("checkbox", {
-    name: "Replace all 16 folders",
+    name: "Replace all 39 folders",
   });
   await expect(master).toBeFocused();
   await expect(done).toBeInViewport({ ratio: 1 });
@@ -2256,7 +2434,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   ).toBe(true);
   await page.keyboard.press("Escape");
   await expect(review).toBeFocused();
-  await expect(replace).toBeChecked();
+  await expect(full).toBeChecked();
 });
 
 test("chooses, skips and inspects competing folders by keyboard at 200% zoom", async () => {
@@ -2390,6 +2568,7 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   const add = page.getByRole("button", { name: "Add to Library" });
   await expect(add).toBeFocused();
   await expect(add).toHaveAccessibleDescription("1 Skill selected · 0 Targets");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.keyboard.press("Enter");
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
   await expect(

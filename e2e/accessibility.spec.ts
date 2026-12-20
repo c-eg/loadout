@@ -703,8 +703,12 @@ for (const theme of ["light", "dark"] as const) {
           files: {
             "stable/pdf-tools/SKILL.md": pdfToolsSkill,
             "beta/pdf-tools/SKILL.md": pdfToolsSkill,
-            "slides/SKILL.md": slidesFiles["SKILL.md"],
+            "design/slides/SKILL.md": slidesFiles["SKILL.md"],
+            "design/slides/scripts/collect.py": "# example",
+            "design/slides/scripts/format.sh": "# example",
             "notes/SKILL.md": namedSkillFiles("notes")["SKILL.md"],
+            "notes/scripts/collect.py": "# example",
+            "notes/scripts/format.sh": "# example",
             "broken/SKILL.md": skillMarkdown("name: broken"),
           },
         });
@@ -779,7 +783,45 @@ for (const theme of ["light", "dark"] as const) {
         await expect(
           page.getByRole("button", { name: "Add to Library" })
         ).toBeEnabled();
-        await scan(page, "Skipped folders and all independent Skills selected");
+        const slides = page.getByRole("listitem", {
+          name: "slides",
+          exact: true,
+        });
+        await slides.getByText("3 files").press("Enter");
+        await expect(slides.getByText("design/slides")).toBeVisible();
+        await scan(page, "Selected Skills with an expanded repository folder");
+        const notes = page.getByRole("listitem", {
+          name: "notes",
+          exact: true,
+        });
+        const scripts = notes.getByRole("list", { name: "Scripts" });
+        const warning = notes
+          .locator("summary")
+          .filter({ hasText: "AI tools may run" });
+        await expect(warning).toHaveAccessibleName(
+          "AI tools may run 2 scripts on your computer (notes)"
+        );
+        await expect(
+          slides.locator("summary").filter({ hasText: "AI tools may run" })
+        ).toHaveAccessibleName(
+          "AI tools may run 2 scripts on your computer (slides)"
+        );
+        await expect(scripts).toBeHidden();
+        await notes.getByRole("checkbox").press("Tab");
+        await expect(notes.getByText("3 files")).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(warning).toBeFocused();
+        await warning.press("Enter");
+        await expect(warning).toBeFocused();
+        await expect(scripts.getByRole("listitem")).toHaveText([
+          "scripts/collect.py",
+          "scripts/format.sh",
+        ]);
+        await expect(notes.getByRole("checkbox")).toBeChecked();
+        await scan(page, "Expanded script warning for one Skill");
+        await warning.press("Space");
+        await expect(scripts).toBeHidden();
+        await expect(slides.getByText("design/slides")).toBeVisible();
 
         await seedClaudeAndCodex({ homeDir });
         await regainFocus(page);
