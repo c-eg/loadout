@@ -107,7 +107,7 @@ Keep the suggested folder or choose another empty, writable folder. Your Library
 
 **Back up Skills stored only in your Library first.** To permanently remove your default profile, check **Also delete my Loadout data** and confirm deletion. This removes `%APPDATA%\Loadout Desktop`, including Source details, tracking records, settings and local GitHub sign-in. Custom, development and earlier source-run profiles stay in place. You can [revoke authorization separately on GitHub](https://github.com/settings/apps/authorizations).
 
-All Skills in AI tools stay in place, including modified copies. When you enable those tools in a new profile, their existing copies appear as **Unmanaged Skills**. If you want to remove synced copies, use **AI Tools → … → Remove all Managed Skills** before uninstalling while Loadout can still track them.
+All Skills in AI tools stay in place, including modified copies. When you turn the switches back on in a new profile, those copies appear as **Unmanaged Skills**. To remove synced copies, use **AI Tools → … → Remove all Managed Skills** before uninstalling while Loadout can still track them.
 
 If cleanup is incomplete, use **Open folder** to see what remains. Close programs using those files and select **Retry**. You don't need to uninstall again.
 

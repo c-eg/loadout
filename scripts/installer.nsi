@@ -84,7 +84,7 @@ Var deleteBox
 !insertmacro MUI_PAGE_FINISH
 
 !define MUI_WELCOMEPAGE_TITLE "Uninstall Loadout"
-!define MUI_WELCOMEPAGE_TEXT "By default, your Library, settings and local GitHub sign-in stay on this computer.$\r$\n$\r$\nSkills in AI Tools always stay in place. Deleting your data removes tracking. These copies will appear as Unmanaged Skills when you enable the AI Tools again.$\r$\n$\r$\nGitHub authorization stays active until you revoke it on GitHub."
+!define MUI_WELCOMEPAGE_TEXT "By default, your Library, settings and local GitHub sign-in stay on this computer.$\r$\n$\r$\nSkills in AI tools always stay in place. Deleting your data removes tracking. These copies appear as Unmanaged Skills when you turn the switches back on.$\r$\n$\r$\nGitHub authorization stays active until you revoke it on GitHub."
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.showOptions
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.confirmRemoval
 !insertmacro MUI_UNPAGE_WELCOME
@@ -247,6 +247,7 @@ Function un.onInit
   !insertmacro prepareHelper
   ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${If} $0 != $INSTDIR
+    MessageBox MB_OK|MB_ICONEXCLAMATION "This copy of Loadout is no longer registered. Uninstall the current copy from Windows Settings." /SD IDOK
     ExecWait '"$PLUGINSDIR\Setup.exe" 0 failed'
     SetErrorLevel 1
     Quit
@@ -313,6 +314,7 @@ Section "Uninstall"
   ${EndIf}
   ; An older installer may still invoke this uninstaller internally.
   ${If} ${isUpdated}
+    ExecWait '"$PLUGINSDIR\Setup.exe" 0 done "$INSTDIR"'
     SetErrorLevel 0
     Quit
   ${EndIf}
@@ -334,5 +336,6 @@ Section "Uninstall"
     !insertmacro cleanup profile "$APPDATA\Loadout Desktop"
   ${EndIf}
   !insertmacro cleanup cache "$LOCALAPPDATA\loadout-updater"
+  ExecWait '"$PLUGINSDIR\Setup.exe" 0 done "$INSTDIR"'
   SetErrorLevel 0
 SectionEnd

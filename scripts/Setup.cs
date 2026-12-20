@@ -17,8 +17,13 @@ static class Setup {
     [STAThread]
     static int Main(string[] args) {
         try {
+            // Older electron-builder releases copy the registered launcher to
+            // old-uninstaller.exe and append the unquoted install path last.
+            int marker = Environment.CommandLine.IndexOf(" _?=", StringComparison.Ordinal);
+            if (args.Contains("/S") && marker >= 0)
+                return LaunchRemoval(args, Environment.CommandLine.Substring(marker + 4).TrimEnd(), true);
             if (Same(Path.GetFileName(Application.ExecutablePath), "Uninstall Loadout.exe"))
-                return LaunchRemoval(args);
+                return LaunchRemoval(args, Application.StartupPath, args.Contains("--updated"));
             silent = args[0] == "0";
             if (!silent) Application.EnableVisualStyles();
             switch (args[1]) {
@@ -30,6 +35,19 @@ static class Setup {
                     if (status != 0) ReportRemoval(status);
                     return status;
                 case "failed": ReportRemoval(1); return 1;
+                case "done":
+                    ReportRemoval(0);
+                    string launcher = ParkedLauncher(args[2]);
+                    if (launcher != null) {
+                        for (int attempt = 0; ; ++attempt) {
+                            try { File.Delete(launcher); break; }
+                            catch (IOException) { }
+                            catch (UnauthorizedAccessException) { }
+                            if (attempt == 20) { LogRemaining(launcher); break; }
+                            Thread.Sleep(100);
+                        }
+                    }
+                    return 0;
                 case "install": return Install(args[2], args[3], args[4]);
                 case "remove":
                     int removal = ReplaceFiles(args[2], null, null, null);
@@ -55,21 +73,20 @@ static class Setup {
     }
 
     // NSIS self-copies before un.onInit and returns zero from the original
-    // process. Keep the registered silent launcher alive until the worker
-    // has moved the payload out of service or rolled back a failed removal.
+    // process. Keep the silent launcher alive through registry and cache
+    // cleanup. The mapped launcher itself must leave the install tree too.
     const string ResultChannel = "LOADOUT_UNINSTALL_RESULT";
 
-    static int LaunchRemoval(string[] args) {
-        bool replacement = args.Contains("--updated");
+    static int LaunchRemoval(string[] args, string folder, bool replacement) {
         silent = args.Contains("/S") || replacement;
-        var worker = new ProcessStartInfo(Path.Combine(Application.StartupPath, "Remove.exe")) {
+        var worker = new ProcessStartInfo(Path.Combine(folder, "Remove.exe")) {
             UseShellExecute = false, WorkingDirectory = Path.GetTempPath()
         };
         if (!silent) {
             Process.Start(worker);
             return 0;
         }
-        string channel = "Loadout-" + Guid.NewGuid();
+        string channel = Guid.NewGuid().ToString();
         worker.EnvironmentVariables[ResultChannel] = channel;
         worker.Arguments = replacement ? "/S --updated" : "/S";
         using (var removed = new EventWaitHandle(false, EventResetMode.ManualReset, channel + 0))
@@ -86,6 +103,17 @@ static class Setup {
         EventWaitHandle signal;
         if (channel != null && EventWaitHandle.TryOpenExisting(channel + status, out signal))
             using (signal) signal.Set();
+    }
+
+    // Windows permits renaming the running image on the same volume, but it
+    // cannot be deleted until the caller receives the final result and exits.
+    static string ParkedLauncher(string folder) {
+        Guid id;
+        if (!Guid.TryParse(Environment.GetEnvironmentVariable(ResultChannel), out id)) return null;
+        string temp = Application.StartupPath;
+        if (!Same(Path.GetPathRoot(temp), Path.GetPathRoot(folder)))
+            temp = Path.GetDirectoryName(folder);
+        return Path.Combine(temp, "Loadout-" + id + ".exe");
     }
 
     static bool Same(string a, string b) {
@@ -191,11 +219,14 @@ static class Setup {
         string backup = Path.Combine(old, Path.GetRandomFileName());
         try {
             if (old != "") {
-                if (Running(old).Length != 0) return TimeoutExit;
+                int status = Shutdown(old);
+                if (status != 0) return status;
                 string[] originals = InstalledFiles(old, files).ToArray();
                 Directory.CreateDirectory(backup);
                 foreach (string path in originals) {
-                    string saved = Path.Combine(backup, moved.Count.ToString());
+                    string parked = payload == null && Same(path, Path.Combine(old, "Uninstall Loadout.exe"))
+                        ? ParkedLauncher(old) : null;
+                    string saved = parked ?? Path.Combine(backup, moved.Count.ToString());
                     File.Move(path, saved);
                     moved.Add(path, saved);
                 }
@@ -217,13 +248,11 @@ static class Setup {
             throw;
         }
         if (old != "") {
-            if (payload == null) ReportRemoval(0);
-            // The launcher just released above may still have its image
-            // mapped. Cleanup cannot invalidate an already committed move.
+            // Cleanup cannot invalidate an already committed move.
             for (int attempt = 0; ; ++attempt) {
                 try {
                     foreach (string saved in moved.Values)
-                        if (File.Exists(saved) && !IsLink(saved) && (File.GetAttributes(saved) & FileAttributes.ReadOnly) != 0)
+                        if (Inside(saved, backup) && File.Exists(saved) && !IsLink(saved) && (File.GetAttributes(saved) & FileAttributes.ReadOnly) != 0)
                             File.SetAttributes(saved, FileAttributes.Normal);
                     if (Directory.Exists(backup)) Directory.Delete(backup, true);
                     foreach (string path in new[] { Path.Combine(old, "locales"), Path.Combine(old, "resources"), old })
@@ -261,22 +290,26 @@ static class Setup {
 
     // A custom --user-data-dir or an AI Tool can point inside the profile.
     // Refuse an ambiguous tree instead of walking through it during deletion.
-    static void VerifyProfile(string folder, string library) {
-        if (File.Exists(Path.Combine(folder, "SKILL.md")) &&
-            !Same(Path.GetDirectoryName(folder), library))
-            throw new IOException("Unexpected Skill in the profile.");
+    sealed class ProtectedFolder : IOException { }
+
+    static void VerifyProfile(string folder, string library, bool inSkill = false) {
+        if (!inSkill && File.Exists(Path.Combine(folder, "SKILL.md"))) {
+            if (!Same(Path.GetDirectoryName(folder), library)) throw new ProtectedFolder();
+            // A Library Skill can ship examples with their own SKILL.md.
+            inSkill = true;
+        }
         foreach (string child in Directory.EnumerateDirectories(folder)) {
             string name = Path.GetFileName(child);
             if (IsLink(child) || Same(name, "Loadout Desktop") || Same(name, "Loadout Development"))
-                throw new IOException("Another profile or linked folder is present.");
-            VerifyProfile(child, library);
+                throw new ProtectedFolder();
+            VerifyProfile(child, library, inSkill);
         }
     }
 
     static int Cleanup(string folder, bool cache) {
         do {
             try {
-                if (IsLink(folder)) throw new IOException("Linked folder.");
+                if (IsLink(folder)) throw new ProtectedFolder();
                 CheckParents(folder);
                 if (cache) {
                     // The installer is the only disposable file we put here.
@@ -289,9 +322,15 @@ static class Setup {
                 return 0;
             } catch (DirectoryNotFoundException) { return 0; }
               catch (FileNotFoundException) { return 0; }
+              catch (ProtectedFolder) {
+                if (RetryFolder("Loadout was removed",
+                    "This folder contains a link, another profile or a Skill outside the Library. Back up and move the protected items before retrying.", folder)) continue;
+                return 1;
+              }
               catch (IOException) { }
               catch (UnauthorizedAccessException) { }
-        } while (RetryFolder("Loadout was removed", "Some files remain. Close any programs using this folder and retry.", folder));
+            if (!RetryFolder("Loadout was removed", "Some files remain. Close any programs using this folder and retry.", folder)) break;
+        } while (true);
         if (silent) LogRemaining(folder);
         return 1;
     }

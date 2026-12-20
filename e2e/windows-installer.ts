@@ -289,6 +289,7 @@ type WizardStep =
         | "Run"
         | "LockedApp"
         | "LockedCache"
+        | "LegacyReplacement"
         | "Timeout"
         | "BlockedRepair",
     ];
@@ -358,6 +359,9 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   const protectedFiles = await filesIn(nested);
   await wizard("LockedCache");
   await wizard("CheckConflict");
+  expect(await readFile(join(profile, "github.enc"))).toEqual(login);
+  await install(installer, pkg.version, "Default");
+  await wizard("LegacyReplacement");
   expect(await readFile(join(profile, "github.enc"))).toEqual(login);
   await install(installer, pkg.version, "Default");
   await wizard("Keep");
@@ -431,6 +435,9 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   await wizard("Repair", pkg.version);
   await removePath(folder);
   expect(await filesIn(join(profile, "library", "slides"))).toEqual(revised);
+  const example = join(profile, "library", "slides", "examples", "sample");
+  await mkdir(example, { recursive: true });
+  await writeFile(join(example, "SKILL.md"), "Nested example");
   await wizard("Delete");
   await missing(profile);
   await missing(cache);

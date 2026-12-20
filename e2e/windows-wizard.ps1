@@ -52,6 +52,21 @@ function Assert-Checked([string]$Name, [bool]$Expected) {
 $default = Join-Path $env:LOCALAPPDATA 'Programs\loadout'
 $custom = Join-Path $env:LOCALAPPDATA 'Programs\Loadout installer test'
 $key = 'HKCU:\Software\e6fd123d-fe26-526f-8330-318808c2d519'
+if ($Scenario -eq 'LegacyReplacement') {
+  # Stock electron-builder copies the registered launcher, then appends
+  # the unquoted installation folder. Wait only for the process it starts.
+  $old = (Get-ItemProperty -LiteralPath $key).InstallLocation
+  $copy = Join-Path $Evidence 'old-uninstaller.exe'
+  Copy-Item -LiteralPath (Join-Path $old 'Uninstall Loadout.exe') -Destination $copy
+  try {
+    $process = Start-Process -FilePath $copy -ArgumentList "/S /KEEP_APP_DATA /currentuser --updated _?=$old" -WindowStyle Hidden -PassThru
+    if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $old) -or
+        !(Test-Path "$env:LOCALAPPDATA\loadout-updater\installer.exe") -or !(Test-Path $key)) {
+      throw "Stock installer replacement failed: $($process.ExitCode)"
+    }
+  } finally { Remove-Item -LiteralPath $copy }
+  return
+}
 if ($Scenario -eq 'Timeout') {
   # A real process at the registered path that cannot understand the request.
   $old = (Get-ItemProperty -LiteralPath $key).InstallLocation
@@ -159,8 +174,9 @@ if ($Scenario -eq 'LockedCache') {
   $length = (Get-Item -LiteralPath $log -ErrorAction SilentlyContinue).Length
   $lock = [IO.File]::Open("$env:LOCALAPPDATA\loadout-updater\installer.exe", 'Open', 'Write', 'None')
   try {
-    $process = Start-Process -FilePath (Join-Path $default 'Uninstall Loadout.exe') -ArgumentList '/S', '--delete-app-data' -WindowStyle Hidden -Wait -PassThru
-    if ($process.ExitCode -ne 0 -or (Test-Path $key) -or (Get-Item -LiteralPath $log).Length -le $length) {
+    $process = Start-Process -FilePath (Join-Path $default 'Uninstall Loadout.exe') -ArgumentList '/S', '--delete-app-data' -WindowStyle Hidden -PassThru
+    if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $default) -or
+        (Test-Path $key) -or (Get-Item -LiteralPath $log).Length -le $length) {
       throw 'Silent cache failure should log a warning after successful removal.'
     }
   } finally { $lock.Dispose() }
