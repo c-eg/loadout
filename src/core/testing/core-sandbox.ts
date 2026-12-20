@@ -21,6 +21,8 @@ import { startFakeGitHub, type FakeFile, type FakeGitHub } from "./fake-github";
 const aiToolConfigFolders = {
   "claude-code": ".claude",
   cursor: ".cursor",
+  codex: ".codex",
+  "github-copilot": ".copilot",
 } as const satisfies Partial<Record<BuiltInTargetId, string>>;
 
 export type SandboxTargetId = keyof typeof aiToolConfigFolders;
@@ -292,6 +294,7 @@ export function useCoreSandbox(): CoreSandbox {
       return { cursor, claude };
     },
     skillsFolderOf(targetId) {
+      if (targetId === "codex") return join(homeDir(), ".agents", "skills");
       return join(aiToolConfigFolder(targetId), "skills");
     },
     skillFolderIn(targetId, skillName) {

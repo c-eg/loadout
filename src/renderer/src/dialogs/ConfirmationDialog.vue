@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useId, useTemplateRef } from "vue";
-import { useModalDialog } from "./modal-state";
+import { useModalDialog, wrapTab } from "./modal-state";
 
 type ConfirmationDialogProps = {
   title: string;
@@ -38,25 +38,6 @@ const titleId = useId();
 const messageId = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 useModalDialog(dialog);
-
-// Electron can move focus to the document at either end of a native modal.
-// Let Chromium handle travel between controls, including any in the slot.
-function wrapTab(event: KeyboardEvent) {
-  if (!dialog.value) return;
-  const stops = [...dialog.value.querySelectorAll<HTMLElement>("*")].filter(
-    (element) =>
-      element.tabIndex >= 0 &&
-      // Only the selected radio is a Tab stop in the file choices.
-      !element.matches(':disabled, input[type="radio"]:not(:checked)') &&
-      element.checkVisibility?.({ visibilityProperty: true }) !== false
-  );
-  const first = stops[0];
-  const last = stops.at(-1);
-  if (event.target === (event.shiftKey ? first : last)) {
-    event.preventDefault();
-    (event.shiftKey ? last : first)?.focus();
-  }
-}
 </script>
 
 <template>

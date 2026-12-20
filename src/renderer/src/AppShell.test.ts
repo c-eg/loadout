@@ -590,7 +590,7 @@ describe("tab attention dots", () => {
 });
 
 describe("Add Skill while Targets change", () => {
-  it("moves focus from Clear all to the remaining Target when a refresh removes the bulk actions", async () => {
+  it("keeps Clear all focused when a refresh leaves one Target", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
@@ -603,9 +603,11 @@ describe("Add Skill while Targets change", () => {
     await engine.setTargetEnabled("cursor", false);
     await fireEvent.focus(window);
     const claude = screen.getByRole("checkbox", { name: "Claude Code" });
-    await vi.waitFor(() => expect(claude).toHaveFocus());
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("checkbox", { name: "Cursor" })).toBeNull()
+    );
     expect(claude).toBeChecked();
-    expect(clear).not.toBeInTheDocument();
+    expect(clear).toHaveFocus();
     expect(
       screen.queryByRole("button", { name: "Select all Targets" })
     ).toBeNull();
@@ -681,7 +683,7 @@ describe("Add Skill while Targets change", () => {
     expect(await filesIn(sandbox.homeDir)).toEqual({});
 
     await user.click(claude);
-    await click("Install Skill");
+    await click("Install 1 Skill");
     const row = await expandManagedSkillRow("slides");
     expect(within(row).getByText("decks")).toBeVisible();
     expect(await filesIn(join(sandbox.dataDir, "library"))).toEqual({
@@ -735,7 +737,9 @@ describe("Add Skill while Targets change", () => {
     expect(
       screen.getByRole("textbox", { name: "GitHub repository" })
     ).toHaveValue("acme/pdf-tools");
-    await user.click(screen.getByRole("button", { name: "Install Skill" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Install 1 Skill" })
+    );
     expect(
       await within(await expandManagedSkillRow("pdf-tools")).findByRole(
         "switch",
