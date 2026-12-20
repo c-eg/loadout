@@ -15,6 +15,7 @@ import {
   findDismissNotification,
   findSkill,
   findManagedSkillRow,
+  reviewInstallation,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 import {
@@ -379,6 +380,7 @@ describe("Library filters", () => {
       },
     });
     await findSkill(user, "acme/notes");
+    await reviewInstallation(user);
     await user.click(
       await screen.findByRole("button", { name: "Add to Library" })
     );

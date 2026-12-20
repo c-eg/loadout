@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InstallProgress, InstallSkillRequest } from "./api";
 import { useCoreSandbox } from "./testing/core-sandbox";
-import { filesIn, linkFolder } from "./testing/folder-files";
+import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { pdfToolsSkill, skillMarkdown } from "./testing/skill-fixtures";
 
 // Keep real staging, placement and manifest I/O, injecting failures only at
@@ -206,6 +206,16 @@ describe("batch placement", () => {
     await expect(engine.installSkills(requests)).rejects.toThrow("both use");
     expect(await filesIn(original)).toEqual(originalFiles);
     expect(await engine.listLibrarySkills()).toEqual([]);
+  });
+
+  it("stops the batch if a folder approved for replacement disappears during download", async () => {
+    const { original, engine, requests } = await prepareBatch();
+    duringSecondDownload(() => removePath(original));
+    await expect(engine.installSkills(requests)).rejects.toThrow(
+      "Cursor no longer has a folder named pdf-tools"
+    );
+    expect(await engine.listLibrarySkills()).toEqual([]);
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
   });
 
   it("leaves an earlier folder alone when it loses SKILL.md during a later download", async () => {

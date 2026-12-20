@@ -82,12 +82,13 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 1. In the empty **Library**, select **Choose AI Tools**. Under **Detected on this computer**, turn on a switch to start managing Skills for that AI tool. Return to **Library** and select **Add your first Skill**.
 2. Enter `owner/repo` or paste a GitHub link to a repository or a folder on its default branch. Select **Find Skill**.
-3. Review the file list and any script warnings. If Loadout finds several Skills, select the ones you want. If folders share a Skill name, choose one folder or skip that Skill.
-4. Under **Install into**, choose which AI tools get copies. Other AI tools can see Skills in a shared folder even if you leave them unselected. For example, Cursor can read Skills installed for OpenAI Codex.
-5. Review any existing folders. Leave them unchecked to keep their files. If you choose to replace folders, **Install and replace** counts only the Skills with replacements. Otherwise, select **Install** with the number of selected Skills, or **Add to Library** if no copies will be installed.
-6. In **Library**, expand a Skill. Use the switches under **Active in** to turn it on or off for each AI tool.
+3. On **Select**, choose which AI tools get copies. Other AI tools can see Skills in a shared folder even if you leave them unselected. For example, Cursor can read Skills installed for OpenAI Codex.
+4. Check the file lists and any script warnings. If Loadout finds several Skills, select the ones you want. If folders share a Skill name, choose one folder or skip that Skill.
+5. Select **Review folders** or **Review installation**. For each AI tool with matching folders, check only the folders you want to replace. Unchecked folders keep their files. Each selected Skill still goes into your Library and can be copied to other AI tools. **Back** keeps your choices until you change a Skill, its source folder or an AI tool. Any such change clears all replacement choices.
+6. Check the summary. **Install and replace** shows how many folders Loadout will overwrite across all AI tools. Each checked folder is replaced in full, so any local edits and extra files are permanently lost. Otherwise, select **Install** with the number of selected Skills, or **Add to Library** if no copies will be installed.
+7. In **Library**, expand a Skill. Use the switches under **Active in** to turn it on or off for each AI tool.
 
-**Saving a Skill for later?** Start with **Add to Library** and select it again after reviewing the preview. If you decide to install a copy now, select **Choose AI Tools** from the preview, turn on the switch for an AI tool and return to **Library**. Your preview stays open. Select the AI tool under **Install into**.
+**Saving a Skill for later?** Leave all AI tools unselected, then choose **Review installation** and **Add to Library**. If no AI tools are enabled yet, you can select **Choose AI Tools**, turn on a switch and return to **Library**. Your selection stays open so you can choose the newly enabled AI tool.
 
 When Loadout starts managing Skills for an AI tool, existing Skills it didn’t install appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so it leaves copies from earlier source builds in place without importing them.
 

@@ -315,6 +315,16 @@ async function findSkills(page: Page, repository: string) {
   await page.getByRole("button", { name: "Find Skill" }).click();
 }
 
+/** Review the selection, leaving any matching folders untouched. */
+async function installSelection(page: Page) {
+  await page
+    .getByRole("button", { name: /^Review (installation|folders)$/ })
+    .click();
+  await page
+    .getByRole("button", { name: /^(Install \d+ Skills?|Add to Library)$/ })
+    .click();
+}
+
 /** Choose several Skills from one repository, keeping the default Targets. */
 export async function installSkills(
   page: Page,
@@ -325,9 +335,7 @@ export async function installSkills(
   for (const name of names) {
     await page.getByRole("checkbox", { name, exact: true }).check();
   }
-  await page
-    .getByRole("button", { name: /^(Install \d+ Skills?|Add to Library)$/ })
-    .click();
+  await installSelection(page);
   for (const name of names) await libraryRow(page, name).waitFor();
 }
 
@@ -342,9 +350,7 @@ export async function installSkill(
 ): Promise<Locator> {
   await findSkills(page, repository);
   await page.getByRole("region", { name: skillName }).waitFor();
-  await page
-    .getByRole("button", { name: /^(Install 1 Skill|Add to Library)$/ })
-    .click();
+  await installSelection(page);
   const row = libraryRow(page, skillName);
   await row.waitFor();
   return row;

@@ -8,7 +8,7 @@ import {
   revisedPdfToolsFiles,
   slidesFiles,
 } from "../../core/testing/skill-fixtures";
-import { findSkill } from "./testing/loadout-queries";
+import { findSkill, reviewInstallation } from "./testing/loadout-queries";
 import { installWithMixedDrift } from "./testing/mixed-drift";
 import { renderLoadout } from "./testing/render-loadout";
 
@@ -161,12 +161,17 @@ it("guards the Library while a Managed Skill switch is saving", async () => {
 it("holds focus through a failed Find Skill, then moves to the preview on retry", async () => {
   const user = userEvent.setup();
   const pending = gate();
+  const retry = gate();
   const engine = sandbox.launchEngine();
   const preview = vi
     .fn<typeof engine.previewSource>(engine.previewSource)
     .mockImplementationOnce(async () => {
       await pending.waiting;
       throw new Error("Offline");
+    })
+    .mockImplementationOnce(async (source) => {
+      await retry.waiting;
+      return engine.previewSource(source);
     });
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   renderLoadout({ ...engine, previewSource: preview });
@@ -190,14 +195,20 @@ it("holds focus through a failed Find Skill, then moves to the preview on retry"
   await screen.findByRole("alert");
   expect(input).toHaveFocus();
   await user.keyboard("{Enter}");
+  await user.tab();
+  expect(find).toHaveFocus();
+  retry.release();
   expect(
-    await screen.findByRole("heading", { name: "pdf-tools" })
+    await screen.findByRole("heading", { name: "Choose Skills and AI tools" })
   ).toHaveFocus();
 });
 
-it("hands focus from the picker to the incoming Skill and then the installed row", async () => {
+it("guards the review during final checks and hands focus to the incoming Skill and then the installed row", async () => {
   const user = userEvent.setup();
   await sandbox.enableTargets("claude-code", "cursor");
+  await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    "SKILL.md": "local",
+  });
   sandbox.github.publish("acme/tools", {
     files: {
       "pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
@@ -221,28 +232,35 @@ it("hands focus from the picker to the incoming Skill and then the installed row
   });
   await findSkill(user, "acme/tools");
   const skill = await screen.findByRole("checkbox", { name: "pdf-tools" });
-  expect(screen.getByText("Skills in acme/tools")).toHaveFocus();
+  expect(
+    screen.getByRole("heading", { name: "Choose Skills and AI tools" })
+  ).toHaveFocus();
   await user.click(skill);
   const claude = screen.getByRole("checkbox", { name: "Claude Code" });
   await user.click(claude);
-  const install = await screen.findByRole("button", {
-    name: "Install 1 Skill",
+  await reviewInstallation(user);
+  expect(
+    screen.getByRole("heading", { name: "Keep or overwrite this Skill?" })
+  ).toHaveFocus();
+  const replace = screen.getByRole("checkbox", {
+    name: "pdf-tools, replace in Cursor",
   });
+  await user.click(replace);
+  const install = button("Install and replace 1 folder");
   submitting = true;
   await user.click(install);
   expectBusy(install);
   expect(install).toHaveFocus();
-  const selectAll = screen.getByRole("checkbox", { name: "Select all Skills" });
-  expectBusy(selectAll);
-  await user.click(selectAll);
-  expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
-  const action = button("Clear all AI tools");
-  expectBusy(action);
-  await user.click(action);
-  expect(claude).not.toBeChecked();
-  const target = screen.getByRole("checkbox", { name: "Cursor" });
-  expect(target).toBeChecked();
-  for (const choice of [skill, target]) {
+  for (const name of ["Back", "Select", "Cancel"]) {
+    const action = button(name);
+    expectBusy(action);
+    await user.click(action);
+    expect(install).toBeVisible();
+  }
+  const replaceAll = screen.getByRole("checkbox", {
+    name: "Replace all in Cursor",
+  });
+  for (const choice of [replaceAll, replace]) {
     expectBusy(choice);
     await user.click(choice);
     expect(choice).toBeChecked();
@@ -396,6 +414,7 @@ it("leaves focus in Settings when a delayed installation completes", async () =>
     },
   });
   await findSkill(user, "acme/pdf-tools");
+  await reviewInstallation(user);
   const install = await screen.findByRole("button", { name: "Add to Library" });
   await user.click(install);
   await user.click(button("Settings"));

@@ -19,7 +19,6 @@ type SkillChoiceEntry =
 
 const props = defineProps<{
   preview: SourcePreview;
-  disabled: boolean;
   selectedCount: number;
 }>();
 
@@ -75,7 +74,6 @@ const allChecked = computed(
     checkedCount.value > 0 && checkedCount.value === checkboxSkills.value.length
 );
 function selectAll() {
-  if (props.disabled) return;
   const choices = new Map(folderChoices.value);
   for (const skill of checkboxSkills.value) {
     choices.set(skill.name, allChecked.value ? null : skill.source.path);
@@ -83,7 +81,6 @@ function selectAll() {
   folderChoices.value = choices;
 }
 function choose(name: string, path: string | null) {
-  if (props.disabled) return;
   folderChoices.value = new Map(folderChoices.value).set(name, path);
 }
 
@@ -101,12 +98,11 @@ function describedBy(skill: SkillPreview, id: string, competing = false) {
 </script>
 
 <template>
-  <SourceFacts :source="preview" />
+  <SourceFacts v-if="preview.path || !entries.length" :source="preview" />
   <div
     v-if="entries.length > 0"
     role="group"
     :aria-labelledby="checklistHeadingId"
-    :aria-disabled="disabled || undefined"
   >
     <div class="skill-checklist-header">
       <label v-if="entries.length > 1">
@@ -116,8 +112,6 @@ function describedBy(skill: SkillPreview, id: string, competing = false) {
           :disabled="!checkboxSkills.length"
           :checked="allChecked"
           :indeterminate="checkedCount > 0 && !allChecked"
-          :aria-disabled="disabled || undefined"
-          @click="disabled && $event.preventDefault()"
           @change="selectAll"
         />
       </label>
@@ -151,9 +145,7 @@ function describedBy(skill: SkillPreview, id: string, competing = false) {
               type="checkbox"
               :checked="isSkillSelected(entry.skill, folderChoices)"
               :disabled="!isNewToLibrary(entry.skill)"
-              :aria-disabled="disabled || undefined"
               :aria-describedby="describedBy(entry.skill, groupPrefix + index)"
-              @click="disabled && $event.preventDefault()"
               @change="selectFolder(entry.skill, $event)"
             />
             <span class="skill-name">{{ entry.skill.name }}</span>
@@ -203,8 +195,6 @@ function describedBy(skill: SkillPreview, id: string, competing = false) {
                     "
                     :checked="isSkillSelected(skill, folderChoices)"
                     :disabled="!isNewToLibrary(skill)"
-                    :aria-disabled="disabled || undefined"
-                    @click="disabled && $event.preventDefault()"
                     @change="selectFolder(skill, $event)"
                   />
                   <code class="skill-folder">{{ skill.source.path }}</code>
@@ -220,8 +210,6 @@ function describedBy(skill: SkillPreview, id: string, competing = false) {
                     type="radio"
                     :name="groupPrefix + index"
                     :checked="folderChoices.get(entry.name) === null"
-                    :aria-disabled="disabled || undefined"
-                    @click="disabled && $event.preventDefault()"
                     @change="choose(entry.name, null)"
                   />
                   Skip {{ entry.name }}

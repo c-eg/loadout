@@ -31,6 +31,9 @@ const scriptCount = computed(() =>
       <OutlineIcon name="chevron-right" class="disclosure-icon" />
       {{ fileCount }}
     </summary>
+    <div class="skill-file-folder">
+      Branch <code>{{ skill.source.branch }}</code>
+    </div>
     <div v-if="showFolder" class="skill-file-folder">
       <OutlineIcon name="folder" />
       <code>{{ skill.source.path || "Repository root" }}</code>
