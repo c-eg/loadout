@@ -24,6 +24,112 @@ import {
 
 const sandbox = useCoreSandbox();
 
+it("saves independent Windows switches with the keyboard and keeps focus", async () => {
+  const user = userEvent.setup();
+  const open = async () => {
+    renderLoadout({ ...sandbox.launchEngine(), platform: "win32" });
+    await user.click(screen.getByRole("button", { name: "Settings" }));
+    return within(await screen.findByRole("region", { name: "General" }));
+  };
+  const general = await open();
+  const names = [
+    "Start Loadout with Windows",
+    "Minimise to tray",
+    "Close to tray",
+  ];
+  for (const name of names) {
+    const control = await general.findByRole("switch", { name });
+    expect(control).not.toBeChecked();
+    control.focus();
+    await user.keyboard(" ");
+    await waitFor(() => expect(control).toBeChecked());
+    expect(control).toHaveFocus();
+  }
+  await user.click(general.getByRole("switch", { name: names[1] }));
+  await waitFor(() =>
+    expect(general.getByRole("switch", { name: names[1] })).not.toBeChecked()
+  );
+  cleanup();
+  const restored = await open();
+  expect(await restored.findByRole("switch", { name: names[0] })).toBeChecked();
+  expect(restored.getByRole("switch", { name: names[1] })).not.toBeChecked();
+  expect(restored.getByRole("switch", { name: names[2] })).toBeChecked();
+});
+
+it("keeps Windows switches focusable through a failed save and announces the retry", async () => {
+  const user = userEvent.setup();
+  const engine = sandbox.launchEngine();
+  const pending = gate();
+  let writable = false;
+  renderLoadout({
+    ...engine,
+    platform: "win32",
+    async setWindowSettings(next) {
+      await pending.waiting;
+      if (!writable) throw new Error("Disk full.");
+      await engine.setWindowSettings(next);
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const close = await screen.findByRole("switch", { name: "Close to tray" });
+  const minimise = screen.getByRole("switch", { name: "Minimise to tray" });
+  await waitForAnnouncer();
+  const messages = observeAnnouncements();
+  await user.click(close);
+  expect(close).toHaveFocus();
+  expect(close).not.toBeChecked();
+  await user.click(minimise);
+  expect(minimise).toHaveAttribute("aria-disabled", "true");
+  pending.release();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Disk full.");
+  expect(minimise).toHaveFocus();
+  expect(minimise).not.toBeChecked();
+  writable = true;
+  await user.click(close);
+  await waitForSwitch("Close to tray", "on");
+  expect(close).toHaveFocus();
+  expect(screen.queryByRole("alert")).toBeNull();
+  await waitFor(() => expect(messages).toEqual(["Close to tray enabled."]));
+});
+
+it("explains how to stop sign-in launches if the profile cannot be written", async () => {
+  const engine = sandbox.launchEngine();
+  await engine.setWindowSettings({
+    startWithWindows: true,
+    minimiseToTray: false,
+    closeToTray: false,
+  });
+  renderLoadout({
+    ...engine,
+    platform: "win32",
+    async setWindowSettings() {
+      throw new Error("Folder conflict.");
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const startup = await screen.findByRole("switch", {
+    name: "Start Loadout with Windows",
+  });
+  await user.click(startup);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /Folder conflict.*Startup apps/
+  );
+  expect(startup).toBeChecked();
+});
+
+it.each(["darwin", "linux"] as const)(
+  "omits General on %s",
+  async (platform) => {
+    renderLoadout({ ...sandbox.launchEngine(), platform });
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { name: "Appearance" });
+    expect(screen.queryByRole("region", { name: "General" })).toBeNull();
+  }
+);
+
 async function openSettings() {
   const user = userEvent.setup();
   const copyGitHubCode = vi

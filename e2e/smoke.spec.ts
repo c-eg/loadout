@@ -6,6 +6,7 @@ import {
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
+import { runHidden } from "../scripts/hidden-process";
 import pkg from "../package.json" with { type: "json" };
 import { gitHubAppClientId } from "../src/core/sources/github-app";
 import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
@@ -1970,6 +1971,107 @@ test("adds a Skill to the Library when no Targets are enabled", async () => {
   const window = await (await launchLoadout()).firstWindow();
   const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
   await expect(row.getByText("Not active in any Target")).toBeVisible();
+});
+
+test("Windows sign-in updates a hidden Library and relaunch restores its existing screen", async () => {
+  test.skip(process.platform !== "win32");
+  const env = { ...isolatedEnvironment(), LOADOUT_HEADLESS: "0" };
+  const preload = ["-r", join(import.meta.dirname, "windows-desktop.cjs")];
+  const start = (switches: string[] = []) =>
+    launchLoadout(env, switches, preload);
+  github.publish("acme/tools", { files: pdfToolsFiles });
+  await sandbox.installClaudeCode();
+  const first = await start();
+  const page = await first.firstWindow();
+  await setTargetEnabled(page, "Claude Code", true);
+  await installSkill(page, "acme/tools", "pdf-tools");
+  await openSettings(page);
+  const switches = [
+    "Start Loadout with Windows",
+    "Minimise to tray",
+    "Close to tray",
+  ];
+  for (const name of [...switches, "Auto-apply updates"])
+    await setSwitch(page, name, true);
+  await first.close();
+
+  github.publish("acme/tools", { files: revisedPdfToolsFiles });
+  const requests = github.branchRequests.length;
+  const app = await start(["--loadout-sign-in"]);
+  const restored = await app.firstWindow();
+  const win = await app.browserWindow(restored);
+  const visible = () => win.evaluate((window) => window.isVisible());
+  const copy = join(homeDir, ".claude", "skills", "pdf-tools", "SKILL.md");
+  const updated = libraryRow(restored, "pdf-tools");
+  await expandSkillRow(updated);
+  await expect(updated.getByText("Updated instructions.")).toBeVisible();
+  expect(await readFile(copy, "utf8")).toBe(revisedPdfToolsFiles["SKILL.md"]);
+  expect(await visible()).toBe(false);
+  const exe = await app.evaluate(() => process.execPath);
+  const relaunch = (...args: string[]) =>
+    runHidden(
+      exe,
+      [
+        ...preload,
+        join(import.meta.dirname, "../out/main/index.js"),
+        `--user-data-dir=${sandbox.root}`,
+        ...args,
+      ],
+      10000,
+      env
+    );
+  await relaunch();
+  await expect.poll(visible).toBe(true);
+  await openSettings(restored);
+  for (const name of switches)
+    await expect(restored.getByRole("switch", { name })).toBeChecked();
+  await win.evaluate((window) => window.close());
+  await expect.poll(visible).toBe(false);
+  await relaunch();
+  await expect.poll(visible).toBe(true);
+  await expect(
+    restored.getByRole("heading", { name: "General" })
+  ).toBeVisible();
+  expect(github.branchRequests).toHaveLength(requests + 1);
+  expect(app.windows()).toHaveLength(1);
+  await setSwitch(restored, "Auto-apply updates", false);
+  await win.evaluate((window) => window.close());
+  github.publish("acme/tools", {
+    files: { ...revisedPdfToolsFiles, guide: "new" },
+  });
+  await app.evaluate(({ app: desktop }) => {
+    const now = Date.now() + 61_000;
+    Date.now = () => now;
+    desktop.emit("test-tray-menu", 0);
+  });
+  await expect
+    .poll(() =>
+      app.evaluate(({ app: desktop }) =>
+        desktop.listenerCount("test-activate-notification")
+      )
+    )
+    .toBe(1);
+  expect(await visible()).toBe(false);
+  await app.evaluate(({ app: desktop }) =>
+    desktop.emit("test-activate-notification")
+  );
+  await expect.poll(visible).toBe(true);
+  await expect(
+    restored.getByRole("button", { name: /Updates available/, pressed: true })
+  ).toBeVisible();
+  await expect(restored.getByText("1 update available.")).toHaveCount(0);
+  // A queued install would normally prompt on close. Explicit exit must not.
+  await restored.evaluate(() =>
+    window.addEventListener("beforeunload", (event) => event.preventDefault())
+  );
+  const closed = app.waitForEvent("close");
+  await app.evaluate(({ app: desktop }) => desktop.emit("test-tray-menu", 2));
+  await closed;
+  // A stale Windows Run entry cannot opt a damaged profile back in.
+  await writeFile(join(userDataDir, "window-settings.json"), "{");
+  const before = github.branchRequests.length;
+  await relaunch("--loadout-sign-in");
+  expect(github.branchRequests).toHaveLength(before);
 });
 
 test("checks on launch and refreshes an open Library after waking and regaining focus", async () => {

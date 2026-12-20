@@ -14,6 +14,7 @@ import {
   openLibrary,
   openSettings,
   setAppearance,
+  setSwitch,
   setTargetEnabled,
 } from "./loadout-ui";
 import { checkPackagedApp } from "./packaged-smoke";
@@ -54,7 +55,7 @@ function installation(action: "AssertClean" | "Remove" | "Cleanup") {
 async function install(
   installer: string,
   version: string,
-  location: "Custom" | "Remembered" | "Default"
+  location: "Custom" | "Remembered" | "Moved" | "Default"
 ): Promise<{ executable: string; shortcut: string }> {
   const result = await runPowerShell("windows-installation.ps1", [
     "Install",
@@ -108,6 +109,51 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   await expectEarlierCopyUnmanaged(page);
   await openSettings(page);
   await setAppearance(page, "light");
+
+  // This suite runs only on disposable desktops. Exercise the real Run key,
+  // including the arguments Windows needs to select this temporary profile.
+  async function startup(): Promise<{ command: string; approval: string }> {
+    return JSON.parse(
+      await runPowerShell("windows-installation.ps1", ["Startup"])
+    );
+  }
+  const loginItems = () =>
+    first.evaluate(({ app }) => app.getLoginItemSettings().launchItems);
+  expect(await loginItems()).toEqual([]);
+  try {
+    await setSwitch(page, "Start Loadout with Windows", true);
+    expect(await loginItems()).toMatchObject([
+      {
+        name: "Loadout",
+        enabled: true,
+        scope: "user",
+      },
+    ]);
+  } finally {
+    await setSwitch(page, "Start Loadout with Windows", false);
+  }
+  expect(await loginItems()).toEqual([]);
+  await setSwitch(page, "Minimise to tray", true);
+  await setSwitch(page, "Start Loadout with Windows", true);
+  // Read the actual command. Electron can omit switches from launchItems.args.
+  const args = [`--user-data-dir=${sandbox.root}`, "--loadout-sign-in"];
+  const enabled = await startup();
+  expect(enabled.command.replaceAll('"', "")).toBe(
+    [executable, ...args].join(" ")
+  );
+  await first.evaluate(
+    ({ app }, loginArgs) =>
+      app.setLoginItemSettings({
+        name: "Loadout",
+        openAtLogin: true,
+        enabled: false,
+        args: loginArgs,
+      }),
+    args
+  );
+  const disabled = await startup();
+  expect(disabled.command).toBe(enabled.command);
+  expect(disabled.approval).toMatch(/^3,/);
   await first.close();
   expect(await filesIn(realSkills)).toEqual(before);
   expect(await filesIn(oldProfile)).toEqual(original);
@@ -147,6 +193,13 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     ).toEqual([pkg.version, "x64"]);
     const reopened = await instance.firstWindow();
     await openLibrary(reopened);
+    expect(
+      await reopened.evaluate(() => window.loadout.getWindowSettings())
+    ).toEqual({
+      startWithWindows: location === "Remembered",
+      minimiseToTray: true,
+      closeToTray: false,
+    });
     await expectEarlierCopyUnmanaged(reopened);
     expect(await reopened.evaluate(() => window.loadout.getAppearance())).toBe(
       "light"
@@ -169,6 +222,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
 
   await test.step("Upgrade in the chosen folder", () =>
     installCurrent("Remembered"));
+  expect(await startup()).toEqual(disabled);
   await runPowerShell(
     "start-loadout.ps1",
     [shortcut, join(sandbox.root, "start")],
@@ -176,6 +230,14 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   );
   await access(join(sandbox.root, "start", "Loadout Desktop"));
   await checkPackagedApp(executable);
+  await test.step("Move the installation with startup disabled in Windows", async () => {
+    const moved = await install(installer, pkg.version, "Moved");
+    expect(moved.executable).not.toBe(executable);
+    expect(await startup()).toEqual({
+      command: disabled.command.replace(executable, moved.executable),
+      approval: disabled.approval,
+    });
+  });
   await installation("Remove");
   await expectPreserved();
   await test.step("Reinstall in the default folder", () =>

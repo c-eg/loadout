@@ -4,7 +4,8 @@ import type { CoreEngine } from "../../../core/api";
 import {
   previewSourceForRenderer,
   type LoadoutBridge,
-  type ScheduledCheckResult,
+  type CheckEvent,
+  type LibraryDestination,
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
 import { modalCountKey } from "../dialogs/modal-state";
@@ -15,10 +16,16 @@ export function renderLoadout(
   bridge: CoreEngine & Partial<LoadoutBridge>
 ): ReturnType<typeof render> & {
   notify: ReturnType<typeof createToasts>["notify"];
-  finishScheduledCheck(result: ScheduledCheckResult): void;
+  finishScheduledCheck(result: CheckEvent): void;
+  activateNotification(destination: LibraryDestination): void;
 } {
-  const listeners = new Set<(result: ScheduledCheckResult) => void>();
-  const onScheduledCheck: LoadoutBridge["onScheduledCheck"] = (listener) => {
+  const activations = new Set<(destination: LibraryDestination) => void>();
+  const onOpenLibrary: LoadoutBridge["onOpenLibrary"] = (listener) => {
+    activations.add(listener);
+    return () => activations.delete(listener);
+  };
+  const listeners = new Set<(result: CheckEvent) => void>();
+  const onCheckFinished: LoadoutBridge["onCheckFinished"] = (listener) => {
     listeners.add(listener);
     return () => {
       listeners.delete(listener);
@@ -32,7 +39,8 @@ export function renderLoadout(
         [toastsKey as symbol]: toasts,
         [loadoutBridgeKey as symbol]: {
           platform: "linux",
-          onScheduledCheck,
+          onCheckFinished,
+          onOpenLibrary,
           ...bridge,
           previewSource: previewSourceForRenderer(bridge),
         },
@@ -42,7 +50,10 @@ export function renderLoadout(
   return {
     ...app,
     notify: toasts.notify,
-    finishScheduledCheck(result: ScheduledCheckResult) {
+    activateNotification(destination: LibraryDestination) {
+      for (const listener of activations) listener(destination);
+    },
+    finishScheduledCheck(result: CheckEvent) {
       for (const listener of listeners) listener(result);
     },
   };

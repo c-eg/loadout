@@ -3,16 +3,29 @@ import {
   type CompletedUpdateCheck,
   type CoreEngine,
   type SourcePreview,
+  type UpdateCheckResult,
 } from "../core/api";
 import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
 
-export const scheduledCheckFinished = "loadout:scheduled-check-finished";
+export const openLibrary = "loadout:open-library";
+export const checkFinished = "loadout:check-finished";
 export const installProgressChannel = (id: string) =>
   `loadout:install-progress:${id}`;
 export type ScheduledCheckResult =
   CompletedUpdateCheck | { kind: "error"; message: string };
+
+export type CheckOutcome =
+  UpdateCheckResult | { kind: "error"; message: string };
+export type BackgroundCheck = { kind: "background" };
+export type CheckEvent =
+  | ScheduledCheckResult
+  | BackgroundCheck
+  | { kind: "manual"; result: CheckOutcome };
+export type LibraryDestination =
+  | { kind: "all" | "updates" }
+  | { kind: "affected"; skills: CompletedUpdateCheck["skills"] };
 
 export interface MissingPublicRepository {
   kind: "missing-public-repository";
@@ -41,8 +54,14 @@ export function previewSourceForRenderer(engine: CoreEngine) {
 
 export interface LoadoutOperations extends Omit<
   CoreEngine,
-  "checkSkillForUpdate" | "checkForUpdatesIfDue" | "previewSource"
+  | "recordCheckAlerts"
+  | "checkForUpdates"
+  | "prepareToQuit"
+  | "checkSkillForUpdate"
+  | "checkForUpdatesIfDue"
+  | "previewSource"
 > {
+  checkForUpdates(): Promise<UpdateCheckResult | BackgroundCheck>;
   previewSource(
     source: string
   ): Promise<SourcePreview | MissingPublicRepository>;
@@ -52,9 +71,10 @@ export interface LoadoutOperations extends Omit<
 
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
-  onScheduledCheck(
-    listener: (result: ScheduledCheckResult) => void
+  onOpenLibrary(
+    listener: (destination: LibraryDestination) => void
   ): () => void;
+  onCheckFinished(listener: (result: CheckEvent) => void): () => void;
 }
 
 export type LoadoutBridgeResponse<T> =
@@ -76,6 +96,8 @@ export const loadoutBridgeChannels = {
   installSkills: "loadout:install-skills",
   getAppearance: "loadout:get-appearance",
   setAppearance: "loadout:set-appearance",
+  getWindowSettings: "loadout:get-window-settings",
+  setWindowSettings: "loadout:set-window-settings",
   getUpdateSettings: "loadout:get-update-settings",
   setUpdateSettings: "loadout:set-update-settings",
   getUpdateCheckState: "loadout:get-update-check-state",

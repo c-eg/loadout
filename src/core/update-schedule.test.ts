@@ -651,6 +651,14 @@ it.each(["contains", "inside", "same"] as const)(
       expect(await engine.getUpdateCheckState()).toMatchObject({
         reason: "github",
       });
+      await engine.recordCheckAlerts("failure", []);
+      await expect(
+        engine.setWindowSettings({
+          startWithWindows: true,
+          minimiseToTray: false,
+          closeToTray: false,
+        })
+      ).rejects.toThrow(/overlaps.*data folder/);
       expect(await filesIn(sandbox.dataDir)).toEqual(before);
     } finally {
       await removePath(folder);
@@ -779,13 +787,14 @@ it("honors turning off auto-apply while an update is downloading", async () => {
     frequency: "daily",
     autoApplyUpdates: true,
   });
-  sandbox.github.publish(repository, { files: revised });
+  const { commitSha } = sandbox.github.publish(repository, { files: revised });
   expect(await engine.checkForUpdatesIfDue()).toMatchObject({
     kind: "completed",
     checked: 1,
     applied: 0,
     available: 1,
     unavailable: 0,
+    skills: [{ availableCommitSha: commitSha }],
   });
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
   expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
@@ -904,6 +913,26 @@ it.each([
     expect(await sandbox.launchEngine().getUpdateSettings()).toEqual(choice);
   }
 );
+
+it("keeps invalid or absent Windows preferences off and preserves valid independent choices", async () => {
+  const path = join(sandbox.dataDir, "window-settings.json");
+  const off = {
+    startWithWindows: false,
+    minimiseToTray: false,
+    closeToTray: false,
+  };
+  await sandbox.launchEngine().setWindowSettings(off);
+  await writeFile(path, "{");
+  expect(await sandbox.launchEngine().getWindowSettings()).toEqual(off);
+  await writeFile(
+    path,
+    JSON.stringify({ startWithWindows: "true", closeToTray: true })
+  );
+  expect(await sandbox.launchEngine().getWindowSettings()).toEqual({
+    ...off,
+    closeToTray: true,
+  });
+});
 
 it("defaults to daily checks without auto-apply and remembers both choices across restarts", async () => {
   const engine = sandbox.launchEngine();

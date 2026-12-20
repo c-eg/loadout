@@ -218,8 +218,12 @@ for (const theme of ["light", "dark"]) {
           "border"
         );
         await expectContrast(page.getByRole("radiogroup"), "border");
-        const toggle = page.getByRole("switch", { checked: false });
-        await expectSwitchContrast(toggle);
+        const switches = page.getByRole("switch", { checked: false });
+        await expect(switches).toHaveCount(
+          process.platform === "win32" ? 4 : 1
+        );
+        for (const toggle of await switches.all())
+          await expectSwitchContrast(toggle);
       }
     );
   });

@@ -5,11 +5,13 @@ import {
   onBeforeUnmount,
   onMounted,
   ref,
+  shallowRef,
   useId,
   useTemplateRef,
   watch,
   watchEffect,
 } from "vue";
+import type { LibraryDestination } from "../../shared/loadout-bridge";
 import { topBarHeight } from "../../shared/window-chrome";
 import { provideAnnouncer } from "./announcements";
 import { useModalOpen } from "./dialogs/modal-state";
@@ -30,7 +32,7 @@ const screens = [
 
 type ScreenId = (typeof screens)[number]["id"];
 
-const { platform } = useLoadoutBridge();
+const { platform, onOpenLibrary } = useLoadoutBridge();
 const { visible: visibleToasts, getToast } = useToasts();
 const modalOpen = useModalOpen();
 const announcements = provideAnnouncer(modalOpen);
@@ -165,6 +167,31 @@ async function show(id: ScreenId) {
   await nextTick();
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
 }
+
+// Switching screens unmounts the current dialog. Keep the latest click
+// until the user finishes the decision, unless they navigate away first.
+const pendingDestination = shallowRef<LibraryDestination>();
+onBeforeUnmount(
+  onOpenLibrary((destination) => {
+    pendingDestination.value = destination;
+  })
+);
+watch(currentScreen, () => {
+  pendingDestination.value = undefined;
+});
+watch(
+  [pendingDestination, modalOpen],
+  async ([destination, blocked]) => {
+    if (!destination || blocked) return;
+    pendingDestination.value = undefined;
+    await show("library");
+    views.library.value?.openResult(destination);
+    // Inspection saves the current position before scrolling to the first failure.
+    if (destination.kind !== "affected" && content.value)
+      content.value.scrollTop = 0;
+  },
+  { flush: "post" }
+);
 
 async function signInFromLibrary() {
   await show("settings");

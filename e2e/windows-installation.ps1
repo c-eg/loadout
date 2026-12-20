@@ -1,8 +1,8 @@
 param(
-  [Parameter(Mandatory)][ValidateSet('AssertClean', 'Install', 'Remove', 'Cleanup')][string]$Action,
+  [Parameter(Mandatory)][ValidateSet('AssertClean', 'Startup', 'Install', 'Remove', 'Cleanup')][string]$Action,
   [string]$Installer,
   [string]$Version,
-  [ValidateSet('Custom', 'Remembered', 'Default')][string]$Location
+  [ValidateSet('Custom', 'Remembered', 'Moved', 'Default')][string]$Location
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,7 +30,20 @@ function Get-LoadoutLinks {
   Get-ChildItem -LiteralPath $programs -Filter 'Loadout*.lnk' -Recurse
 }
 
+function Get-LoadoutStartup {
+  $command = (Get-ItemProperty -LiteralPath "HKCU:\$windows\Run" -Name Loadout -ErrorAction SilentlyContinue).Loadout
+  $approval = (Get-ItemProperty -LiteralPath "HKCU:\$windows\Explorer\StartupApproved\Run" -Name Loadout -ErrorAction SilentlyContinue).Loadout
+  @{ command = $command; approval = ($approval -join ',') }
+}
+
+if ($Action -eq 'Startup') {
+  Get-LoadoutStartup | ConvertTo-Json -Compress
+  return
+}
+
 function Assert-Clean {
+  $startup = Get-LoadoutStartup
+  if ($startup.command -or $startup.approval) { throw 'Unexpected Loadout startup entry.' }
   if ((Get-LoadoutEntries) -or (Get-LoadoutLinks) -or
       (Test-Path -LiteralPath $defaultDirectory) -or (Test-Path -LiteralPath $customDirectory) -or
       (Test-Path "HKCU:\Software\$guid") -or (Test-Path "HKLM:\Software\$guid")) {
@@ -59,9 +72,10 @@ if ($Action -eq 'Install') {
   $arguments = @('/S', '/currentuser')
   # NSIS requires /D last and unquoted, including paths containing spaces.
   if ($Location -eq 'Custom') { $arguments += "/D=$customDirectory" }
+  if ($Location -eq 'Moved') { $arguments += "/D=$defaultDirectory" }
   $process = Start-Process -FilePath $Installer -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden
   if ($process.ExitCode -ne 0) { throw "Setup exited with code $($process.ExitCode)." }
-  $directory = if ($Location -eq 'Default') { $defaultDirectory } else { $customDirectory }
+  $directory = if ($Location -in 'Moved', 'Default') { $defaultDirectory } else { $customDirectory }
 } else {
   $directory = if (Test-Path -LiteralPath $customDirectory) { $customDirectory } else { $defaultDirectory }
 }
@@ -98,6 +112,7 @@ foreach ($folder in 'DesktopDirectory', 'CommonDesktopDirectory', 'Startup', 'Co
   }
 }
 foreach ($key in "HKCU:\$windows\Run", "HKLM:\$windows\Run") {
+  if ($Location -in 'Remembered', 'Moved' -and $key -like 'HKCU:*') { continue }
   if ((Test-Path $key) -and ((Get-Item $key).Property -match 'loadout')) {
     throw 'Unexpected Loadout login item.'
   }

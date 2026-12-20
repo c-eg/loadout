@@ -1,4 +1,9 @@
 import {
+  coverage,
+  appliedMessage,
+  outcomeMessages,
+} from "../../../shared/update-messages";
+import {
   computed,
   onMounted,
   onUnmounted,
@@ -10,6 +15,8 @@ import { messageOf } from "../../../shared/error-message";
 import { sameRevision } from "../../../shared/source-location";
 import type {
   CompletedUpdateCheck,
+  BackgroundCheck,
+  CheckOutcome,
   LibrarySkill,
   UpdateCheckInterruption,
   UpdateCheckResult,
@@ -35,26 +42,18 @@ type UpdateCheck =
   | { kind: "checking"; showProgress: boolean }
   | {
       kind: "finished";
-      manual: true;
+      manual: "tray" | "library";
       manualApplied: number;
       result: UpdateCheckResult | CheckFailure;
     }
   | {
       kind: "finished";
       manual: false;
-      result: CompletedUpdateCheck | CheckFailure;
+      result: CompletedUpdateCheck | BackgroundCheck | CheckFailure;
     };
-
-function coverage(checked: number, total: number) {
-  return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
-}
 
 function sourceUnavailable(skill: LibrarySkill) {
   return skill.update?.kind === "unavailable";
-}
-
-function appliedMessage(count: number) {
-  return `${count} ${count === 1 ? "Skill" : "Skills"} updated automatically.`;
 }
 
 function matchingSkills(
@@ -97,24 +96,6 @@ function currentOutcomes(
     ),
     unavailable: affected.length,
   };
-}
-
-function outcomeMessages({
-  applied,
-  available,
-  unavailable,
-}: Pick<CompletedUpdateCheck, "applied" | "available" | "unavailable">) {
-  const messages = [];
-  if (applied) messages.push(appliedMessage(applied));
-  if (available)
-    messages.push(
-      `${available} ${available === 1 ? "update" : "updates"} available.`
-    );
-  if (unavailable)
-    messages.push(
-      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
-    );
-  return messages;
 }
 
 interface ResultNotice {
@@ -174,6 +155,7 @@ export function useUpdateCheckFeedback<
     if (!affected.length) return;
     inspection.value = affected;
     library.inspectionChanged(affected);
+    return true;
   }
 
   function showAllSkills() {
@@ -288,35 +270,70 @@ export function useUpdateCheckFeedback<
     }, 200);
     try {
       const result = await bridge.checkForUpdates();
-      updateCheck.value = {
-        kind: "finished",
-        manual: true,
-        manualApplied: result.kind === "completed" ? result.applied : 0,
-        result,
-      };
-      afterCheck("manual");
+      if (result.kind === "background") {
+        finishBackground();
+        return;
+      }
+      finishManual("library", result);
     } catch (error) {
-      updateCheck.value = {
-        kind: "finished",
-        manual: true,
-        manualApplied: 0,
-        result: {
-          kind: "error",
-          interruption: afterCheck("failure"),
-          message: `Loadout couldn't check for updates: ${messageOf(error)}`,
-        },
-      };
+      finishManual("library", { kind: "error", message: messageOf(error) });
     } finally {
       window.clearTimeout(progressTimer);
     }
   }
 
-  const unsubscribe = bridge.onScheduledCheck((event) => {
+  function finishManual(source: "library" | "tray", result: CheckOutcome) {
+    const interruption = afterCheck(
+      result.kind === "error" ? "failure" : "manual"
+    );
+    updateCheck.value = {
+      kind: "finished",
+      manual: source,
+      manualApplied: result.kind === "completed" ? result.applied : 0,
+      result:
+        result.kind === "error"
+          ? {
+              kind: "error",
+              interruption,
+              message: `Loadout couldn't check for updates: ${result.message}`,
+            }
+          : result,
+    };
+  }
+
+  function finishBackground() {
+    notice = undefined;
+    dismiss(checkToastId);
+    afterCheck("silent");
+    updateCheck.value = {
+      kind: "finished",
+      manual: false,
+      result: { kind: "background" },
+    };
+  }
+
+  const unsubscribe = bridge.onCheckFinished((event) => {
     // The latest check can resolve earlier failures or pending updates, but
     // cannot undo changes already made by the manual check behind a dialog.
     if (notice?.kind === "startup") notice = undefined;
     const pending = updateCheck.value;
     if (pending.kind === "checking") return;
+    const deferred =
+      pending.kind === "finished" &&
+      pending.manual &&
+      pending.result.kind !== "skipped"
+        ? pending
+        : undefined;
+    if (
+      deferred &&
+      (event.kind === "background" ||
+        (event.kind === "manual" && event.result.kind === "skipped"))
+    ) {
+      afterCheck("silent");
+      return;
+    }
+    if (event.kind === "background") return finishBackground();
+    if (event.kind === "manual") return finishManual("tray", event.result);
     const interruption = afterCheck("silent");
     const result: CompletedUpdateCheck | CheckFailure =
       event.kind === "error"
@@ -326,12 +343,9 @@ export function useUpdateCheckFeedback<
             message: `Automatic update check failed: ${event.message}`,
           }
         : event;
-    updateCheck.value =
-      pending.kind === "finished" &&
-      pending.manual &&
-      pending.result.kind !== "skipped"
-        ? { ...pending, result }
-        : { kind: "finished", manual: false, result };
+    updateCheck.value = deferred
+      ? { ...deferred, result }
+      : { kind: "finished", manual: false, result };
   });
   onUnmounted(unsubscribe);
 
@@ -529,7 +543,14 @@ export function useUpdateCheckFeedback<
       if (stale) return;
       library.applyOverview(overview);
       if (result.kind !== "skipped") library.scheduledError();
-      if (result.kind === "error") {
+      if (result.kind === "skipped" && manual === "tray") {
+        publish({
+          kind: "info",
+          message: overview.skills.length
+            ? "No check ran. Try again when Check for Updates is available."
+            : "No Skills to check.",
+        });
+      } else if (result.kind === "error") {
         if (interruption) {
           showInterruption(interruption, manual ? check.manualApplied : 0);
         } else if (manual) {
@@ -578,6 +599,7 @@ export function useUpdateCheckFeedback<
     showProgress,
     checkForUpdates,
     inspection,
+    inspect,
     showAllSkills,
   };
 }

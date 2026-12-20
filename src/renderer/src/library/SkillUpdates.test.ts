@@ -39,6 +39,56 @@ const sandbox = useCoreSandbox();
 const repository = "acme/tools";
 const revised = revisedPdfToolsFiles;
 
+it("shows a tray check in-app once and follows a background alert without replaying it", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  await sandbox.installSkill("acme/slides", slidesFiles, []);
+  const engine = sandbox.launchEngine();
+  const { finishScheduledCheck, activateNotification } = renderLoadout(engine);
+  await findManagedSkillRow("pdf-tools");
+  await clickButton("Settings");
+  sandbox.github.publish(repository, { files: revised });
+  const result = await engine.checkForUpdates();
+  finishScheduledCheck({ kind: "background" });
+  await fireEvent(window, new Event("focus"));
+  activateNotification({ kind: "updates" });
+  expect(
+    await screen.findByRole("button", {
+      name: /Updates available/,
+      pressed: true,
+    })
+  ).toBeVisible();
+  await findManagedSkillRow("pdf-tools");
+  expect(screen.queryByText("slides")).toBeNull();
+  expect(screen.queryByText("1 update available.")).toBeNull();
+  activateNotification({ kind: "all" });
+  await findManagedSkillRow("slides");
+  finishScheduledCheck({ kind: "manual", result });
+  await expectToast("1 update available.");
+});
+
+it("opens the affected Skills from a Windows notification after the Library refresh", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  await sandbox.installSkill("acme/slides", slidesFiles, []);
+  const engine = sandbox.launchEngine();
+  const { activateNotification, finishScheduledCheck } = renderLoadout(engine);
+  await findManagedSkillRow("slides");
+  await clickButton("Settings");
+  sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
+  const result = await engine.checkForUpdates();
+  if (result.kind !== "completed") throw new Error("Expected a check");
+  finishScheduledCheck({ kind: "background" });
+  activateNotification({
+    kind: "affected",
+    skills: result.skills.filter((skill) => skill.unavailableReason),
+  });
+  expect(
+    await screen.findByRole("button", { name: "Show all Skills" })
+  ).toBeVisible();
+  expect(screen.getByText("Source unavailable")).toBeVisible();
+  expect(screen.getByText("slides")).not.toBeVisible();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
 async function clickButton(name: string) {
   await fireEvent.click(await screen.findByRole("button", { name }));
 }
@@ -1169,6 +1219,29 @@ describe("Library updates", () => {
       ).toHaveTextContent("1 Skill updated automatically.");
       expect(screen.getByText("Updated instructions.")).toBeVisible();
       expect(remove).toHaveFocus();
+    }
+  );
+
+  it.each(["background", "skipped"] as const)(
+    "keeps a deferred automatic result after a %s tray result",
+    async (source) => {
+      await sandbox.installSkill(repository, pdfToolsFiles, []);
+      sandbox.github.publish(repository, { files: revised });
+      await sandbox
+        .launchEngine()
+        .setUpdateSettings({ frequency: "daily", autoApplyUpdates: true });
+      const { user, scheduled, finishScheduledCheck, dialog } =
+        await joinCheckAndOpenConfirmation();
+      await scheduled;
+      await screen.findByRole("button", { name: /Check again/ });
+      finishScheduledCheck(
+        source === "background"
+          ? { kind: "background" }
+          : { kind: "manual", result: { kind: "skipped" } }
+      );
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await expectToast("1 Skill updated automatically.");
+      expect(screen.queryByText(/No check ran/)).toBeNull();
     }
   );
 

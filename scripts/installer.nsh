@@ -12,8 +12,57 @@
   !insertmacro MUI_PAGE_DIRECTORY
 !macroend
 
+!define LOADOUT_RUN "Software\Microsoft\Windows\CurrentVersion\Run"
+
+; Return the original arguments in $0 only for this installation. Electron
+; quotes the executable when needed. Match the entire path in either form.
+!macro loadoutStartupArgs directory
+  ReadRegStr $0 HKCU "${LOADOUT_RUN}" "Loadout"
+  StrCpy $1 '"${directory}\Loadout.exe" '
+  StrLen $2 $1
+  StrCpy $3 $0 $2
+  ${If} $3 != $1
+    StrCpy $1 '${directory}\Loadout.exe '
+    StrLen $2 $1
+    StrCpy $3 $0 $2
+  ${EndIf}
+  ${If} $3 == $1
+    StrCpy $0 $0 "" $2
+  ${Else}
+    StrCpy $0 ""
+  ${EndIf}
+  ClearErrors
+!macroend
+
+!macro customUnInstall
+  ${IfNot} ${isUpdated}
+    !insertmacro loadoutStartupArgs "$INSTDIR"
+    ${If} $0 != ""
+      DeleteRegValue HKCU "${LOADOUT_RUN}" "Loadout"
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Loadout"
+      ClearErrors
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !ifndef BUILD_UNINSTALLER
+  Var previousLoadoutDir
+
+  ; Follow a moved installation without adding a new startup entry or
+  ; changing a Task Manager disablement or a custom profile argument.
+  !macro customInstall
+    ${If} $previousLoadoutDir != ""
+    ${AndIf} $previousLoadoutDir != $INSTDIR
+      !insertmacro loadoutStartupArgs "$previousLoadoutDir"
+      ${If} $0 != ""
+        WriteRegStr HKCU "${LOADOUT_RUN}" "Loadout" '"$INSTDIR\Loadout.exe" $0'
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
   !macro customInit
+    ReadRegStr $previousLoadoutDir HKCU "Software\${APP_GUID}" InstallLocation
+    ClearErrors
     ; These modes skip the directory page.
     ${If} ${Silent}
     ${OrIf} ${isUpdated}

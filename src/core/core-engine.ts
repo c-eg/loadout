@@ -20,6 +20,8 @@ import type {
 } from "./api";
 import type { FileManager } from "./file-manager";
 import { hostPaths, type HostEnvironment } from "./host-environment";
+import { openScheduledAlertsFile } from "./library/scheduled-alerts-file";
+import { openWindowSettingsFile } from "./library/window-settings-file";
 import { openAppearanceFile } from "./library/appearance-file";
 import {
   isPlacedIn,
@@ -366,6 +368,9 @@ export function createCoreEngine({
   );
   const libraryFolder = join(dataDir, "library");
   const runChangesSerially = createSerialQueue();
+  const windowSettings = openWindowSettingsFile(
+    join(dataDir, "window-settings.json")
+  );
   const appearance = openAppearanceFile(join(dataDir, "appearance.json"));
   const updateSettings = openUpdateSettingsFile(
     join(dataDir, "update-settings.json")
@@ -384,6 +389,7 @@ export function createCoreEngine({
     createSourceAdapter,
     saveCheckData
   );
+  let quitting = false;
   const libraryUpdates = createLibraryUpdates(
     allowance,
     libraryManifest,
@@ -394,7 +400,8 @@ export function createCoreEngine({
       },
     },
     updateSettings.getUpdateSettings,
-    now
+    now,
+    () => quitting
   );
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
@@ -601,7 +608,24 @@ export function createCoreEngine({
     return skill;
   }
 
+  const applying = new Set<Promise<number>>();
+
   async function applyUpdates(
+    requests: SkillUpdateRequest[],
+    mode: "manual" | "automatic",
+    adapter: SourceAdapter
+  ) {
+    if (quitting) return 0;
+    const update = downloadAndPlace(requests, mode, adapter);
+    applying.add(update);
+    try {
+      return await update;
+    } finally {
+      applying.delete(update);
+    }
+  }
+
+  async function downloadAndPlace(
     requests: SkillUpdateRequest[],
     mode: "manual" | "automatic",
     adapter: SourceAdapter
@@ -669,6 +693,17 @@ export function createCoreEngine({
 
   return {
     ...gitHub,
+    recordCheckAlerts: openScheduledAlertsFile(
+      join(dataDir, "scheduled-alerts.json"),
+      saveCheckData
+    ),
+    async prepareToQuit() {
+      // Finish the current download and placement, without starting another
+      // automatic update or waiting for unrelated Source checks.
+      quitting = true;
+      await Promise.allSettled(applying);
+      await runChangesSerially(async () => {});
+    },
     getAppearance() {
       return runChangesSerially(appearance.read);
     },
@@ -676,6 +711,13 @@ export function createCoreEngine({
       return runChangesSerially(async () => {
         await writableLibrarySnapshot();
         await appearance.save(choice);
+      });
+    },
+    getWindowSettings: windowSettings.read,
+    setWindowSettings(settings) {
+      return runChangesSerially(async () => {
+        await writableLibrarySnapshot();
+        await windowSettings.save(settings);
       });
     },
     getUpdateSettings: updateSettings.getUpdateSettings,

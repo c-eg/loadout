@@ -2,12 +2,14 @@ import { contextBridge, ipcRenderer } from "electron";
 import {
   installProgressChannel,
   loadoutBridgeChannels,
-  scheduledCheckFinished,
+  checkFinished,
   type InstallProgress,
   type LibrarySkill,
+  openLibrary,
+  type LibraryDestination,
   type LoadoutBridge,
   type LoadoutOperations,
-  type ScheduledCheckResult,
+  type CheckEvent,
   type LoadoutBridgeResponse,
 } from "../shared/loadout-bridge";
 import { desktopPlatform } from "../shared/window-chrome";
@@ -50,12 +52,19 @@ const loadoutBridge: LoadoutBridge = {
       ipcRenderer.off(channel, notify);
     }
   },
-  onScheduledCheck(listener) {
-    const notify = (_event: unknown, result: ScheduledCheckResult) =>
-      listener(result);
-    ipcRenderer.on(scheduledCheckFinished, notify);
+  onOpenLibrary(listener) {
+    const open = (_event: unknown, destination: LibraryDestination) =>
+      listener(destination);
+    ipcRenderer.on(openLibrary, open);
     return () => {
-      ipcRenderer.off(scheduledCheckFinished, notify);
+      ipcRenderer.off(openLibrary, open);
+    };
+  },
+  onCheckFinished(listener) {
+    const notify = (_event: unknown, result: CheckEvent) => listener(result);
+    ipcRenderer.on(checkFinished, notify);
+    return () => {
+      ipcRenderer.off(checkFinished, notify);
     };
   },
 };
