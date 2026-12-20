@@ -1303,7 +1303,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'turn-off-modified-copy'"
       :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside Loadout`"
-      alternative-label="Keep local copy (stop managing)"
+      alternative-label="Keep local copy"
       confirm-label="Delete and turn off"
       @confirm="deleteModifiedCopy(pendingChoice.skill, pendingChoice.target)"
       @alternative="keepLocalCopy(pendingChoice.skill, pendingChoice.target)"

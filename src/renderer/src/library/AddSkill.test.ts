@@ -332,7 +332,7 @@ describe("Add Skill", () => {
     );
     await user.click(choices.getByRole("checkbox", { name: "Cursor" }));
     const note =
-      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even if you don't select them.";
+      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even without separate copies.";
     expect(choices.getByText(note)).toBeVisible();
     expect(
       choices.getByRole("checkbox", { name: "OpenAI Codex" })

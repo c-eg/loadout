@@ -444,7 +444,7 @@ describe("turning a Skill off where its copy has local changes", () => {
     const warning = await turnOffInCursor(user);
     await user.click(
       within(warning).getByRole("button", {
-        name: "Keep local copy (stop managing)",
+        name: "Keep local copy",
       })
     );
 

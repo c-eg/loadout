@@ -238,7 +238,7 @@ describe("Targets screen", () => {
       name: "OpenAI Codex",
     });
     const note =
-      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even if you don't select them.";
+      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even without separate copies.";
     expect(within(codex).getByText("Shared folder")).toBeVisible();
     expect(within(codex).getByText(note)).toBeVisible();
     expect(
