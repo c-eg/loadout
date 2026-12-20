@@ -1,12 +1,12 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import antigravityLogo from "@lobehub/icons-static-svg/icons/antigravity-color.svg";
-import claudeCodeLogo from "@lobehub/icons-static-svg/icons/claudecode-color.svg";
-import codexLogo from "@lobehub/icons-static-svg/icons/codex-color.svg";
+import claudeLogo from "@lobehub/icons-static-svg/icons/claude-color.svg";
 import cursorLogo from "@lobehub/icons-static-svg/icons/cursor.svg";
 import devinLogo from "@lobehub/icons-static-svg/icons/devin-color.svg";
-import geminiCliLogo from "@lobehub/icons-static-svg/icons/geminicli-color.svg";
+import geminiLogo from "@lobehub/icons-static-svg/icons/gemini-color.svg";
 import copilotLogo from "@lobehub/icons-static-svg/icons/githubcopilot.svg";
+import openaiLogo from "@lobehub/icons-static-svg/icons/openai.svg";
 import opencodeLogo from "@lobehub/icons-static-svg/icons/opencode.svg";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
@@ -87,17 +87,19 @@ describe("Targets screen", () => {
       .click(screen.getByRole("button", { name: /^Other supported AI tools/ }));
 
     for (const [name, logo] of Object.entries({
-      "Claude Code": claudeCodeLogo,
-      "OpenAI Codex": codexLogo,
+      "Claude Code": claudeLogo,
+      "OpenAI Codex": openaiLogo,
       Cursor: cursorLogo,
       "GitHub Copilot": copilotLogo,
-      "Gemini CLI": geminiCliLogo,
+      "Gemini CLI": geminiLogo,
       "Google Antigravity": antigravityLogo,
       "Devin / Windsurf": devinLogo,
       OpenCode: opencodeLogo,
     })) {
       const row = screen.getByRole("listitem", { name });
-      const icon = within(row).getByAltText("");
+      const label = within(row).getByText(name);
+      expect(label).toBeVisible();
+      const icon = within(label).getByAltText("");
       expect(icon).toBeVisible();
       expect(icon).toHaveAttribute("src", logo);
     }
