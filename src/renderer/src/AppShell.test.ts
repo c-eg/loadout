@@ -597,6 +597,32 @@ describe("tab attention dots", () => {
 });
 
 describe("Add Skill while Targets change", () => {
+  it("focuses the new review heading if matches replace the focused list of selected Skills", async () => {
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const { user } = openLoadout(engine);
+    await findSkill(user, "acme/pdf-tools");
+    await reviewInstallation(user);
+    const disclosure = screen.getByText("View selected Skills");
+    await user.click(disclosure);
+    expect(disclosure).toHaveFocus();
+
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "local",
+    });
+    await fireEvent.focus(window);
+    const heading = await screen.findByRole("heading", {
+      name: "Review folders by AI tool",
+    });
+    expect(heading).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(
+      screen.getByRole("checkbox", { name: "pdf-tools, replace in Cursor" })
+    ).not.toBeChecked();
+    expect(await engine.listLibrarySkills()).toEqual([]);
+  });
+
   it("keeps focus in review when the focused AI tool loses its last match", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });

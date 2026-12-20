@@ -333,8 +333,8 @@ function handOffPlanFocus() {
     // Keep Retry and the action interchangeable. If submission removes the
     // entire footer, proceed() focuses the reason the plan is unavailable.
     if (fromFooter) return installButton.value?.focus();
-    if (reviewFallback) {
-      const control = reviewFallback();
+    if (reviewing.value) {
+      const control = reviewFallback?.();
       if (control) control.focus();
       else focusHeading();
     } else if (targetChoice.value) {
