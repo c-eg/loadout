@@ -38,7 +38,7 @@ it("starts with open repositories, keeping group and Skill disclosures independe
   await screen.findByRole("button", { name: "Collapse groups" });
   expect(screen.queryByRole("combobox", { name: "Group by" })).toBeNull();
   expect(
-    screen.getByRole("combobox", { name: "Filter by Target" })
+    screen.getByRole("combobox", { name: "Filter by AI tool" })
   ).toBeVisible();
   const headings = screen.getAllByRole("heading", { level: 2 });
   expect(headings).toHaveLength(2);

@@ -199,7 +199,7 @@ const attentionNote = computed(() => {
     notes.push("Installation failed");
   if (skills.some(hasAvailableUpdate)) notes.push("Updates available");
   if (skills.some((skill) => hasDrift(skill)))
-    notes.push("Target copies need attention");
+    notes.push("Skill copies need attention");
   return notes.join(". ");
 });
 
@@ -809,18 +809,14 @@ function explainRemovalFromLibrary(skill: LibrarySkill): string {
       : `Loadout will delete ${skill.name} from your Library.`,
   ];
   if (skill.activeTargets.length === 0) {
-    sentences.push("It isn't active in any Target.");
+    sentences.push("It isn't active in any AI tool.");
   }
   sentences.push(
     ...describeModifiedCopiesLeftOnDisk(namesWithCopy(skill, "modified"))
   );
-  if (keptIn.length === 1) {
+  if (keptIn.length) {
     sentences.push(
-      `Its copy in ${keptIn[0]} stays on disk because ${keptIn[0]} isn't enabled.`
-    );
-  } else if (keptIn.length > 1) {
-    sentences.push(
-      `Its copies in ${conjunction.format(keptIn)} stay on disk because those Targets aren't enabled.`
+      `Loadout isn't checking for copies in ${conjunction.format(keptIn)} and will leave any files there untouched.`
     );
   }
   return sentences.join(" ");
@@ -1048,8 +1044,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         <div>
           <h1 ref="heading">Library</h1>
           <p v-if="!populated && !gettingStarted" class="screen-intro">
-            Skills Loadout manages for you, and the Targets each one is active
-            in.
+            See which Skills are active in each AI tool.
           </p>
         </div>
         <div
@@ -1178,7 +1173,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         <div>
           <h3>Use Skills in an AI tool</h3>
           <p id="use-skills">
-            Enable a Target to install Skills from GitHub in an AI tool.
+            Choose where Loadout should manage Skills from GitHub.
           </p>
         </div>
         <button
@@ -1187,7 +1182,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           aria-describedby="use-skills"
           @click="emit('showTargets')"
         >
-          Choose Targets
+          Choose AI Tools
         </button>
       </div>
       <div class="skill-destination">
@@ -1215,7 +1210,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
     >
       <OutlineIcon name="library" />
       <h2 id="empty-library-heading">Your Library is empty</h2>
-      <p>Add a Skill from GitHub and choose which AI tools can use it.</p>
+      <p>Add a Skill from GitHub and choose which AI tools get a copy.</p>
       <button
         ref="addButton"
         type="button"
@@ -1308,7 +1303,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'turn-off-modified-copy'"
       :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside Loadout`"
-      alternative-label="Keep local copy (stop managing)"
+      alternative-label="Keep local copy"
       confirm-label="Delete and turn off"
       @confirm="deleteModifiedCopy(pendingChoice.skill, pendingChoice.target)"
       @alternative="keepLocalCopy(pendingChoice.skill, pendingChoice.target)"

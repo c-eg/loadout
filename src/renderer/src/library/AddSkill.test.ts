@@ -216,7 +216,7 @@ describe("Add Skill", () => {
     const search = await screen.findByRole("searchbox");
     await user.type(search, "forms");
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Filter by Target" }),
+      screen.getByRole("combobox", { name: "Filter by AI tool" }),
       "Cursor"
     );
     await expandManagedSkillRow("pdf-tools");
@@ -225,7 +225,7 @@ describe("Add Skill", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("searchbox")).toHaveValue("forms");
     expect(
-      screen.getByRole("combobox", { name: "Filter by Target" })
+      screen.getByRole("combobox", { name: "Filter by AI tool" })
     ).toHaveDisplayValue("Cursor");
     expect(
       screen.getByRole("button", { name: "Collapse pdf-tools" })
@@ -238,8 +238,8 @@ describe("Add Skill", () => {
     expect(await findManagedSkillRow("slides")).toBeVisible();
     expect(screen.getByRole("searchbox")).toHaveValue("");
     expect(
-      screen.getByRole("combobox", { name: "Filter by Target" })
-    ).toHaveDisplayValue("All Targets");
+      screen.getByRole("combobox", { name: "Filter by AI tool" })
+    ).toHaveDisplayValue("All AI tools");
     expect(
       screen.getByRole("button", { name: "Collapse pdf-tools" })
     ).toBeVisible();
@@ -321,6 +321,24 @@ describe("Add Skill", () => {
     ).not.toBeChecked();
   });
 
+  it("explains shared folder visibility even when the other AI tool is unselected", async () => {
+    await sandbox.enableTargets("codex", "cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+    const choices = within(
+      await screen.findByRole("group", { name: "Install into" })
+    );
+    await user.click(choices.getByRole("checkbox", { name: "Cursor" }));
+    const note =
+      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even without separate copies.";
+    expect(choices.getByText(note)).toBeVisible();
+    expect(
+      choices.getByRole("checkbox", { name: "OpenAI Codex" })
+    ).toHaveAccessibleDescription(note);
+  });
+
   it("clears and reselects all Targets without changing the chosen Skills", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
@@ -334,10 +352,10 @@ describe("Add Skill", () => {
     const cursor = choices.getByRole("checkbox", { name: "Cursor" });
     await user.click(cursor);
     await user.click(
-      choices.getByRole("button", { name: "Clear all Targets" })
+      choices.getByRole("button", { name: "Clear all AI tools" })
     );
     expect(
-      choices.getByRole("button", { name: "Select all Targets" })
+      choices.getByRole("button", { name: "Select all AI tools" })
     ).toHaveFocus();
     expect(choices.queryAllByRole("checkbox", { checked: true })).toHaveLength(
       0
@@ -347,7 +365,7 @@ describe("Add Skill", () => {
     ).toBeEnabled();
 
     await user.click(
-      choices.getByRole("button", { name: "Select all Targets" })
+      choices.getByRole("button", { name: "Select all AI tools" })
     );
     expect(choices.getAllByRole("checkbox", { checked: true })).toHaveLength(2);
     await user.click(
@@ -375,20 +393,20 @@ describe("Add Skill", () => {
       screen.getByText(/will be saved in your Library only/)
     ).toHaveTextContent("1 Skill will be saved in your Library only");
     const explanation =
-      "No Targets are enabled. This Skill won’t be installed in an AI tool yet.";
+      "Loadout isn’t managing Skills for any AI tools. This Skill won’t be installed in an AI tool yet.";
     expect(
-      screen.getByRole("button", { name: "Choose Targets" })
+      screen.getByRole("button", { name: "Choose AI Tools" })
     ).toHaveAccessibleDescription(explanation);
     expect(
       screen.getByRole("button", { name: "Add to Library" })
     ).toHaveAccessibleDescription(
-      `1 Skill selected · 0 Targets ${explanation}`
+      `1 Skill selected · 0 AI tools ${explanation}`
     );
     await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
     expect(
       within(await findManagedSkillRow("pdf-tools")).getByText(
-        "Not active in any Target"
+        "Not active in any AI tool"
       )
     ).toBeInTheDocument();
     await expectToast("Added pdf-tools to your Library.");
@@ -461,7 +479,7 @@ describe("Add Skill", () => {
     await findSkill(user, "acme/pdf-tools");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Loadout couldn't load Targets: Access denied."
+      "Loadout couldn't load AI tools: Access denied."
     );
     expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
     const repository = screen.getByRole("textbox", {
@@ -834,9 +852,12 @@ describe("Add Skill from a multi-skill Source", () => {
         return engine.installSkills(requests);
       },
     });
+    await findManagedSkillRow("slides");
+    // The preview sees Cursor before the Library has refreshed its AI tools.
+    await sandbox.enableTargets("cursor");
     await findSkill(user, "acme/pdf-tools");
     await user.click(
-      await screen.findByRole("button", { name: "Add to Library" })
+      await screen.findByRole("button", { name: "Install 1 Skill" })
     );
     await expandManagedSkillRow("slides");
     await user.click(
@@ -844,7 +865,11 @@ describe("Add Skill from a multi-skill Source", () => {
     );
     const dialog = await screen.findByRole("alertdialog");
     pending.release();
-    await screen.findByRole("listitem", { name: "pdf-tools", hidden: true });
+    const installed = await screen.findByRole("listitem", {
+      name: "pdf-tools",
+      hidden: true,
+    });
+    expect(within(installed).getByText("1/1 AI tool")).toBeInTheDocument();
     expect(dialog).toBeVisible();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
@@ -952,7 +977,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await findSkill(user, "acme/skills");
     const main = within(screen.getByRole("main"));
     await user.click(
-      await main.findByRole("button", { name: "Clear all Targets" })
+      await main.findByRole("button", { name: "Clear all AI tools" })
     );
     await user.click(await main.findByRole("checkbox", { name: "pdf-tools" }));
     await user.click(main.getByRole("checkbox", { name: "release-notes" }));
@@ -960,7 +985,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await user.click(install);
     expect(main.getByText("Preparing installation…")).toBeVisible();
     expect(
-      main.getByText("No tools selected. Only your Library will change.")
+      main.getByText("No AI tools selected. Only your Library will change.")
     ).toBeVisible();
     checking.release();
     const bar = await main.findByRole("progressbar", {
@@ -2121,7 +2146,9 @@ describe("Add Skill from a multi-skill Source", () => {
     const action = await main.findByRole("button", { name: "Install" });
     expect(politeRegion()).toHaveTextContent("Found 2 Skills in 3 folders.");
     expect(action).toBeDisabled();
-    expect(action).toHaveAccessibleDescription("0 Skills selected · 2 Targets");
+    expect(action).toHaveAccessibleDescription(
+      "0 Skills selected · 2 AI tools"
+    );
     const messages = observeAnnouncements();
     await user.click(main.getByRole("radio", { name: /^beta\// }));
     await user.click(main.getByRole("radio", { name: /^stable\// }));
@@ -2145,15 +2172,17 @@ describe("Add Skill from a multi-skill Source", () => {
     await user.click(main.getByRole("radio", { name: "Skip pdf-tools" }));
     await user.click(slides);
     expect(action).toBeDisabled();
-    expect(action).toHaveAccessibleDescription("0 Skills selected · 0 Targets");
+    expect(action).toHaveAccessibleDescription(
+      "0 Skills selected · 0 AI tools"
+    );
     expect(main.getByText("Select a Skill above to continue")).toBeVisible();
     expect(messages).toEqual([
-      "1 Skill selected · 2 Targets",
-      "1 Skill selected · 1 Target",
-      "2 Skills selected · 1 Target",
-      "2 Skills selected · 0 Targets",
-      "1 Skill selected · 0 Targets",
-      "0 Skills selected · 0 Targets",
+      "1 Skill selected · 2 AI tools",
+      "1 Skill selected · 1 AI tool",
+      "2 Skills selected · 1 AI tool",
+      "2 Skills selected · 0 AI tools",
+      "1 Skill selected · 0 AI tools",
+      "0 Skills selected · 0 AI tools",
     ]);
   });
 

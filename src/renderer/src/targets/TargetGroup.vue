@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
+import { countLabel } from "../count-label";
+import { useSharedFolderNoteId } from "./shared-folder-note";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
@@ -33,7 +35,7 @@ function onSwitchChange(target: Target, event: Event) {
 
 const headingId = useId();
 const listId = useId();
-const notePrefix = useId();
+const noteId = useSharedFolderNoteId();
 const enabledCount = computed(
   () => props.targets.filter((target) => target.enabled).length
 );
@@ -52,7 +54,8 @@ const expanded = computed(
   <section class="target-group" :aria-labelledby="headingId">
     <h2 v-if="variant === 'detected'">
       <span :id="headingId">{{ title }}</span>
-      · {{ enabledCount }} of {{ targets.length }} enabled
+      · Managing Skills for {{ enabledCount }} of
+      {{ countLabel(targets.length, "AI tool") }}
     </h2>
     <h2 v-else>
       <button
@@ -94,7 +97,7 @@ const expanded = computed(
           />
           <p
             v-if="target.sharedSkillsNote"
-            :id="notePrefix + target.id"
+            :id="noteId(target)"
             class="target-note"
           >
             <strong>Shared folder</strong>
@@ -128,10 +131,8 @@ const expanded = computed(
               role="switch"
               :checked="target.enabled"
               :aria-disabled="busy || undefined"
-              :aria-label="`Enable ${target.name}`"
-              :aria-describedby="
-                target.sharedSkillsNote ? notePrefix + target.id : undefined
-              "
+              :aria-label="`Manage Skills for ${target.name}`"
+              :aria-describedby="noteId(target)"
               @change="onSwitchChange(target, $event)"
             />
             <!-- Holds the ⋯ button's place so switches line up across rows. -->

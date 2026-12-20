@@ -28,11 +28,13 @@ describe("Managed Skill rows", () => {
 
     const row = within(await findManagedSkillRow("pdf-tools"));
     expect(screen.getByRole("heading", { name: "Library" })).toBeVisible();
-    expect(screen.queryByText(/Skills Loadout manages for you/)).toBeNull();
+    expect(
+      screen.queryByText(/See which Skills are active in each AI tool/)
+    ).toBeNull();
     expect(row.getByRole("button", { name: "Expand pdf-tools" })).toBeVisible();
     expect(row.getByText("Modified")).toBeVisible();
     expect(row.getByText("Missing")).toBeVisible();
-    expect(row.getByText("2/2 Targets")).toBeVisible();
+    expect(row.getByText("2/2 AI tools")).toBeVisible();
   });
 
   it("opens the GitHub Source without changing the disclosure", async () => {
@@ -154,19 +156,29 @@ describe("Managed Skill rows", () => {
     await waitForSwitch("Cursor — pdf-tools", "on");
   });
 
-  it("counts a retained placement when its Target is disabled instead of showing a parked Skill", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-    const engine = sandbox.launchEngine();
-    await engine.setTargetEnabled("cursor", false);
-    renderLoadout(engine);
-    const row = within(await expandManagedSkillRow("pdf-tools"));
-    expect(row.getByText("1/2 Targets (1 disabled)")).toBeVisible();
-    expect(row.getByText(/Cursor isn't enabled/)).toBeVisible();
-    expect(
-      row.queryByRole("switch", { name: "Cursor — pdf-tools" })
-    ).toBeNull();
-  });
+  it.each(["disabled", "paused", "undetected"])(
+    "shows a retained copy as not checked when its Target is %s",
+    async (state) => {
+      await sandbox.enableTargets("claude-code", "cursor");
+      await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+      if (state === "disabled")
+        await sandbox.launchEngine().setTargetEnabled("cursor", false);
+      if (state === "undetected") await sandbox.hideAiTool("cursor");
+      renderLoadout(
+        state === "paused"
+          ? sandbox.launchEngineWithOpenCodeClash("cursor")
+          : sandbox.launchEngine()
+      );
+      const row = within(await expandManagedSkillRow("pdf-tools"));
+      expect(row.getByText("1/2 AI tools (1 not checked)")).toBeVisible();
+      expect(
+        row.getByText("Loadout isn't checking the copy in Cursor.")
+      ).toBeVisible();
+      expect(
+        row.queryByRole("switch", { name: "Cursor — pdf-tools" })
+      ).toBeNull();
+    }
+  );
 
   it("keeps details collapsed until the user clicks the row or its disclosure", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
@@ -183,7 +195,7 @@ describe("Managed Skill rows", () => {
     expect(details).not.toBeVisible();
     expect(row.queryByRole("switch")).toBeNull();
     expect(row.queryByText("Fill in and merge PDF forms.")).toBeNull();
-    await user.click(row.getByText("1/2 Targets"));
+    await user.click(row.getByText("1/2 AI tools"));
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(details).toBeVisible();
     expect(details).toContainElement(
@@ -237,6 +249,17 @@ describe("turning a Skill on or off per Target", () => {
     ]);
   });
 
+  it("describes the shared Skills Folder when activating a Skill from the Library", async () => {
+    await sandbox.enableTargets("codex");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    renderLoadout(sandbox.launchEngine());
+    const row = within(await expandManagedSkillRow("pdf-tools"));
+    expect(
+      row.getByRole("switch", { name: "OpenAI Codex — pdf-tools" })
+    ).toHaveAccessibleDescription(/also visible to Cursor/);
+    expect(row.getByText(/also visible to Cursor/)).toBeVisible();
+  });
+
   it("keeps a parked Skill in the Library and turns it on in a Target from its row", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
@@ -245,7 +268,7 @@ describe("turning a Skill on or off per Target", () => {
 
     const row = await expandManagedSkillRow("pdf-tools");
     expect(
-      within(row).getByText("Not active in any Target")
+      within(row).getByText("Not active in any AI tool")
     ).toBeInTheDocument();
     await user.click(
       within(row).getByRole("switch", { name: "Claude Code — pdf-tools" })
@@ -254,7 +277,7 @@ describe("turning a Skill on or off per Target", () => {
     const updatedRow = await findManagedSkillRow("pdf-tools");
     await waitForSwitch("Claude Code — pdf-tools", "on", updatedRow);
     expect(
-      within(updatedRow).queryByText("Not active in any Target")
+      within(updatedRow).queryByText("Not active in any AI tool")
     ).not.toBeInTheDocument();
   });
 
@@ -278,7 +301,7 @@ describe("turning a Skill on or off per Target", () => {
       name: "Cursor already has an Unmanaged Skill named pdf-tools",
     });
     await user.click(
-      within(prompt).getByRole("button", { name: "Skip that Target" })
+      within(prompt).getByRole("button", { name: "Skip this AI tool" })
     );
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
@@ -498,7 +521,7 @@ describe("removing a Skill from the Library", () => {
         name: "Remove pdf-tools from your Library?",
       })
     ).toHaveAccessibleDescription(
-      "Loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Its copy in Cursor stays on disk because Cursor isn't enabled."
+      "Loadout will delete pdf-tools from your Library and remove its copy from Claude Code. Loadout isn't checking for copies in Cursor and will leave any files there untouched."
     );
   });
 
@@ -518,7 +541,7 @@ describe("removing a Skill from the Library", () => {
         name: "Remove pdf-tools from your Library?",
       })
     ).toHaveAccessibleDescription(
-      "Loadout will delete pdf-tools from your Library. It isn't active in any Target."
+      "Loadout will delete pdf-tools from your Library. It isn't active in any AI tool."
     );
   });
 });

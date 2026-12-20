@@ -212,7 +212,7 @@ describe("acting on an Unmanaged Skill", () => {
       sandbox
         .launchEngine()
         .removeUnmanagedSkill({ targetId: "cursor", name: "notes" })
-    ).rejects.toThrow("Cursor isn't enabled");
+    ).rejects.toThrow("Loadout isn't managing Skills for Cursor.");
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["notes"]);
   });
 });

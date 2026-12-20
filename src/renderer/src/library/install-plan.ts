@@ -158,7 +158,7 @@ export function useInstallPlan(
       updateFolders();
       const current = state.value;
       if (current.kind === "ready" && coversSelection(current.snapshot)) return;
-      // Don't wait for a deselected tool or let its failure block the others.
+      // Don't wait for a deselected AI tool or let its failure block the others.
       if (
         current.kind === "checking" &&
         chosenSkills.value.length &&

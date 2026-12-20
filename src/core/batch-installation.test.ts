@@ -185,7 +185,7 @@ describe("batch placement", () => {
       await engine.setTargetEnabled("cursor", false);
     });
     await expect(engine.installSkills(requests)).rejects.toThrow(
-      "Cursor isn't enabled"
+      "Loadout isn't managing Skills for Cursor."
     );
     expect(await filesIn(original)).toEqual(originalFiles);
     expect(await engine.listLibrarySkills()).toEqual([]);

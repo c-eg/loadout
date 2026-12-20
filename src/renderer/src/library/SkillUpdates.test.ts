@@ -872,9 +872,9 @@ describe("Library updates", () => {
     const user = userEvent.setup();
     const row = within(await expandManagedSkillRow("pdf-tools"));
     await check(user);
-    await user.click(screen.getByRole("button", { name: "Targets" }));
+    await user.click(screen.getByRole("button", { name: "AI Tools" }));
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Cursor" })
+      await screen.findByRole("switch", { name: "Manage Skills for Cursor" })
     );
     await screen.findByRole("alertdialog");
     const messages = observeAnnouncements();
@@ -1349,11 +1349,11 @@ describe("Library updates", () => {
     const cooldown = screen.getByRole("button", { name: /^Check again at / });
     expect(cooldown).toHaveTextContent(/Check again in [01]:\d\d/);
     expect(cooldown).toHaveAttribute("aria-disabled", "true");
-    expect(row.getByText("1/1 Targets")).toBeVisible();
+    expect(row.getByText("1/1 AI tool")).toBeVisible();
     await user.click(update);
     await waitFor(() => expect(update).not.toBeInTheDocument());
     await expectToast("Updated pdf-tools in your Library.");
-    expect(row.getByText("1/1 Targets")).toBeVisible();
+    expect(row.getByText("1/1 AI tool")).toBeVisible();
     expect(
       row.getByRole("button", { name: "Expand pdf-tools", expanded: false })
     ).toHaveFocus();

@@ -90,9 +90,9 @@ async function setTarget(
   state: "on" | "off"
 ) {
   await user.click(
-    await screen.findByRole("switch", { name: `Enable ${name}` })
+    await screen.findByRole("switch", { name: `Manage Skills for ${name}` })
   );
-  await waitForSwitch(`Enable ${name}`, state);
+  await waitForSwitch(`Manage Skills for ${name}`, state);
 }
 
 function menuIsOpen() {
@@ -183,7 +183,7 @@ describe("switching screens", () => {
     await sandbox.installAiTool("cursor");
     await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
     const { user, show } = openLoadout();
-    await show("Targets");
+    await show("AI Tools");
     const cursor = within(
       await screen.findByRole("listitem", { name: "Cursor" })
     );
@@ -202,13 +202,13 @@ describe("switching screens", () => {
         state === "on" ? "1 Managed Skill" : "0 Managed Skills"
       );
     }
-    await show("Targets");
+    await show("AI Tools");
     await setTarget(user, "Cursor", "off");
     expect(messages).toEqual([
-      "Cursor enabled.",
+      "Loadout started managing Skills for Cursor.",
       "pdf-tools active in Cursor.",
       "pdf-tools inactive in Cursor.",
-      "Cursor disabled.",
+      "Loadout stopped managing Skills for Cursor.",
     ]);
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -240,8 +240,8 @@ describe("switching screens", () => {
     expect(document.title).toBe("Library — Loadout");
     await click("Add to Library");
     expect(document.title).toBe("Add Skill — Loadout");
-    await show("Targets");
-    expect(document.title).toBe("Targets — Loadout");
+    await show("AI Tools");
+    expect(document.title).toBe("AI Tools — Loadout");
     await show("Settings");
     expect(document.title).toBe("Settings — Loadout");
     await show("Library");
@@ -255,7 +255,7 @@ describe("switching screens", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(tab("Settings")).toHaveFocus();
     await user.tab({ shift: true });
-    expect(tab("Targets")).toHaveFocus();
+    expect(tab("AI Tools")).toHaveFocus();
     await user.keyboard("{Escape}");
     await show("Library");
     const dialog = await screen.findByRole("alertdialog");
@@ -289,10 +289,10 @@ describe("switching screens", () => {
       await user.click(
         within(dialog).getByRole("button", { name: "Delete and turn off" })
       );
-      if (moved) tab("Targets").focus();
+      if (moved) tab("AI Tools").focus();
       finishSave();
       await waitForSwitch("Cursor — pdf-tools", "off", row);
-      expect(moved ? tab("Targets") : trigger).toHaveFocus();
+      expect(moved ? tab("AI Tools") : trigger).toHaveFocus();
     }
   );
 
@@ -332,7 +332,7 @@ describe("switching screens", () => {
     await nextFrame();
     expect(region).toHaveTextContent("Opening your Library…");
     expect(screen.queryAllByRole("status", { hidden: true })).toHaveLength(0);
-    await show("Targets");
+    await show("AI Tools");
     expect(region).toHaveTextContent("Looking for AI tools on this computer…");
     await show("Settings");
     expect(politeRegion()).toBe(region);
@@ -358,10 +358,10 @@ describe("switching screens", () => {
       "Get started with Skills"
     );
     const choose = within(start).getByRole("button", {
-      name: "Choose Targets",
+      name: "Choose AI Tools",
     });
     expect(choose).toHaveAccessibleDescription(
-      "Enable a Target to install Skills from GitHub in an AI tool."
+      "Choose where Loadout should manage Skills from GitHub."
     );
     expect(
       within(start).getByRole("button", { name: "Add to Library" })
@@ -369,8 +369,8 @@ describe("switching screens", () => {
       "Save a Skill from GitHub now and choose where to use it later."
     );
     await user.click(choose);
-    expect(tab("Targets")).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
+    expect(tab("AI Tools")).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "AI Tools" })).toHaveFocus();
     await setTarget(user, "Cursor", "on");
     await show("Library");
     const add = await screen.findByRole("button", {
@@ -400,7 +400,7 @@ describe("switching screens", () => {
         .mockImplementationOnce(engine.getLibraryOverview),
     });
     const target = await screen.findByRole("combobox", {
-      name: "Filter by Target",
+      name: "Filter by AI tool",
     });
     await user.selectOptions(target, "Cursor");
     await show("Settings");
@@ -413,7 +413,7 @@ describe("switching screens", () => {
     held[0]!.answer();
     expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
     expect(search).toHaveValue("forms");
-    expect(target).toHaveDisplayValue("All Targets");
+    expect(target).toHaveDisplayValue("All AI tools");
     expect(within(target).queryByRole("option", { name: "Cursor" })).toBeNull();
   });
 
@@ -438,7 +438,7 @@ describe("switching screens", () => {
     await show("Settings");
     await click("Sign in with GitHub");
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
-    await show("Targets");
+    await show("AI Tools");
     await show("Library");
     expect(
       screen.getByRole("textbox", { name: "GitHub repository" })
@@ -457,14 +457,14 @@ describe("switching screens", () => {
         return engine.getLibraryOverview();
       },
       listTargets: () => {
-        reads("Targets");
+        reads("AI Tools");
         return engine.listTargets();
       },
     });
     await screen.findByText(/Get started with Skills/);
     await screen.findByText("Detected on this computer");
     const initialReads = reads.mock.calls.length;
-    for (const name of ["Targets", "Settings", "Library", "Targets"]) {
+    for (const name of ["AI Tools", "Settings", "Library", "AI Tools"]) {
       await show(name);
     }
     expect(reads).toHaveBeenCalledTimes(initialReads);
@@ -476,11 +476,13 @@ describe("switching screens", () => {
     const { user, show } = openLoadout();
     const row = await expandManagedSkillRow("pdf-tools");
     expect(within(row).queryByRole("switch")).not.toBeInTheDocument();
-    await show("Targets");
+    await show("AI Tools");
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
+      await screen.findByRole("switch", {
+        name: "Manage Skills for Claude Code",
+      })
     );
-    await waitForSwitch("Enable Claude Code", "on");
+    await waitForSwitch("Manage Skills for Claude Code", "on");
     await show("Library");
     expect(
       await within(row).findByRole("switch", {
@@ -495,11 +497,13 @@ describe("switching screens", () => {
     const { user, show, click } = openLoadout();
     await findManagedSkillRow("pdf-tools");
     await click("Add Skill");
-    await show("Targets");
+    await show("AI Tools");
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
+      await screen.findByRole("switch", {
+        name: "Manage Skills for Claude Code",
+      })
     );
-    await waitForSwitch("Enable Claude Code", "on");
+    await waitForSwitch("Manage Skills for Claude Code", "on");
     await show("Library");
     await click("Cancel");
     expect(
@@ -517,9 +521,9 @@ describe("tab attention dots", () => {
     const { user } = openLoadout();
     const row = await expandManagedSkillRow("pdf-tools");
     expect(tab("Library")).toHaveAccessibleDescription(
-      "Target copies need attention"
+      "Skill copies need attention"
     );
-    expect(tab("Targets")).not.toHaveAccessibleDescription();
+    expect(tab("AI Tools")).not.toHaveAccessibleDescription();
     await user.click(
       within(row).getByRole("button", {
         name: "Keep local copy of pdf-tools in Cursor",
@@ -540,16 +544,18 @@ describe("tab attention dots", () => {
     const { user, show } = openLoadout();
     await findManagedSkillRow("pdf-tools");
     expect(tab("Library")).toHaveAccessibleDescription(
-      "Target copies need attention"
+      "Skill copies need attention"
     );
-    await show("Targets");
+    await show("AI Tools");
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Cursor" })
+      await screen.findByRole("switch", { name: "Manage Skills for Cursor" })
     );
     await user.click(
       within(
-        await screen.findByRole("alertdialog", { name: "Disable Cursor?" })
-      ).getByRole("button", { name: "Disable and keep files" })
+        await screen.findByRole("alertdialog", {
+          name: "Stop managing Skills for Cursor?",
+        })
+      ).getByRole("button", { name: "Stop and keep files" })
     );
     await vi.waitFor(() =>
       expect(tab("Library")).not.toHaveAccessibleDescription()
@@ -560,7 +566,7 @@ describe("tab attention dots", () => {
     await sandbox.installAiTool("claude-code");
     openLoadout(sandbox.launchEngineWithOpenCodeClash("claude-code"));
     await vi.waitFor(() =>
-      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+      expect(tab("AI Tools")).toHaveAccessibleDescription("Needs attention")
     );
     expect(tab("Library")).not.toHaveAccessibleDescription();
   });
@@ -575,16 +581,16 @@ describe("tab attention dots", () => {
       listTargets: () => (clash ? clashing : engine).listTargets(),
     });
     await screen.findByText("Detected on this computer");
-    expect(tab("Targets")).not.toHaveAccessibleDescription();
+    expect(tab("AI Tools")).not.toHaveAccessibleDescription();
     clash = true;
     await fireEvent.focus(window);
     await vi.waitFor(() =>
-      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+      expect(tab("AI Tools")).toHaveAccessibleDescription("Needs attention")
     );
     clash = false;
     await fireEvent.focus(window);
     await vi.waitFor(() =>
-      expect(tab("Targets")).not.toHaveAccessibleDescription()
+      expect(tab("AI Tools")).not.toHaveAccessibleDescription()
     );
   });
 });
@@ -627,7 +633,7 @@ describe("Add Skill while Targets change", () => {
     ).toEqual(["All existing folders will be kept."]);
   });
 
-  it("checks the remaining tool for new folders when focus returns and a Target has been disabled", async () => {
+  it("checks the remaining AI tool for new folders when focus returns and a Target has been disabled", async () => {
     await sandbox.enableTargets("cursor", "claude-code");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
@@ -657,7 +663,7 @@ describe("Add Skill while Targets change", () => {
     const { user } = openLoadout(engine);
     await findSkill(user, "acme/pdf-tools");
     const clear = await screen.findByRole("button", {
-      name: "Clear all Targets",
+      name: "Clear all AI tools",
     });
     clear.focus();
     await engine.setTargetEnabled("cursor", false);
@@ -669,11 +675,11 @@ describe("Add Skill while Targets change", () => {
     expect(claude).toBeChecked();
     expect(clear).toHaveFocus();
     expect(
-      screen.queryByRole("button", { name: "Select all Targets" })
+      screen.queryByRole("button", { name: "Select all AI tools" })
     ).toBeNull();
   });
 
-  it("retries a failed preview refresh on return and hands focus from Choose Targets to the replacement checkbox", async () => {
+  it("retries a failed preview refresh on return and hands focus from Choose AI Tools to the replacement checkbox", async () => {
     await sandbox.installAiTool("cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
@@ -681,7 +687,7 @@ describe("Add Skill while Targets change", () => {
     const retry = gate();
     const { user, show, click } = openLoadout({ ...engine, listTargets });
     await findSkill(user, "acme/pdf-tools");
-    await click("Choose Targets");
+    await click("Choose AI Tools");
     listTargets
       .mockRejectedValueOnce(new Error("Disk busy."))
       .mockImplementationOnce(async () => {
@@ -690,7 +696,7 @@ describe("Add Skill while Targets change", () => {
       });
     await setTarget(user, "Cursor", "on");
     await show("Library");
-    screen.getByRole("button", { name: "Choose Targets" }).focus();
+    screen.getByRole("button", { name: "Choose AI Tools" }).focus();
     retry.release();
     const cursor = await screen.findByRole("checkbox", { name: "Cursor" });
     expect(cursor).toHaveFocus();
@@ -698,7 +704,7 @@ describe("Add Skill while Targets change", () => {
     expect(screen.getByRole("heading", { name: "pdf-tools" })).toBeVisible();
   });
 
-  it("returns from Choose Targets to the same folders and respects edits while the Target read is pending", async () => {
+  it("returns from Choose AI Tools to the same folders and respects edits while the Target read is pending", async () => {
     await sandbox.installAiTool("cursor");
     await sandbox.installAiTool("claude-code");
     sandbox.github.publish("acme/collection", {
@@ -720,8 +726,8 @@ describe("Add Skill while Targets change", () => {
     await findSkill(user, "acme/collection");
     const forms = await screen.findByRole("checkbox", { name: "pdf-tools" });
     await user.click(forms);
-    await click("Choose Targets");
-    expect(screen.getByRole("heading", { name: "Targets" })).toHaveFocus();
+    await click("Choose AI Tools");
+    expect(screen.getByRole("heading", { name: "AI Tools" })).toHaveFocus();
     await setTarget(user, "Cursor", "on");
     await setTarget(user, "Claude Code", "on");
     await show("Library");
@@ -777,12 +783,12 @@ describe("Add Skill while Targets change", () => {
     expect(
       await screen.findByRole("checkbox", { name: "Cursor" })
     ).toBeChecked();
-    await show("Targets");
+    await show("AI Tools");
     await setTarget(user, "Claude Code", "on");
     await show("Library");
     const claude = await screen.findByRole("checkbox", { name: "Claude Code" });
     expect(claude).not.toBeChecked();
-    await show("Targets");
+    await show("AI Tools");
     await setTarget(user, "Cursor", "off");
     await show("Library");
     await user.click(claude);
@@ -830,7 +836,7 @@ describe("Add Skill while Targets change", () => {
       },
     });
     await findSkill(user, "acme/pdf-tools");
-    await show("Targets");
+    await show("AI Tools");
     await setTarget(user, "Claude Code", "on");
     found();
     await show("Library");
@@ -927,7 +933,7 @@ describe("refreshing in the background", () => {
     await vi.waitFor(() => expect(held).toHaveLength(1));
     await user.type(screen.getByRole("searchbox"), "forms");
     await user.selectOptions(
-      screen.getByRole("combobox", { name: "Filter by Target" }),
+      screen.getByRole("combobox", { name: "Filter by AI tool" }),
       "Cursor"
     );
     await click("Expand pdf-tools");
@@ -936,7 +942,7 @@ describe("refreshing in the background", () => {
     await fireEvent.focus(window);
     expect(await screen.findByRole("searchbox")).toHaveValue("forms");
     expect(
-      screen.getByRole("combobox", { name: "Filter by Target" })
+      screen.getByRole("combobox", { name: "Filter by AI tool" })
     ).toHaveDisplayValue("Cursor");
     expect(
       screen.getByRole("button", { name: "Collapse pdf-tools" })
@@ -983,7 +989,7 @@ describe("refreshing in the background", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(/Disk busy/);
     await fireEvent.focus(window);
-    await show("Targets");
+    await show("AI Tools");
     await show("Library");
     await vi.waitFor(() => expect(held).not.toHaveLength(0));
     const [firstRetry, ...laterRetries] = held.splice(0);
@@ -1015,21 +1021,23 @@ describe("refreshing in the background", () => {
         return hold(() => engine.listTargets());
       },
     });
-    await show("Targets");
+    await show("AI Tools");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Permission denied/
     );
     reachable = true;
     await fireEvent.focus(window);
     await show("Library");
-    await show("Targets");
+    await show("AI Tools");
     await vi.waitFor(() => expect(held).not.toHaveLength(0));
     held.shift()!.answer();
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
+      await screen.findByRole("switch", {
+        name: "Manage Skills for Claude Code",
+      })
     );
     const question = await screen.findByRole("alertdialog", {
-      name: "Disable Claude Code?",
+      name: "Stop managing Skills for Claude Code?",
     });
     for (const { answer, answered } of held.splice(0)) {
       answer();
@@ -1067,7 +1075,7 @@ describe("refreshing in the background", () => {
       await answered;
     }
     await vi.waitFor(() =>
-      expect(tab("Targets")).toHaveAccessibleDescription("Needs attention")
+      expect(tab("AI Tools")).toHaveAccessibleDescription("Needs attention")
     );
   });
 
@@ -1087,11 +1095,13 @@ describe("refreshing in the background", () => {
         return overview;
       },
     });
-    await show("Targets");
+    await show("AI Tools");
     await user.click(
-      await screen.findByRole("switch", { name: "Enable Claude Code" })
+      await screen.findByRole("switch", {
+        name: "Manage Skills for Claude Code",
+      })
     );
-    await waitForSwitch("Enable Claude Code", "on");
+    await waitForSwitch("Manage Skills for Claude Code", "on");
     answer();
     await show("Library");
     expect(
@@ -1114,11 +1124,11 @@ describe("icons", () => {
     const row = await expandManagedSkillRow("pdf-tools");
     await within(row).findByRole("button", { name: "Update pdf-tools" });
     expect(tab("Library")).toHaveAccessibleDescription(
-      "Updates available. Target copies need attention"
+      "Updates available. Skill copies need attention"
     );
 
     const marked = [
-      ...["Library", "Targets", "Settings"].map(tab),
+      ...["Library", "AI Tools", "Settings"].map(tab),
       ...["Add Skill", /^Check again at /, "Update All"].map((name) =>
         screen.getByRole("button", { name })
       ),
@@ -1154,16 +1164,16 @@ describe("menu for a narrow top bar", () => {
     const menu = screen.getByRole("list", { name: "Screens" });
     const library = within(menu).getByRole("button", { name: "Library" });
     expect(library).toHaveAttribute("aria-current", "page");
-    expect(library).toHaveAccessibleDescription("Target copies need attention");
+    expect(library).toHaveAccessibleDescription("Skill copies need attention");
     expect(
-      within(menu).getByRole("button", { name: "Targets" })
+      within(menu).getByRole("button", { name: "AI Tools" })
     ).not.toHaveAccessibleDescription();
-    await user.click(within(menu).getByRole("button", { name: "Targets" }));
+    await user.click(within(menu).getByRole("button", { name: "AI Tools" }));
     expect(
       screen.queryByRole("list", { name: "Screens" })
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 1, name: "Targets" })
+      screen.getByRole("heading", { level: 1, name: "AI Tools" })
     ).toHaveFocus();
   });
 

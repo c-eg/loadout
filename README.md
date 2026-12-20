@@ -14,16 +14,16 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
-    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library with Skills grouped by repository. In the expanded acme/dev-tools group, code-review has an update and pr-writer is enabled for Claude Code and OpenAI Codex but disabled for Cursor." />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library with Skills grouped by repository. In the expanded acme/dev-tools group, code-review has an update and pr-writer is active in Claude Code and OpenAI Codex." />
   </picture>
 </p>
 
-Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai-tools) get a copy. Loadout tracks each Skill's version and repository in your local **Library** so you can update it across tools without losing local edits.
+Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai-tools) get a copy. Loadout tracks each Skill's version and repository in your local **Library** so you can update it across AI tools without losing local edits.
 
 ## What you get
 
 - **Install one Skill or several.** Paste a GitHub link, review the file list and any script warnings, then choose what to install. Public repositories work without Git, a terminal or a GitHub account.
-- **Find a Skill across tools.** Search by name, description or GitHub repository. Filter by **Target** to see which Skills are active in a particular tool.
+- **Find a Skill across AI tools.** Search by name, description or GitHub repository. Open **All AI tools** and choose an AI tool to see which Skills are active in it.
 - **Review updates.** Loadout checks daily by default. Expand a Skill with an update to review the changes on GitHub when available. In **Settings → Skill updates**, choose **Manual**, **Every 6 hours** or **Daily**. Turn on **Auto-apply updates** to install updates automatically.
 - **Keep checking in the background on Windows.** In **Settings → General**, choose whether to start silently at sign-in, minimise to the tray or close to the tray. Each switch starts off. Double-click the tray icon or launch Loadout again to reopen it. Right-click the icon to check for Skill updates or exit.
 - **Protect local edits.** The **Needs attention** filter shows **Modified** and **Missing** copies. Automatic updates skip Modified copies. You can keep your edits or restore the Library version.
@@ -31,7 +31,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 ## Supported AI tools
 
-Each **Target** points to the folder where Loadout places Skills for an AI tool. In **Targets**, select a detected tool's path to open its Skills Folder in your file manager, even when the Target is disabled. If a path is shortened, select **Full path** to see exactly where copies go.
+In **AI Tools**, turn on the switch next to an AI tool to let Loadout manage Skills in its **Skills Folder**. Select the path to open the folder in your file manager, even when the switch is off. If a path is shortened, select **Full path** to see exactly where copies go.
 
 | AI tool            | Default Skills Folder                                        | Notes                                                                           |
 | ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -44,7 +44,9 @@ Each **Target** points to the folder where Loadout places Skills for an AI tool.
 | Devin / Windsurf   | `%APPDATA%\devin\skills` (Windows), `~/.config/devin/skills` |                                                                                 |
 | OpenCode           | `~/.config/opencode/skills`                                  | Respects `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`                            |
 
-Loadout pauses Targets if their folders overlap. When you disable a Target with Managed Skills, choose **Keep all files** or **Delete unchanged copies**. Both options preserve your Library, local edits and Unmanaged Skills.
+Turn off the switch to stop managing Skills for that AI tool. If it has Managed Skills, choose **Keep all files** or **Delete unchanged copies**. Both options preserve your Library, local edits and Unmanaged Skills.
+
+The Library marks retained copies **not checked** while the switch is off, the AI tool is undetected or Loadout has paused management because folders overlap. Loadout remembers your choice and resumes checking when the AI tool is available again and the switch is on.
 
 ## Get started
 
@@ -78,32 +80,33 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 ### First launch
 
-1. In the empty **Library**, select **Choose Targets** and enable the tools you want under **Detected on this computer**. Return to **Library** and select **Add your first Skill**.
+1. In the empty **Library**, select **Choose AI Tools**. Under **Detected on this computer**, turn on a switch to start managing Skills for that AI tool. Return to **Library** and select **Add your first Skill**.
 2. Enter `owner/repo` or paste a GitHub link to a repository or a folder on its default branch. Select **Find Skill**.
 3. Review the file list and any script warnings. If Loadout finds several Skills, select the ones you want. If folders share a Skill name, choose one folder or skip that Skill.
-4. Under **Install into**, choose which Targets will receive copies. Review the totals and select **Install Skill**. If you selected several Skills, the button shows the count.
-5. In **Library**, expand a Skill. Use the switches under **Active in** to turn it on or off for each tool.
+4. Under **Install into**, choose which AI tools get copies. Other AI tools can see Skills in a shared folder even if you leave them unselected. For example, Cursor can read Skills installed for OpenAI Codex.
+5. Review any existing folders. Leave them unchecked to keep their files. If you choose to replace folders, **Install and replace** counts only the Skills with replacements. Otherwise, select **Install** with the number of selected Skills, or **Add to Library** if no copies will be installed.
+6. In **Library**, expand a Skill. Use the switches under **Active in** to turn it on or off for each AI tool.
 
-**Saving a Skill for later?** Start with **Add to Library** and select it again after reviewing the preview. If you decide to install a copy now, select **Choose Targets** from the preview, enable a tool and return to **Library**. Your preview stays open. Select the new Target under **Install into**.
+**Saving a Skill for later?** Start with **Add to Library** and select it again after reviewing the preview. If you decide to install a copy now, select **Choose AI Tools** from the preview, turn on the switch for an AI tool and return to **Library**. Your preview stays open. Select the AI tool under **Install into**.
 
-Skills already in enabled Targets appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so it leaves copies from earlier source builds in place without importing them.
+When Loadout starts managing Skills for an AI tool, existing Skills it didn’t install appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so it leaves copies from earlier source builds in place without importing them.
 
 ### Upgrade or uninstall on Windows
 
 - **Upgrade manually.** Quit Loadout, [download and check the newer installer](#download-and-install-on-windows-x64) and run it. On **Choose Install Location**, check the installed and incoming versions. Keep your current folder or choose a new empty one, then select **Install**. If setup asks you to downgrade, select **No**, cancel setup and check the download. Leave **Run Loadout** checked to reopen it when you select **Finish**.
 - **Uninstall.** Quit Loadout. In Windows **Settings → Apps → Installed apps**, find **Loadout**, select **… → Uninstall** and follow the prompts. This removes the app and its Start shortcut.
 
-Both actions preserve your Library, Source details, settings, enabled Targets and all Skills in their folders, including **Modified** and **Unmanaged** copies. Reinstalling under the same Windows account reuses your profile.
+Both actions preserve your Library, Source details, settings, AI tool choices and all Skills in their folders, including **Modified** and **Unmanaged** copies. Reinstalling under the same Windows account reuses your profile.
 
 ### Remove local data as well
 
 Start **before uninstalling**. Back up anything you want to keep, especially Skills stored only in the Library.
 
 1. If signed in, open Loadout's **Settings → GitHub → Sign out**. This clears the saved account on this computer. You can also [revoke access on GitHub](https://github.com/settings/apps/authorizations).
-2. **Optional** — To clean up copies while Loadout still tracks them, open **Targets**. Choose **… → Remove all Managed Skills** and confirm for each Target you want to clean up. This option appears on enabled Targets with Managed Skills. It removes only **Synced** copies (those that still match what Loadout placed there). **Modified** and **Unmanaged** Skills stay in place. Skip this step to keep every copy.
+2. **Optional** — To clean up copies while Loadout still tracks them, open **AI Tools**. Choose **… → Remove all Managed Skills** and confirm for each AI tool you want to clean up. The menu appears only when the AI tool’s switch is on and it has at least one Managed Skill. If you previously chose **Keep all files**, turn the switch back on to resume management before cleaning up. It removes only **Synced** copies (those that still match what Loadout placed there). **Modified** and **Unmanaged** Skills stay in place. Skip this step to keep every copy.
 3. [Uninstall Loadout](#upgrade-or-uninstall-on-windows). In File Explorer's address bar, enter `%APPDATA%` and delete only the **Loadout Desktop** folder. This deletes your Library, settings and tracking records. In `%LOCALAPPDATA%`, you can also delete the **loadout-updater** installer cache if present.
 
-Deleting the profile leaves all remaining Target files in place. After reinstalling, those Skills appear as **Unmanaged** when you enable their Targets. **Never delete an entire Skills Folder** to remove Loadout.
+Deleting the profile leaves the remaining files in each Skills Folder in place. After reinstalling, those Skills appear as **Unmanaged** when you start managing Skills for those AI tools again. **Never delete an entire Skills Folder** to remove Loadout.
 
 ## GitHub access
 
@@ -118,20 +121,20 @@ If **Find Skill** can't find a private repository, check the owner and repositor
 
 ## "Wait, why copies instead of symlinks?"
 
-AI tools vary in how they handle symlinks. Copies work without special permissions to create links, and you can enable a Skill in another tool while offline.
+AI tools vary in how they handle symlinks. Copies work without special permissions to create links, and you can turn on a Skill in another AI tool while offline.
 
-Loadout copies Skills in one direction (`Source → Library → Targets`). Edits in one tool stay local. To share a customized Skill across tools, fork or create your own GitHub repository and add it to Loadout.
+Loadout copies Skills in one direction (`Source → Library → Skills Folders`). Edits in one Skills Folder stay local. To share a customized Skill across AI tools, fork or create your own GitHub repository and add it to Loadout.
 
 ## Documentation
 
-- [Domain glossary](./GLOSSARY.md) — Skills, Sources, Library, Targets, and Drift
+- [Domain glossary](./GLOSSARY.md) — Skills, Sources, Library, AI Tools, and Drift
 - [Architecture decision records](./docs/adr/) — Why Electron + Vue, HTTPS fetching, one-way copies, security boundaries, and native window chrome
 - [Coding standards](./CODING_STANDARDS.md)
 - [Testing seams](./docs/agents/testing.md)
 - [Build and CI notes](./docs/agents/build-and-ci.md)
 - [Screenshot capture](./docs/agents/screenshots.md)
 - [AI tool paths and symlink research](./docs/research/provider-paths-and-symlinks.md)
-- [`SKILL.md` format and tool extensions](./docs/research/skill-format-and-deviations.md)
+- [`SKILL.md` format and AI tool extensions](./docs/research/skill-format-and-deviations.md)
 
 ## Development
 
@@ -146,7 +149,7 @@ pnpm install
 pnpm dev
 ```
 
-Source builds use [sandboxed Skills Folders](#development-profiles-and-targets) by default. To install Skills where your AI tools can use them, opt in to real Targets.
+Source builds use [sandboxed Skills Folders](#development-profiles-and-skills-folders) by default. To install Skills where your AI tools can use them, opt in to real Skills Folders.
 
 On Linux, the unpackaged Electron binary in `node_modules` also needs permission to create unprivileged user namespaces. See the [sandbox setup notes](./docs/agents/build-and-ci.md#automated-smoke).
 
@@ -169,11 +172,11 @@ Maintainers can [build and verify downloads in GitHub Actions](./docs/agents/bui
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 
-### Development profiles and Targets
+### Development profiles and Skills Folders
 
 `pnpm dev` and `pnpm start` share the **Loadout Development** profile. The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
 
-Source builds detect your AI tools but put copies in **Loadout Development Targets** alongside the profiles, one Skills Folder per Target. Loadout pauses a sandbox Target if its folder overlaps a real Skills Folder or a link points outside the sandbox. Check **Targets** to see the exact paths.
+Source builds detect your AI tools but put copies in `Loadout Development Targets` alongside the profiles, one Skills Folder per AI tool. Loadout pauses management if a sandbox folder overlaps a real Skills Folder or a link points outside the sandbox. Check **AI Tools** to see the exact paths.
 
 To test with real Skills Folders, set `LOADOUT_REAL_TARGETS=1` for that launch. You can substitute `pnpm start` to preview a build.
 
@@ -188,12 +191,12 @@ $env:LOADOUT_REAL_TARGETS = "1"
 try { pnpm dev } finally { Remove-Item Env:LOADOUT_REAL_TARGETS }
 ```
 
-**Opting in can change real files as soon as Loadout starts.** Both modes share the development Library. Each mode remembers its own enabled Targets and which copies it manages.
+**Opting in can change real files as soon as Loadout starts.** Both modes share the development Library. Each mode remembers which AI tools you chose and which copies it manages.
 
-- If you update a Skill in the sandbox, Synced copies in enabled real Targets can catch up automatically the next time you opt in. Modified copies keep your edits.
+- If you update a Skill in the sandbox, Loadout can update Synced copies in the real Skills Folders it manages the next time you opt in. Modified copies keep your edits.
 - If you remove a Skill from the development Library, copies in the other mode stay on disk and become Unmanaged Skills.
 
-Launch again without the variable to return to the sandbox. Packaged Loadout always uses real Targets and ignores this variable. When you enable a Target in a fresh profile, existing copies appear as Unmanaged Skills.
+Launch again without the variable to return to the sandbox. Packaged Loadout always uses real Skills Folders and ignores this variable. When you start managing Skills for an AI tool in a fresh profile, existing copies appear as Unmanaged Skills.
 
 ### Layout
 

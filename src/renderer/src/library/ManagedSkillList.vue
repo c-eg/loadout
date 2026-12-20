@@ -250,8 +250,8 @@ defineExpose({
             <OutlineIcon name="close" />
           </button>
         </div>
-        <select v-model="targetId" aria-label="Filter by Target">
-          <option value="">All Targets</option>
+        <select v-model="targetId" aria-label="Filter by AI tool">
+          <option value="">All AI tools</option>
           <option
             v-for="target in enabledTargets"
             :key="target.id"

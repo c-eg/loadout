@@ -2,6 +2,9 @@
 import { computed, useId } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { gitHubSourceUrl } from "../../../shared/source-location";
+import SharedFolderNotes from "./SharedFolderNotes.vue";
+import { countLabel } from "../count-label";
+import { useSharedFolderNoteId } from "../targets/shared-folder-note";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import DriftBadge from "./DriftBadge.vue";
 import { hasAvailableUpdate, isDrift } from "./skill-status";
@@ -28,6 +31,7 @@ const sourceUrl = computed(() => gitHubSourceUrl(props.skill.source));
 const expanded = defineModel<boolean>("expanded", { required: true });
 const detailsId = useId();
 const badgePrefix = useId();
+const noteId = useSharedFolderNoteId();
 
 const targetCopies = computed(() =>
   props.enabledTargets.map((target) => {
@@ -37,19 +41,20 @@ const targetCopies = computed(() =>
     return { target, copy };
   })
 );
-// Disabling a Target can leave a placement that Loadout will resume checking.
+// Paused, undetected and disabled Targets can all retain placements.
 const retainedTargets = computed(() =>
-  props.skill.activeTargets.filter(
-    (active) => !props.enabledTargets.some((target) => target.id === active.id)
-  )
+  props.skill.activeTargets.filter((active) => active.copy === "not-checked")
 );
 const coverage = computed(() => {
   const active = props.skill.activeTargets.length;
-  if (!active) return "Not active in any Target";
-  const disabled = retainedTargets.value.length;
-  const total = props.enabledTargets.length + disabled;
-  const count = `${active}/${total} Targets`;
-  return disabled ? `${count} (${disabled} disabled)` : count;
+  if (!active) return "Not active in any AI tool";
+  const unchecked = retainedTargets.value.length;
+  // An install can reach this row before the Library refreshes its enabled Targets.
+  const total = new Set(
+    [...props.enabledTargets, ...props.skill.activeTargets].map(({ id }) => id)
+  ).size;
+  const count = `${active}/${countLabel(total, "AI tool")}`;
+  return unchecked ? `${count} (${unchecked} not checked)` : count;
 });
 const driftedCopies = computed(() =>
   targetCopies.value.filter(({ copy }) => isDrift(copy))
@@ -109,7 +114,7 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
     <div :id="detailsId" :hidden="!expanded">
       <div v-if="expanded && driftedCopies.length" class="attention-strip">
         <p v-if="driftedCopies.length > 1" class="attention-heading">
-          {{ driftedCopies.length }} Targets need attention
+          {{ driftedCopies.length }} AI tools need attention
         </p>
         <div
           v-for="{ target, copy } in driftedCopies"
@@ -228,20 +233,23 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
                 role="switch"
                 :aria-label="`${target.name} — ${skill.name}`"
                 :aria-describedby="
-                  isDrift(copy) ? badgePrefix + target.id : undefined
+                  [isDrift(copy) && badgePrefix + target.id, noteId(target)]
+                    .filter(Boolean)
+                    .join(' ') || undefined
                 "
                 :checked="!!copy"
                 :aria-disabled="busy || undefined"
                 @change="onSwitchChange(target, !!copy, $event)"
               />
             </label>
+            <SharedFolderNotes :targets="enabledTargets" :note-id="noteId" />
           </fieldset>
           <span
             v-for="target in retainedTargets"
             :key="target.id"
             class="skill-source"
           >
-            {{ target.name }} isn't enabled. Loadout isn't checking this copy.
+            Loadout isn't checking the copy in {{ target.name }}.
           </span>
           <div class="skill-removal">
             <button

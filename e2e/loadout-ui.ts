@@ -55,7 +55,7 @@ export function openLibrary(page: Page): Promise<void> {
 }
 
 export function openTargets(page: Page): Promise<void> {
-  return openScreen(page, "Targets", "Looking for AI tools on this computer…");
+  return openScreen(page, "AI Tools", "Looking for AI tools on this computer…");
 }
 
 export function openSettings(page: Page): Promise<void> {
@@ -229,7 +229,7 @@ export async function assertFullTargetPaths(page: Page): Promise<void> {
         `${target}: ${path} (${scrollWidth}px in ${clientWidth}px)`
     );
     throw new Error(
-      `Target paths are cut off. Use a shorter temp root or a wider window.\n${rows.join("\n")}`
+      `Skills Folder paths are cut off. Use a shorter temp root or a wider window.\n${rows.join("\n")}`
     );
   }
 }
@@ -244,12 +244,12 @@ export async function setTargetEnabled(
   enabled: boolean
 ): Promise<void> {
   await openTargets(page);
-  await setSwitch(page, `Enable ${targetName}`, enabled);
+  await setSwitch(page, `Manage Skills for ${targetName}`, enabled);
 }
 
 const disableChoices = {
-  "keep files": "Disable and keep files",
-  "clean up": "Disable and delete unchanged copies",
+  "keep files": "Stop and keep files",
+  "clean up": "Stop and delete unchanged copies",
 };
 
 /**
@@ -262,10 +262,10 @@ export async function disableTarget(
   managedSkills: keyof typeof disableChoices
 ): Promise<void> {
   await openTargets(page);
-  const name = `Enable ${targetName}`;
+  const name = `Manage Skills for ${targetName}`;
   await page.getByRole("switch", { name, exact: true, checked: true }).click();
   const dialog = page.getByRole("alertdialog", {
-    name: `Disable ${targetName}?`,
+    name: `Stop managing Skills for ${targetName}?`,
   });
   if (managedSkills === "clean up") {
     await dialog

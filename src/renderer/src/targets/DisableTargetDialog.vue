@@ -16,11 +16,11 @@ const groupId = useId();
 <template>
   <ConfirmationDialog
     class="disable-target-dialog"
-    :title="`Disable ${target.name}?`"
+    :title="`Stop managing Skills for ${target.name}?`"
     :confirm-label="
       choice === 'keep'
-        ? 'Disable and keep files'
-        : 'Disable and delete unchanged copies'
+        ? 'Stop and keep files'
+        : 'Stop and delete unchanged copies'
     "
     :confirm-style="choice === 'keep' ? 'primary' : 'danger'"
     @confirm="choice === 'delete' ? emit('deleteUnchanged') : emit('keep')"
@@ -28,8 +28,8 @@ const groupId = useId();
   >
     <p>
       Loadout will stop managing {{ target.managedSkillCount }}
-      {{ target.managedSkillCount === 1 ? "Skill" : "Skills" }} in
-      {{ target.name }} until you enable it again. Your Library stays intact.
+      {{ target.managedSkillCount === 1 ? "Skill" : "Skills" }} for
+      {{ target.name }}. Your Library stays intact.
     </p>
     <template #choices>
       <div role="radiogroup" :aria-labelledby="groupId" class="disable-choices">
@@ -46,7 +46,8 @@ const groupId = useId();
           />
           <span :id="`${groupId}-keep`">Keep all files</span>
           <span :id="`${groupId}-keep-description`">
-            Leave the {{ target.name }} Skills Folder as it is.
+            Loadout will leave the {{ target.name }} Skills Folder as it is and
+            stop checking these copies.
           </span>
         </label>
         <label>

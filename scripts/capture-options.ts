@@ -19,7 +19,7 @@ export const usage = `node scripts/capture-screenshots.mjs [options]
   --github-account unavailable|signed-out|signed-in
                               Include Settings with a local fake account
   --native-window            Capture Windows controls, viewport only
-  --full-target-paths        Fail if a Target's Skills Folder path is cut off
+  --full-target-paths        Fail if an AI tool’s Skills Folder path is cut off
   --help                     Show usage`;
 
 interface CaptureOptions {

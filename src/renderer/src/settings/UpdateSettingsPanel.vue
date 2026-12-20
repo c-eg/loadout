@@ -147,8 +147,8 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
           {{
             state.settings.autoApplyUpdates ? "Loadout" : "If enabled, Loadout"
           }}
-          automatically updates your Library and managed copies in enabled
-          Targets. It skips Modified copies so you can review your edits.
+          automatically updates your Library and the copies it manages for your
+          AI tools. It skips Modified copies so you can review your edits.
         </p>
       </div>
       <dl class="update-behaviour">

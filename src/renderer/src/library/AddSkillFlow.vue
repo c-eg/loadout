@@ -20,6 +20,9 @@ import { messageOf } from "../../../shared/error-message";
 import { useAnnouncement } from "../announcements";
 import FolderReview from "./FolderReview.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
+import SharedFolderNotes from "./SharedFolderNotes.vue";
+import { countLabel } from "../count-label";
+import { useSharedFolderNoteId } from "../targets/shared-folder-note";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
@@ -87,6 +90,7 @@ const sourceInputId = useId();
 const problemId = useId();
 const destinationId = useId();
 const libraryOnlyId = useId();
+const noteId = useSharedFolderNoteId();
 const summaryId = useId();
 const warningId = useId();
 const checkErrorId = useId();
@@ -222,10 +226,6 @@ watch(
   }
 );
 
-function countLabel(count: number, noun: string) {
-  return count + " " + noun + (count === 1 ? "" : "s");
-}
-
 const installLabel = computed(() => {
   if (!chosenSkills.value.length) return "Install";
   if (loading.value) return "Checking folders…";
@@ -240,7 +240,7 @@ const skillCount = computed(() =>
 );
 const selectionSummary = computed(() => {
   const targets = selectedTargetIds.value.length;
-  return `${skillCount.value} selected · ${countLabel(targets, "Target")}`;
+  return `${skillCount.value} selected · ${countLabel(targets, "AI tool")}`;
 });
 
 const reviewing = computed(() => state.value.step === "reviewing");
@@ -373,7 +373,7 @@ async function findSkill() {
       bridge.listTargets().catch((error: unknown) => {
         throw new LookupError({
           kind: "targets",
-          message: `Loadout couldn't load Targets: ${messageOf(error)}`,
+          message: `Loadout couldn't load AI tools: ${messageOf(error)}`,
         });
       }),
     ]);
@@ -587,8 +587,8 @@ async function install() {
           {{ distinctSkillCount > 1 ? "Add Skills" : "Add Skill" }}
         </h1>
         <p v-if="shownPreview" class="screen-intro">
-          Save Skills to your Library and choose which tools should also get a
-          copy.
+          Save Skills to your Library and choose which AI tools should also get
+          a copy.
         </p>
         <p v-else class="screen-intro">
           Paste a GitHub repository link or a folder on its default branch.
@@ -699,8 +699,8 @@ async function install() {
                   type="button"
                   :aria-label="
                     selectedTargetIds.length
-                      ? 'Clear all Targets'
-                      : 'Select all Targets'
+                      ? 'Clear all AI tools'
+                      : 'Select all AI tools'
                   "
                   :aria-disabled="busy || undefined"
                   @click="
@@ -723,6 +723,7 @@ async function install() {
                   type="checkbox"
                   :checked="selectedTargetIds.includes(target.id)"
                   :aria-disabled="busy || undefined"
+                  :aria-describedby="noteId(target)"
                   @change="selectTarget(target.id, $event)"
                 />
                 <OutlineIcon
@@ -733,12 +734,16 @@ async function install() {
                 <TargetIcon :id="target.id" /> {{ target.name }}
               </label>
             </div>
+            <SharedFolderNotes
+              :targets="state.enabledTargets"
+              :note-id="noteId"
+            />
           </template>
           <div v-else class="skill-destination no-targets-note">
             <div>
               <h2 :id="destinationId">Library only</h2>
               <p :id="libraryOnlyId">
-                No Targets are enabled.
+                Loadout isn’t managing Skills for any AI tools.
                 {{ onlySkill ? "This Skill" : "These Skills" }} won’t be
                 installed in an AI tool yet.
               </p>
@@ -750,7 +755,7 @@ async function install() {
               :aria-disabled="busy || undefined"
               @click="!busy && emit('showTargets')"
             >
-              Choose Targets
+              Choose AI Tools
             </button>
           </div>
 
@@ -798,7 +803,7 @@ async function install() {
               >No matching folders found.</span
             >
             <span v-else-if="!selectedTargetIds.length"
-              >No tools selected. Only your Library will change.</span
+              >No AI tools selected. Only your Library will change.</span
             >
             <span v-else
               >Existing folders will be kept unless you choose to replace
