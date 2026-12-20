@@ -615,7 +615,7 @@ describe("Add Skill", () => {
     );
     expect(
       within(screen.getByRole("main")).getByText(
-        "All existing files in 1 folder will be permanently deleted."
+        "All existing files in 1 folder will be permanently overwritten."
       )
     ).toBeVisible();
     await user.click(
@@ -1326,7 +1326,7 @@ describe("Add Skill from a multi-skill Source", () => {
       );
     }
     const warning =
-      "All existing files in 5 folders will be permanently deleted.";
+      "All existing files in 5 folders will be permanently overwritten.";
     expect(main.getByText(warning)).toBeVisible();
     expect(announcements.at(-1)).toBe(warning);
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -1529,7 +1529,7 @@ describe("Add Skill from a multi-skill Source", () => {
     const messages = observeAnnouncements();
     await user.click(checkbox("Replace all in Cursor"));
     expect(messages).toEqual([
-      "All existing files in 2 folders will be permanently deleted.",
+      "All existing files in 2 folders will be permanently overwritten.",
     ]);
     await user.click(
       screen.getByRole("button", { name: "Install and replace 2 folders" })

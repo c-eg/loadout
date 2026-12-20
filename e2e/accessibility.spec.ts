@@ -957,7 +957,7 @@ for (const theme of ["light", "dark"] as const) {
           .press("Space");
         await expect(
           main.getByText(
-            "All existing files in 2 folders will be permanently deleted."
+            "All existing files in 2 folders will be permanently overwritten."
           )
         ).toBeVisible();
         await scan(page, "Replacement warning across AI tools");

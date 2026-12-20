@@ -203,6 +203,6 @@ export function useInstallPlan(
 
 export function impact(count: number) {
   return count
-    ? `All existing files in ${countLabel(count, "folder")} will be permanently deleted.`
+    ? `All existing files in ${countLabel(count, "folder")} will be permanently overwritten.`
     : "All existing folders will be kept.";
 }
