@@ -40,7 +40,7 @@ The **Library**, preferences, **Target** settings and GitHub account shared by d
 
 **Sandboxed Skills Folder**
 
-A **Skills Folder** in the development sandbox where Loadout places copies for a detected **AI Tool** by default. Developers can opt in to that tool's real folder for a launch.
+A **Skills Folder** in the development sandbox where Loadout places copies for a detected **AI Tool** by default. Developers can opt in to the **AI Tool**'s real folder for a launch.
 
 ### Skills
 
@@ -64,11 +64,11 @@ _Avoid_: Installed skill, tracked skill, library skill
 A **Skill** found in a **Target**'s **Skills Folder** that Loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 
-### Targets
+### AI Tools and Targets
 
 **AI Tool**:
-An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**.
-_Avoid_: Provider, agent, client, harness
+An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**. Loadout manages **Skills** for the **AI Tools** the user chooses.
+_Avoid_: Tool, provider, agent, client, harness, Target (in user-facing language)
 
 **Target**:
 A uniquely named place that can be enabled or disabled to receive **Skills** from the **Library**, defined by exactly one **Skills Folder**. Every **Target** is either a **Built-in Target** or a **Custom Target**.
