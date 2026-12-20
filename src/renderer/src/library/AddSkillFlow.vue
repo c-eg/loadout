@@ -150,6 +150,9 @@ const shownPreview = computed<SourcePreview | undefined>(() => {
     }),
   };
 });
+const distinctSkillCount = computed(
+  () => new Set(shownPreview.value?.skills.map((skill) => skill.name)).size
+);
 const onlySkill = computed(
   () => shownPreview.value && onlySkillIn(shownPreview.value)
 );
@@ -169,6 +172,7 @@ const {
   checking,
   checkError,
   check,
+  refreshFolders,
   verify,
   libraryOnly,
   replaceCount,
@@ -235,6 +239,9 @@ function retryCheck() {
 }
 watch(folders, () => {
   reviewing.value = false;
+  void handOffLostFocus(flow.value, () => {
+    if (visible) installButton.value?.focus();
+  });
 });
 const replacementLabel = computed(() => {
   const [first] = folders.value;
@@ -261,15 +268,18 @@ const warning = computed(() =>
   replaceCount.value ? impact(approved.value.size) : undefined
 );
 const announceImpact = useAnnouncement();
-watch(warning, (message, previous) => {
-  if (
-    visible &&
-    !checking.value &&
-    !checkError.value &&
-    (message || (previous && folders.value.length))
-  ) {
-    announceImpact(message ?? impact(0));
-  } else announceImpact();
+// Ignore transient states while checking a changed selection.
+const settledCount = computed<number>((previous) =>
+  checking.value || checkError.value ? (previous ?? 0) : approved.value.size
+);
+watch([settledCount, reviewing], ([count], [previous, wasReviewing]) => {
+  // The dialog has already announced the draft that Done applies.
+  if (wasReviewing || count === previous) return;
+  announceImpact(
+    visible && folders.value.length && !reviewing.value
+      ? impact(count)
+      : undefined
+  );
 });
 
 const installMessage = computed(() =>
@@ -304,6 +314,7 @@ async function findSkill() {
   // These Targets start ticked. Any changed while the Skill is being found
   // are caught up with once the preview shows.
   targetRefresh.clearPending();
+  restoringBatch = false;
   retryTargetsOnReturn = false;
   try {
     const [preview, targets] = await Promise.all([
@@ -326,7 +337,7 @@ async function findSkill() {
       skill && isNewToLibrary(skill) ? [[skill.name, skill.source.path]] : []
     );
     state.value = { step: "previewing", preview, enabledTargets };
-    const count = new Set(preview.skills.map(({ name }) => name)).size;
+    const count = distinctSkillCount.value;
     const folderCount = preview.skills.length;
     const rejected = preview.rejectedFolders.length;
     const noTargets =
@@ -389,6 +400,8 @@ function selectTarget(id: BuiltInTargetId, event: Event) {
 // The Target change can succeed while the preview's read fails or is still
 // in flight. Queue a retry on return without re-running the Source lookup.
 let retryTargetsOnReturn = false;
+// Restoring a failed batch already starts a fresh check on mount.
+let restoringBatch = !!review;
 watch(
   () => visible,
   (shown) => {
@@ -399,17 +412,27 @@ watch(
 // Only drop disabled Targets. A new Target is offered unticked, and a
 // selection made while the read was in flight still counts.
 const targetRefresh = useBackgroundRefresh(
-  () => (state.value.step === "previewing" ? state.value : undefined),
+  () =>
+    state.value.step === "previewing" && !reviewing.value
+      ? state.value
+      : undefined,
   () => {
     retryTargetsOnReturn = true;
-    return bridge.listTargets();
+    const rescan = !restoringBatch;
+    restoringBatch = false;
+    return bridge.listTargets().then((targets) => ({ targets, rescan }));
   },
-  (shown, targets) => {
+  (shown, { targets, rescan }) => {
     retryTargetsOnReturn = false;
     const enabledTargets = targets.filter((target) => target.enabled);
-    selectedTargetIds.value = selectedTargetIds.value.filter((id) =>
+    const remaining = selectedTargetIds.value.filter((id) =>
       enabledTargets.some((target) => target.id === id)
     );
+    // Selection changes start their own check. Otherwise a folder may
+    // still have appeared or disappeared while the window was away.
+    if (remaining.length !== selectedTargetIds.value.length)
+      selectedTargetIds.value = remaining;
+    else if (rescan && remaining.length) void refreshFolders();
     state.value = { ...shown, enabledTargets };
     void handOffLostFocus(flow.value, () => {
       if (!visible) return;
@@ -451,13 +474,20 @@ async function install() {
       enabled.some((t) => t.id === id)
     );
     newlyInstalled.value = new Set(installed.map((s) => s.name));
+    void handOffLostFocus(flow.value, () => {
+      if (visible)
+        focusScreenHeading(
+          flow.value?.querySelector<HTMLElement>("h2, h3") ?? heading.value
+        );
+    });
     const eligible = skills.filter(
       (skill) => !reservation(skill.name, preview)
     );
     if (eligible.length !== skills.length) {
-      folderChoices.value = new Map(
-        eligible.map((s) => [s.name, s.source.path])
-      );
+      const choices = new Map(folderChoices.value);
+      for (const skill of skills)
+        if (!eligible.includes(skill)) choices.delete(skill.name);
+      folderChoices.value = choices;
     }
     const changed =
       remaining.length !== targetIds.length ||
@@ -503,11 +533,7 @@ async function install() {
     <header class="screen-header">
       <div>
         <h1 ref="heading">
-          {{
-            shownPreview && shownPreview.skills.length > 1
-              ? "Add Skills"
-              : "Add Skill"
-          }}
+          {{ distinctSkillCount > 1 ? "Add Skills" : "Add Skill" }}
         </h1>
         <p v-if="shownPreview" class="screen-intro">
           Save Skills to your Library and choose which tools should also get a
@@ -595,6 +621,7 @@ async function install() {
         v-else
         v-model="folderChoices"
         :preview="shownPreview"
+        :selected-count="chosenSkills.length"
         :library-only="markedSkills"
         :disabled="busy"
       />
@@ -678,7 +705,9 @@ async function install() {
               Retry
             </button>
           </div>
-          <span v-else-if="checking">Checking for existing folders…</span>
+          <span v-else-if="checking && !folders.length"
+            >Checking for existing folders…</span
+          >
           <template v-else-if="folders.length">
             <div>
               <label>
@@ -695,15 +724,15 @@ async function install() {
                 {{ replacementLabel }}
               </label>
               <p>
-                Unchecked folders keep their files. Library copies replace
-                everything in checked folders, including extra files.
+                Unchecked folders keep their files. Library copies replace all
+                files in checked folders, including local additions.
               </p>
             </div>
             <div class="target-actions" v-if="folders.length > 1">
               <button
                 type="button"
-                :aria-disabled="busy || undefined"
-                @click="!busy && (reviewing = true)"
+                :aria-disabled="busy || checking || undefined"
+                @click="!busy && !checking && (reviewing = true)"
               >
                 Review folders
               </button>
@@ -713,7 +742,7 @@ async function install() {
             >No matching folders found.</span
           >
           <span v-else-if="!selectedTargetIds.length"
-            >No tools selected. No copies will be installed in tools.</span
+            >No tools selected. Only your Library will change.</span
           >
           <span v-else
             >Existing folders will be kept unless you choose to replace

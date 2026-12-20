@@ -35,7 +35,7 @@ type ScreenId = (typeof screens)[number]["id"];
 const { platform, onOpenLibrary } = useLoadoutBridge();
 const { visible: visibleToasts, getToast } = useToasts();
 const modalOpen = useModalOpen();
-const announcements = provideAnnouncer(modalOpen);
+const { announcements, announcementDialog } = provideAnnouncer(modalOpen);
 // Keep timers and live regions mounted for unchanged toasts. The store can
 // still retire or replace them, but only present new messages after close.
 const notifications = computed<Toast[]>((previous = []) =>
@@ -394,11 +394,16 @@ function refreshOther(changed: "library" | "targets") {
         />
       </div>
     </main>
-    <div class="visually-hidden" aria-live="polite">
-      <div v-for="{ id, message } in announcements" :key="id">
-        {{ message }}
+    <Teleport
+      :to="announcementDialog ?? 'body'"
+      :disabled="!announcementDialog"
+    >
+      <div class="visually-hidden" aria-live="polite">
+        <div v-for="{ id, message } in announcements" :key="id">
+          {{ message }}
+        </div>
       </div>
-    </div>
+    </Teleport>
     <section
       ref="toastRegion"
       :aria-label="notifications.length ? 'Notifications' : undefined"

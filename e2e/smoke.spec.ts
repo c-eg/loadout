@@ -22,6 +22,7 @@ import {
 import { gate } from "../src/core/testing/gate";
 import {
   namedSkillFiles,
+  collectionFiles,
   pdfToolsFiles,
   pdfToolsLocalChange,
   revisedPdfToolsFiles,
@@ -2170,12 +2171,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
     (_, i) => "example-" + String(i).padStart(2, "0")
   );
   github.publish("acme/examples", {
-    files: Object.fromEntries(
-      names.map((name) => [
-        name + "/SKILL.md",
-        namedSkillFiles(name)["SKILL.md"],
-      ])
-    ),
+    files: collectionFiles(names),
   });
   const app = await launchNarrowWindowWithSkillSource();
   for (const name of names) {
@@ -2231,7 +2227,7 @@ test("reviews a long list of existing folders by keyboard in a small window", as
     await choice.click({ trial: true, timeout: 1000 });
   }
   await page.keyboard.press("Space");
-  await expect(dialog.getByText(/permanently delete/)).toBeInViewport({
+  await expect(dialog.getByText(/permanently delete/).first()).toBeInViewport({
     ratio: 1,
   });
   await expect(done).toBeInViewport({ ratio: 1 });

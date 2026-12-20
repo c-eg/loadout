@@ -7,6 +7,7 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import {
   namedSkillFiles,
+  collectionFiles,
   pdfToolsFiles,
   slidesFiles,
   skillMarkdown,
@@ -18,7 +19,11 @@ import {
   findSkill,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
-import { observeAnnouncements, politeRegion } from "../testing/announcements";
+import {
+  observeAnnouncements,
+  politeRegion,
+  waitForAnnouncer,
+} from "../testing/announcements";
 import { gate } from "../../../core/testing/gate";
 
 const sandbox = useCoreSandbox();
@@ -1100,12 +1105,7 @@ describe("Add Skill from a multi-skill Source", () => {
     await sandbox.seedTargetFolder("cursor", "writing-for-agents", own);
     await sandbox.seedTargetFolder("github-copilot", "teach", own);
     sandbox.github.publish("acme/team-skills", {
-      files: Object.fromEntries(
-        names.map((name) => [
-          name + "/SKILL.md",
-          namedSkillFiles(name)["SKILL.md"],
-        ])
-      ),
+      files: collectionFiles(names),
     });
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
@@ -1127,21 +1127,32 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(
       dialog.getByRole("heading", { name: "Choose folders to replace" })
     ).toHaveFocus();
+    const announcements = observeAnnouncements();
     await user.click(checkbox("Replace all 8 folders"));
+    expect(announcements).toEqual([
+      "Installing will permanently delete all files in 8 selected folders.",
+    ]);
     for (const tool of ["Claude Code", "Cursor", "OpenAI Codex"])
       await user.click(checkbox("Replace code-review in " + tool));
     expect(dialog.getByText("5 selected")).toBeVisible();
     expect(checkbox("Replace all in Cursor")).toBePartiallyChecked();
+    expect(checkbox("Replace all in Cursor")).toHaveAccessibleDescription(
+      "2 of 3"
+    );
     expect(dialog.getAllByText("2 of 3")).toHaveLength(2);
     await user.click(dialog.getByRole("button", { name: "Done" }));
     expect(review).toHaveFocus();
+    await waitForAnnouncer();
+    expect(
+      announcements.filter((message) => message.includes("5 selected folders"))
+    ).toHaveLength(1);
     expect(checkbox("Replace 5 of 8 existing folders")).toBePartiallyChecked();
     for (const cancel of ["Cancel", "Escape"]) {
       await user.click(review);
       await user.click(checkbox("Replace all 8 folders"));
       const draft = within(screen.getByRole("dialog"));
       expect(
-        draft.getByText("All existing folders will be kept.")
+        draft.getAllByText("All existing folders will be kept.")[0]
       ).toBeVisible();
       if (cancel === "Cancel")
         await user.click(draft.getByRole("button", { name: cancel }));
@@ -1249,6 +1260,24 @@ describe("Add Skill from a multi-skill Source", () => {
     await expectToast("Added 2 Skills to your Library.");
     expect(await filesIn(pdf)).toEqual(own);
     expect(await filesIn(notes)).toEqual(own);
+  });
+
+  it("returns focus to the preview when a Skill becomes unavailable before submission", async () => {
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+    const install = await screen.findByRole("button", {
+      name: "Install 1 Skill",
+    });
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    await user.click(install);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /review the updated plan/i
+    );
+    expect(screen.getByRole("heading", { name: "pdf-tools" })).toHaveFocus();
+    expect(await filesIn(sandbox.homeDir)).toEqual({});
   });
 
   it("requires confirmation again when a selected Target is disabled before submission", async () => {
@@ -1676,6 +1705,11 @@ describe("Add Skill from a multi-skill Source", () => {
     });
     await findSkill(user, "acme/collection");
     const stable = await screen.findByRole("radio", { name: /^stable\// });
+    expect(screen.getByRole("heading", { name: "Add Skill" })).toBeVisible();
+    expect(
+      screen.queryByRole("checkbox", { name: "Select all Skills" })
+    ).toBeNull();
+    expect(screen.queryByText("0 of 1 selected")).toBeNull();
     expect(stable).toHaveAccessibleDescription("Fill in and merge PDF forms.");
     const files = screen.getByText("2 files");
     expect(files).toHaveAccessibleName("2 files in stable/pdf-tools");

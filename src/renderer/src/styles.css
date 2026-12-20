@@ -2741,6 +2741,14 @@ h2 {
   text-transform: none;
 }
 
+.skill-checklist-header label {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline: -4px;
+  cursor: pointer;
+}
 .skill-checklist-header input,
 .skill-choice input[type="checkbox"],
 .folder-check input,
@@ -2754,7 +2762,7 @@ h2 {
 .skill-choices,
 .rejected-folders .file-list,
 .skill-preview .file-list {
-  max-height: max(18rem, 38vh);
+  max-height: max(18rem, 42vh);
   overflow: auto;
   scroll-padding: 6px;
 }
@@ -2769,10 +2777,10 @@ h2 {
 
 .skill-choice:not(.skill-group) {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 34%) 5.5rem;
   align-items: center;
-  gap: 2px 10px;
-  padding-block: 10px;
+  gap: 0 10px;
+  padding-block: 6px;
 }
 .skill-choice:not(.skill-group)
   > :not(.skill-choice-label, .library-only-mark) {
@@ -2780,17 +2788,45 @@ h2 {
   margin-inline-start: 26px;
 }
 .skill-choice:not(.skill-group) > .skill-folder {
-  grid-column: 1;
-  grid-row: 3;
+  grid-area: 1/2;
+  justify-self: end;
+  margin: 0;
   font-size: 0.8rem;
   color: var(--text-muted);
 }
+.skill-choice:not(.skill-group) > .library-only-mark {
+  grid-area: 1/3;
+}
+.skill-choice:not(.skill-group) > .skill-description {
+  grid-area: 2/1/3/3;
+}
 .skill-choice:not(.skill-group) > .skill-files:not([open]) {
-  grid-column: 2;
-  grid-row: 3;
+  grid-area: 2/3;
   margin: 0;
   justify-self: end;
 }
+@media (min-width: 621px) {
+  .add-skill:has(.skill-choices) {
+    gap: 12px;
+  }
+  .add-skill:has(.skill-choices) .source-form {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .add-skill:has(.skill-choices) .source-field {
+    flex: 1;
+  }
+  .add-skill > .skill-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .add-skill > .skill-facts dd {
+    margin-right: 12px;
+  }
+}
+
 .library-only-mark {
   justify-self: end;
 }
@@ -3128,7 +3164,15 @@ h2 {
     grid-template-columns: minmax(0, 1fr) min(32%, 5rem);
   }
   .skill-choice:not(.skill-group) > .skill-folder {
-    grid-column: 1/-1;
+    grid-area: 3/1/4/-1;
+    justify-self: start;
+    margin-inline-start: 26px;
+  }
+  .skill-choice:not(.skill-group) > .library-only-mark {
+    grid-area: 1/2;
+  }
+  .skill-choice:not(.skill-group) > .skill-description {
+    grid-area: 2/1/3/-1;
   }
   .skill-choice:not(.skill-group) > .skill-files:not([open]) {
     grid-column: 1/-1;

@@ -882,7 +882,11 @@ test("reduced motion stops switch and Add Skill disclosure transitions", async (
     const files = page.locator("summary").first();
     await expect(files.locator("svg")).toHaveCSS("transition-duration", "0s");
     await expectTargetSize(files);
-    await page.getByRole("checkbox").first().press("Tab");
+    await page
+      .getByRole("checkbox", { name: "Select all Skills" })
+      .press("Tab");
+    await expectFocusRing(page.getByRole("checkbox", { name: "pdf-tools" }));
+    await page.keyboard.press("Tab");
     await expectFocusRing(files);
     await files.press("Enter");
     await expect(page.getByRole("list", { name: "Files" })).toHaveText(

@@ -590,6 +590,42 @@ describe("tab attention dots", () => {
 });
 
 describe("Add Skill while Targets change", () => {
+  it("refreshes existing folders on focus without extending a previous approval", async () => {
+    await sandbox.enableTargets("cursor", "claude-code");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const { user } = openLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+    await screen.findByText("No matching folders found.");
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "local",
+    });
+    await fireEvent.focus(window);
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: "Replace pdf-tools in Cursor",
+      })
+    );
+    const messages = observeAnnouncements();
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      "SKILL.md": "local",
+    });
+    await fireEvent.focus(window);
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Replace 1 of 2 existing folders",
+      })
+    ).toBePartiallyChecked();
+    expect(messages).toEqual([]);
+    await user.click(screen.getByRole("checkbox", { name: "Cursor" }));
+    expect(
+      await screen.findByRole("checkbox", {
+        name: "Replace pdf-tools in Claude Code",
+      })
+    ).not.toBeChecked();
+    expect(
+      messages.filter((text) => text.includes("folders will be kept"))
+    ).toEqual(["All existing folders will be kept."]);
+  });
   it("keeps Clear all focused when a refresh leaves one Target", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });

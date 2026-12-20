@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, useId } from "vue";
 import { useModalDialog, wrapTab } from "../dialogs/modal-state";
+import { useDialogAnnouncement } from "../announcements";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { type ExistingFolder, impact } from "./install-plan";
@@ -14,6 +15,9 @@ const title = useId();
 const description = useId();
 useModalDialog(dialog);
 const draft = shallowRef(new Set(approved));
+const totalId = useId();
+const impactId = useId();
+useDialogAnnouncement(dialog, () => impact(draft.value.size));
 
 const groups = computed(() => {
   const targets = new Map(folders.map((f) => [f.target.id, f.target]));
@@ -41,7 +45,7 @@ function toggle(rows: ExistingFolder[], count: number) {
     ref="dialog"
     aria-modal="true"
     :aria-labelledby="title"
-    :aria-describedby="description"
+    :aria-describedby="[description, impactId].join(' ')"
     @cancel.prevent="emit('cancel')"
     @keydown.tab="wrapTab"
   >
@@ -56,12 +60,13 @@ function toggle(rows: ExistingFolder[], count: number) {
       <input
         type="checkbox"
         :aria-label="`Replace all ${folders.length} folders`"
+        :aria-describedby="totalId"
         :checked="draft.size > 0"
         :indeterminate="draft.size > 0 && draft.size < folders.length"
         @change="toggle(folders, draft.size)"
       />
       Replace all {{ folders.length }} folders
-      <span>{{ draft.size }} selected</span>
+      <span :id="totalId">{{ draft.size }} selected</span>
     </label>
     <div class="folder-list">
       <div v-for="{ target, rows, count } in groups" :key="target.id">
@@ -69,12 +74,15 @@ function toggle(rows: ExistingFolder[], count: number) {
           <input
             type="checkbox"
             :aria-label="`Replace all in ${target.name}`"
+            :aria-describedby="totalId + target.id"
             :checked="count > 0"
             :indeterminate="count > 0 && count < rows.length"
             @change="toggle(rows, count)"
           />
           <TargetIcon :id="target.id" />{{ target.name }}
-          <span>{{ count }} of {{ rows.length }}</span>
+          <span :id="totalId + target.id"
+            >{{ count }} of {{ rows.length }}</span
+          >
         </label>
         <label v-for="folder in rows" :key="folder.key" class="folder-row">
           <input
@@ -87,12 +95,7 @@ function toggle(rows: ExistingFolder[], count: number) {
         </label>
       </div>
     </div>
-    <div
-      class="folder-impact"
-      :class="{ warning: draft.size }"
-      aria-live="polite"
-      aria-atomic="true"
-    >
+    <div class="folder-impact" :class="{ warning: draft.size }" :id="impactId">
       <OutlineIcon :name="draft.size ? 'warning' : 'info'" />{{
         impact(draft.size)
       }}

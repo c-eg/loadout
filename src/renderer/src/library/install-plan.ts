@@ -17,7 +17,7 @@ function key(skill: SkillPreview, targetId: BuiltInTargetId) {
 }
 
 type FolderCheck =
-  | { kind: "checking" }
+  | { kind: "checking"; folders: ExistingFolder[] }
   | { kind: "failed"; message: string }
   | { kind: "ready"; folders: ExistingFolder[] };
 
@@ -28,7 +28,7 @@ export function useInstallPlan(
   const bridge = useLoadoutBridge();
   const state = shallowRef<FolderCheck>({ kind: "ready", folders: [] });
   const folders = computed(() =>
-    state.value.kind === "ready" ? state.value.folders : []
+    state.value.kind === "failed" ? [] : state.value.folders
   );
   const checking = computed(() => state.value.kind === "checking");
   const checkError = computed(() =>
@@ -48,12 +48,14 @@ export function useInstallPlan(
     approved.value = new Set([...approved.value].filter((k) => keys.has(k)));
   }
 
-  async function check(submitting = false) {
+  async function check(
+    reason: "selection" | "refresh" | "submit" = "selection"
+  ) {
     const current = ++revision;
     const previous = folders.value;
     const selected = new Map(skills.value.map((skill) => [skill.name, skill]));
     const ids = [...targets.value];
-    if (!submitting) {
+    if (reason !== "submit") {
       // Prune before awaiting the read. Even a quick removal and reselection
       // must require new consent for that placement.
       retain(
@@ -65,7 +67,10 @@ export function useInstallPlan(
         state.value = { kind: "ready", folders: [] };
         return;
       }
-      state.value = { kind: "checking" };
+      state.value = {
+        kind: "checking",
+        folders: reason === "refresh" ? previous : [],
+      };
     }
     try {
       const collisions = await bridge.findUnmanagedCollisions(
@@ -129,7 +134,8 @@ export function useInstallPlan(
     checking,
     checkError,
     check: () => check(),
-    verify: () => check(true),
+    refreshFolders: () => check("refresh"),
+    verify: () => check("submit"),
     libraryOnly,
     replaceCount,
   };

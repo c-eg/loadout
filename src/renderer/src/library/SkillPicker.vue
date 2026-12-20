@@ -20,6 +20,7 @@ type SkillChoiceEntry =
 const props = defineProps<{
   preview: SourcePreview;
   disabled: boolean;
+  selectedCount: number;
   libraryOnly: Set<string>;
 }>();
 
@@ -74,12 +75,6 @@ const allChecked = computed(
   () =>
     checkedCount.value > 0 && checkedCount.value === checkboxSkills.value.length
 );
-const selectedCount = computed(
-  () =>
-    props.preview.skills.filter(
-      (s) => isNewToLibrary(s) && isSkillSelected(s, folderChoices.value)
-    ).length
-);
 function selectAll() {
   if (props.disabled) return;
   const choices = new Map(folderChoices.value);
@@ -108,17 +103,18 @@ function selectFolder(skill: SkillPreview, event: Event) {
     :aria-disabled="disabled || undefined"
   >
     <div class="skill-checklist-header">
-      <input
-        v-if="preview.skills.length > 1"
-        type="checkbox"
-        aria-label="Select all Skills"
-        :disabled="!checkboxSkills.length"
-        :checked="allChecked"
-        :indeterminate="checkedCount > 0 && !allChecked"
-        :aria-disabled="disabled || undefined"
-        @click="disabled && $event.preventDefault()"
-        @change="selectAll"
-      />
+      <label v-if="entries.length > 1">
+        <input
+          type="checkbox"
+          aria-label="Select all Skills"
+          :disabled="!checkboxSkills.length"
+          :checked="allChecked"
+          :indeterminate="checkedCount > 0 && !allChecked"
+          :aria-disabled="disabled || undefined"
+          @click="disabled && $event.preventDefault()"
+          @change="selectAll"
+        />
+      </label>
       <h2 :id="checklistHeadingId">
         <template v-if="preview.path">
           Skills in the <code>{{ preview.path }}</code> folder of
@@ -126,7 +122,7 @@ function selectFolder(skill: SkillPreview, event: Event) {
         </template>
         <template v-else>Skills in {{ preview.repository }}</template>
       </h2>
-      <span v-if="preview.skills.length > 1"
+      <span v-if="entries.length > 1"
         >{{ selectedCount }} of {{ entries.length }} selected</span
       >
     </div>
