@@ -51,7 +51,6 @@ type AddSkillState =
       step: "previewing" | "reviewing";
       preview: SourcePreview;
       enabledTargets: Target[];
-      problem?: string;
     }
   | {
       step: "installing";
@@ -81,18 +80,26 @@ const selectedTargetIds = ref<BuiltInTargetId[]>([]);
 // A missing name is undecided, null is an explicit Skip, and "" is the root.
 const folderChoices = shallowRef(new Map<string, string | null>());
 const state = shallowRef<AddSkillState>({ step: "entering-source" });
+// Dismissing an install message must not invalidate a Target refresh in
+// flight for the same preview, particularly while restoring a failed batch.
+const installError = ref<string>();
 const sourceInputId = useId();
 const problemId = useId();
 const destinationId = useId();
 const libraryOnlyId = useId();
 const summaryId = useId();
 const warningId = useId();
+const checkErrorId = useId();
 const repositoryInput = useTemplateRef("repositoryInput");
 const heading = useTemplateRef("heading");
 const findButton = useTemplateRef("findButton");
 
 const targetChoice = useTemplateRef("targetChoice");
+const installProblem = useTemplateRef("installProblem");
+const installFooter = useTemplateRef("installFooter");
 const installButton = useTemplateRef("installButton");
+const retryButton = useTemplateRef("retryButton");
+const replacement = useTemplateRef("replacement");
 const flow = useTemplateRef("flow");
 if (review) {
   const { batch, stage } = review;
@@ -103,8 +110,8 @@ if (review) {
     step: "previewing",
     preview: batch.preview,
     enabledTargets: batch.enabledTargets,
-    problem: stage.kind === "failed" ? stage.message : undefined,
   };
+  if (stage.kind === "failed") installError.value = stage.message;
 }
 onMounted(() => {
   if (review) {
@@ -170,25 +177,19 @@ const {
   approved,
   requests,
   checking,
+  loading,
   checkError,
-  checkFolders,
   refreshFolders,
   planUnchanged,
   withoutPlacement,
   replaceCount,
-} = useInstallPlan(chosenSkills, selectedTargetIds);
+} = useInstallPlan(installableSkills, chosenSkills, selectedTargetIds);
 const busy = computed(
   () => state.value.step === "fetching" || state.value.step === "installing"
 );
-const problem = computed(() => {
-  if (state.value.step === "entering-source") return state.value.problem;
-  if (
-    (state.value.step === "previewing" || state.value.step === "reviewing") &&
-    state.value.problem
-  )
-    return { kind: "install" as const, message: state.value.problem };
-  return undefined;
-});
+const problem = computed(() =>
+  state.value.step === "entering-source" ? state.value.problem : undefined
+);
 const fetchFailed = computed(
   () =>
     problem.value?.kind === "source" ||
@@ -203,6 +204,10 @@ const signInUnavailable = computed(
 
 function clearSourceProblem() {
   if (fetchFailed.value) state.value = { step: "entering-source" };
+}
+
+function clearInstallProblem() {
+  installError.value = undefined;
 }
 
 // Approval can arrive after the user has already returned to Add Skill.
@@ -223,7 +228,7 @@ function countLabel(count: number, noun: string) {
 
 const installLabel = computed(() => {
   if (!chosenSkills.value.length) return "Install";
-  if (checking.value) return "Checking folders…";
+  if (loading.value) return "Checking folders…";
   if (replaceCount.value)
     return `Install and replace ${countLabel(replaceCount.value, "skill")}`;
   if (withoutPlacement.value.size === chosenSkills.value.length)
@@ -245,44 +250,57 @@ function openReview() {
 }
 function closeReview(draft?: Set<string>) {
   if (state.value.step !== "reviewing") return;
-  if (draft) approved.value = draft;
   state.value = { ...state.value, step: "previewing" };
+  if (draft) {
+    approved.value = draft;
+    clearInstallProblem();
+  }
 }
-function retryCheck() {
-  installButton.value?.focus({ preventScroll: true });
-  void checkFolders();
-}
-watch(folders, () => {
+watch([folders, checkError], () => {
   closeReview();
+  if (checkError.value) clearInstallProblem();
+  const replacing = document.activeElement === replacement.value;
   void handOffLostFocus(flow.value, () => {
-    if (visible) installButton.value?.focus();
+    if (!visible) return;
+    if (replacing && replacement.value)
+      replacement.value.focus({ preventScroll: true });
+    else (retryButton.value ?? installButton.value)?.focus();
   });
 });
+// A click can span a refresh. A different set of folders needs a fresh
+// label and checkbox so releasing the old press cannot approve the new set.
+const replacementKey = computed(() =>
+  JSON.stringify(folders.value.map((folder) => folder.key))
+);
 const replacementLabel = computed(() => {
   const [first] = folders.value;
   if (first && folders.value.length === 1)
     return "Replace " + first.skillName + " in " + first.target.name;
   const count = approved.value.size;
-  return (
-    "Replace " +
-    (count && count < folders.value.length ? count + " of " : "all ") +
-    folders.value.length +
-    " existing folders"
-  );
+  return count
+    ? `Replace ${count} of ${folders.value.length} existing folders`
+    : `Replace all ${folders.value.length} existing folders`;
 });
 function toggleReplacement() {
-  if (!busy.value)
-    approved.value = approved.value.size
-      ? new Set()
-      : new Set(folders.value.map((f) => f.key));
+  if (busy.value || checking.value) return;
+  clearInstallProblem();
+  approved.value = approved.value.size
+    ? new Set()
+    : new Set(folders.value.map((f) => f.key));
 }
-// With no tools selected the whole batch is Library only. Mark individual
-// Skills only when the selected tools already have their own copies.
-const markedSkills = computed(() =>
-  selectedTargetIds.value.length ? withoutPlacement.value : new Set<string>()
-);
+// The main summary already covers batches saved entirely to the Library.
+const libraryOnlyNote = computed(() => {
+  if (checkError.value || loading.value) return undefined;
+  const count = withoutPlacement.value.size;
+  if (!count || count === chosenSkills.value.length) return undefined;
+  const subject =
+    count === 1
+      ? [...withoutPlacement.value][0]
+      : `${count} of ${skillCount.value}`;
+  return `${subject} will be saved in your Library only.`;
+});
 const warning = computed(() =>
-  replaceCount.value ? impact(approved.value.size) : undefined
+  !loading.value && replaceCount.value ? impact(approved.value.size) : undefined
 );
 const announceImpact = useAnnouncement();
 // Ignore transient states while checking a changed selection.
@@ -307,8 +325,19 @@ watch(
   installMessage,
   (message) => {
     const button = installButton.value;
-    if (visible && message && button && button === document.activeElement)
-      button.scrollIntoView?.({ block: "nearest" });
+    if (!visible || !button || button !== document.activeElement) return;
+    if (message) {
+      // Scrolling an already pinned button moves the list behind it.
+      if (
+        installFooter.value &&
+        getComputedStyle(installFooter.value).position !== "sticky"
+      )
+        button.scrollIntoView?.({ block: "nearest" });
+    } else if (installProblem.value) {
+      // A submission can start anywhere along a long list. Put the reason
+      // it stopped and the updated choices together in the user's path.
+      focusScreenHeading(installProblem.value);
+    }
   },
   { flush: "post" }
 );
@@ -325,6 +354,7 @@ async function findSkill() {
     return;
   }
   const trigger = document.activeElement;
+  clearInstallProblem();
   newlyInstalled.value = new Set();
   state.value = { step: "fetching" };
   announcePreview(fetching);
@@ -398,6 +428,7 @@ async function findSkill() {
 
 function setSelectedTargets(targets: Target[]) {
   if (busy.value) return;
+  clearInstallProblem();
   selectedTargetIds.value = targets.map((target) => target.id);
 }
 
@@ -407,6 +438,7 @@ function selectTarget(id: BuiltInTargetId, event: Event) {
     checkbox.checked = selectedTargetIds.value.includes(id);
     return;
   }
+  clearInstallProblem();
   selectedTargetIds.value = checkbox.checked
     ? [...selectedTargetIds.value, id]
     : selectedTargetIds.value.filter((selected) => selected !== id);
@@ -448,11 +480,9 @@ const targetRefresh = useBackgroundRefresh(
       targets,
       selectedTargetIds.value
     );
-    // Selection changes start their own check. Otherwise a folder may
-    // still have appeared or disappeared while the window was away.
-    if (remaining.length !== selectedTargetIds.value.length)
-      selectedTargetIds.value = remaining;
-    else if (rescan && remaining.length) void refreshFolders();
+    const dropped = remaining.length !== selectedTargetIds.value.length;
+    if (dropped) selectedTargetIds.value = remaining;
+    if (rescan || dropped) refreshFolders();
     state.value = { ...shown, enabledTargets };
     void handOffLostFocus(flow.value, () => {
       if (!visible) return;
@@ -482,6 +512,7 @@ async function install() {
   const { preview, enabledTargets } = state.value;
   const skills = chosenSkills.value;
   const targetIds = [...selectedTargetIds.value];
+  clearInstallProblem();
   state.value = { step: "installing", preview, enabledTargets };
   try {
     const [targets, installed] = await Promise.all([
@@ -494,7 +525,7 @@ async function install() {
     );
     newlyInstalled.value = new Set(installed.map((s) => s.name));
     void handOffLostFocus(flow.value, () => {
-      if (visible)
+      if (visible && !retryButton.value)
         focusScreenHeading(
           flow.value?.querySelector<HTMLElement>("h2, h3") ?? heading.value
         );
@@ -517,14 +548,15 @@ async function install() {
       skills.some((skill) => reservation(skill.name, preview))
     ) {
       selectedTargetIds.value = remaining;
+      if (changed) await refreshFolders();
       state.value = {
         step: "previewing",
         preview,
         enabledTargets: enabled,
-        problem: checkError.value
-          ? undefined
-          : "The installation has changed. Review the updated plan before installing.",
       };
+      if (!checkError.value)
+        installError.value =
+          "The installation has changed. Review the updated plan before installing.";
       return;
     }
     emit("install", {
@@ -541,8 +573,8 @@ async function install() {
       step: "previewing",
       preview,
       enabledTargets,
-      problem: installFailure(skills, error),
     };
+    installError.value = installFailure(skills, error);
   }
 }
 </script>
@@ -631,19 +663,24 @@ async function install() {
       {{ fetching }}
     </p>
     <template v-if="shownPreview && 'preview' in state">
-      <SkillPreviewDetails
-        v-if="onlySkill"
-        :preview="onlySkill"
-        :library-only="markedSkills.has(onlySkill.name)"
-      />
+      <SkillPreviewDetails v-if="onlySkill" :preview="onlySkill" />
       <SkillPicker
         v-else
         v-model="folderChoices"
         :preview="shownPreview"
         :selected-count="chosenSkills.length"
-        :library-only="markedSkills"
         :disabled="busy"
+        @update:model-value="clearInstallProblem"
       />
+      <div
+        v-if="installError"
+        ref="installProblem"
+        :id="problemId"
+        role="alert"
+        class="error-message"
+      >
+        {{ installError }}
+      </div>
       <div
         v-if="installableSkills.length > 0"
         class="install-panel"
@@ -651,150 +688,156 @@ async function install() {
         :aria-labelledby="destinationId"
         :aria-disabled="busy || undefined"
       >
-        <template v-if="state.enabledTargets.length">
-          <div class="target-choice-header">
-            <strong :id="destinationId"
-              ><OutlineIcon name="targets" />Install into</strong
-            >
-            <div class="target-actions">
-              <button
-                type="button"
-                :aria-label="
-                  selectedTargetIds.length
-                    ? 'Clear all Targets'
-                    : 'Select all Targets'
-                "
-                :aria-disabled="busy || undefined"
-                @click="
-                  setSelectedTargets(
-                    selectedTargetIds.length ? [] : state.enabledTargets
-                  )
-                "
+        <div class="install-options">
+          <template v-if="state.enabledTargets.length">
+            <div class="target-choice-header">
+              <strong :id="destinationId"
+                ><OutlineIcon name="targets" />Install into</strong
               >
-                {{ selectedTargetIds.length ? "Clear all" : "Select all" }}
-              </button>
-            </div>
-          </div>
-          <div ref="targetChoice" class="target-choice">
-            <label
-              v-for="target in state.enabledTargets"
-              :key="target.id"
-              class="target-option"
-            >
-              <input
-                type="checkbox"
-                :checked="selectedTargetIds.includes(target.id)"
-                :aria-disabled="busy || undefined"
-                @change="selectTarget(target.id, $event)"
-              />
-              <OutlineIcon
-                :name="selectedTargetIds.includes(target.id) ? 'check' : 'add'"
-              />
-              <TargetIcon :id="target.id" /> {{ target.name }}
-            </label>
-          </div>
-        </template>
-        <div v-else class="skill-destination no-targets-note">
-          <div>
-            <h2 :id="destinationId">Library only</h2>
-            <p :id="libraryOnlyId">
-              No Targets are enabled.
-              {{ onlySkill ? "This Skill" : "These Skills" }} won’t be installed
-              in an AI tool yet.
-            </p>
-          </div>
-          <button
-            type="button"
-            class="secondary-button"
-            :aria-describedby="libraryOnlyId"
-            :aria-disabled="busy || undefined"
-            @click="!busy && emit('showTargets')"
-          >
-            Choose Targets
-          </button>
-        </div>
-
-        <div
-          v-if="state.enabledTargets.length || checkError"
-          class="folder-check"
-        >
-          <div v-if="checkError" role="alert">
-            {{ checkError }}
-            <button class="secondary-button" type="button" @click="retryCheck">
-              Retry
-            </button>
-          </div>
-          <span v-else-if="checking && !folders.length"
-            >Checking for existing folders…</span
-          >
-          <template v-else-if="folders.length">
-            <div>
-              <label>
-                <input
-                  type="checkbox"
-                  :checked="approved.size > 0"
-                  :indeterminate="
-                    approved.size > 0 && approved.size < folders.length
+              <div class="target-actions">
+                <button
+                  type="button"
+                  :aria-label="
+                    selectedTargetIds.length
+                      ? 'Clear all Targets'
+                      : 'Select all Targets'
                   "
                   :aria-disabled="busy || undefined"
-                  @click="busy && $event.preventDefault()"
-                  @change="toggleReplacement"
-                />
-                {{ replacementLabel }}
-              </label>
-              <p>
-                Unchecked folders keep their files. Library copies replace all
-                files in checked folders, including local additions.
-              </p>
+                  @click="
+                    setSelectedTargets(
+                      selectedTargetIds.length ? [] : state.enabledTargets
+                    )
+                  "
+                >
+                  {{ selectedTargetIds.length ? "Clear all" : "Select all" }}
+                </button>
+              </div>
             </div>
-            <div class="target-actions" v-if="folders.length > 1">
-              <button
-                type="button"
-                :aria-disabled="busy || checking || undefined"
-                @click="openReview"
+            <div ref="targetChoice" class="target-choice">
+              <label
+                v-for="target in state.enabledTargets"
+                :key="target.id"
+                class="target-option"
               >
-                Review folders
-              </button>
+                <input
+                  type="checkbox"
+                  :checked="selectedTargetIds.includes(target.id)"
+                  :aria-disabled="busy || undefined"
+                  @change="selectTarget(target.id, $event)"
+                />
+                <OutlineIcon
+                  :name="
+                    selectedTargetIds.includes(target.id) ? 'check' : 'add'
+                  "
+                />
+                <TargetIcon :id="target.id" /> {{ target.name }}
+              </label>
             </div>
           </template>
-          <span v-else-if="chosenSkills.length && selectedTargetIds.length"
-            >No matching folders found.</span
-          >
-          <span v-else-if="!selectedTargetIds.length"
-            >No tools selected. Only your Library will change.</span
-          >
-          <span v-else
-            >Existing folders will be kept unless you choose to replace
-            them.</span
-          >
-          <span v-if="markedSkills.size"
-            >{{
-              markedSkills.size === 1
-                ? [...markedSkills][0] + " is"
-                : "Skills marked “Library only” are"
-            }}
-            already in every selected tool.</span
-          >
-        </div>
-        <div class="form-actions">
-          <div
-            v-if="state.step === 'installing'"
-            :id="summaryId"
-            class="install-progress"
-          >
-            <OutlineIcon name="refresh" class="spinning" />
-            <span>{{ installMessage }}</span>
+          <div v-else class="skill-destination no-targets-note">
+            <div>
+              <h2 :id="destinationId">Library only</h2>
+              <p :id="libraryOnlyId">
+                No Targets are enabled.
+                {{ onlySkill ? "This Skill" : "These Skills" }} won’t be
+                installed in an AI tool yet.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="secondary-button"
+              :aria-describedby="libraryOnlyId"
+              :aria-disabled="busy || undefined"
+              @click="!busy && emit('showTargets')"
+            >
+              Choose Targets
+            </button>
           </div>
-          <template v-else>
-            <span :id="summaryId" hidden>{{ selectionSummary }}</span>
+
+          <div
+            v-if="state.enabledTargets.length || checkError"
+            class="folder-check"
+          >
+            <div v-if="checkError" :id="checkErrorId" role="alert">
+              {{ checkError }}
+            </div>
+            <span v-else-if="loading">Checking for existing folders…</span>
+            <template v-else-if="folders.length">
+              <div>
+                <label :key="replacementKey">
+                  <input
+                    ref="replacement"
+                    type="checkbox"
+                    :checked="approved.size > 0"
+                    :indeterminate="
+                      approved.size > 0 && approved.size < folders.length
+                    "
+                    :aria-disabled="busy || checking || undefined"
+                    @click="(busy || checking) && $event.preventDefault()"
+                    @change="toggleReplacement"
+                  />
+                  {{ replacementLabel }}
+                </label>
+                <p>
+                  Unchecked folders keep their files. Library copies replace all
+                  files in checked folders, including local additions.
+                </p>
+              </div>
+              <div class="target-actions" v-if="folders.length > 1">
+                <button
+                  type="button"
+                  :aria-disabled="busy || checking || undefined"
+                  :aria-busy="checking || undefined"
+                  @click="openReview"
+                >
+                  Review folders
+                </button>
+              </div>
+            </template>
+            <span v-else-if="chosenSkills.length && selectedTargetIds.length"
+              >No matching folders found.</span
+            >
+            <span v-else-if="!selectedTargetIds.length"
+              >No tools selected. Only your Library will change.</span
+            >
+            <span v-else
+              >Existing folders will be kept unless you choose to replace
+              them.</span
+            >
+            <span
+              v-if="libraryOnlyNote"
+              :id="libraryOnlyId"
+              class="library-only-note"
+            >
+              <OutlineIcon name="library" />{{ libraryOnlyNote }}
+            </span>
+          </div>
+        </div>
+        <div ref="installFooter" class="install-footer">
+          <div class="form-actions">
             <div
-              v-if="warning"
-              :id="warningId"
+              v-if="state.step === 'installing'"
+              :id="summaryId"
+              class="install-progress"
+            >
+              <OutlineIcon name="refresh" class="spinning" />
+              <span>{{ installMessage }}</span>
+            </div>
+            <div v-else-if="checkError" class="install-summary">
+              Couldn’t check existing folders.
+            </div>
+            <div v-else-if="loading" :id="summaryId" class="install-summary">
+              {{ selectionSummary }}
+            </div>
+            <div
+              v-else-if="warning"
               class="install-summary replacement-warning"
             >
-              <OutlineIcon name="warning" />{{ warning }}
+              <strong :id="summaryId">{{ selectionSummary }}</strong>
+              <div :id="warningId">{{ warning }}</div>
             </div>
             <div v-else class="install-summary">
+              <span :id="summaryId" hidden>{{ selectionSummary }}</span>
               <OutlineIcon name="library" />
               <span v-if="!chosenSkills.length"
                 >Select a Skill above to continue</span
@@ -802,31 +845,46 @@ async function install() {
               <span v-else>
                 <strong>{{ skillCount }}</strong>
                 {{
-                  selectedTargetIds.length &&
-                  markedSkills.size !== chosenSkills.length
+                  withoutPlacement.size !== chosenSkills.length
                     ? "will also be saved in your Library"
                     : "will be saved in your Library only"
                 }}
               </span>
             </div>
-          </template>
-          <button
-            type="button"
-            :class="warning ? 'danger-button' : 'primary-button'"
-            ref="installButton"
-            :aria-describedby="
-              state.enabledTargets.length
-                ? warning
-                  ? summaryId + ' ' + warningId
-                  : summaryId
-                : `${summaryId} ${libraryOnlyId}`
-            "
-            :disabled="chosenSkills.length === 0"
-            :aria-disabled="busy || checking || !!checkError || undefined"
-            @click="install"
-          >
-            {{ state.step === "installing" ? "Installing…" : installLabel }}
-          </button>
+            <button
+              v-if="checkError"
+              ref="retryButton"
+              class="secondary-button"
+              type="button"
+              :aria-describedby="checkErrorId"
+              @click="refreshFolders"
+            >
+              Retry
+            </button>
+            <button
+              v-else
+              type="button"
+              :class="warning ? 'danger-button' : 'primary-button'"
+              ref="installButton"
+              :aria-describedby="
+                [
+                  summaryId,
+                  installError && problemId,
+                  (libraryOnlyNote || !state.enabledTargets.length) &&
+                    libraryOnlyId,
+                  warning && state.step !== 'installing' && warningId,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+              "
+              :disabled="chosenSkills.length === 0"
+              :aria-disabled="busy || checking || undefined"
+              :aria-busy="checking || undefined"
+              @click="install"
+            >
+              {{ state.step === "installing" ? "Installing…" : installLabel }}
+            </button>
+          </div>
         </div>
       </div>
     </template>

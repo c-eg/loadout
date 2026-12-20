@@ -434,13 +434,13 @@ function focusHeading() {
   else if (!pendingChoice.value) focusScreenHeading(heading.value);
 }
 
-// Focus can return to a row or repository before the completion notification
-// has been measured. Reveal it again with the updated scroll padding.
+// A completion notification can arrive after focus returns to a Library row
+// or while a new Skill is being chosen. The sticky footer moves up with it.
 function revealRowFocus() {
   if (!visible) return;
   library.value
     ?.querySelector(
-      ".managed-skill-row :focus-visible, .repository-group > h2 button:focus-visible"
+      ".managed-skill-row :focus-visible, .repository-group > h2 button:focus-visible, .add-skill :focus-visible:not(.install-footer *, dialog *)"
     )
     ?.scrollIntoView({ block: "nearest" });
 }

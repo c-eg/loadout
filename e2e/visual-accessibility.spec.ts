@@ -5,6 +5,7 @@ import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
 import { gate } from "../src/core/testing/gate";
 import {
+  collectionFiles,
   pdfToolsFiles,
   revisedPdfToolsFiles,
   slidesFiles,
@@ -21,6 +22,7 @@ import {
   regainFocus,
   setTargetEnabled,
   showScreen,
+  waitForFontsAndFrame,
 } from "./loadout-ui";
 import { modifyPdfTools, seedClaudeAndCodex } from "./profiles";
 
@@ -229,6 +231,133 @@ for (const theme of ["light", "dark"]) {
     );
   });
 }
+
+test("expanding a script warning keeps Add Skills on a single scrollbar", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, fakeGitHub: true },
+    async ({ page, github }) => {
+      github!.publish("acme/tools", {
+        files: {
+          ...collectionFiles(["alpha", "beta", "delta", "gamma", "omega"]),
+          "alpha/scripts/collect.py": "# example",
+          "omega/scripts/format.sh": "# example",
+        },
+      });
+      await page.getByRole("button", { name: "Add to Library" }).click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/tools");
+      await input.press("Enter");
+      const scripts = page
+        .locator("summary")
+        .filter({ hasText: "AI tools may run" });
+      await expect(scripts).toHaveCount(2);
+      await scripts.first().press("Enter");
+      await expect(
+        page
+          .getByText("scripts/collect.py", { exact: true })
+          .filter({ visible: true })
+      ).toBeVisible();
+      const main = page.getByRole("main");
+      expect(
+        await main.evaluate((el) => el.scrollHeight > el.clientHeight)
+      ).toBe(true);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollHeight - innerHeight
+        )
+      ).toBe(0);
+    }
+  );
+});
+
+test("a new completion notification keeps the focused Skill above the footer", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, fakeGitHub: true },
+    async ({ page, github }) => {
+      const { treeSha } = github!.publish("acme/pdf-tools", {
+        files: pdfToolsFiles,
+      });
+      github!.publish("acme/tools", {
+        files: collectionFiles(["one", "two", "three", "four", "five", "six"]),
+      });
+      const add = page.getByRole("button", { name: "Add to Library" });
+      await add.click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/pdf-tools");
+      await input.press("Enter");
+      await expect(add).toBeEnabled();
+      const pending = gate();
+      const choice = page.getByRole("checkbox", { name: "one" });
+      try {
+        github!.pauseResponsesUntil(pending.waiting, treeSha);
+        await add.press("Enter");
+        await page
+          .getByRole("button", { name: "Add Skill", exact: true })
+          .click();
+        await input.fill("acme/tools");
+        await input.press("Enter");
+        await page
+          .getByRole("checkbox", { name: "Select all Skills" })
+          .press("Space");
+        await choice.press("Space");
+        await choice.evaluate((el) => el.scrollIntoView({ block: "end" }));
+        await expect(
+          page.getByRole("region", { name: "Notifications" })
+        ).toBeHidden();
+      } finally {
+        pending.release();
+      }
+      const toast = page.getByRole("region", { name: "Notifications" });
+      await expect(toast).toBeVisible();
+      await waitForFontsAndFrame(page);
+      await expect(choice).toBeFocused();
+      expect(
+        await choice.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return (
+            document.elementFromPoint(x + width / 2, y + height / 2) === el
+          );
+        })
+      ).toBe(true);
+      await expect(toast).toBeVisible();
+    }
+  );
+});
+
+test("the sticky Add to Library action sits just above a completion notification", async () => {
+  await withCaptureSession(
+    { width: 640, height: 480, fakeGitHub: true },
+    async ({ page, github }) => {
+      github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      github!.publish("acme/tools", {
+        files: collectionFiles(["one", "two", "three", "four", "five", "six"]),
+      });
+      await installSkill(page, "acme/pdf-tools", "pdf-tools");
+      await page.getByRole("button", { name: "Add Skill" }).click();
+      const input = page.getByRole("textbox", { name: "GitHub repository" });
+      await input.fill("acme/tools");
+      await input.press("Enter");
+      await page
+        .getByRole("checkbox", { name: "Select all Skills" })
+        .press("Space");
+
+      const action = page.getByRole("button", { name: "Add to Library" });
+      const toast = page.getByRole("region", { name: "Notifications" });
+      await expect(action).toBeInViewport({ ratio: 1 });
+      await toast.hover();
+      const notice = (await toast.boundingBox())!;
+      const pinned = (await action.boundingBox())!;
+      expect(pinned.y + pinned.height).toBeLessThanOrEqual(notice.y);
+      await action.click({ trial: true });
+      await dismissNotifications(page);
+      // The footer moves by exactly the space the notification occupied.
+      const room = (await page.evaluate(() => innerHeight)) - notice.y;
+      await expect
+        .poll(async () => (await action.boundingBox())!.y)
+        .toBeCloseTo(pinned.y + room, 0);
+    }
+  );
+});
 
 test("Install into keeps its heading inside the panel and Target actions in view at high zoom", async () => {
   await withCaptureSession(
@@ -885,10 +1014,23 @@ test("reduced motion stops switch and Add Skill disclosure transitions", async (
     await page
       .getByRole("checkbox", { name: "Select all Skills" })
       .press("Tab");
-    await expectFocusRing(page.getByRole("checkbox", { name: "pdf-tools" }));
+    const pdf = page.getByRole("checkbox", { name: "pdf-tools" });
+    await expectFocusRing(pdf);
     await page.keyboard.press("Tab");
     await expectFocusRing(files);
+    const folder = page.getByText("forms", { exact: true });
+    await expect(folder).toBeHidden();
+    const before = await files.boundingBox();
+    const checkbox = await pdf.boundingBox();
+    expect(before!.y).toBeLessThanOrEqual(checkbox!.y);
+    expect(before!.y + before!.height).toBeGreaterThanOrEqual(
+      checkbox!.y + checkbox!.height
+    );
     await files.press("Enter");
+    await expect(folder).toBeVisible();
+    await expect(files).toBeFocused();
+    expect(await files.boundingBox()).toEqual(before);
+    await expect(pdf).not.toBeChecked();
     await expect(page.getByRole("list", { name: "Files" })).toHaveText(
       "SKILL.md"
     );
