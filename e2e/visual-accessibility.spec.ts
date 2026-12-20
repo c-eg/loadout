@@ -1,4 +1,6 @@
-﻿import { expect, test, type Locator, type Page } from "@playwright/test";
+﻿import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
 import { gate } from "../src/core/testing/gate";
@@ -15,8 +17,11 @@ import {
   libraryRow,
   openSettings,
   openTargets,
+  regainFocus,
+  setTargetEnabled,
   showScreen,
 } from "./loadout-ui";
+import { modifyPdfTools } from "./profiles";
 
 // Paint the computed backgrounds from the page up to the control. In particular,
 // the translucent Update button changes color when the row is hovered.
@@ -89,6 +94,49 @@ async function expectSwitchContrast(toggle: Locator) {
 }
 
 for (const theme of ["light", "dark"]) {
+  test(`${theme} repository notices stay distinct and readable at 200% zoom`, async () => {
+    await withCaptureSession(
+      {
+        width: 640,
+        height: 480,
+        zoom: 200,
+        theme,
+        fakeGitHub: true,
+        async setupSandbox({ homeDir }: { homeDir: string }) {
+          await mkdir(join(homeDir, ".claude"));
+        },
+      },
+      async ({ page, github, homeDir }) => {
+        await setTargetEnabled(page, "Claude Code", true);
+        await showUpdate(page, github!);
+        await dismissNotifications(page);
+        await modifyPdfTools(join(homeDir, ".claude", "skills"));
+        await regainFocus(page);
+        const group = page.getByRole("button", {
+          name: "acme/pdf-tools 1 Skill 1 update 1 needs attention",
+        });
+        await expect(group).toBeVisible();
+        const update = group.getByText("1 update", { exact: true });
+        const attention = group.getByText("1 needs attention", { exact: true });
+        await expectContrast(update);
+        await expectContrast(attention);
+        const updateColor = await update.evaluate(
+          (el) => getComputedStyle(el).color
+        );
+        await expect(attention).not.toHaveCSS("color", updateColor);
+        const expandedHeight = (await group.boundingBox())!.height;
+        await group.press("Enter");
+        await expect(group).toHaveAttribute("aria-expanded", "false");
+        expect((await group.boundingBox())!.height).toBeCloseTo(expandedHeight);
+        for (const area of [page.getByRole("main"), group]) {
+          expect(
+            await area.evaluate((el) => el.scrollWidth - el.clientWidth)
+          ).toBeLessThanOrEqual(1);
+        }
+      }
+    );
+  });
+
   test(`${theme} controls, selections and Skill Update Check results meet AA contrast`, async () => {
     await withCaptureSession(
       { theme, fakeGitHub: true },
@@ -123,8 +171,42 @@ for (const theme of ["light", "dark"]) {
           page.getByRole("button", { name: /^Check again at/ })
         );
         const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
-        await group.press("Enter");
+        const label = group.getByText("acme/pdf-tools", { exact: true });
+        async function headerLayout() {
+          const header = (await group.boundingBox())!;
+          const text = (await label.boundingBox())!;
+          return { height: header.height, labelTop: text.y - header.y };
+        }
+        const expanded = await headerLayout();
         await expectContrast(group, "border");
+        const resting = await group.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return { border: style.borderTopColor, fill: style.backgroundColor };
+        });
+        await group.hover();
+        await expect(group).toHaveCSS("background-color", resting.fill);
+        await expect(group).not.toHaveCSS("border-top-color", resting.border);
+        await expectContrast(group, "border");
+        await update.hover();
+        await group.press("Enter");
+        await expect(group).toHaveAttribute("aria-expanded", "false");
+        await expectFocusRing(group);
+        await expect(group).toHaveCSS("outline-style", "solid");
+        await expect(group).toHaveCSS("outline-width", "2px");
+        expect(await headerLayout()).toEqual(expanded);
+        await expectContrast(group, "border");
+        await group.press("Space");
+        await expectFocusRing(group);
+        const ringBottom = await group.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return (
+            el.getBoundingClientRect().bottom +
+            parseFloat(style.outlineOffset) +
+            parseFloat(style.outlineWidth)
+          );
+        });
+        const list = page.getByRole("list", { name: "acme/pdf-tools" });
+        expect(ringBottom).toBeLessThan((await list.boundingBox())!.y);
 
         await page.getByRole("button", { name: "Add Skill" }).click();
         const source = page.getByRole("textbox", { name: "GitHub repository" });
@@ -671,6 +753,25 @@ test("Skill update preferences wrap and keep keyboard focus in forced colours at
       await expectFocusRing(frequency);
     }
   );
+});
+
+test("repository and Skill chevrons use the same transition and respect reduced motion", async () => {
+  await withCaptureSession({ fakeGitHub: true }, async ({ page, github }) => {
+    github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
+    const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
+    const skill = row.getByRole("button", { name: /^Expand/ });
+    const chevrons = [group.locator("svg").first(), skill.locator("svg")];
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    for (const icon of chevrons) {
+      await expect(icon).toHaveCSS("transition-property", "transform");
+      await expect(icon).toHaveCSS("transition-duration", "0.12s");
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const icon of chevrons) {
+      await expect(icon).toHaveCSS("transition-duration", "0s");
+    }
+  });
 });
 
 test("reduced motion stops switch and Add Skill disclosure transitions", async () => {

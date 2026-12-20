@@ -192,12 +192,14 @@ for (const theme of ["light", "dark"] as const) {
         const group = page.getByRole("button", {
           name: new RegExp("^" + repository),
         });
+        const expandedHeight = (await group.boundingBox())!.height;
         await group.press("Space");
         await expect(group).toBeFocused();
         await expect(group).toHaveAccessibleName(
           repository + " 1 Skill 1 update"
         );
         await expect(row).toBeHidden();
+        expect((await group.boundingBox())!.height).toBeCloseTo(expandedHeight);
         for (const area of [page.getByRole("main"), group]) {
           expect(
             await area.evaluate((el) => el.scrollWidth - el.clientWidth)
