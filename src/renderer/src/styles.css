@@ -1008,6 +1008,10 @@ h2 {
 }
 
 .target-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
