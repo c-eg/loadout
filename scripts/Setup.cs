@@ -325,7 +325,7 @@ static class Setup {
               catch (ProtectedFolder) {
                 if (RetryFolder("Loadout was removed",
                     "This folder contains a link, another profile or a Skill outside the Library. Back up and move the protected items before retrying.", folder)) continue;
-                return 1;
+                break;
               }
               catch (IOException) { }
               catch (UnauthorizedAccessException) { }

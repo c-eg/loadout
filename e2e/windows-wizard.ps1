@@ -60,6 +60,7 @@ if ($Scenario -eq 'LegacyReplacement') {
   Copy-Item -LiteralPath (Join-Path $old 'Uninstall Loadout.exe') -Destination $copy
   try {
     $process = Start-Process -FilePath $copy -ArgumentList "/S /KEEP_APP_DATA /currentuser --updated _?=$old" -WindowStyle Hidden -PassThru
+    $null = $process.Handle # Retain the exit code on Windows PowerShell 5.1.
     if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $old) -or
         !(Test-Path "$env:LOCALAPPDATA\loadout-updater\installer.exe") -or !(Test-Path $key)) {
       throw "Stock installer replacement failed: $($process.ExitCode)"
@@ -175,6 +176,7 @@ if ($Scenario -eq 'LockedCache') {
   $lock = [IO.File]::Open("$env:LOCALAPPDATA\loadout-updater\installer.exe", 'Open', 'Write', 'None')
   try {
     $process = Start-Process -FilePath (Join-Path $default 'Uninstall Loadout.exe') -ArgumentList '/S', '--delete-app-data' -WindowStyle Hidden -PassThru
+    $null = $process.Handle
     if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $default) -or
         (Test-Path $key) -or (Get-Item -LiteralPath $log).Length -le $length) {
       throw 'Silent cache failure should log a warning after successful removal.'
