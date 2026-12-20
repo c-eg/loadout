@@ -192,6 +192,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       await instance.evaluate(({ app }) => [app.getVersion(), process.arch])
     ).toEqual([pkg.version, "x64"]);
     const reopened = await instance.firstWindow();
+    await openLibrary(reopened);
     expect(
       await reopened.evaluate(() => window.loadout.getWindowSettings())
     ).toEqual({
@@ -199,7 +200,6 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       minimiseToTray: true,
       closeToTray: false,
     });
-    await openLibrary(reopened);
     await expectEarlierCopyUnmanaged(reopened);
     expect(await reopened.evaluate(() => window.loadout.getAppearance())).toBe(
       "light"
