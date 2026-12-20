@@ -1406,7 +1406,7 @@ describe("Add Skill from a multi-skill Source", () => {
     ).toHaveFocus();
     expect(
       screen.getByText(
-        "These Skills already exist in Cursor. When you install, Loadout replaces each checked folder with the version from GitHub. Unchecked folders keep their files."
+        "Cursor already has Skills with the same names. Check the ones you want Loadout to replace and manage. Unchecked copies stay untouched."
       )
     ).toBeVisible();
     const all = checkbox("Replace all in Cursor");
@@ -1878,7 +1878,7 @@ describe("Add Skill from a multi-skill Source", () => {
     const { user, pdf, notes } = await selectBothWithCursorCollisions();
     await reviewInstallation(user);
     expect(
-      screen.getByText(/^Only Cursor has matching Skill folders\./)
+      screen.getByText(/^Cursor already has Skills with the same names\./)
     ).toBeVisible();
     await user.click(checkbox("Replace all in Cursor"));
     const local = { "SKILL.md": "new conflict", "local.txt": "keep me" };
@@ -1894,6 +1894,11 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await screen.findByRole("alert")).toHaveFocus();
     expect(await sandbox.launchEngine().listLibrarySkills()).toEqual([]);
     await reviewInstallation(user);
+    expect(
+      screen.getByText(
+        /^These AI tools already have Skills with the same names\./
+      )
+    ).toBeVisible();
     expect(checkbox("pdf-tools, replace in Claude Code")).not.toBeChecked();
     await user.click(
       screen.getByRole("button", { name: "Install and replace 2 folders" })

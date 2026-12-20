@@ -279,22 +279,21 @@ const stepCopy = computed(() => {
     const oneTool = folders.value.every(
       ({ target }) => target.id === first.target.id
     );
-    let context: string;
-    if (!oneTool)
-      context = "Only AI tools with matching Skill folders are shown.";
-    else if (selectedTargetIds.value.length > 1)
-      context = oneSkill
-        ? `Only ${first.target.name} has a matching Skill folder.`
-        : `Only ${first.target.name} has matching Skill folders.`;
-    else
-      context = oneSkill
-        ? `This Skill already exists in ${first.target.name}.`
-        : `These Skills already exist in ${first.target.name}.`;
+    const subject = oneTool
+      ? `${first.target.name} already has`
+      : "These AI tools already have";
+    const context = oneSkill
+      ? `${subject} a Skill with the same name.`
+      : `${subject} Skills with the same names.`;
+    const choices = oneSkill ? "copies" : "ones";
     return {
       title: oneSkill
         ? "Keep or overwrite this Skill?"
         : "Choose which Skills to overwrite",
-      intro: `${context} When you install, Loadout replaces each checked folder with the version from GitHub. Unchecked folders keep their files.`,
+      intro:
+        folders.value.length === 1
+          ? `${context} Check it if you want Loadout to replace and manage it. Otherwise, your copy stays untouched.`
+          : `${context} Check the ${choices} you want Loadout to replace and manage. Unchecked copies stay untouched.`,
     };
   }
   if (destinations.value.length)

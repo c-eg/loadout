@@ -2473,7 +2473,10 @@ test("reviews a long list of existing folders by keyboard in a small window", as
   await review.press("Enter");
   await expect(folders).toBeFocused();
   await expect(
-    page.getByText(/^These Skills already exist in Claude Code\./)
+    page.getByText(
+      "Claude Code already has Skills with the same names. Check the ones you want Loadout to replace and manage. Unchecked copies stay untouched.",
+      { exact: true }
+    )
   ).toBeVisible();
   await expect(main).toHaveJSProperty("scrollTop", 0);
   await expect(add).toBeInViewport({ ratio: 1 });
