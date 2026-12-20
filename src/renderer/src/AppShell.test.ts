@@ -633,7 +633,7 @@ describe("Add Skill while Targets change", () => {
     ).toEqual(["All existing folders will be kept."]);
   });
 
-  it("checks the remaining tool for new folders when focus returns and a Target has been disabled", async () => {
+  it("checks the remaining AI tool for new folders when focus returns and a Target has been disabled", async () => {
     await sandbox.enableTargets("cursor", "claude-code");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();

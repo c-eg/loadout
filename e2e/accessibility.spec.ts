@@ -32,6 +32,7 @@ import {
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
+  modifyPdfTools,
   seedClaudeAndCodex,
   seedClaudeSkill,
   seedMixedDrift,
@@ -271,7 +272,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): detected AI tools and Skills Folder disclosures`, async () => {
     await withCaptureSession(
       { theme, width: 640, height: 480, zoom: 200, fakeGitHub: true },
-      async ({ page, homeDir }) => {
+      async ({ page, homeDir, github }) => {
         await openTargets(page);
         await expectTheme(page, theme);
         const others = page.getByRole("button", {
@@ -310,6 +311,18 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("button", { name: /^Short path for /, expanded: true })
         ).toHaveCount(2);
         await scan(page, "Full paths in both groups");
+
+        await setTargetEnabled(page, "OpenAI Codex", true);
+        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+        const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
+        await modifyPdfTools(join(homeDir, ".agents", "skills"));
+        await regainFocus(page);
+        await expandSkillRow(row);
+        await expect(row.getByText(/also visible to Cursor/)).toBeVisible();
+        await expect(
+          row.getByRole("switch", { name: "OpenAI Codex — pdf-tools" })
+        ).toHaveAccessibleDescription(/Modified .*also visible to Cursor/);
+        await scan(page, "Modified copy in a shared Skills Folder");
       }
     );
   });
@@ -840,6 +853,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(
           targets.getByRole("button", { name: "Clear all AI tools" })
         ).toBeVisible();
+        await expect(targets.getByText(/also visible to Cursor/)).toBeVisible();
         await scan(page, "Selected and unselected AI tools");
         await targets
           .getByRole("button", { name: "Clear all AI tools" })

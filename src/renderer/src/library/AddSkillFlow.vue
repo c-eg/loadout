@@ -21,6 +21,8 @@ import { useAnnouncement } from "../announcements";
 import FolderReview from "./FolderReview.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import SharedFolderNotes from "./SharedFolderNotes.vue";
+import { countLabel } from "../count-label";
+import { useSharedFolderNoteId } from "../targets/shared-folder-note";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useBackgroundRefresh } from "../background-refresh";
 import { handOffLostFocus } from "../focus-handoff";
@@ -88,7 +90,7 @@ const sourceInputId = useId();
 const problemId = useId();
 const destinationId = useId();
 const libraryOnlyId = useId();
-const sharedNotePrefix = useId();
+const noteId = useSharedFolderNoteId();
 const summaryId = useId();
 const warningId = useId();
 const checkErrorId = useId();
@@ -223,10 +225,6 @@ watch(
     });
   }
 );
-
-function countLabel(count: number, noun: string) {
-  return count + " " + noun + (count === 1 ? "" : "s");
-}
 
 const installLabel = computed(() => {
   if (!chosenSkills.value.length) return "Install";
@@ -725,11 +723,7 @@ async function install() {
                   type="checkbox"
                   :checked="selectedTargetIds.includes(target.id)"
                   :aria-disabled="busy || undefined"
-                  :aria-describedby="
-                    target.sharedSkillsNote
-                      ? sharedNotePrefix + target.id
-                      : undefined
-                  "
+                  :aria-describedby="noteId(target)"
                   @change="selectTarget(target.id, $event)"
                 />
                 <OutlineIcon
@@ -742,7 +736,7 @@ async function install() {
             </div>
             <SharedFolderNotes
               :targets="state.enabledTargets"
-              :id-prefix="sharedNotePrefix"
+              :note-id="noteId"
             />
           </template>
           <div v-else class="skill-destination no-targets-note">

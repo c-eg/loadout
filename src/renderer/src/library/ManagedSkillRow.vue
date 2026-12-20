@@ -3,6 +3,8 @@ import { computed, useId } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { gitHubSourceUrl } from "../../../shared/source-location";
 import SharedFolderNotes from "./SharedFolderNotes.vue";
+import { countLabel } from "../count-label";
+import { useSharedFolderNoteId } from "../targets/shared-folder-note";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import DriftBadge from "./DriftBadge.vue";
 import { hasAvailableUpdate, isDrift } from "./skill-status";
@@ -29,7 +31,7 @@ const sourceUrl = computed(() => gitHubSourceUrl(props.skill.source));
 const expanded = defineModel<boolean>("expanded", { required: true });
 const detailsId = useId();
 const badgePrefix = useId();
-const sharedNotePrefix = useId();
+const noteId = useSharedFolderNoteId();
 
 const targetCopies = computed(() =>
   props.enabledTargets.map((target) => {
@@ -48,7 +50,7 @@ const coverage = computed(() => {
   if (!active) return "Not active in any AI tool";
   const unchecked = retainedTargets.value.length;
   const total = props.enabledTargets.length + unchecked;
-  const count = `${active}/${total} ${total === 1 ? "AI tool" : "AI tools"}`;
+  const count = `${active}/${countLabel(total, "AI tool")}`;
   return unchecked ? `${count} (${unchecked} not checked)` : count;
 });
 const driftedCopies = computed(() =>
@@ -228,10 +230,7 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
                 role="switch"
                 :aria-label="`${target.name} — ${skill.name}`"
                 :aria-describedby="
-                  [
-                    isDrift(copy) && badgePrefix + target.id,
-                    target.sharedSkillsNote && sharedNotePrefix + target.id,
-                  ]
+                  [isDrift(copy) && badgePrefix + target.id, noteId(target)]
                     .filter(Boolean)
                     .join(' ') || undefined
                 "
@@ -240,10 +239,7 @@ function onSwitchChange(target: Target, active: boolean, event: Event) {
                 @change="onSwitchChange(target, !!copy, $event)"
               />
             </label>
-            <SharedFolderNotes
-              :targets="enabledTargets"
-              :id-prefix="sharedNotePrefix"
-            />
+            <SharedFolderNotes :targets="enabledTargets" :note-id="noteId" />
           </fieldset>
           <span
             v-for="target in retainedTargets"

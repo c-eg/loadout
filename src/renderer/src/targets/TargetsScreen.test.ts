@@ -79,7 +79,7 @@ async function disableAndDeleteUnchanged(
 }
 
 describe("Targets screen", () => {
-  it("shows each tool's logo beside its name in both Target groups", async () => {
+  it("shows each AI tool's logo beside its name in both Target groups", async () => {
     await sandbox.installAiTool("claude-code");
     await openTargetsScreen();
     await userEvent
@@ -274,7 +274,7 @@ describe("Targets screen", () => {
     expect(within(others).queryByRole("list")).toBeNull();
   });
 
-  it("keeps the user's disclosure choice while the list of detected tools refreshes", async () => {
+  it("keeps the user's disclosure choice while the list of detected AI tools refreshes", async () => {
     await sandbox.enableTargets("cursor");
     const engine = sandbox.launchEngine();
     const refresh = gate();
@@ -654,7 +654,7 @@ describe("Targets screen", () => {
     ).toEqual(pdfToolsFiles);
   });
 
-  it("returns focus to the Targets heading if the tool disappears before disable cleanup", async () => {
+  it("returns focus to the AI Tools heading if the AI tool disappears before disable cleanup", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     const user = userEvent.setup();
@@ -1038,7 +1038,7 @@ describe("Targets screen", () => {
     expectNoMoreActions(opencodeRow);
   });
 
-  it("flags undetected Paused Targets even with the other tools collapsed", async () => {
+  it("flags undetected Paused Targets even with the other AI tools collapsed", async () => {
     await sandbox.enableTargets("cursor");
     await openTargetsScreen(
       sandbox.launchEngineWithEnv({
