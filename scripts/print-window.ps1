@@ -3,7 +3,8 @@
 # Used by captureNativeWindow in scripts/capture-screenshots.mjs.
 param(
   [Parameter(Mandatory)] [Int64] $Handle,
-  [Parameter(Mandatory)] [string] $Path
+  [Parameter(Mandatory)] [string] $Path,
+  [switch] $MatchWindowDpi
 )
 $ErrorActionPreference = "Stop"
 
@@ -18,6 +19,7 @@ public static class LoadoutPrintWindow {
   struct Rect { public int Left, Top, Right, Bottom; }
 
   [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+  [DllImport("user32.dll")] static extern IntPtr GetWindowDpiAwarenessContext(IntPtr window);
   [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
 
@@ -27,8 +29,9 @@ public static class LoadoutPrintWindow {
   // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, so sizes are in physical pixels.
   static readonly IntPtr PhysicalPixels = new IntPtr(-4);
 
-  public static void Save(IntPtr window, string path) {
-    SetThreadDpiAwarenessContext(PhysicalPixels);
+  public static void Save(IntPtr window, string path, bool matchWindowDpi) {
+    // NSIS prints in logical pixels even on a scaled desktop.
+    SetThreadDpiAwarenessContext(matchWindowDpi ? GetWindowDpiAwarenessContext(window) : PhysicalPixels);
     Rect client;
     if (!GetClientRect(window, out client))
       throw new InvalidOperationException("The window no longer exists.");
@@ -45,4 +48,4 @@ public static class LoadoutPrintWindow {
 }
 '@
 
-[LoadoutPrintWindow]::Save([IntPtr]$Handle, $Path)
+[LoadoutPrintWindow]::Save([IntPtr]$Handle, $Path, $MatchWindowDpi.IsPresent)

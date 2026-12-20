@@ -64,11 +64,16 @@ function Wait-LoadoutExit {
 if ($Action -eq 'AssertClean') {
   Assert-Clean
   Wait-LoadoutExit
+  foreach ($path in @(
+    "$env:APPDATA\Loadout Desktop", "$env:APPDATA\loadout", "$env:APPDATA\Loadout Development",
+    "$env:LOCALAPPDATA\loadout-updater", (Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Loadout.lnk')
+  )) {
+    if (Test-Path -LiteralPath $path) { throw "Expected a disposable desktop. Found $path." }
+  }
   return
 }
 
 if ($Action -eq 'Install') {
-  Wait-LoadoutExit
   $arguments = @('/S', '/currentuser')
   # NSIS requires /D last and unquoted, including paths containing spaces.
   if ($Location -eq 'Custom') { $arguments += "/D=$customDirectory" }
@@ -94,7 +99,8 @@ if ($Action -eq 'Cleanup') {
 Wait-LoadoutExit
 if ($Action -in 'Remove', 'Cleanup') {
   # NSIS relaunches from Temp. Wait for descendants and check the actual result.
-  Start-Process -FilePath $uninstaller -ArgumentList '/currentuser', '/S' -Wait -WindowStyle Hidden
+  $removal = Start-Process -FilePath $uninstaller -ArgumentList '/currentuser', '/S', '--delete-app-data' -Wait -PassThru -WindowStyle Hidden
+  if ($removal.ExitCode -ne 0) { throw "Uninstall failed: $($removal.ExitCode)" }
   Assert-Clean
   return
 }

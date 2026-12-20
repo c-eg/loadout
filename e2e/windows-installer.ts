@@ -1,4 +1,4 @@
-import { access, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { expect, test as base } from "@playwright/test";
 import pkg from "../package.json" with { type: "json" };
@@ -7,7 +7,8 @@ import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
-import { filesIn } from "../src/core/testing/folder-files";
+import { renameWithTransientLockRetry } from "../src/core/storage/atomic-rename";
+import { filesIn, removePath } from "../src/core/testing/folder-files";
 import { slidesFiles } from "../src/core/testing/skill-fixtures";
 import { createElectronSandbox } from "./electron";
 import {
@@ -27,7 +28,8 @@ import {
 } from "./profiles";
 
 async function runPowerShell(
-  script: "windows-installation.ps1" | "start-loadout.ps1",
+  script:
+    "windows-installation.ps1" | "windows-wizard.ps1" | "start-loadout.ps1",
   args: string[],
   env?: NodeJS.ProcessEnv
 ) {
@@ -224,8 +226,18 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     await expectPreserved();
   }
 
+  const background = await launch(executable);
+  const trayWindow = await background.browserWindow(
+    await background.firstWindow()
+  );
+  await trayWindow.evaluate((win) => win.minimize());
+  await expect
+    .poll(() => trayWindow.evaluate((win) => win.isVisible()))
+    .toBe(false);
+  const exited = background.waitForEvent("close", { timeout: 60_000 });
   await test.step("Upgrade in the chosen folder", () =>
     installCurrent("Remembered"));
+  await exited;
   expect(await startup()).toEqual(disabled);
   await runPowerShell(
     "start-loadout.ps1",
@@ -248,4 +260,123 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     installCurrent("Default"));
   await installation("Remove");
   await expectPreserved();
+});
+
+const missing = (path: string) =>
+  expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
+
+test("the native Windows wizards protect the default profile, AI Tools and custom shortcuts", async ({
+  desktop,
+}, info) => {
+  const { sandbox, github } = desktop;
+  const { env, realSkills, oldProfile, original } = await seedEarlierProfile(
+    sandbox,
+    github
+  );
+  const installer = resolve(`dist/Loadout-${pkg.version}-Windows-x64.exe`);
+  const baseline = resolve("dist/baseline/Loadout-0.0.0-Windows-x64.exe");
+  const evidence = info.outputPath("wizard");
+  await mkdir(evidence, { recursive: true });
+  const wizard = (scenario: string, from?: string, older = false) =>
+    test.step(scenario, () =>
+      runPowerShell("windows-wizard.ps1", [
+        older ? baseline : installer,
+        older ? "0.0.0" : pkg.version,
+        evidence,
+        scenario,
+        ...(from ? [from] : []),
+      ])
+    );
+  const roaming = process.env.APPDATA!;
+  const profile = join(roaming, "Loadout Desktop");
+  const cache = join(process.env.LOCALAPPDATA!, "loadout-updater");
+  const folder = join(process.env.LOCALAPPDATA!, "Programs", "loadout");
+  const executablePath = join(folder, "Loadout.exe");
+  const launch = () =>
+    sandbox.launch({
+      executablePath,
+      defaultProfile: true,
+      env: { ...env, APPDATA: roaming },
+    });
+
+  await wizard("Install", undefined, true);
+  await wizard("Upgrade", "0.0.0");
+  await wizard("Replace", "0.2.0-rc.1");
+  await wizard("Replace");
+  await wizard("Reinstall");
+  await wizard("Conflict");
+  const instance = await launch();
+  const page = await expectFreshProfile(instance, profile);
+  await openSettings(page);
+  await setAppearance(page, "light");
+  await signInWithFixture(instance);
+  await wizard("Decline", pkg.version, true);
+  await wizard("Consent");
+  await expect(page.getByText(/Signed in as @octocat/)).toBeVisible();
+  await instance.close();
+  const { engine } = await seedClaudeSkill({
+    dataDir: profile,
+    homeDir: sandbox.homeDir,
+    env,
+    github,
+    repository: "acme/slides",
+    files: slidesFiles,
+  });
+  await engine.setUpdateSettings({
+    frequency: "manual",
+    autoApplyUpdates: false,
+  });
+  const copies = await filesIn(realSkills);
+  const login = await readFile(join(profile, "github.enc"));
+  await wizard("LockedCache");
+  await wizard("CheckConflict");
+  expect(await readFile(join(profile, "github.enc"))).toEqual(login);
+  await install(installer, pkg.version, "Default");
+  await wizard("Keep");
+  await missing(cache);
+  await install(installer, pkg.version, "Default");
+  const reopened = await launch();
+  const settings = await reopened.firstWindow();
+  await openSettings(settings);
+  await expect(settings.getByText(/Signed in as @octocat/)).toBeVisible();
+  expect(await settings.evaluate(() => window.loadout.getAppearance())).toBe(
+    "light"
+  );
+  await reopened.close();
+
+  await wizard("Timeout");
+  await wizard("Downgrade", pkg.version, true);
+  await wizard("Upgrade", "0.0.0");
+  await renameWithTransientLockRetry(
+    folder,
+    join(sandbox.root, "missing-install"),
+    { overwrite: "forbid" }
+  );
+  await mkdir(folder);
+  await writeFile(join(folder, "keep.txt"), "keep");
+  await wizard("BlockedRepair");
+  await wizard("Repair", pkg.version, true);
+  await removePath(folder);
+  expect(await filesIn(join(profile, "library", "slides"))).toEqual(
+    slidesFiles
+  );
+  await wizard("Delete");
+  await missing(profile);
+  await missing(cache);
+  expect(await filesIn(realSkills)).toEqual(copies);
+  expect(await filesIn(oldProfile)).toEqual(original);
+  await install(installer, pkg.version, "Default");
+  const fresh = await launch();
+  const targets = await expectFreshProfile(fresh, profile);
+  await setTargetEnabled(targets, "Claude Code", true);
+  await openLibrary(targets);
+  await expectEarlierCopyUnmanaged(targets);
+  await expect(
+    targets
+      .getByRole("region", { name: "Unmanaged Skills" })
+      .getByRole("listitem", { name: "slides in Claude Code" })
+  ).toBeVisible();
+  await fresh.close();
+  await wizard("Delete");
+  expect(await filesIn(realSkills)).toEqual(copies);
 });

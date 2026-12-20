@@ -24,8 +24,11 @@ export default {
     artifactName: "${productName}-${version}-Windows-${arch}.${ext}",
     oneClick: false,
     allowElevation: false,
-    // The custom directory page validates the exact folder the user chose.
-    include: "scripts/installer.nsh",
+    // Own both removal paths. The stock script can force termination and
+    // honours --delete-app-data even with deleteAppDataOnUninstall off.
+    script: "scripts/installer.nsi",
+    installerHeader: "out/setup/header.bmp",
+    installerSidebar: "out/setup/sidebar.bmp",
     perMachine: false,
     packElevateHelper: false,
     createStartMenuShortcut: true,
