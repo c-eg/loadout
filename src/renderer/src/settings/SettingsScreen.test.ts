@@ -92,6 +92,44 @@ it("keeps Windows switches focusable through a failed save and announces the ret
   await waitFor(() => expect(messages).toEqual(["Close to tray enabled."]));
 });
 
+it("explains how to stop sign-in launches if the profile cannot be written", async () => {
+  const engine = sandbox.launchEngine();
+  await engine.setWindowSettings({
+    startWithWindows: true,
+    minimiseToTray: false,
+    closeToTray: false,
+  });
+  renderLoadout({
+    ...engine,
+    platform: "win32",
+    async setWindowSettings() {
+      throw new Error("Folder conflict.");
+    },
+  });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const startup = await screen.findByRole("switch", {
+    name: "Start Loadout with Windows",
+  });
+  await user.click(startup);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    /Folder conflict.*Startup apps/
+  );
+  expect(startup).toBeChecked();
+});
+
+it.each(["darwin", "linux"] as const)(
+  "omits General on %s",
+  async (platform) => {
+    renderLoadout({ ...sandbox.launchEngine(), platform });
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { name: "Appearance" });
+    expect(screen.queryByRole("region", { name: "General" })).toBeNull();
+  }
+);
+
 async function openSettings() {
   const user = userEvent.setup();
   const copyGitHubCode = vi
@@ -110,7 +148,6 @@ async function openSettings() {
 
 it("offers System, Light and Dark in Settings and restores the last selection", async () => {
   const { user, click } = await openSettings();
-  expect(screen.queryByRole("region", { name: "General" })).toBeNull();
   const select = async (name: string) => {
     const option = await screen.findByRole("radio", { name });
     await waitFor(() => expect(option).toBeEnabled());

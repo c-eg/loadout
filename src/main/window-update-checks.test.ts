@@ -102,6 +102,102 @@ it("delivers one manual result in the background when the window hides during a 
   window.emit("closed");
 });
 
+it("stops tray results and wake checks as soon as exit starts", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const branch = delayBranchResponse(sandbox);
+  const { window, send } = testWindow();
+  const alerts: string[] = [];
+  const checks = registerWindowUpdateChecks(window, sandbox.launchEngine(), {
+    background: () => true,
+    notify: (body) => alerts.push(body),
+  });
+  const pending = checks.checkFromTray();
+  await branch.started;
+  checks.stop();
+  powerMonitor.emit("resume");
+  branch.release();
+  await pending;
+  await checks.checkFromTray();
+  expect(alerts).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+  window.emit("closed");
+});
+
+it("describes an empty Library in a tray result", async () => {
+  const { window } = testWindow();
+  const alerts: string[] = [];
+  const checks = registerWindowUpdateChecks(window, sandbox.launchEngine(), {
+    background: () => true,
+    notify: (body) => alerts.push(body),
+  });
+  await checks.checkFromTray();
+  expect(alerts).toEqual(["No Skills to check."]);
+  window.emit("closed");
+});
+
+it("always answers manual requests but skips a scheduled alert for a revision already announced", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  sandbox.github.publish("acme/tools", { files: revisedPdfToolsFiles });
+  let now = Date.now();
+  const { window, send } = testWindow();
+  const alerts: string[] = [];
+  const checks = registerWindowUpdateChecks(
+    window,
+    sandbox.launchEngine(undefined, () => now),
+    {
+      background: () => true,
+      notify: (body) => alerts.push(body),
+    }
+  );
+  await checks.checkFromTray();
+  now += 60_000;
+  await checks.checkFromTray();
+  window.emit("closed");
+  const reopened = testWindow();
+  registerWindowUpdateChecks(
+    reopened.window,
+    sandbox.launchEngine(undefined, () => now),
+    {
+      background: () => true,
+      notify: (body) => alerts.push(body),
+    }
+  );
+  now += 86_400_000;
+  powerMonitor.emit("resume");
+  await vi.waitFor(() => expect(reopened.send).toHaveBeenCalledOnce());
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(alerts).toEqual(["1 update available.", "1 update available."]);
+  reopened.window.emit("closed");
+});
+
+it("keeps the first native reminder after a manual check in the Library", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  sandbox.github.publish("acme/tools", { files: revisedPdfToolsFiles });
+  let now = Date.now();
+  const { window, send } = testWindow();
+  const alerts: string[] = [];
+  let hidden = false;
+  const checks = registerWindowUpdateChecks(
+    window,
+    sandbox.launchEngine(undefined, () => now),
+    {
+      background: () => hidden,
+      notify: (body) => alerts.push(body),
+    }
+  );
+  expect(await checks.checkForUpdates()).toMatchObject({
+    kind: "completed",
+    available: 1,
+  });
+  expect(alerts).toEqual([]);
+  hidden = true;
+  now += 86_400_000;
+  powerMonitor.emit("resume");
+  await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+  expect(alerts).toEqual(["1 update available."]);
+  window.emit("closed");
+});
+
 it("limits a native all-clear to Skills the manual check covered", async () => {
   await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
   const originalRequest = sandbox.account.request;

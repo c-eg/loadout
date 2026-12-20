@@ -10,8 +10,9 @@ import { gate } from "../core/testing/gate";
 import {
   pdfToolsFiles,
   revisedPdfToolsFiles,
+  slidesFiles,
 } from "../core/testing/skill-fixtures";
-import { registerWindowsTray } from "./windows-tray";
+import { readWindowSettings, registerWindowsTray } from "./windows-tray";
 
 const sandbox = useCoreSandbox();
 const icons = new Set<TestTray>();
@@ -38,6 +39,19 @@ class TestTray extends EventEmitter {
 vi.mock("electron", () => ({
   app: Object.assign(new EventEmitter(), {
     isPackaged: true,
+    getLoginItemSettings: vi.fn<
+      () => Pick<Electron.LoginItemSettings, "launchItems">
+    >(() => ({
+      launchItems: [
+        {
+          name: "Loadout",
+          scope: "user",
+          enabled: true,
+          path: process.execPath,
+          args: [],
+        },
+      ],
+    })),
     setLoginItemSettings: vi.fn<typeof app.setLoginItemSettings>(),
     quit: vi.fn<typeof app.quit>(),
   }),
@@ -87,7 +101,7 @@ function desktop() {
     const tray = registerWindowsTray(
       window as unknown as BrowserWindow,
       engine,
-      await engine.getWindowSettings(),
+      await readWindowSettings(engine, signIn),
       "icon.png",
       check
     );
@@ -120,6 +134,66 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
     expect(state()).toBe("focused");
     window.close();
     expect(state()).toBe(closeToTray ? "hidden" : "closed");
+  }
+);
+
+it("requires a new opt-in after uninstall removes the login item", async () => {
+  const { engine, launch } = desktop();
+  const saved = {
+    startWithWindows: true,
+    minimiseToTray: false,
+    closeToTray: false,
+  };
+  await engine.setWindowSettings(saved);
+  vi.mocked(app.getLoginItemSettings, { partial: true }).mockReturnValue({
+    launchItems: [],
+  });
+  const tray = await launch();
+  expect(icons.size).toBe(0);
+  expect(await tray.getWindowSettings()).toEqual({
+    ...saved,
+    startWithWindows: false,
+  });
+  expect(app.setLoginItemSettings).not.toHaveBeenCalled();
+  await tray.setWindowSettings(saved);
+  expect(icons.size).toBe(1);
+  expect(app.setLoginItemSettings).toHaveBeenCalledWith(
+    expect.objectContaining({ openAtLogin: true })
+  );
+});
+
+it.each(["disabled", "unreadable"])(
+  "leaves a %s login item alone on launch",
+  async (status) => {
+    const { engine, launch } = desktop();
+    const saved = {
+      startWithWindows: true,
+      minimiseToTray: true,
+      closeToTray: false,
+    };
+    await engine.setWindowSettings(saved);
+    const getLogin = vi.mocked(app.getLoginItemSettings, { partial: true });
+    if (status === "disabled")
+      getLogin.mockReturnValue({
+        launchItems: [
+          {
+            name: "Loadout",
+            scope: "user",
+            enabled: false,
+            path: process.execPath,
+            args: [],
+          },
+        ],
+      });
+    else
+      getLogin.mockImplementation(() => {
+        throw new Error("Access denied");
+      });
+    const tray = await launch();
+    expect(await tray.getWindowSettings()).toEqual(saved);
+    await tray.setWindowSettings({ ...saved, minimiseToTray: false });
+    expect(icons.size).toBe(1);
+    expect(app.setLoginItemSettings).not.toHaveBeenCalled();
   }
 );
 
@@ -166,6 +240,10 @@ it("Exit waits for an automatic update, bypasses Close to tray and keeps startup
   await sandbox.enableTargets("cursor");
   await sandbox.installSkill("acme/tools", pdfToolsFiles, ["cursor"]);
   sandbox.github.publish("acme/tools", { files: revisedPdfToolsFiles });
+  await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
+  sandbox.github.publish("acme/slides", {
+    files: { ...slidesFiles, guide: "more" },
+  });
   const started = gate();
   const download = gate();
   const { request } = sandbox.account;
@@ -208,7 +286,12 @@ it("Exit waits for an automatic update, bypasses Close to tray and keeps startup
       description: "Updated instructions.",
       activeTargets: [{ copy: "synced" }],
     },
+    { name: "slides" },
   ]);
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "completed",
+    applied: 1,
+  });
 });
 
 it("falls back to the taskbar for the session after tray setup fails", async () => {

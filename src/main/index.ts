@@ -37,7 +37,11 @@ import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
 import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
 import { windowIconFileName } from "./window-icon";
-import { registerWindowsTray, signInSwitch } from "./windows-tray";
+import {
+  readWindowSettings,
+  registerWindowsTray,
+  signInSwitch,
+} from "./windows-tray";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
 // Select the profile before Electron starts its session. The old source
@@ -134,7 +138,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     platform === "win32" && app.commandLine.hasSwitch(signInSwitch);
   const settings =
     windows || signIn
-      ? await engine.getWindowSettings().catch(() => undefined)
+      ? await readWindowSettings(engine, signIn).catch(() => undefined)
       : undefined;
   // A Run entry can outlive the profile. Require consent before wiring up
   // the launch check, unless another launch has explicitly requested the UI.
@@ -205,6 +209,8 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     return status.userCode;
   }
 
+  // Timed-out Windows toasts can still be activated in Notification Center.
+  const notifications = new Set<Notification>();
   const checks = registerWindowUpdateChecks(
     window,
     engine,
@@ -218,8 +224,15 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
               body,
               icon: windowIcon,
             });
+            notifications.add(notification);
+            if (notifications.size > 20)
+              notifications.delete(notifications.values().next().value!);
+            notification.once("failed", () =>
+              notifications.delete(notification)
+            );
             notification.once("click", () => {
-              if (contents.isDestroyed()) return;
+              notifications.delete(notification);
+              if (contents.isDestroyed() || tray?.exiting) return;
               restoreWindow?.();
               contents.send(openLibrary, destination);
             });
@@ -228,6 +241,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
         }
       : undefined
   );
+  if (windows) app.once("before-quit", checks.stop);
   const tray = windows
     ? registerWindowsTray(
         window,
@@ -253,6 +267,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     ...engine,
     previewSource: previewSourceForRenderer(engine),
     checkForUpdates: checks.checkForUpdates,
+    getWindowSettings: tray?.getWindowSettings ?? engine.getWindowSettings,
     setWindowSettings: tray?.setWindowSettings ?? engine.setWindowSettings,
     async copyGitHubCode() {
       clipboard.writeText(await pendingCode());
@@ -264,6 +279,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
   });
 
   window.once("closed", () => {
+    notifications.clear();
     void engine.cancelGitHubSignIn();
   });
   void window.loadURL(rendererUrl);

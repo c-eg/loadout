@@ -389,6 +389,7 @@ export function createCoreEngine({
     createSourceAdapter,
     saveCheckData
   );
+  let quitting = false;
   const libraryUpdates = createLibraryUpdates(
     allowance,
     libraryManifest,
@@ -399,7 +400,8 @@ export function createCoreEngine({
       },
     },
     updateSettings.getUpdateSettings,
-    now
+    now,
+    () => quitting
   );
 
   function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
@@ -607,7 +609,6 @@ export function createCoreEngine({
   }
 
   const applying = new Set<Promise<number>>();
-  let quitting = false;
 
   async function applyUpdates(
     requests: SkillUpdateRequest[],
@@ -692,7 +693,7 @@ export function createCoreEngine({
 
   return {
     ...gitHub,
-    recordScheduledCheck: openScheduledAlertsFile(
+    recordCheckAlerts: openScheduledAlertsFile(
       join(dataDir, "scheduled-alerts.json"),
       saveCheckData
     ),

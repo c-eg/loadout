@@ -98,7 +98,8 @@ export async function createLibraryUpdates(
   manifest: LibraryManifestFile,
   history: UpdateHistoryFile,
   getSettings: () => Promise<UpdateSettings>,
-  now: () => number
+  now: () => number,
+  isQuitting: () => boolean
 ) {
   const saved = await history.read();
   let lastCheck = saved.lastCheck;
@@ -234,6 +235,7 @@ export async function createLibraryUpdates(
         });
       }
       for (const skill of outstanding) {
+        if (isQuitting()) return;
         try {
           await lookup(skill);
         } catch (error) {
@@ -244,6 +246,7 @@ export async function createLibraryUpdates(
       // discard a window's work. Revalidate pending revisions across retries.
       if (autoApplyUpdates) {
         for (const skill of skills) {
+          if (isQuitting()) return;
           const { name, source } = skill;
           const pending = progress.get(name);
           if (
@@ -271,6 +274,7 @@ export async function createLibraryUpdates(
           }
         }
       }
+      if (isQuitting()) return;
       // A finished run may still have queued downloads if Auto-apply was
       // switched off. Those revisions now need review. Interrupted runs
       // retain pending entries for automatic revalidation on retry.
@@ -319,26 +323,30 @@ export async function createLibraryUpdates(
       }
       throw error;
     } finally {
-      const at = now();
-      if (completed) {
-        await allowance.checkSucceeded();
-        lastCheck = {
-          at,
-          outcome: "completed",
-          cooldownUntil: at + checkCooldownMs,
-        };
-      } else {
-        // A manual failure leaves an existing schedule intact. Without a
-        // previous check, start the normal interval instead of retrying on focus.
-        const schedule = due
-          ? { at, outcome: "retry" as const }
-          : (lastCheck ?? { at, outcome: "completed" as const });
-        lastCheck = {
-          ...schedule,
-          interruption,
-        };
+      // Exit leaves the previous schedule intact. Already placed Skills are
+      // in the manifest, so a due check can finish the rest on relaunch.
+      if (!isQuitting()) {
+        const at = now();
+        if (completed) {
+          await allowance.checkSucceeded();
+          lastCheck = {
+            at,
+            outcome: "completed",
+            cooldownUntil: at + checkCooldownMs,
+          };
+        } else {
+          // A manual failure leaves an existing schedule intact. Without a
+          // previous check, start the normal interval instead of retrying on focus.
+          const schedule = due
+            ? { at, outcome: "retry" as const }
+            : (lastCheck ?? { at, outcome: "completed" as const });
+          lastCheck = {
+            ...schedule,
+            interruption,
+          };
+        }
+        await history.save(lastCheck, checked);
       }
-      await history.save(lastCheck, checked);
     }
   }
 

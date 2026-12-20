@@ -7,6 +7,7 @@ dialog.showErrorBox = (title, message) => {
 dialog.showMessageBoxSync = () => {
   throw new Error("Unexpected confirmation during tray exit");
 };
+app.getLoginItemSettings = () => ({ launchItems: [] });
 app.setLoginItemSettings = () => {};
 app.on("browser-window-created", (_event, window) => {
   window.webContents.setBackgroundThrottling(false);

@@ -48,7 +48,15 @@ async function toggle(key: keyof WindowSettings, event: Event) {
     state.value = { kind: "ready", settings: next };
     announce(`${labels[key]} ${next[key] ? "enabled" : "disabled"}.`);
   } catch (error) {
-    state.value = { kind: "save-failed", settings, error: messageOf(error) };
+    const help =
+      key === "startWithWindows" && settings.startWithWindows
+        ? " You can disable Loadout in Windows Settings under Startup apps."
+        : "";
+    state.value = {
+      kind: "save-failed",
+      settings,
+      error: messageOf(error) + help,
+    };
   }
 }
 </script>

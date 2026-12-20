@@ -32,13 +32,15 @@ export function registerWindowUpdateChecks(
     | "checkForUpdatesIfDue"
     | "checkForUpdates"
     | "getUpdateCheckState"
-    | "recordScheduledCheck"
+    | "recordCheckAlerts"
   >,
   windows?: WindowsFeedback
 ) {
   const contents = window.webContents;
+  let stopped = false;
+  const finished = () => stopped || contents.isDestroyed();
   function send(event: CheckEvent) {
-    if (!contents.isDestroyed()) contents.send(checkFinished, event);
+    if (!finished()) contents.send(checkFinished, event);
   }
 
   async function notifyManual(result: CheckOutcome) {
@@ -48,10 +50,14 @@ export function registerWindowUpdateChecks(
         ? await engine.getUpdateCheckState().catch(() => undefined)
         : undefined;
     const progress = result.kind === "completed" ? result : state?.interruption;
+    if (finished()) return;
     const messages = [];
     if (result.kind === "error")
       messages.push("Couldn't finish checking for updates.");
-    if (result.kind === "skipped") messages.push("No check ran.");
+    if (result.kind === "skipped")
+      messages.push(
+        state?.kind === "idle" ? "No Skills to check." : "No check ran."
+      );
     if (progress) {
       const total =
         "total" in progress ? progress.total : progress.skills.length;
@@ -69,6 +75,12 @@ export function registerWindowUpdateChecks(
       messages.push(
         `Checked ${checked} ${checked === 1 ? "Skill" : "Skills"}. No updates found.`
       );
+    }
+    // Only native alerts suppress later native reminders. Manual requests
+    // always get their own result and never change the scheduled streak.
+    if (result.kind !== "skipped" && progress?.available) {
+      await engine.recordCheckAlerts("manual", progress.skills);
+      if (finished()) return;
     }
     const failed = progress?.skills.filter((skill) => skill.unavailableReason);
     windows.notify(
@@ -92,19 +104,20 @@ export function registerWindowUpdateChecks(
   let active: Manual | { kind: "scheduled" } | undefined;
 
   async function checkIfDue() {
-    if (active) return;
+    if (active || finished()) return;
     const schedule = { kind: "scheduled" } as const;
     active = schedule;
     const result = await outcome(engine.checkForUpdatesIfDue);
+    if (finished()) return;
     if (active !== schedule) {
       // A joined failure is manual. A successful due check still breaks
       // the streak even though the manual caller owns its feedback.
       if (windows && result.kind === "completed" && result.checked)
-        await engine.recordScheduledCheck(false, []);
+        await engine.recordCheckAlerts("success", []);
       return;
     }
     active = undefined;
-    if (contents.isDestroyed() || result.kind === "skipped") return;
+    if (result.kind === "skipped") return;
     if (!windows) return send(result);
     const background = windows.background();
     const progress =
@@ -112,11 +125,12 @@ export function registerWindowUpdateChecks(
         ? result
         : (await engine.getUpdateCheckState().catch(() => undefined))
             ?.interruption;
-    const { thirdFailure, newlyAvailable } = await engine.recordScheduledCheck(
-      result.kind === "error" || result.checked === 0,
+    if (finished()) return;
+    const { thirdFailure, newlyAvailable } = await engine.recordCheckAlerts(
+      result.kind === "error" || result.checked === 0 ? "failure" : "success",
       background ? (progress?.skills ?? []) : []
     );
-    if (contents.isDestroyed()) return;
+    if (finished()) return;
     if (!background) return send(result);
 
     if (thirdFailure) {
@@ -144,15 +158,19 @@ export function registerWindowUpdateChecks(
   window.on("focus", checkIfDue);
   powerMonitor.on("resume", checkIfDue);
   const timer = setInterval(checkIfDue, 60_000);
-  window.once("closed", () => {
+  function stop() {
+    stopped = true;
     clearInterval(timer);
     powerMonitor.off("resume", checkIfDue);
-  });
+    window.off("focus", checkIfDue);
+    contents.off("did-finish-load", checkIfDue);
+  }
+  window.once("closed", stop);
 
   async function runManual() {
     try {
       const result = await outcome(engine.checkForUpdates);
-      if (contents.isDestroyed()) return { kind: "background" } as const;
+      if (finished()) return { kind: "background" } as const;
       if (windows?.background()) {
         await notifyManual(result);
         if (active?.kind === "manual" && active.owner === "tray")
@@ -169,6 +187,7 @@ export function registerWindowUpdateChecks(
   }
 
   function request(owner: Owner) {
+    if (finished()) return Promise.resolve({ kind: "background" } as const);
     if (active?.kind !== "manual")
       active = { kind: "manual", owner, result: runManual() };
     else if (owner === "library") active.owner = owner;
@@ -176,6 +195,7 @@ export function registerWindowUpdateChecks(
   }
 
   return {
+    stop,
     checkForUpdates: () => request("library"),
     async checkFromTray() {
       await request("tray").catch(() => {

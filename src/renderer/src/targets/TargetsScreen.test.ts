@@ -71,6 +71,29 @@ async function disableAndDeleteUnchanged(
 }
 
 describe("Targets screen", () => {
+  it("waits for the disable decision before following a Windows notification", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, ["claude-code"]);
+    const user = userEvent.setup();
+    const { activateNotification } = await openTargetsScreen();
+    await user.click(
+      await screen.findByRole("switch", { name: "Enable Claude Code" })
+    );
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Disable Claude Code?",
+    });
+    activateNotification({ kind: "all" });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(dialog).toBeVisible();
+    expect(
+      within(dialog).getByRole("radio", { name: "Keep all files" })
+    ).toHaveFocus();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() =>
+      expect(screen.getByRole("heading", { name: "Library" })).toHaveFocus()
+    );
+  });
+
   it("opens the selected Skills Folder even when the Target is off and empty", async () => {
     await sandbox.enableTargets("claude-code");
     const claude = sandbox.skillsFolderOf("claude-code");

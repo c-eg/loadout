@@ -4,6 +4,26 @@ import type { CoreEngine, WindowSettings } from "../core";
 
 export const signInSwitch = "loadout-sign-in";
 
+export async function readWindowSettings(engine: CoreEngine, signIn: boolean) {
+  const saved = await engine.getWindowSettings();
+  if (app.isPackaged && !signIn && saved.startWithWindows) {
+    // Uninstall removes the login item but keeps the profile. Require a new
+    // opt-in if it's gone. An entry disabled in Task Manager still exists.
+    try {
+      const { launchItems } = app.getLoginItemSettings();
+      if (
+        !launchItems.some(
+          ({ name, scope }) => name === "Loadout" && scope === "user"
+        )
+      )
+        return { ...saved, startWithWindows: false };
+    } catch {
+      // An unavailable registry is not evidence of removal.
+    }
+  }
+  return saved;
+}
+
 export function registerWindowsTray(
   window: BrowserWindow,
   engine: CoreEngine,
@@ -85,8 +105,10 @@ export function registerWindowsTray(
       if (!signIn) window.show();
       else if (!tray) window.minimize();
     },
+    getWindowSettings: async () =>
+      settings ?? readWindowSettings(engine, false),
     async setWindowSettings(next: WindowSettings) {
-      const previous = settings ?? (await engine.getWindowSettings());
+      const previous = settings ?? (await readWindowSettings(engine, false));
       await engine.setWindowSettings(next);
       if (previous.startWithWindows !== next.startWithWindows) {
         try {

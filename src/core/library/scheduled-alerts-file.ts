@@ -5,7 +5,7 @@ import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 export function openScheduledAlertsFile(
   path: string,
   save: (write: () => Promise<void>) => Promise<void>
-): CoreEngine["recordScheduledCheck"] {
+): CoreEngine["recordCheckAlerts"] {
   const announced = new Set<string>();
   let failures = 0;
   let loaded: Promise<void> | undefined;
@@ -21,10 +21,11 @@ export function openScheduledAlertsFile(
         if (typeof key === "string") announced.add(key);
   }
 
-  return async (failed, pending) => {
+  return async (outcome, pending) => {
     await (loaded ??= load().catch(() => {}));
     const previous = failures;
-    failures = failed ? Math.min(3, failures + 1) : 0;
+    if (outcome === "failure") failures = Math.min(3, failures + 1);
+    if (outcome === "success") failures = 0;
     const before = announced.size;
     for (const { name, source, availableCommitSha } of pending) {
       if (availableCommitSha)
@@ -45,6 +46,6 @@ export function openScheduledAlertsFile(
         writeJsonFileAtomically(path, { failures, announced: [...announced] })
       ).catch(() => {});
     }
-    return { thirdFailure: previous === 2 && failed, newlyAvailable };
+    return { thirdFailure: previous === 2 && failures === 3, newlyAvailable };
   };
 }

@@ -54,7 +54,7 @@ export function previewSourceForRenderer(engine: CoreEngine) {
 
 export interface LoadoutOperations extends Omit<
   CoreEngine,
-  | "recordScheduledCheck"
+  | "recordCheckAlerts"
   | "checkForUpdates"
   | "prepareToQuit"
   | "checkSkillForUpdate"

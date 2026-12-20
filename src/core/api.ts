@@ -275,8 +275,8 @@ export interface GitHubAccount {
 }
 
 export interface CoreEngine extends GitHubAccount {
-  recordScheduledCheck(
-    failed: boolean,
+  recordCheckAlerts(
+    outcome: "manual" | "success" | "failure",
     pending: CompletedUpdateCheck["skills"]
   ): Promise<{ thirdFailure: boolean; newlyAvailable: number }>;
   prepareToQuit(): Promise<void>;

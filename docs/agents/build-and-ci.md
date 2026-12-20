@@ -128,7 +128,7 @@ The test redirects the home and profile root. A Modified copy from the earlier s
 
 #### Windows tray and sign-in checks
 
-Use the installed app on a disposable standard-user desktop with a temporary Library. The installer test checks the login item and its arguments. These steps cover Windows sign-in, Explorer and notification delivery.
+Use the installed app on a disposable standard-user desktop with a temporary Library. The installer test checks the login command, including the custom profile, preserves a Task Manager disablement across an upgrade and folder move, and verifies uninstall removes the entry. Reinstall leaves startup off until the user opts in again. Exit Loadout from the tray before upgrading or removing it. These steps cover Windows sign-in, Explorer and notification delivery.
 
 1. After a fresh install, confirm Loadout is absent from Startup apps and all three General switches are off. Enable only **Start Loadout with Windows**. Sign out and back in. Expect one tray icon and no window or taskbar button.
 2. Double-click the icon. Minimise to the taskbar, then close and confirm the icon disappears. Open Loadout from Start. Enable both tray actions and check that minimise and close each remove the taskbar button. Restore the same screen by launching from Start and by double-clicking the icon.
