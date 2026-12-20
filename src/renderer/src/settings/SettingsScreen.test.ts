@@ -538,6 +538,9 @@ describe("GitHub in Settings", () => {
     expect(await screen.findByText(/Signed in as @octocat/)).toBeVisible();
     vi.setSystemTime(Date.now() + 28800000);
     await fireEvent.focus(window);
+    expect(await screen.findByText(/Signed in as @octocat/)).toBeVisible();
+    vi.setSystemTime(Date.now() + 15897600000);
+    await fireEvent.focus(window);
     expect(await screen.findByRole("alert")).toHaveTextContent(/Sign in again/);
     expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
   });
