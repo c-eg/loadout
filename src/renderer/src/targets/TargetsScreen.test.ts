@@ -1,5 +1,13 @@
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
+import antigravityLogo from "@lobehub/icons-static-svg/icons/antigravity-color.svg";
+import claudeLogo from "@lobehub/icons-static-svg/icons/claude-color.svg";
+import cursorLogo from "@lobehub/icons-static-svg/icons/cursor.svg";
+import devinLogo from "@lobehub/icons-static-svg/icons/devin-color.svg";
+import geminiLogo from "@lobehub/icons-static-svg/icons/gemini-color.svg";
+import copilotLogo from "@lobehub/icons-static-svg/icons/githubcopilot.svg";
+import openaiLogo from "@lobehub/icons-static-svg/icons/openai.svg";
+import opencodeLogo from "@lobehub/icons-static-svg/icons/opencode.svg";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
@@ -71,6 +79,32 @@ async function disableAndDeleteUnchanged(
 }
 
 describe("Targets screen", () => {
+  it("shows each tool's logo beside its name in both Target groups", async () => {
+    await sandbox.installAiTool("claude-code");
+    await openTargetsScreen();
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: /^Other supported AI tools/ }));
+
+    for (const [name, logo] of Object.entries({
+      "Claude Code": claudeLogo,
+      "OpenAI Codex": openaiLogo,
+      Cursor: cursorLogo,
+      "GitHub Copilot": copilotLogo,
+      "Gemini CLI": geminiLogo,
+      "Google Antigravity": antigravityLogo,
+      "Devin / Windsurf": devinLogo,
+      OpenCode: opencodeLogo,
+    })) {
+      const row = screen.getByRole("listitem", { name });
+      const label = within(row).getByText(name);
+      expect(label).toBeVisible();
+      const icon = within(label).getByAltText("");
+      expect(icon).toBeVisible();
+      expect(icon).toHaveAttribute("src", logo);
+    }
+  });
+
   it("waits for the disable decision before following a Windows notification", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/tools", pdfToolsFiles, ["claude-code"]);

@@ -2,6 +2,7 @@
 import { computed, ref, useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import OutlineIcon from "../icons/OutlineIcon.vue";
+import TargetIcon from "../icons/TargetIcon.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import TargetActionsMenu from "./TargetActionsMenu.vue";
 import TargetPath from "./TargetPath.vue";
@@ -80,7 +81,10 @@ const expanded = computed(
         :aria-label="target.name"
       >
         <div class="target-details">
-          <span class="target-name">{{ target.name }}</span>
+          <span class="target-name">
+            <TargetIcon :id="target.id" />
+            {{ target.name }}
+          </span>
           <TargetPath
             :path="target.skillsFolder"
             :target-name="target.name"
