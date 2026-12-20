@@ -14,7 +14,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
-    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library showing search and filters, an update for code-review, and pr-writer enabled for Claude Code and OpenAI Codex but disabled for Cursor" />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library with Skills grouped by repository. In the expanded acme/dev-tools group, code-review has an update and pr-writer is enabled for Claude Code and OpenAI Codex but disabled for Cursor." />
   </picture>
 </p>
 
