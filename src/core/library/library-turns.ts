@@ -52,7 +52,8 @@ export interface LibraryTurns {
   readonly libraryFolder: string;
   // Reads the manifest without waiting for a turn.
   readManifest(): Promise<LibraryManifest>;
-  // Catches enabled Targets up before looking at them.
+  // Catches enabled Targets up before looking at them. The working folders of
+  // an earlier change are gone by then, so they never look like Skills.
   look<T>(
     work: (snapshot: TargetSnapshot, enabledTargets: Target[]) => Promise<T>
   ): Promise<T>;

@@ -36,7 +36,9 @@ describe("finding Unmanaged Skills", () => {
       "SKILL.md": "my notes Skill",
     });
 
-    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([
+    expect(
+      (await sandbox.launchEngine().getLibraryOverview()).unmanagedSkills
+    ).toEqual([
       { name: "notes", folder: claudeNotes, target: claudeCode },
       { name: "notes", folder: cursorNotes, target: cursor },
       { name: "review", folder: cursorReview, target: cursor },
@@ -66,9 +68,9 @@ describe("finding Unmanaged Skills", () => {
       "a loose file"
     );
 
-    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([
-      { name: "notes", folder: notes, target: claudeCode },
-    ]);
+    expect(
+      (await sandbox.launchEngine().getLibraryOverview()).unmanagedSkills
+    ).toEqual([{ name: "notes", folder: notes, target: claudeCode }]);
   });
 
   it("only looks inside enabled Targets", async () => {
@@ -78,7 +80,9 @@ describe("finding Unmanaged Skills", () => {
       "SKILL.md": "my notes Skill",
     });
 
-    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([]);
+    expect(
+      (await sandbox.launchEngine().getLibraryOverview()).unmanagedSkills
+    ).toEqual([]);
   });
 
   it("shows a copy left in a Target that was disabled during Remove from Library as Unmanaged once that Target is enabled again", async () => {
@@ -93,7 +97,7 @@ describe("finding Unmanaged Skills", () => {
 
     await engine.setTargetEnabled("cursor", true);
 
-    expect(await engine.listUnmanagedSkills()).toEqual([
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
       {
         name: "pdf-tools",
         folder: join(sandbox.skillsFolderOf("cursor"), "pdf-tools"),
@@ -139,7 +143,7 @@ describe("acting on an Unmanaged Skill", () => {
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
     ).toEqual(["pdf-tools", "review"]);
-    expect(await engine.listUnmanagedSkills()).toMatchObject([
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toMatchObject([
       { name: "review" },
     ]);
   });
@@ -153,7 +157,7 @@ describe("acting on an Unmanaged Skill", () => {
     const link = join(sandbox.skillsFolderOf("claude-code"), "notes");
     await linkFolder(linkedFolder, link);
     const engine = sandbox.launchEngine();
-    expect(await engine.listUnmanagedSkills()).toEqual([
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
       { name: "notes", folder: link, target: claudeCode },
     ]);
 
@@ -333,7 +337,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     expect(
       await filesIn(join(sandbox.skillsFolderOf("cursor"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
-    expect(await engine.listUnmanagedSkills()).toEqual([]);
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   });
 
   it("puts the Unmanaged Skill back when the install fails after overwriting it", async () => {
@@ -400,7 +404,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       },
     });
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
-    expect(await engine.listUnmanagedSkills()).toEqual([]);
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   });
 });
 

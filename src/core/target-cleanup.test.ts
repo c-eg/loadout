@@ -198,7 +198,7 @@ describe("removing all Managed Skills from a Target", () => {
       },
       { name: "slides", activeTargets: [] },
     ]);
-    expect(await engine.listUnmanagedSkills()).toEqual([]);
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   });
 
   it("treats a copy replaced by a folder link as Modified, leaving the link and its files alone", async () => {
@@ -589,7 +589,7 @@ describe("disabling a Target and keeping its files", () => {
         activeTargets: [{ ...claudeCode, copy: "not-checked" }],
       },
     ]);
-    expect(await engine.listUnmanagedSkills()).toEqual([]);
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
     expect(
       await engine.findPlacementConflicts(["notes"], ["claude-code"])
     ).toEqual([]);

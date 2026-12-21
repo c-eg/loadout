@@ -593,14 +593,6 @@ export function createCoreEngine({
       });
     },
 
-    async checkSkillForUpdate(skillName) {
-      const { source } = await requireLibrarySkill(skillName);
-      const update = await allowance.runSourceOperation("manual", (adapter) =>
-        adapter.createUpdateCheck()(source)
-      );
-      return !!update;
-    },
-
     async getUpdateCheckState() {
       return (await libraryUpdates).getCheckState();
     },
@@ -776,14 +768,6 @@ export function createCoreEngine({
         }
         return conflicts;
       });
-    },
-
-    listUnmanagedSkills() {
-      // Wait for changes such as a catch-up, so their working folders are
-      // never listed as Unmanaged Skills.
-      return turns.look(({ manifest }, enabledTargets) =>
-        scanUnmanagedSkills(enabledTargets, manifest)
-      );
     },
 
     async openUnmanagedSkillFolder(reference) {

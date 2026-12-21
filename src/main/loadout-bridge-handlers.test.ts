@@ -71,9 +71,9 @@ function echoingEngine() {
         })),
       ])
     ),
-    checkSkillForUpdate: vi.fn<() => Promise<boolean>>(async () => true),
+    checkForUpdatesIfDue: vi.fn<() => Promise<boolean>>(async () => true),
   } as unknown as LoadoutOperations & {
-    checkSkillForUpdate(): Promise<boolean>;
+    checkForUpdatesIfDue(): Promise<boolean>;
   };
 }
 
@@ -343,7 +343,6 @@ describe("Loadout bridge over IPC", () => {
     expect(channels.toSorted()).toEqual(
       Object.values(loadoutBridgeChannels).toSorted()
     );
-    expect(rendererBridge()).not.toHaveProperty("checkSkillForUpdate");
     expect(rendererBridge()).not.toHaveProperty("checkForUpdatesIfDue");
   });
 

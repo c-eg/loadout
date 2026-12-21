@@ -264,7 +264,7 @@ describe("keeping a local copy", () => {
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
     });
-    expect(await engine.listUnmanagedSkills()).toEqual([
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
       { name: "pdf-tools", folder: edited, target: cursor },
     ]);
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
@@ -334,7 +334,9 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       copyWasMissing: true,
     });
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
-    expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([]);
+    expect(
+      (await sandbox.launchEngine().getLibraryOverview()).unmanagedSkills
+    ).toEqual([]);
   });
 });
 
@@ -359,7 +361,7 @@ describe("removing a Skill whose copies drifted from the Library", () => {
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
     });
-    expect(await engine.listUnmanagedSkills()).toEqual([
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
       { name: "pdf-tools", folder: edited, target: cursor },
     ]);
   });

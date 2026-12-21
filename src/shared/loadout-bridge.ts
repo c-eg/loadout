@@ -67,7 +67,6 @@ export interface LoadoutOperations extends Omit<
   | "recordCheckAlerts"
   | "checkForUpdates"
   | "prepareToQuit"
-  | "checkSkillForUpdate"
   | "checkForUpdatesIfDue"
   | "previewSource"
 > {
@@ -125,7 +124,6 @@ export const loadoutBridgeChannels = {
   restoreTargetCopy: "loadout:restore-target-copy",
   stopManagingTargetCopy: "loadout:stop-managing-target-copy",
   findPlacementConflicts: "loadout:find-placement-conflicts",
-  listUnmanagedSkills: "loadout:list-unmanaged-skills",
   openUnmanagedSkillFolder: "loadout:open-unmanaged-skill-folder",
   removeUnmanagedSkill: "loadout:remove-unmanaged-skill",
 } as const satisfies Record<keyof LoadoutOperations, string>;

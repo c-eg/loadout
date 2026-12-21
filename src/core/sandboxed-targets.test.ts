@@ -187,7 +187,7 @@ it("keeps the development Library across mode changes without claiming a matchin
     })
   );
   await optedIn.setTargetEnabled("cursor", true);
-  expect(await optedIn.listUnmanagedSkills()).toMatchObject([
+  expect((await optedIn.getLibraryOverview()).unmanagedSkills).toMatchObject([
     { folder: realCopy },
   ]);
   expect(await optedIn.listLibrarySkills()).toMatchObject([
@@ -249,7 +249,9 @@ it("leaves a real copy Unmanaged after removing the Skill from the shared develo
 
   const optedIn = sandbox.launchEngine();
   expect(await optedIn.listLibrarySkills()).toEqual([]);
-  expect(await optedIn.listUnmanagedSkills()).toMatchObject([{ folder: real }]);
+  expect((await optedIn.getLibraryOverview()).unmanagedSkills).toMatchObject([
+    { folder: real },
+  ]);
   expect(await filesIn(real)).toEqual(pdfToolsFiles);
 });
 
@@ -269,7 +271,7 @@ it("detects AI Tools through host settings but confines their copies to independ
   }
   const targetIds = ["claude-code", "cursor", "opencode"] as const;
   for (const id of targetIds) await engine.setTargetEnabled(id, true);
-  expect(await engine.listUnmanagedSkills()).toEqual([]);
+  expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
   await engine.installSkills([{ source, targetIds: [...targetIds] }]);

@@ -308,7 +308,6 @@ export interface CoreEngine extends GitHubAccount {
     requests: InstallSkillRequest[],
     onProgress?: (progress: InstallProgress) => void
   ): Promise<LibrarySkill[]>;
-  checkSkillForUpdate(skillName: string): Promise<boolean>;
   getAppearance(): Promise<Appearance>;
   setAppearance(appearance: Appearance): Promise<void>;
   getWindowSettings(): Promise<WindowSettings>;
@@ -333,7 +332,6 @@ export interface CoreEngine extends GitHubAccount {
     skillNames: string[],
     targetIds: BuiltInTargetId[]
   ): Promise<PlacementConflict[]>;
-  listUnmanagedSkills(): Promise<UnmanagedSkill[]>;
   openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
   removeUnmanagedSkill(skill: UnmanagedSkillReference): Promise<void>;
 }
