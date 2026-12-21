@@ -1,0 +1,3 @@
+interface:
+  display_name: "Loadout UI Review"
+  short_description: "Check Loadout UI behaviour in hidden Electron"
