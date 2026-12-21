@@ -27,7 +27,9 @@ await review(
   { width: 640, height: 480, zoom: 200 },
   async ({ page, checkpoint }) => {
     await ui.openSettings(page);
-    const group = page.getByRole("radiogroup", { name: "Appearance" });
+    const group = page
+      .getByRole("region", { name: "Appearance" })
+      .getByRole("radiogroup");
     const dark = group.getByRole("radio", { name: "Dark" });
     await dark.scrollIntoViewIfNeeded();
     await dark.press("Space");
