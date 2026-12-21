@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type { ZoomAction } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
@@ -8,6 +15,7 @@ import { useLoadoutBridge } from "../loadout-bridge";
 const bridge = useLoadoutBridge();
 const announce = useAnnouncement();
 const controls = useTemplateRef("controls");
+const changeError = useTemplateRef("changeError");
 
 // Ignore floating point noise at Chromium's limits, but distinguish 25%
 // from the shortcut step just above it (about 25.48%).
@@ -33,15 +41,30 @@ const disabled = computed(() => ({
 async function change(action: ZoomAction) {
   if (disabled.value[action]) return;
   const previous = factor.value;
+  const focused = document.activeElement;
   state.value = { kind: "changing" };
   try {
     await bridge.changeZoom(action);
     state.value = { kind: "ready" };
   } catch (cause) {
-    state.value =
-      factor.value === previous
-        ? { kind: "failed", error: `Couldn't change zoom: ${messageOf(cause)}` }
-        : { kind: "ready" };
+    if (factor.value !== previous) {
+      state.value = { kind: "ready" };
+      return;
+    }
+    state.value = {
+      kind: "failed",
+      error: `Couldn't change zoom: ${messageOf(cause)}`,
+    };
+    await nextTick();
+    // Keep the button visible if the error and controls can't fit together.
+    if (
+      focused &&
+      focused === document.activeElement &&
+      controls.value?.contains(focused)
+    ) {
+      changeError.value?.scrollIntoView?.({ block: "nearest" });
+      focused.scrollIntoView?.({ block: "nearest" });
+    }
   }
 }
 
@@ -66,6 +89,7 @@ onBeforeUnmount(() => window.removeEventListener("resize", refresh));
     class="appearance-setting zoom-setting"
     role="group"
     aria-labelledby="zoom-label"
+    aria-describedby="zoom-value"
   >
     <span id="zoom-label">Zoom</span>
     <div ref="controls" class="zoom-controls">
@@ -74,17 +98,17 @@ onBeforeUnmount(() => window.removeEventListener("resize", refresh));
           type="button"
           class="secondary-button"
           aria-label="Zoom out"
-          :aria-disabled="disabled.out"
+          :aria-disabled="disabled.out || undefined"
           @click="change('out')"
         >
           −
         </button>
-        <span>{{ percentage }}</span>
+        <span id="zoom-value">{{ percentage }}</span>
         <button
           type="button"
           class="secondary-button"
           aria-label="Zoom in"
-          :aria-disabled="disabled.in"
+          :aria-disabled="disabled.in || undefined"
           @click="change('in')"
         >
           +
@@ -94,14 +118,19 @@ onBeforeUnmount(() => window.removeEventListener("resize", refresh));
         type="button"
         class="secondary-button"
         aria-label="Reset zoom to 100%"
-        :aria-disabled="disabled.reset"
+        :aria-disabled="disabled.reset || undefined"
         @click="change('reset')"
       >
         Reset
       </button>
     </div>
   </div>
-  <p v-if="state.kind === 'failed'" role="alert" class="error-message">
+  <p
+    v-if="state.kind === 'failed'"
+    ref="changeError"
+    role="alert"
+    class="error-message"
+  >
     {{ state.error }}
   </p>
 </template>

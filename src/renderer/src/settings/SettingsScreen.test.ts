@@ -182,6 +182,8 @@ it("announces the current zoom once and keeps focus when the window resizes", as
     getZoomFactor: () => factor,
   });
   await user.click(screen.getByRole("button", { name: "Settings" }));
+  const zoom = screen.getByRole("group", { name: "Zoom" });
+  expect(zoom).toHaveAccessibleDescription("100%");
   const zoomIn = await screen.findByRole("button", { name: "Zoom in" });
   zoomIn.focus();
   await waitForAnnouncer();
@@ -190,6 +192,7 @@ it("announces the current zoom once and keeps focus when the window resizes", as
   await fireEvent(window, new Event("resize"));
   await fireEvent(window, new Event("resize"));
   expect(zoomIn).toHaveFocus();
+  expect(zoom).toHaveAccessibleDescription("120%");
   await waitFor(() => expect(messages).toEqual(["Zoom 120%."]));
 });
 

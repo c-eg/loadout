@@ -1168,7 +1168,13 @@ for (const theme of ["light", "dark"] as const) {
 
   test(`axe (${theme}): failed zoom change in Settings`, async () => {
     await withCaptureSession(
-      { theme, githubAccount: "signed-out" },
+      {
+        theme,
+        githubAccount: "signed-out",
+        width: 640,
+        height: 480,
+        zoom: 250,
+      },
       async ({ app, page }) => {
         await openSettings(page);
         await app.evaluate(({ BrowserWindow }, channel) => {
@@ -1181,10 +1187,11 @@ for (const theme of ["light", "dark"] as const) {
         }, loadoutBridgeChannels.changeZoom);
         const zoomIn = page.getByRole("button", { name: "Zoom in" });
         await zoomIn.press("Enter");
-        await expect(page.getByRole("alert")).toContainText(
-          "Couldn't change zoom"
-        );
+        const alert = page.getByRole("alert");
+        await expect(alert).toContainText("Couldn't change zoom");
+        await expect(alert).toBeInViewport({ ratio: 1 });
         await expect(zoomIn).toBeFocused();
+        await expect(zoomIn).toBeInViewport({ ratio: 1 });
         await scan(page, "Failed zoom change");
       }
     );

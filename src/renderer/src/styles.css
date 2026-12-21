@@ -693,6 +693,10 @@ h2 {
   border-block-start: 1px solid var(--border);
 }
 
+.zoom-setting + .error-message {
+  scroll-margin-block: 4px;
+}
+
 .zoom-controls,
 .zoom-steps {
   display: flex;
