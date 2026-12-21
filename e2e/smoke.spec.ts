@@ -2069,11 +2069,16 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   github.publish("acme/tools", {
     files: { ...revisedPdfToolsFiles, guide: "new" },
   });
-  await app.evaluate(({ app: desktop }) => {
+  await app.evaluate(() => {
     const now = Date.now() + 61_000;
     Date.now = () => now;
-    desktop.emit("test-tray-menu", 0);
   });
+  const selectTrayItem = (label: string) =>
+    app.evaluate(
+      ({ app: desktop }, item) => desktop.emit("test-tray-menu", item),
+      label
+    );
+  await selectTrayItem("Check for Skill Updates");
   await expect
     .poll(() =>
       app.evaluate(({ app: desktop }) =>
@@ -2090,12 +2095,46 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
     restored.getByRole("button", { name: /Updates available/, pressed: true })
   ).toBeVisible();
   await expect(restored.getByText("1 update available.")).toHaveCount(0);
+  for (const name of ["AI Tools", "Settings", "Library"]) {
+    await win.evaluate((window) => window.close());
+    await expect.poll(visible).toBe(false);
+    await selectTrayItem(name);
+    await expect.poll(visible).toBe(true);
+    await expect(
+      restored.getByRole("heading", { level: 1, name })
+    ).toBeFocused();
+  }
+  await expect(
+    restored.getByRole("button", { name: /Updates available/, pressed: true })
+  ).toBeVisible();
+  expect(app.windows()).toHaveLength(1);
+  await selectTrayItem("AI Tools");
+  await restored
+    .getByRole("button", { name: /Other supported AI tools/ })
+    .click();
+  await waitForFontsAndFrame(restored);
+  const main = restored.getByRole("main");
+  const position = await main.evaluate((region) => {
+    region.scrollTo(0, region.scrollHeight);
+    return region.scrollTop;
+  });
+  expect(position).toBeGreaterThan(0);
+  await selectTrayItem("Library");
+  await expect(
+    restored.getByRole("heading", { level: 1, name: "Library" })
+  ).toBeFocused();
+  await selectTrayItem("AI Tools");
+  await expect(
+    restored.getByRole("heading", { level: 1, name: "AI Tools" })
+  ).toBeVisible();
+  await expect(main).toHaveJSProperty("scrollTop", position);
+  await expect(main).toBeFocused();
   // A queued install would normally prompt on close. Explicit exit must not.
   await restored.evaluate(() =>
     window.addEventListener("beforeunload", (event) => event.preventDefault())
   );
   const closed = app.waitForEvent("close");
-  await app.evaluate(({ app: desktop }) => desktop.emit("test-tray-menu", 2));
+  await selectTrayItem("Exit Loadout");
   await closed;
   // A stale Windows Run entry cannot opt a damaged profile back in.
   await writeFile(join(userDataDir, "window-settings.json"), "{");
