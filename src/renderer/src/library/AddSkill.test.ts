@@ -948,6 +948,42 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(rowNames()).toEqual(["pdf-tools", "release", "slides"]);
   });
 
+  it("focuses the first row of an install and reports its failure there when folder and Skill names sort differently", async () => {
+    sandbox.github.publish("acme/tools", {
+      files: {
+        "first/SKILL.md": slidesFiles["SKILL.md"],
+        "second/SKILL.md": pdfToolsFiles["SKILL.md"],
+      },
+    });
+    const user = userEvent.setup();
+    const pending = gate();
+    renderLoadout({
+      ...sandbox.launchEngine(),
+      async installSkills() {
+        await pending.waiting;
+        throw new Error("Unavailable");
+      },
+    });
+    await findSkill(user, "acme/tools");
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select all Skills" })
+    );
+    await reviewInstallation(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    const first = await screen.findByRole("listitem", {
+      name: "Installing pdf-tools",
+    });
+    expect(rowNames()).toEqual(["Installing pdf-tools", "Installing slides"]);
+    await waitFor(() => expect(first).toHaveFocus());
+    pending.release();
+    expect(await within(first).findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't install pdf-tools and slides: Unavailable"
+    );
+    expect(first).toHaveAccessibleName("Failed to install pdf-tools");
+  });
+
   it("keeps a failed row in place when the next repository succeeds", async () => {
     sandbox.github.publish("acme/slides", { files: slidesFiles });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
