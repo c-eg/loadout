@@ -67,7 +67,7 @@ export async function setAppearance(
   page: Page,
   choice: Appearance
 ): Promise<void> {
-  const group = page.getByRole("radiogroup", { name: "Appearance" });
+  const group = page.getByRole("radiogroup", { name: "Theme" });
   await group.getByRole("radio", { name: choice }).check();
   await group
     .getByRole("radio", { disabled: true })

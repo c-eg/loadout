@@ -29,7 +29,7 @@ async function load() {
   } catch (cause) {
     state.value = {
       kind: "load-failed",
-      error: `Couldn't load appearance: ${messageOf(cause)}`,
+      error: `Couldn't load theme: ${messageOf(cause)}`,
     };
   }
 }
@@ -49,12 +49,12 @@ async function select(choice: Appearance) {
   try {
     await bridge.setAppearance(choice);
     state.value = { kind: "ready", selected: choice };
-    announce(`Appearance saved. ${labels[choice]}.`);
+    announce(`Theme saved. ${labels[choice]}.`);
   } catch (cause) {
     state.value = {
       kind: "save-failed",
       selected: previous,
-      error: `Couldn't save appearance: ${messageOf(cause)}`,
+      error: `Couldn't save theme: ${messageOf(cause)}`,
     };
   }
 }
@@ -62,13 +62,14 @@ async function select(choice: Appearance) {
 
 <template>
   <section class="settings-panel" aria-labelledby="appearance-heading">
+    <h2 id="appearance-heading">Appearance</h2>
     <div class="appearance-setting">
-      <h2 id="appearance-heading">Appearance</h2>
+      <span id="theme-label">Theme</span>
       <div
         v-if="'selected' in state"
         class="appearance-options"
         role="radiogroup"
-        aria-labelledby="appearance-heading"
+        aria-labelledby="theme-label"
       >
         <label v-for="(label, choice) in labels" :key="choice">
           <input

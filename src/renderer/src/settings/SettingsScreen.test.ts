@@ -150,13 +150,16 @@ async function openSettings() {
 
 it("offers System, Light and Dark in Settings and restores the last selection", async () => {
   const { user, click } = await openSettings();
+  const appearance = within(screen.getByRole("region", { name: "Appearance" }));
+  const theme = await appearance.findByRole("radiogroup", { name: "Theme" });
+  expect(appearance.getByRole("group", { name: "Zoom" })).toBeVisible();
   const select = async (name: string) => {
     const option = await screen.findByRole("radio", { name });
     await waitFor(() => expect(option).toBeEnabled());
     await user.click(option);
     expect(option).toBeChecked();
   };
-  expect(await screen.findByRole("radio", { name: "System" })).toBeChecked();
+  expect(within(theme).getByRole("radio", { name: "System" })).toBeChecked();
   await select("Light");
   await click("Library");
   expect(
@@ -284,7 +287,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   const messages = observeAnnouncements();
   await user.click(dark);
   await waitFor(() =>
-    expect(politeRegion()).toHaveTextContent("Appearance saved. Dark.")
+    expect(politeRegion()).toHaveTextContent("Theme saved. Dark.")
   );
   for (const label of ["Manual", "Every 6 hours"]) {
     await user.selectOptions(frequency, label);
@@ -296,7 +299,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
     /^Loadout automatically updates your Library and the copies it manages for your AI tools\. It skips Modified copies/
   );
   expect(messages).toEqual([
-    "Appearance saved. Dark.",
+    "Theme saved. Dark.",
     "Update check frequency saved. Manual.",
     "Update check frequency saved. Every 6 hours.",
     "Auto-apply updates enabled.",
