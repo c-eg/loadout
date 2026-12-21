@@ -548,6 +548,9 @@ test("keeps zoom controls in view and marks the limits in a narrow window", asyn
       await page.keyboard.press("Enter");
       await waitForFontsAndFrame(page);
       await expect(button).toBeInViewport({ ratio: 1 });
+      if (action === "Zoom out" && step === steps - 2) {
+        await expect(zoom).toContainText("25.5%");
+      }
     }
     await expect(zoom).toContainText(limit);
     await expect(button).toBeFocused();

@@ -15,22 +15,33 @@ function zoomFactor() {
   return Number(bridge.getZoomFactor().toFixed(4));
 }
 const factor = ref(zoomFactor());
-const percentage = computed(() => `${Math.round(factor.value * 100)}%`);
+const percentage = computed(() => {
+  const percent = factor.value * 100;
+  const nearMinimum = percent > 25 && percent < 25.5;
+  return `${percent.toFixed(nearMinimum ? 1 : 0)}%`;
+});
 watch(percentage, (value) => announce(`Zoom ${value}.`));
-const error = ref("");
+type State = { kind: "ready" | "changing" } | { kind: "failed"; error: string };
+const state = ref<State>({ kind: "ready" });
+const changing = computed(() => state.value.kind === "changing");
 const disabled = computed(() => ({
-  out: factor.value <= 0.25,
-  in: factor.value >= 5,
-  reset: factor.value === 1,
+  out: changing.value || factor.value <= 0.25,
+  in: changing.value || factor.value >= 5,
+  reset: changing.value || factor.value === 1,
 }));
 
 async function change(action: ZoomAction) {
   if (disabled.value[action]) return;
-  error.value = "";
+  const previous = factor.value;
+  state.value = { kind: "changing" };
   try {
     await bridge.changeZoom(action);
+    state.value = { kind: "ready" };
   } catch (cause) {
-    error.value = `Couldn't change zoom: ${messageOf(cause)}`;
+    state.value =
+      factor.value === previous
+        ? { kind: "failed", error: `Couldn't change zoom: ${messageOf(cause)}` }
+        : { kind: "ready" };
   }
 }
 
@@ -40,6 +51,7 @@ function refresh() {
   const next = zoomFactor();
   if (next === factor.value) return;
   factor.value = next;
+  if (state.value.kind === "failed") state.value = { kind: "ready" };
   const focused = document.activeElement;
   if (focused && controls.value?.contains(focused)) {
     focused.scrollIntoView?.({ block: "nearest" });
@@ -89,5 +101,7 @@ onBeforeUnmount(() => window.removeEventListener("resize", refresh));
       </button>
     </div>
   </div>
-  <p v-if="error" role="alert" class="error-message">{{ error }}</p>
+  <p v-if="state.kind === 'failed'" role="alert" class="error-message">
+    {{ state.error }}
+  </p>
 </template>

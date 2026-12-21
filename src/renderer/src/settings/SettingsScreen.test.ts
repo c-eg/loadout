@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
+import type { LoadoutBridge } from "../../../shared/loadout-bridge";
 import { renderLoadout } from "../testing/render-loadout";
 import {
   expectToast,
@@ -187,6 +188,34 @@ it("announces the current zoom once and keeps focus when the window resizes", as
   await fireEvent(window, new Event("resize"));
   expect(zoomIn).toHaveFocus();
   await waitFor(() => expect(messages).toEqual(["Zoom 120%."]));
+});
+
+it("keeps zoom controls focusable during a change and allows retry after failure", async () => {
+  const user = userEvent.setup();
+  const pending = gate();
+  const changeZoom = vi
+    .fn<LoadoutBridge["changeZoom"]>()
+    .mockResolvedValue(undefined)
+    .mockImplementationOnce(async () => {
+      await pending.waiting;
+      throw new Error("Window unavailable.");
+    });
+  renderLoadout({ ...sandbox.launchEngine(), changeZoom });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const zoomIn = await screen.findByRole("button", { name: "Zoom in" });
+  await user.click(zoomIn);
+  expect(zoomIn).toHaveFocus();
+  expect(zoomIn).toHaveAttribute("aria-disabled", "true");
+  await user.keyboard("{Enter}");
+  expect(changeZoom).toHaveBeenCalledTimes(1);
+  pending.release();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Window unavailable."
+  );
+  expect(zoomIn).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(changeZoom).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("restores the saved Appearance and explains a failed change", async () => {
