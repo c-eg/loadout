@@ -301,7 +301,13 @@ describe("Loadout bridge over IPC", () => {
     const renderer = rendererBridge();
 
     expect(Object.keys(renderer).toSorted()).toEqual(
-      [...bridgeMethods, "onNavigate", "onCheckFinished", "platform"].toSorted()
+      [
+        ...bridgeMethods,
+        "getZoomFactor",
+        "onNavigate",
+        "onCheckFinished",
+        "platform",
+      ].toSorted()
     );
     for (const method of bridgeMethods) {
       const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;

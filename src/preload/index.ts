@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 import {
   installProgressChannel,
   loadoutBridgeChannels,
@@ -35,6 +35,7 @@ const operations = Object.fromEntries(
 const loadoutBridge: LoadoutBridge = {
   ...operations,
   platform: desktopPlatform(process.platform),
+  getZoomFactor: () => webFrame.getZoomFactor(),
   async installSkills(requests, onProgress) {
     if (!onProgress) return operations.installSkills(requests);
     const id = crypto.randomUUID();

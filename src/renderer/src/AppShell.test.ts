@@ -180,7 +180,7 @@ describe("switching screens", () => {
     expect(messages).toEqual([]);
     await nextFrame();
     expect(messages).toEqual([
-      "Appearance saved. Dark.",
+      "Theme saved. Dark.",
       "Auto-apply updates enabled.",
     ]);
     await user.click(trigger);
@@ -350,7 +350,7 @@ describe("switching screens", () => {
     expect(messages).toEqual([
       "Opening your Library…",
       "Looking for AI tools on this computer…",
-      "Loading appearance…",
+      "Loading theme…",
       "Loading update settings…",
       "Checking sign-in…",
     ]);

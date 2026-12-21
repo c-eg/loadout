@@ -39,6 +39,7 @@ export function renderLoadout(
         [toastsKey as symbol]: toasts,
         [loadoutBridgeKey as symbol]: {
           platform: "linux",
+          getZoomFactor: () => 1,
           onCheckFinished,
           onNavigate,
           ...bridge,
