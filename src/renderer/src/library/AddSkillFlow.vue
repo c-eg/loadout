@@ -36,7 +36,7 @@ import {
 import SkillPicker from "./SkillPicker.vue";
 import SkillPreviewDetails from "./SkillPreviewDetails.vue";
 import { isNewToLibrary, isSkillSelected } from "./skill-source";
-import { useInstallPlan, impact } from "./install-plan";
+import { impact, isReplaceable, useInstallPlan } from "./install-plan";
 
 type LookupProblem =
   MissingPublicRepository | { kind: "source" | "targets"; message: string };
@@ -272,14 +272,13 @@ const stepCopy = computed(() => {
     };
   if (checkError.value || loading.value)
     return { title: "Review installation" };
-  const [first] = folders.value;
+  const skills = folders.value.filter(isReplaceable);
+  const [first] = skills;
   if (first) {
-    const oneSkill = folders.value.every(
+    const oneSkill = skills.every(
       ({ skillName }) => skillName === first.skillName
     );
-    const oneTool = folders.value.every(
-      ({ target }) => target.id === first.target.id
-    );
+    const oneTool = skills.every(({ target }) => target.id === first.target.id);
     const subject = oneTool
       ? `${first.target.name} already has`
       : "These AI tools already have";
@@ -292,11 +291,22 @@ const stepCopy = computed(() => {
         ? "Keep or overwrite this Skill?"
         : "Choose which Skills to overwrite",
       intro:
-        folders.value.length === 1
+        skills.length === 1
           ? `${context} Check it if you want Loadout to replace and manage it. Otherwise, your copy stays untouched.`
           : `${context} Check the ${choices} you want Loadout to replace and manage. Unchecked copies stay untouched.`,
     };
   }
+  if (folders.value.length)
+    return folders.value.length === 1
+      ? {
+          title: "This folder can't be replaced",
+          intro: "Loadout will leave it untouched and install everything else.",
+        }
+      : {
+          title: "These folders can't be replaced",
+          intro:
+            "Loadout will leave them untouched and install everything else.",
+        };
   if (destinations.value.length)
     return {
       title: "Ready to install",

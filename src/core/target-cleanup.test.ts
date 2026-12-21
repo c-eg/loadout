@@ -295,13 +295,13 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
       ...slidesFiles,
       "notes.md": "mine",
     });
-    await expect(
-      restarted.setSkillActiveInTarget({
+    expect(
+      await restarted.setSkillActiveInTarget({
         skillName: "slides",
         targetId: "claude-code",
         active: false,
       })
-    ).rejects.toThrow("won't delete");
+    ).toEqual({ kind: "modified-copy" });
   });
 
   it("disables a Target holding only Modified copies without deleting anything", async () => {
@@ -447,13 +447,13 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
     });
     const engine = sandbox.launchEngine();
 
-    await expect(
-      engine.setSkillActiveInTarget({
+    expect(
+      await engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "claude-code",
         active: false,
       })
-    ).rejects.toThrow("won't delete");
+    ).toEqual({ kind: "modified-copy" });
     expect(await filesIn(copy)).toEqual({
       ...pdfToolsFiles,
       "notes.md": "saved mid-toggle",
@@ -563,7 +563,6 @@ describe("disabling a Target and keeping its files", () => {
     await expect(
       engine.setSkillActiveInTarget({ ...slidesCopy, active: false })
     ).rejects.toThrow(refusal);
-    await expect(engine.checkTargetCopy(slidesCopy)).rejects.toThrow(refusal);
     await expect(
       engine.restoreTargetCopy({ ...slidesCopy, overwriteModifiedCopy: true })
     ).rejects.toThrow(refusal);
@@ -592,7 +591,7 @@ describe("disabling a Target and keeping its files", () => {
     ]);
     expect(await engine.listUnmanagedSkills()).toEqual([]);
     expect(
-      await engine.findUnmanagedCollisions(["notes"], ["claude-code"])
+      await engine.findPlacementConflicts(["notes"], ["claude-code"])
     ).toEqual([]);
     expect(await engine.removeSkillFromLibrary("slides")).toEqual({
       keptModifiedCopies: [],

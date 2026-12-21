@@ -117,8 +117,6 @@ async function receiveConfirmationWhileAway() {
   const { hold, held } = holdResponses();
   const { user, show } = openLoadout({
     ...engine,
-    checkTargetCopy: (reference) =>
-      hold(() => engine.checkTargetCopy(reference)),
     setSkillActiveInTarget: (change) =>
       hold(() => engine.setSkillActiveInTarget(change)),
   });
@@ -128,9 +126,9 @@ async function receiveConfirmationWhileAway() {
   });
   await user.click(trigger);
   await show("Settings");
-  const check = held[0]!;
-  check.answer();
-  await check.answered;
+  const question = held[0]!;
+  question.answer();
+  await question.answered;
   await setImmediate();
   return { user, show, row, trigger, finishSave: () => held[1]!.answer() };
 }

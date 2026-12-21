@@ -218,10 +218,16 @@ export interface TargetCleanup {
   keptModifiedCopies: string[];
 }
 
-export interface UnmanagedCollision {
+// What is already where Loadout would place a new copy of a Skill.
+export type PlacementObstacle =
+  | { kind: "unmanaged-skill" }
+  // The user has to clear this one outside Loadout.
+  | { kind: "blocked"; explanation: string };
+
+export type PlacementConflict = PlacementObstacle & {
   skillName: string;
   target: TargetReference;
-}
+};
 
 export interface UnmanagedSkill {
   name: string;
@@ -255,6 +261,13 @@ export type SkillTargetChange =
       active: true;
       overwriteUnmanagedSkill?: boolean;
     });
+
+// Anything but "changed" left everything as it was. The user has to choose what
+// happens to the files in the way before the change can go ahead.
+export type SkillTargetOutcome =
+  | { kind: "changed"; skill: LibrarySkill; copyWasMissing: boolean }
+  | { kind: "modified-copy" }
+  | { kind: "unmanaged-skill" };
 
 export type GitHubStatus =
   | { kind: "signed-out" }
@@ -310,15 +323,16 @@ export interface CoreEngine extends GitHubAccount {
   updateSkills(requests: SkillUpdateRequest[]): Promise<void>;
   getLibraryOverview(): Promise<LibraryOverview>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
-  setSkillActiveInTarget(change: SkillTargetChange): Promise<LibrarySkill>;
+  setSkillActiveInTarget(
+    change: SkillTargetChange
+  ): Promise<SkillTargetOutcome>;
   removeSkillFromLibrary(skillName: string): Promise<LibraryRemoval>;
-  checkTargetCopy(copy: TargetCopyReference): Promise<TargetCopyState>;
   restoreTargetCopy(restore: TargetCopyRestore): Promise<LibrarySkill>;
   stopManagingTargetCopy(copy: TargetCopyReference): Promise<LibrarySkill>;
-  findUnmanagedCollisions(
+  findPlacementConflicts(
     skillNames: string[],
     targetIds: BuiltInTargetId[]
-  ): Promise<UnmanagedCollision[]>;
+  ): Promise<PlacementConflict[]>;
   listUnmanagedSkills(): Promise<UnmanagedSkill[]>;
   openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
   removeUnmanagedSkill(skill: UnmanagedSkillReference): Promise<void>;

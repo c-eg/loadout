@@ -1,20 +1,23 @@
 import { computed, shallowRef, watch, type Ref } from "vue";
 import type {
   BuiltInTargetId,
-  SkillPreview,
-  UnmanagedCollision,
   InstallSkillRequest,
+  PlacementConflict,
+  SkillPreview,
 } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import { messageOf } from "../../../shared/error-message";
 import { useLoadoutBridge } from "../loadout-bridge";
 
-export interface ExistingFolder extends UnmanagedCollision {
-  key: string;
+export type ExistingFolder = PlacementConflict & { key: string };
+
+// A folder that stops being a Skill needs another look, like a new folder.
+function key(skill: SkillPreview, { kind, target }: PlacementConflict) {
+  return JSON.stringify([skill.source, skill.name, target.id, kind]);
 }
 
-function key(skill: SkillPreview, targetId: BuiltInTargetId) {
-  return JSON.stringify([skill.source, skill.name, targetId]);
+export function isReplaceable({ kind }: ExistingFolder) {
+  return kind === "unmanaged-skill";
 }
 
 interface Coverage {
@@ -23,7 +26,7 @@ interface Coverage {
 }
 
 interface FolderSnapshot extends Coverage {
-  collisions: UnmanagedCollision[];
+  conflicts: PlacementConflict[];
 }
 
 type FolderCheck =
@@ -61,10 +64,10 @@ export function useInstallPlan(
       chosenSkills.value.map((skill) => [skill.name, skill])
     );
     const result: ExistingFolder[] = [];
-    for (const folder of state.value.snapshot?.collisions ?? []) {
+    for (const folder of state.value.snapshot?.conflicts ?? []) {
       const skill = selected.get(folder.skillName);
       if (skill && targets.value.includes(folder.target.id))
-        result.push({ ...folder, key: key(skill, folder.target.id) });
+        result.push({ ...folder, key: key(skill, folder) });
     }
     const keys = new Set(result.map((folder) => folder.key));
     approved.value = new Set([...approved.value].filter((k) => keys.has(k)));
@@ -96,12 +99,12 @@ export function useInstallPlan(
     };
     state.value = pending;
     try {
-      const result = await bridge.findUnmanagedCollisions([...names], ids);
+      const result = await bridge.findPlacementConflicts([...names], ids);
       if (state.value !== pending) return false;
       // Submission only re-reads the chosen Skills. If it stops for review,
       // the remaining rows still have their preview and can be toggled locally.
       const retained = reason === "submit" ? snapshot : undefined;
-      const unchecked = retained?.collisions.filter(
+      const unchecked = retained?.conflicts.filter(
         (folder) =>
           !names.has(folder.skillName) && ids.includes(folder.target.id)
       );
@@ -110,7 +113,7 @@ export function useInstallPlan(
         snapshot: {
           names: retained?.names ?? names,
           targets: ids,
-          collisions: unchecked ? result.concat(unchecked) : result,
+          conflicts: unchecked ? result.concat(unchecked) : result,
         },
       };
       const keys = updateFolders();

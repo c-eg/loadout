@@ -351,6 +351,29 @@ describe("turning a Skill on or off per Target", () => {
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
   });
 
+  it("explains why a Skill can't replace a folder that isn't a Skill, without offering to overwrite it", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    const notes = { "notes.md": "mine" };
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", notes);
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+
+    await user.click(
+      within(await expandManagedSkillRow("pdf-tools")).getByRole("switch", {
+        name: "Cursor — pdf-tools",
+      })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't change pdf-tools in Cursor: Cursor already has a folder named pdf-tools that isn't a Skill"
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await filesIn(folder)).toEqual(notes);
+  });
+
   it("still asks when the same-named Unmanaged Skill appeared after the Library was opened", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [

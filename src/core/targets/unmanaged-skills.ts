@@ -5,8 +5,7 @@ import {
   isPlacedIn,
   type LibraryManifest,
 } from "../library/library-manifest-file";
-import { isSkillFolder } from "../skills/skill-folder";
-import { isToolOwnedFolder } from "./built-in-target-presets";
+import { findObstacle } from "./placement-check";
 
 async function listFolderEntryNames(folder: string): Promise<string[]> {
   try {
@@ -34,16 +33,14 @@ export async function findUnmanagedSkills(
 ): Promise<UnmanagedSkill[]> {
   const managedNames = managedSkillNamesIn(target, manifest);
   const candidateNames = (await listFolderEntryNames(target.skillsFolder))
-    .filter(
-      (name) => !managedNames.has(name) && !isToolOwnedFolder(target.id, name)
-    )
+    .filter((name) => !managedNames.has(name))
     .toSorted();
   const found = await Promise.all(
     candidateNames.map(async (name) => {
+      const obstacle = await findObstacle(target, name);
+      if (obstacle?.kind !== "unmanaged-skill") return [];
       const folder = join(target.skillsFolder, name);
-      return (await isSkillFolder(folder))
-        ? [{ name, folder, target: { id: target.id, name: target.name } }]
-        : [];
+      return [{ name, folder, target: { id: target.id, name: target.name } }];
     })
   );
   return found.flat();

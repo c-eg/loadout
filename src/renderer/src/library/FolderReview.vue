@@ -3,7 +3,8 @@ import { computed, ref, useTemplateRef, watch } from "vue";
 import type { BuiltInTargetId, Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import TargetIcon from "../icons/TargetIcon.vue";
-import type { ExistingFolder } from "./install-plan";
+import OutlineIcon from "../icons/OutlineIcon.vue";
+import { isReplaceable, type ExistingFolder } from "./install-plan";
 
 const { targets, folders, disabled } = defineProps<{
   targets: Target[];
@@ -15,8 +16,9 @@ const groups = computed(() =>
   targets
     .map((target) => {
       const rows = folders.filter((folder) => folder.target.id === target.id);
+      const skills = rows.filter(isReplaceable);
       const replaced = rows.filter((row) => approved.value.has(row.key)).length;
-      return { target, rows, replaced };
+      return { target, rows, skills, replaced };
     })
     .filter((group) => group.rows.length)
 );
@@ -113,34 +115,40 @@ function toggle(rows: ExistingFolder[], clear: boolean) {
       </header>
       <!-- A press spanning a refresh must not approve a different set on release. -->
       <label
+        v-if="active.skills.length"
         class="replace-all"
-        :key="JSON.stringify(active.rows.map((row) => row.key))"
+        :key="JSON.stringify(active.skills.map((row) => row.key))"
       >
         <input
           ref="bulk"
           type="checkbox"
           :checked="active.replaced > 0"
           :indeterminate="
-            active.replaced > 0 && active.replaced < active.rows.length
+            active.replaced > 0 && active.replaced < active.skills.length
           "
           :aria-disabled="disabled || undefined"
           @click="disabled && $event.preventDefault()"
-          @change="toggle(active.rows, active.replaced > 0)"
+          @change="toggle(active.skills, active.replaced > 0)"
         />
         Replace all in {{ active.target.name }}
       </label>
-      <label v-for="row in active.rows" :key="row.key">
-        <input
-          type="checkbox"
-          :aria-label="`${row.skillName}, replace in ${active.target.name}`"
-          :checked="approved.has(row.key)"
-          :aria-disabled="disabled || undefined"
-          @click="disabled && $event.preventDefault()"
-          @change="toggle([row], approved.has(row.key))"
-        />
-        {{ row.skillName }}
-        <small>{{ approved.has(row.key) ? "Replace" : "Keep" }}</small>
-      </label>
+      <template v-for="row in active.rows" :key="row.key">
+        <p v-if="row.kind === 'blocked'" class="blocked-folder">
+          <OutlineIcon name="warning" />{{ row.explanation }}
+        </p>
+        <label v-else>
+          <input
+            type="checkbox"
+            :aria-label="`${row.skillName}, replace in ${active.target.name}`"
+            :checked="approved.has(row.key)"
+            :aria-disabled="disabled || undefined"
+            @click="disabled && $event.preventDefault()"
+            @change="toggle([row], approved.has(row.key))"
+          />
+          {{ row.skillName }}
+          <small>{{ approved.has(row.key) ? "Replace" : "Keep" }}</small>
+        </label>
+      </template>
     </section>
   </div>
 </template>

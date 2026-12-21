@@ -16,7 +16,6 @@ import type {
   LibrarySkill,
   LibraryDestination,
   LibraryOverview,
-  SkillTargetChange,
   SkillUpdateRequest,
   Target,
   TargetReference,
@@ -636,86 +635,47 @@ function decideModifiedCopy(decision: "skip" | "overwrite") {
   );
 }
 
-async function applySkillTargetChange(
-  change: SkillTargetChange,
-  announceIn?: Target
-): Promise<ChangeOutcome> {
-  await bridge.setSkillActiveInTarget(change);
-  if (announceIn)
-    announceSwitch(
-      `${change.skillName} ${change.active ? "active" : "inactive"} in ${announceIn.name}.`
-    );
-  return idle;
-}
-
 function describeChangeFailure(skill: LibrarySkill, target: Target) {
   return (message: string) =>
     `Loadout couldn't change ${skill.name} in ${target.name}: ${message}`;
 }
 
-function onToggle(skill: LibrarySkill, target: Target, active: boolean) {
-  const reference = { skillName: skill.name, targetId: target.id };
+// The change says when it needs a choice, so nothing can alter the files
+// between a check and the change itself.
+function changeSkillTarget(
+  skill: LibrarySkill,
+  target: Target,
+  change:
+    | { active: true; overwriteUnmanagedSkill?: boolean }
+    | { active: false; deleteModifiedCopy?: boolean }
+) {
   void runChange(
     async () => {
-      if (!active) {
-        const copy = await bridge.checkTargetCopy(reference);
-        if (copy === "modified") {
-          return {
-            kind: "choosing",
-            choice: { kind: "turn-off-modified-copy", skill, target },
-          };
-        }
-        if (copy === "missing") {
-          await applySkillTargetChange({ ...reference, active });
-          completed(`Turned off ${skill.name} in ${target.name}.`);
-          return idle;
-        }
-        return applySkillTargetChange({ ...reference, active }, target);
-      }
-      const collisions = await bridge.findUnmanagedCollisions(
-        [skill.name],
-        [target.id]
-      );
-      if (collisions.length > 0) {
+      const outcome = await bridge.setSkillActiveInTarget({
+        skillName: skill.name,
+        targetId: target.id,
+        ...change,
+      });
+      if (outcome.kind === "modified-copy")
+        return {
+          kind: "choosing",
+          choice: { kind: "turn-off-modified-copy", skill, target },
+        };
+      if (outcome.kind === "unmanaged-skill")
         return {
           kind: "choosing",
           choice: { kind: "unmanaged-collision", skill, target },
         };
-      }
-      return applySkillTargetChange({ ...reference, active }, target);
-    },
-    describeChangeFailure(skill, target)
-  );
-}
-
-function overwriteUnmanagedSkill(skill: LibrarySkill, target: Target) {
-  void runChange(
-    () =>
-      applySkillTargetChange(
-        {
-          skillName: skill.name,
-          targetId: target.id,
-          active: true,
-          overwriteUnmanagedSkill: true,
-        },
-        target
-      ),
-    describeChangeFailure(skill, target)
-  );
-}
-
-function deleteModifiedCopy(skill: LibrarySkill, target: Target) {
-  void runChange(
-    async () => {
-      await applySkillTargetChange({
-        skillName: skill.name,
-        targetId: target.id,
-        active: false,
-        deleteModifiedCopy: true,
-      });
-      completed(
-        `Deleted the Modified copy and turned off ${skill.name} in ${target.name}.`
-      );
+      if (!change.active && change.deleteModifiedCopy)
+        completed(
+          `Deleted the Modified copy and turned off ${skill.name} in ${target.name}.`
+        );
+      else if (outcome.copyWasMissing)
+        completed(`Turned off ${skill.name} in ${target.name}.`);
+      else
+        announceSwitch(
+          `${skill.name} ${change.active ? "active" : "inactive"} in ${target.name}.`
+        );
       return idle;
     },
     describeChangeFailure(skill, target)
@@ -1244,7 +1204,9 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           :checking="checking"
           :enabled-targets="enabledTargets"
           :busy="working"
-          @toggle="(target, active) => onToggle(skill, target, active)"
+          @toggle="
+            (target, active) => changeSkillTarget(skill, target, { active })
+          "
           @remove="confirmRemovalFromLibrary(skill)"
           @update="updateSkills([skill])"
           @view-source="openSkillLink(skill, 'Source')"
@@ -1278,7 +1240,10 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       :target-name="pendingChoice.target.name"
       @skip="settle(noFeedback)"
       @overwrite="
-        overwriteUnmanagedSkill(pendingChoice.skill, pendingChoice.target)
+        changeSkillTarget(pendingChoice.skill, pendingChoice.target, {
+          active: true,
+          overwriteUnmanagedSkill: true,
+        })
       "
     />
     <ConfirmationDialog
@@ -1300,7 +1265,12 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
       :title="`${pendingChoice.target.name}'s copy of ${pendingChoice.skill.name} has changes made outside Loadout`"
       alternative-label="Keep local copy"
       confirm-label="Delete and turn off"
-      @confirm="deleteModifiedCopy(pendingChoice.skill, pendingChoice.target)"
+      @confirm="
+        changeSkillTarget(pendingChoice.skill, pendingChoice.target, {
+          active: false,
+          deleteModifiedCopy: true,
+        })
+      "
       @alternative="keepLocalCopy(pendingChoice.skill, pendingChoice.target)"
       @cancel="settle(noFeedback)"
     >

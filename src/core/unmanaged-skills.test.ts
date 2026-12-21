@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder } from "./testing/folder-files";
-import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
+import {
+  pdfToolsFiles,
+  skillMarkdown,
+  slidesFiles,
+} from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
@@ -218,6 +222,47 @@ describe("acting on an Unmanaged Skill", () => {
 });
 
 describe("placing a managed Skill where a same-named folder already exists", () => {
+  it("reports every folder in the way of a new copy before anything is downloaded", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    await sandbox.seedTargetFolder("cursor", "drafts", { "todo.txt": "later" });
+    await writeFile(join(sandbox.skillsFolderOf("cursor"), "notes"), "a file");
+    const engine = sandbox.launchEngine();
+
+    expect(
+      await engine.findPlacementConflicts(
+        ["pdf-tools", "drafts", "notes", "synced", "slides", "charts"],
+        ["claude-code", "cursor"]
+      )
+    ).toEqual([
+      { kind: "unmanaged-skill", skillName: "pdf-tools", target: cursor },
+      {
+        kind: "blocked",
+        skillName: "drafts",
+        target: cursor,
+        explanation:
+          "Cursor already has a folder named drafts that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.",
+      },
+      {
+        kind: "blocked",
+        skillName: "notes",
+        target: cursor,
+        explanation:
+          "Cursor already has a folder named notes that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.",
+      },
+      {
+        kind: "blocked",
+        skillName: "synced",
+        target: claudeCode,
+        explanation:
+          "Claude Code keeps its own synced folder in its Skills Folder, so Loadout can't place a Skill named synced there.",
+      },
+    ]);
+  });
+
   it("won't install over a same-named Unmanaged Skill unless the user chooses to overwrite it", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
@@ -329,15 +374,13 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     });
     const engine = sandbox.launchEngine();
 
-    await expect(
-      engine.setSkillActiveInTarget({
+    expect(
+      await engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "cursor",
         active: true,
       })
-    ).rejects.toThrow(
-      "Cursor already has an Unmanaged Skill named pdf-tools, and Loadout won't overwrite it unless you choose to."
-    );
+    ).toEqual({ kind: "unmanaged-skill" });
     expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
 
     const updated = await engine.setSkillActiveInTarget({
@@ -347,10 +390,15 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       overwriteUnmanagedSkill: true,
     });
 
-    expect(updated.activeTargets).toEqual([
-      { ...claudeCode, copy: "synced" },
-      { ...cursor, copy: "synced" },
-    ]);
+    expect(updated).toMatchObject({
+      kind: "changed",
+      skill: {
+        activeTargets: [
+          { ...claudeCode, copy: "synced" },
+          { ...cursor, copy: "synced" },
+        ],
+      },
+    });
     expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
     expect(await engine.listUnmanagedSkills()).toEqual([]);
   });

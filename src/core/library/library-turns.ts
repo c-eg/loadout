@@ -56,7 +56,8 @@ export interface LibraryTurns {
   look<T>(
     work: (snapshot: TargetSnapshot, enabledTargets: Target[]) => Promise<T>
   ): Promise<T>;
-  // Refuses while a Skills Folder overlaps Loadout's data folder.
+  // Refuses while a Skills Folder overlaps Loadout's data folder, which also
+  // holds saved preferences.
   changeLibrary<T>(
     work: (snapshot: TargetSnapshot, library: LibraryWriter) => Promise<T>
   ): Promise<T>;

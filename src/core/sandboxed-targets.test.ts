@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import type { CoreEngine } from "./api";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
@@ -10,6 +11,10 @@ import {
 } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
+
+async function onlyCopyIn(engine: CoreEngine) {
+  return (await engine.listLibrarySkills())[0]?.activeTargets[0]?.copy;
+}
 
 it("reports a missing Skills Folder when a file blocks its parent directory", async () => {
   await sandbox.installAiTool("cursor");
@@ -210,10 +215,10 @@ it("preserves Modified real copies across sandbox updates and keeps the sandbox 
   });
   await development.checkForUpdates();
   await development.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-  expect(await launchDevelopment().checkTargetCopy(copy)).toBe("synced");
-  expect(await sandbox.launchEngine().checkTargetCopy(copy)).toBe("modified");
+  expect(await onlyCopyIn(launchDevelopment())).toBe("synced");
+  expect(await onlyCopyIn(sandbox.launchEngine())).toBe("modified");
   await development.setSkillActiveInTarget({ ...copy, active: false });
-  expect(await sandbox.launchEngine().checkTargetCopy(copy)).toBe("modified");
+  expect(await onlyCopyIn(sandbox.launchEngine())).toBe("modified");
   expect(await filesIn(realCopy)).toEqual({
     ...pdfToolsFiles,
     ...pdfToolsLocalChange,

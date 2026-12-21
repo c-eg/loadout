@@ -103,8 +103,9 @@ async function updateWhileCursorIsUnavailable(lifecycle: TargetLifecycle) {
   return { engine, copy };
 }
 
-function checkCursorCopy(engine: CoreEngine) {
-  return engine.checkTargetCopy({ targetId: "cursor", skillName: "pdf-tools" });
+async function checkCursorCopy(engine: CoreEngine) {
+  const [skill] = await engine.listLibrarySkills();
+  return skill?.activeTargets.find(({ id }) => id === "cursor")?.copy;
 }
 
 describe.each(Object.entries(lifecycles))(

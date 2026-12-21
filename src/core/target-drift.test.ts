@@ -119,53 +119,6 @@ describe("checking Target copies against the Library", () => {
       },
     ]);
   });
-
-  it("checks a single copy on demand", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
-      "claude-code",
-      "cursor",
-    ]);
-    const engine = sandbox.launchEngine();
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      "reference/forms.md": "# My own form notes",
-    });
-
-    expect(
-      await engine.checkTargetCopy({
-        skillName: "pdf-tools",
-        targetId: "claude-code",
-      })
-    ).toBe("synced");
-    expect(
-      await engine.checkTargetCopy({
-        skillName: "pdf-tools",
-        targetId: "cursor",
-      })
-    ).toBe("modified");
-  });
-
-  it("doesn't look inside a Target that isn't enabled", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
-      "claude-code",
-      "cursor",
-    ]);
-    const engine = sandbox.launchEngine();
-    await engine.setTargetEnabled("cursor", false);
-
-    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
-
-    expect(await engine.listLibrarySkills()).toMatchObject([
-      {
-        name: "pdf-tools",
-        activeTargets: [
-          { ...claudeCode, copy: "synced" },
-          { ...cursor, copy: "not-checked" },
-        ],
-      },
-    ]);
-  });
 });
 
 describe("restoring a Target copy from the Library", () => {
@@ -331,15 +284,13 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
     });
     const engine = sandbox.launchEngine();
 
-    await expect(
-      engine.setSkillActiveInTarget({
+    expect(
+      await engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "claude-code",
         active: false,
       })
-    ).rejects.toThrow(
-      "Claude Code's copy of pdf-tools has changes made outside Loadout, and Loadout won't delete them unless you choose to."
-    );
+    ).toEqual({ kind: "modified-copy" });
     expect(await filesIn(edited)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
@@ -355,7 +306,11 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       deleteModifiedCopy: true,
     });
 
-    expect(updated.activeTargets).toEqual([]);
+    expect(updated).toMatchObject({
+      kind: "changed",
+      skill: { activeTargets: [] },
+      copyWasMissing: false,
+    });
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
   });
 
@@ -373,7 +328,11 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       active: false,
     });
 
-    expect(updated.activeTargets).toEqual([{ ...claudeCode, copy: "synced" }]);
+    expect(updated).toMatchObject({
+      kind: "changed",
+      skill: { activeTargets: [{ ...claudeCode, copy: "synced" }] },
+      copyWasMissing: true,
+    });
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(await sandbox.launchEngine().listUnmanagedSkills()).toEqual([]);
   });

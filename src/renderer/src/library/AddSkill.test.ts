@@ -3,7 +3,11 @@ import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { describe, expect, it } from "vitest";
-import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import type { CoreEngine } from "../../../core/api";
+import {
+  useCoreSandbox,
+  type SandboxTargetId,
+} from "../../../core/testing/core-sandbox";
 import { filesIn, removePath } from "../../../core/testing/folder-files";
 import {
   namedSkillFiles,
@@ -39,6 +43,20 @@ function rowNames() {
   return screen
     .getAllByRole("listitem")
     .map((row) => row.getAttribute("aria-label"));
+}
+
+// Install fails because the folder appears after the final check.
+function engineWithLateFolder(targetId: SandboxTargetId): CoreEngine {
+  const engine = sandbox.launchEngine();
+  return {
+    ...engine,
+    async installSkills(requests, onProgress) {
+      await sandbox.seedTargetFolder(targetId, "pdf-tools", {
+        "notes.md": "my notes, not a Skill",
+      });
+      return engine.installSkills(requests, onProgress);
+    },
+  };
 }
 
 async function findActiveTargets(skillName: string): Promise<string[]> {
@@ -525,12 +543,9 @@ describe("Add Skill", () => {
 
   it("reopens the preview after a background failure so the user can deselect a conflicting Target and retry", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      "notes.md": "my notes, not a Skill",
-    });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
+    renderLoadout(engineWithLateFolder("cursor"));
     await findSkill(user, "acme/pdf-tools");
 
     await reviewInstallation(user);
@@ -560,6 +575,101 @@ describe("Add Skill", () => {
     );
 
     expect(await findActiveTargets("pdf-tools")).toEqual(["Claude Code"]);
+  });
+
+  it("explains during review which folder it can't replace and installs everywhere else", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const notes = { "notes.md": "my notes, not a Skill" };
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", notes);
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    await reviewInstallation(user);
+    expect(
+      await screen.findByRole("heading", {
+        name: "This folder can't be replaced",
+      })
+    ).toHaveFocus();
+    expect(
+      screen.getByText(
+        "Cursor already has a folder named pdf-tools that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again."
+      )
+    ).toBeVisible();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Install 1 Skill" }));
+
+    expect(await findActiveTargets("pdf-tools")).toEqual(["Claude Code"]);
+    expect(await filesIn(folder)).toEqual(notes);
+  });
+
+  it("offers to replace only the Skills among the existing folders", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.seedTargetFolder("cursor", "alpha", { "SKILL.md": "own" });
+    const drafts = { "todo.txt": "later" };
+    const folder = await sandbox.seedTargetFolder("cursor", "beta", drafts);
+    sandbox.github.publish("acme/skills", {
+      files: collectionFiles(["alpha", "beta"]),
+    });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/skills");
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Select all Skills" })
+    );
+
+    await reviewInstallation(user);
+    expect(screen.getByText("2 existing folders in Cursor")).toBeVisible();
+    expect(
+      screen.getByText(/folder named beta that isn't a Skill/)
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("checkbox", { name: "beta, replace in Cursor" })
+    ).toBeNull();
+    await user.click(checkbox("Replace all in Cursor"));
+    expect(checkbox("Replace all in Cursor")).toBeChecked();
+    expect(checkbox("Replace all in Cursor")).not.toBePartiallyChecked();
+    await user.click(
+      screen.getByRole("button", { name: "Install and replace 1 folder" })
+    );
+
+    await expectToast("Added 2 Skills to your Library.");
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "alpha"))).toEqual(
+      namedSkillFiles("alpha")
+    );
+    expect(await filesIn(folder)).toEqual(drafts);
+  });
+
+  it("asks again if an approved Skill has become an ordinary folder", async () => {
+    await sandbox.enableTargets("cursor");
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+      "notes.md": "mine",
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+    await reviewInstallation(user);
+    await user.click(checkbox("pdf-tools, replace in Cursor"));
+    await removePath(join(folder, "SKILL.md"));
+
+    await user.click(
+      screen.getByRole("button", { name: "Install and replace 1 folder" })
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The installation has changed."
+    );
+    await reviewInstallation(user);
+    expect(
+      screen.getByRole("heading", { name: "This folder can't be replaced" })
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Add to Library" })
+    ).toBeEnabled();
+    expect(await filesIn(folder)).toEqual({ "notes.md": "mine" });
   });
 
   it("keeps an existing folder by default while installing free placements", async () => {
@@ -745,13 +855,13 @@ function skillChoice(name: string): HTMLElement {
   );
 }
 
-async function selectBothWithCursorCollisions() {
+async function selectBothWithCursorCollisions(engine = sandbox.launchEngine()) {
   const own = { "SKILL.md": "my version" };
   const pdf = await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
   const notes = await sandbox.seedTargetFolder("cursor", "release-notes", own);
   sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
   const user = userEvent.setup();
-  renderLoadout(sandbox.launchEngine());
+  renderLoadout(engine);
   await findSkill(user, "acme/skills");
   const checklist = await screen.findByRole("group", { name: /^Skills in / });
   for (const name of ["pdf-tools", "release-notes"]) {
@@ -1070,9 +1180,9 @@ describe("Add Skill from a multi-skill Source", () => {
     const saving = gate();
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(names, targets) {
+      async findPlacementConflicts(names, targets) {
         await checking.waiting;
-        return engine.findUnmanagedCollisions(names, targets);
+        return engine.findPlacementConflicts(names, targets);
       },
       async installSkills(requests, onProgress) {
         onProgress?.({
@@ -1300,9 +1410,9 @@ describe("Add Skill from a multi-skill Source", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(skillNames, targets) {
+      async findPlacementConflicts(skillNames, targets) {
         if (delay) await pending.waiting;
-        return engine.findUnmanagedCollisions(skillNames, targets);
+        return engine.findPlacementConflicts(skillNames, targets);
       },
     });
     await findSkill(user, "acme/skills");
@@ -1628,7 +1738,7 @@ describe("Add Skill from a multi-skill Source", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(names, targets) {
+      async findPlacementConflicts(names, targets) {
         if (delay) {
           delay = false;
           await pending.waiting;
@@ -1636,7 +1746,7 @@ describe("Add Skill from a multi-skill Source", () => {
           fail = false;
           throw new Error("Read failed");
         }
-        return engine.findUnmanagedCollisions(names, targets);
+        return engine.findPlacementConflicts(names, targets);
       },
     });
     await findSkill(user, "acme/pdf-tools");
@@ -1685,8 +1795,8 @@ describe("Add Skill from a multi-skill Source", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(names, targets) {
-        if (!fail) return engine.findUnmanagedCollisions(names, targets);
+      async findPlacementConflicts(names, targets) {
+        if (!fail) return engine.findPlacementConflicts(names, targets);
         await pending.waiting;
         throw new Error("Folder read failed");
       },
@@ -1737,10 +1847,10 @@ describe("Add Skill from a multi-skill Source", () => {
       let retry = false;
       renderLoadout({
         ...engine,
-        async findUnmanagedCollisions(names, targets) {
+        async findPlacementConflicts(names, targets) {
           if (fail) throw new Error("Could not read folders");
           if (retry) await pending.waiting;
-          return engine.findUnmanagedCollisions(names, targets);
+          return engine.findPlacementConflicts(names, targets);
         },
       });
       await findSkill(user, "acme/skills");
@@ -1781,9 +1891,9 @@ describe("Add Skill from a multi-skill Source", () => {
     let fail = false;
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(names, targets) {
+      async findPlacementConflicts(names, targets) {
         if (fail) throw new Error("Folder unavailable");
-        return engine.findUnmanagedCollisions(names, targets);
+        return engine.findPlacementConflicts(names, targets);
       },
     });
     await findSkill(user, "acme/pdf-tools");
@@ -1812,9 +1922,9 @@ describe("Add Skill from a multi-skill Source", () => {
     let fail = false;
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(names, targets) {
+      async findPlacementConflicts(names, targets) {
         if (fail) throw new Error("Could not read folders");
-        return engine.findUnmanagedCollisions(names, targets);
+        return engine.findPlacementConflicts(names, targets);
       },
     });
     await findSkill(user, "acme/pdf-tools");
@@ -1842,9 +1952,9 @@ describe("Add Skill from a multi-skill Source", () => {
     const user = userEvent.setup();
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(names, targets) {
+      async findPlacementConflicts(names, targets) {
         if (fail) throw new Error("Read failed");
-        return engine.findUnmanagedCollisions(names, targets);
+        return engine.findPlacementConflicts(names, targets);
       },
     });
     await findSkill(user, "acme/pdf-tools");
@@ -1885,9 +1995,9 @@ describe("Add Skill from a multi-skill Source", () => {
     let delay = false;
     renderLoadout({
       ...engine,
-      async findUnmanagedCollisions(skills, targets) {
+      async findPlacementConflicts(skills, targets) {
         if (delay) await pending.waiting;
-        return engine.findUnmanagedCollisions(skills, targets);
+        return engine.findPlacementConflicts(skills, targets);
       },
     });
     await findSkill(user, "acme/skills");
@@ -2025,10 +2135,9 @@ describe("Add Skill from a multi-skill Source", () => {
 
   it("requires fresh approval on retry after mixed choices", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
-      "notes.md": "not a Skill",
-    });
-    const { user, pdf, notes, own } = await selectBothWithCursorCollisions();
+    const { user, pdf, notes, own } = await selectBothWithCursorCollisions(
+      engineWithLateFolder("claude-code")
+    );
     async function resolveBoth() {
       await reviewInstallation(user);
       const replace = checkbox("pdf-tools, replace in Cursor");
