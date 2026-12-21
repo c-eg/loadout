@@ -589,7 +589,7 @@ describe("Add Skill", () => {
     await reviewInstallation(user);
     expect(
       await screen.findByRole("heading", {
-        name: "This folder can't be replaced",
+        name: "This copy can't be installed",
       })
     ).toHaveFocus();
     expect(
@@ -664,7 +664,7 @@ describe("Add Skill", () => {
     );
     await reviewInstallation(user);
     expect(
-      screen.getByRole("heading", { name: "This folder can't be replaced" })
+      screen.getByRole("heading", { name: "This copy can't be installed" })
     ).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Add to Library" })

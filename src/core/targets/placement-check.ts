@@ -14,9 +14,11 @@ async function entryExists(path: string): Promise<boolean> {
 }
 
 // Finds what is in the way of a new copy of a Skill. Only an Unmanaged Skill
-// can be replaced, and only if the user chooses to. Asks the filesystem about
-// the exact placement path, because case sensitivity can vary by volume even
-// on the same computer.
+// can be replaced, and only if the user chooses to. That includes a folder link
+// to a Skill, because replacing it leaves the linked files alone. Any other
+// link is in the way like an ordinary folder. Asks the filesystem about the
+// exact placement path, because case sensitivity can vary by volume even on the
+// same computer.
 export async function findObstacle(
   target: Target,
   skillName: string

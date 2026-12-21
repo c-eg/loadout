@@ -119,6 +119,28 @@ describe("checking Target copies against the Library", () => {
       },
     ]);
   });
+
+  it("doesn't look inside a Target that isn't enabled", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    const engine = sandbox.launchEngine();
+    await engine.setTargetEnabled("cursor", false);
+
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
+
+    expect(await engine.listLibrarySkills()).toMatchObject([
+      {
+        name: "pdf-tools",
+        activeTargets: [
+          { ...claudeCode, copy: "synced" },
+          { ...cursor, copy: "not-checked" },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("restoring a Target copy from the Library", () => {

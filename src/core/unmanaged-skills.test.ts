@@ -1,8 +1,8 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
-import { filesIn, linkFolder } from "./testing/folder-files";
+import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
   pdfToolsFiles,
   skillMarkdown,
@@ -234,15 +234,42 @@ describe("placing a managed Skill where a same-named folder already exists", () 
     });
     await sandbox.seedTargetFolder("cursor", "drafts", { "todo.txt": "later" });
     await writeFile(join(sandbox.skillsFolderOf("cursor"), "notes"), "a file");
+    // A link to a Skill can be replaced. Any other link stays in the way.
+    const linked = await sandbox.seedTargetFolder("claude-code", "linked", {
+      "SKILL.md": "linked from elsewhere",
+    });
+    await linkFolder(linked, sandbox.skillFolderIn("cursor", "linked"));
+    const gone = await sandbox.seedTargetFolder("claude-code", "gone", {});
+    await mkdir(gone);
+    await linkFolder(gone, sandbox.skillFolderIn("cursor", "broken-link"));
+    await removePath(gone);
     const engine = sandbox.launchEngine();
 
     expect(
       await engine.findPlacementConflicts(
-        ["pdf-tools", "drafts", "notes", "synced", "slides", "charts"],
+        [
+          "pdf-tools",
+          "linked",
+          "broken-link",
+          "drafts",
+          "notes",
+          "synced",
+          "slides",
+          "charts",
+        ],
         ["claude-code", "cursor"]
       )
     ).toEqual([
       { kind: "unmanaged-skill", skillName: "pdf-tools", target: cursor },
+      { kind: "unmanaged-skill", skillName: "linked", target: claudeCode },
+      { kind: "unmanaged-skill", skillName: "linked", target: cursor },
+      {
+        kind: "blocked",
+        skillName: "broken-link",
+        target: cursor,
+        explanation:
+          "Cursor already has a folder named broken-link that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.",
+      },
       {
         kind: "blocked",
         skillName: "drafts",
@@ -338,6 +365,29 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       await filesIn(join(sandbox.skillsFolderOf("cursor"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
+  });
+
+  it("replaces a folder link to a Skill without touching the files it points to", async () => {
+    await sandbox.enableTargets("cursor");
+    const personal = await sandbox.seedTargetFolder("claude-code", "personal", {
+      "SKILL.md": "my own version",
+    });
+    const link = sandbox.skillFolderIn("cursor", "pdf-tools");
+    await mkdir(sandbox.skillsFolderOf("cursor"), { recursive: true });
+    await linkFolder(personal, link);
+    const { source } = await previewPdfTools();
+
+    await sandbox.launchEngine().installSkills([
+      {
+        source,
+        targetIds: ["cursor"],
+        overwriteUnmanagedSkillIn: ["cursor"],
+      },
+    ]);
+
+    expect((await lstat(link)).isSymbolicLink()).toBe(false);
+    expect(await filesIn(link)).toEqual(pdfToolsFiles);
+    expect(await filesIn(personal)).toEqual({ "SKILL.md": "my own version" });
   });
 
   it("puts the Unmanaged Skill back when the install fails after overwriting it", async () => {

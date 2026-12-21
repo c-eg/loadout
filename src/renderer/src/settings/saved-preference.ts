@@ -1,5 +1,6 @@
-import { nextTick, onMounted, shallowRef, watch, type Ref } from "vue";
+import { onMounted, shallowRef, watch, type Ref } from "vue";
 import { messageOf } from "../../../shared/error-message";
+import { keepErrorInView } from "./keep-error-in-view";
 
 type PreferenceState<T> =
   | { kind: "loading" }
@@ -7,17 +8,6 @@ type PreferenceState<T> =
   | { kind: "ready"; value: T }
   | { kind: "saving"; value: T; next: T }
   | { kind: "save-failed"; value: T; error: string };
-
-// At high zoom a long error may not fit alongside the focused control.
-export async function keepErrorInView(
-  error: Readonly<Ref<HTMLElement | null>>,
-  control: Element | null
-) {
-  await nextTick();
-  if (!control || document.activeElement !== control) return;
-  error.value?.scrollIntoView?.({ block: "nearest" });
-  control.scrollIntoView?.({ block: "nearest" });
-}
 
 interface Preference<T> {
   read(): Promise<T>;

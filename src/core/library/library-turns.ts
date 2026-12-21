@@ -37,7 +37,7 @@ export interface PlannedCopy {
 // Brings a Target's outdated copies up to date with the Library.
 type CatchUp = (target: Target) => Promise<void>;
 
-// The only way to write the Library manifest.
+// How an operation writes the Library manifest. Only changeLibrary hands it out.
 export interface LibraryWriter {
   catchUp: CatchUp;
   // Places every copy and records the Skills, or puts everything back.
@@ -62,9 +62,10 @@ export interface LibraryTurns {
   changeLibrary<T>(
     work: (snapshot: TargetSnapshot, library: LibraryWriter) => Promise<T>
   ): Promise<T>;
-  // Changes a Target without writing the Library, so an overlap elsewhere
-  // doesn't stop it.
-  changeTarget<T>(
+  // Works with Targets as they are. An overlap elsewhere doesn't stop it, so
+  // the user can still choose which AI tools Loadout manages. Catching a Target
+  // up is a separate step that waits for the overlap to clear.
+  withTargets<T>(
     work: (snapshot: TargetSnapshot, catchUp: CatchUp) => Promise<T>
   ): Promise<T>;
   // Drops the save during an overlap. For records Loadout can do without.
@@ -208,7 +209,7 @@ export function createLibraryTurns({
         });
       });
     },
-    changeTarget(work) {
+    withTargets(work) {
       return takeTurn(async () => {
         const snapshot = await readSnapshot();
         return work(snapshot, (target) => catchUp(snapshot, target, "fail"));

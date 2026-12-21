@@ -615,10 +615,10 @@ for (const theme of ["light", "dark"] as const) {
       );
       await page.getByRole("button", { name: "Review folders" }).click();
       await expect(
-        page.getByRole("heading", { name: "This folder can't be replaced" })
+        page.getByRole("heading", { name: "This copy can't be installed" })
       ).toBeVisible();
       await expect(page.getByRole("checkbox")).toHaveCount(0);
-      await scan(page, "A folder that can't be replaced");
+      await scan(page, "A copy that can't be installed");
       await page.getByRole("button", { name: "Cancel" }).click();
 
       github.simulateRateLimit(3600);

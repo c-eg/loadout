@@ -296,17 +296,15 @@ const stepCopy = computed(() => {
           : `${context} Check the ${choices} you want Loadout to replace and manage. Unchecked copies stay untouched.`,
     };
   }
-  if (folders.value.length)
-    return folders.value.length === 1
-      ? {
-          title: "This folder can't be replaced",
-          intro: "Loadout will leave it untouched and install everything else.",
-        }
-      : {
-          title: "These folders can't be replaced",
-          intro:
-            "Loadout will leave them untouched and install everything else.",
-        };
+  if (folders.value.length) {
+    const one = folders.value.length === 1;
+    return {
+      title: one
+        ? "This copy can't be installed"
+        : "These copies can't be installed",
+      intro: `Loadout will skip ${one ? "it" : "them"}. Every selected Skill still goes into your Library.`,
+    };
+  }
   if (destinations.value.length)
     return {
       title: "Ready to install",

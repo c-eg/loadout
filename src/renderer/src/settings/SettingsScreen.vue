@@ -159,12 +159,9 @@ async function update(operation: () => Promise<State>) {
   }
 }
 
+// Another screen may have found that GitHub revoked access.
 function refreshAccount() {
   if (state.value.kind === "signed-in") void update(bridge.getGitHubStatus);
-}
-// Shown again: another screen may have found that GitHub revoked access.
-function revisit() {
-  refreshAccount();
 }
 function signInFromLibrary() {
   fromLibrary.value = true;
@@ -177,7 +174,7 @@ function focusHeading() {
   focusScreenHeading(heading.value);
 }
 defineExpose({
-  revisit,
+  revisit: refreshAccount,
   signInFromLibrary,
   focusHeading,
   revealApproval,

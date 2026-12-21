@@ -39,22 +39,23 @@ const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
   },
 };
 
-describe.each(["the data folder", "the Library inside it"])(
+const linkedFolders = {
+  "the data folder": () => sandbox.dataDir,
+  "the Library inside it": () => join(sandbox.dataDir, "library"),
+  "a folder that contains it": () => sandbox.rootDir,
+};
+
+describe.each(Object.entries(linkedFolders))(
   "while another Skills Folder is linked to %s",
-  (linked) => {
-    it.each(Object.entries(changes))("refuses to %s", async (_, change) => {
+  (_, linkedFolder) => {
+    it.each(Object.entries(changes))("refuses to %s", async (__, change) => {
       await sandbox.enableTargets("claude-code");
       await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
         "claude-code",
       ]);
       await sandbox.installSkill("acme/slides", slidesFiles, []);
       await sandbox.installAiTool("cursor");
-      await linkFolder(
-        linked === "the data folder"
-          ? sandbox.dataDir
-          : join(sandbox.dataDir, "library"),
-        sandbox.skillsFolderOf("cursor")
-      );
+      await linkFolder(linkedFolder(), sandbox.skillsFolderOf("cursor"));
       const before = await filesIn(sandbox.dataDir);
 
       await expect(change(sandbox.launchEngine())).rejects.toThrow(

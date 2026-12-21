@@ -262,8 +262,8 @@ export type SkillTargetChange =
       overwriteUnmanagedSkill?: boolean;
     });
 
-// Anything but "changed" left everything as it was. The user has to choose what
-// happens to the files in the way before the change can go ahead.
+// Anything but "changed" left the files in the way alone. The user has to choose
+// what happens to them before the change can go ahead.
 export type SkillTargetOutcome =
   | { kind: "changed"; skill: LibrarySkill; copyWasMissing: boolean }
   | { kind: "modified-copy" }

@@ -4,7 +4,7 @@ import { messageOf } from "../../../shared/error-message";
 import type { ZoomAction } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
-import { keepErrorInView } from "./saved-preference";
+import { keepErrorInView } from "./keep-error-in-view";
 
 const bridge = useLoadoutBridge();
 const announce = useAnnouncement();

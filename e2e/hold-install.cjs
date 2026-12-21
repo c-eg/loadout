@@ -11,7 +11,7 @@ app.on("web-contents-created", (_event, contents) => {
       const result = operation(...args);
       if (channel === "loadout:install-skills") installed = true;
       if (
-        channel === "loadout:find-unmanaged-collisions" ||
+        channel === "loadout:find-placement-conflicts" ||
         channel === "loadout:install-skills" ||
         (installed && channel === "loadout:get-library-overview")
       ) {

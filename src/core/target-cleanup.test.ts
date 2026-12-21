@@ -7,6 +7,7 @@ import { useCoreSandbox, type HiddenAiTool } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
   pdfToolsFiles,
+  revisedPdfToolsFiles,
   skillMarkdown,
   slidesFiles,
 } from "./testing/skill-fixtures";
@@ -244,6 +245,45 @@ describe("removing all Managed Skills from a Target", () => {
       });
     }
   );
+});
+
+describe("while a copy in another Target can't catch up with the Library", () => {
+  it("still opens an Unmanaged Skill's folder and finds what is in the way of a copy", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const hiddenCursor = await sandbox.hideAiTool("cursor");
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+      files: revisedPdfToolsFiles,
+    });
+    await engine.checkForUpdates();
+    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    await hiddenCursor.restore();
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (from === sandbox.skillFolderIn("cursor", "pdf-tools"))
+        throw new Error("Cursor's copy is locked.");
+      return fs.rename(from, to);
+    });
+    await expect(engine.listTargets()).rejects.toThrow("locked");
+
+    await engine.openUnmanagedSkillFolder({
+      targetId: "claude-code",
+      name: "notes",
+    });
+    expect(sandbox.openedFolders).toEqual([notes]);
+    expect(
+      await engine.findPlacementConflicts(["notes"], ["claude-code"])
+    ).toEqual([
+      { kind: "unmanaged-skill", skillName: "notes", target: claudeCode },
+    ]);
+  });
 });
 
 describe("disabling a Target and cleaning up its Managed Skills", () => {

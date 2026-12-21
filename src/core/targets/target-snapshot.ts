@@ -11,7 +11,9 @@ import {
 } from "./built-in-target-presets";
 import type { TargetSettings } from "./target-settings-file";
 
-// Everything that decides which Targets Loadout may write to, read together.
+// The saved choices, records and clashes that decide which Targets Loadout may
+// write to, read together. Describing a Target also checks that its AI tool is
+// still there.
 export interface TargetSnapshot {
   resolvedTargets: ResolvedBuiltInTarget[];
   settings: TargetSettings;

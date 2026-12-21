@@ -412,7 +412,7 @@ export function createCoreEngine({
     },
 
     setTargetEnabled(targetId, enabled, options) {
-      return turns.changeTarget(async (snapshot, catchUp) => {
+      return turns.withTargets(async (snapshot, catchUp) => {
         const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
         const pause = snapshot.clashes.get(entry.preset.id);
         if (pause) {
@@ -744,8 +744,8 @@ export function createCoreEngine({
     },
 
     findPlacementConflicts(skillNames, targetIds) {
-      return turns.look(async ({ manifest }, enabledTargets) => {
-        const selected = enabledTargets.filter((target) =>
+      return turns.withTargets(async (snapshot) => {
+        const selected = (await listEnabledTargets(snapshot)).filter((target) =>
           targetIds.includes(target.id)
         );
         const conflicts: PlacementConflict[] = [];
@@ -753,7 +753,7 @@ export function createCoreEngine({
           if (!isValidSkillName(skillName)) {
             continue;
           }
-          const managed = manifest.findSkill(skillName);
+          const managed = snapshot.manifest.findSkill(skillName);
           for (const target of selected) {
             if (managed && isPlacedIn(managed, target.id)) continue;
             const obstacle = await findObstacle(target, skillName);
@@ -771,14 +771,14 @@ export function createCoreEngine({
     },
 
     async openUnmanagedSkillFolder(reference) {
-      const { folder } = await turns.look((snapshot) =>
+      const { folder } = await turns.withTargets((snapshot) =>
         findUnmanagedSkill(reference, snapshot)
       );
       await fileManager.openFolder(folder);
     },
 
     removeUnmanagedSkill(reference) {
-      return turns.changeTarget(async (snapshot) => {
+      return turns.withTargets(async (snapshot) => {
         const { folder } = await findUnmanagedSkill(reference, snapshot);
         await removeSkillFolder(folder);
       });
