@@ -25,6 +25,9 @@
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "test:watch": "vitest",
     "test:renderer": "pnpm build && playwright test -c playwright.renderer.config.ts",
+    "test:smoke": "pnpm test:regression --grep @smoke",
+    "test:accessibility": "pnpm test:regression e2e/accessibility.spec.ts e2e/visual-accessibility.spec.ts",
+    "test:regression": "pnpm test:e2e --fully-parallel --workers=2",
     "test:e2e": "node --eval \"require('electron')\" && electron-vite build && playwright test",
     "prepare": "husky"
   },

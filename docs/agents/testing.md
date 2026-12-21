@@ -15,11 +15,11 @@ Test external behavior through public boundaries against real temporary director
 
 Run `pnpm exec playwright install chromium --only-shell` once after installing or updating Playwright, then `pnpm test:renderer`. Tests in `e2e/*.browser.ts` use the built renderer, a fresh browser context and a temporary Core Engine with local fake GitHub. Use this for layout, focus, hover and motion. Keep business rules and state transitions in Vitest.
 
-Use Electron for IPC, native chrome, real zoom, storage, progress events, tray behaviour and restarts. Prefix critical desktop test titles with `@smoke` to include them in every code PR. Run `pnpm test:e2e --grep @smoke` for that subset or `pnpm test:e2e` for the entire Electron suite.
+Use Electron for IPC, native chrome, real zoom, storage, progress events, tray behaviour and restarts. Prefix critical desktop test titles with `@smoke` to include them in every code PR. Run `pnpm test:smoke` for that subset or `pnpm test:regression` for the entire Electron suite with two workers. Use `pnpm test:e2e` for a serial run.
 
 ## Electron accessibility gate
 
-Run `pnpm test:e2e e2e/accessibility.spec.ts` for the [ADR-0013](../adr/0013-accessibility-and-notification-standards.md) checks alone. The regular `pnpm test:e2e` run includes them. In Light and Dark, `@axe-core/playwright` scans the whole built Chromium renderer for WCAG 2.2 A and AA violations, including computed text contrast. The `best-practice` tag also checks heading order and landmarks. Axe finishes in the same renderer to avoid opening a second Electron window.
+Run `pnpm test:accessibility` for both accessibility suites used in CI. The full Electron suite includes them. In Light and Dark, `@axe-core/playwright` checks the built Chromium renderer against the [ADR-0013](../adr/0013-accessibility-and-notification-standards.md) requirements for WCAG 2.2 A and AA, including computed text contrast. The `best-practice` tag also checks heading order and landmarks. Axe finishes in the same renderer to avoid opening a second Electron window.
 
 Add new views and states inside the theme loop in [accessibility.spec.ts](../../e2e/accessibility.spec.ts). Drive the UI, assert the distinguishing content is visible, then call `scan(page, "State name")` while the menu, dialog or notification is still open. Fix every reported violation without excluding elements or disabling rules. Keep Vitest coverage for focus and announcements, and verify screen-reader behaviour manually.
 

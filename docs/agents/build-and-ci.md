@@ -16,14 +16,14 @@ Non-obvious constraints not explained by config files.
 
 The pre-commit hook formats staged files and lints staged source files. Run `pnpm check` for the complete static checks and Vitest suite.
 
-[CI](../../.github/workflows/ci.yml) compares the PR merge with its first parent, including both sides of a rename. A newer push cancels obsolete work on that PR. The [selection rules](../../scripts/ci-plan.ts) choose the following jobs.
+[CI](../../.github/workflows/ci.yml) uses [path filters](../../.github/filters.yml) to compare the PR merge with its base, including both sides of a rename. A newer push cancels obsolete work on that PR.
 
 - Docs, glossary and README images alone run the formatting check.
-- Code changes run `pnpm check` and `pnpm test:e2e --fully-parallel --workers=2 --grep @smoke` in parallel on Windows.
-- UI, bridge, test harness and dependency changes also run the Electron accessibility suites and the [Chromium layout tests](testing.md#chromium-layout-tests).
-- Packaging changes add installer verification on the affected platforms. Shared packaging changes exercise both Windows and Linux.
+- Code changes run `pnpm check` and `pnpm test:smoke` in parallel on Windows.
+- UI, bridge, test harness and dependency changes also run `pnpm test:accessibility` and the [Chromium layout tests](testing.md#chromium-layout-tests).
+- Packaging changes add installer tests on the affected platforms. Shared packaging changes exercise both Windows and Linux. PRs retain wizard captures and failure diagnostics. Use **Verify downloads** for downloadable builds.
 
-The required GitHub Actions check keeps its name, **Test (windows-latest)**, and reports the combined result. It fails if a selected job fails, is cancelled or is missing. Keep the PR up to date with `main`. Choose **Enable auto-merge** on a PR when it should merge as soon as its requirements pass. There is no second CI run on merge.
+The required GitHub Actions check keeps its name, **Test (windows-latest)**, and reports the combined result. It blocks failed and cancelled jobs and allows jobs skipped by the path filters. Keep the PR up to date with `main`. Choose **Enable auto-merge** on a PR when it should merge as soon as its requirements pass. There is no second CI run on merge.
 
 Choose **Actions → CI → Run workflow** on a reviewed branch for the full Vitest, Electron and Chromium suites. Release preparation includes these suites. Nothing runs on a schedule.
 
@@ -32,7 +32,7 @@ Choose **Actions → CI → Run workflow** on a reviewed branch for the full Vit
 1. Open **Actions → Verify downloads → Run workflow**. Select the reviewed branch containing [the workflow](../../.github/workflows/package.yml). GitHub fixes the run to that revision. Confirm its commit SHA in the run summary.
 2. Leave **Also build and verify the Linux x64 AppImage** unchecked for Windows only, or select it to test both platforms. Choose **Run workflow**. No tag is required. This creates no tag, draft or release.
 3. Wait for every selected job to pass. Each runs on a fresh hosted desktop with temporary profiles and a local GitHub fixture. Linux uses Xvfb. If Linux fails, the run fails even if Windows passes. Fix the failure or start a separate Windows-only run.
-4. Under **Artifacts** on the successful run, download and extract **Loadout-Windows-x64** and, if selected, **Loadout-Linux-x64**. Each ZIP contains one download and its matching `.sha256` file. The workflow downloads each ZIP again and checks the extracted files against the tested build. Compare the extracted file's SHA-256 with the run summary before opening it.
+4. Under **Artifacts** on the successful run, download and extract **Loadout-Windows-x64** and, if selected, **Loadout-Linux-x64**. Each ZIP contains one download and its matching `.sha256` file. Compare the extracted file's SHA-256 with the tested build's checksum in the run summary before opening it.
 
 From a checkout with GitHub CLI, substitute the reviewed branch for `main`. Change `include_linux=false` to `include_linux=true` to request both platforms. Use the run ID from the Actions URL in the download command.
 
@@ -66,7 +66,7 @@ For [#74](https://github.com/c-eg/loadout/issues/74), record the [first Windows-
 
 If an upload is interrupted, check Releases for a partial draft. The workflow never replaces an existing draft or published release. Review and discard only an incomplete draft before retrying. Rerun the failed jobs in the same run to keep the tested SHA and artifacts. An existing tag is accepted only when it still points to that commit.
 
-Run `pnpm exec vitest run scripts/release.test.ts` to rehearse with temporary downloads and a simulated GitHub CLI. This covers tag and platform failures, missing or changed files, reruns and both draft asset lists without creating a tag or release.
+Run `pnpm exec vitest run scripts/release.test.ts` to rehearse with temporary downloads and a simulated GitHub CLI. This covers tag conflicts, missing or changed files, reruns and both draft asset lists without creating a tag or release.
 
 ## Packaged desktop checks
 

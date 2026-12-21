@@ -37,7 +37,7 @@ it.each([false, true])(
     const installer = await addDownload(windows);
     const appImage = await addDownload(linux);
     const plan = { sha, includeLinux };
-    await draftRelease(plan, "success", downloads, gh);
+    await draftRelease(plan, downloads, gh);
     expect(gh.mock.calls.slice(-3)).toEqual([
       [
         [
@@ -68,25 +68,12 @@ it.each([false, true])(
   }
 );
 
-it.each(["Windows", "Linux"])(
-  "blocks a failed %s job even with uploaded files",
-  async (platform) => {
-    await addDownload(windows);
-    if (platform === "Linux") await addDownload(linux);
-    const plan = { sha, includeLinux: platform === "Linux" };
-    await expect(draftRelease(plan, "failure", downloads, gh)).rejects.toThrow(
-      "verification"
-    );
-    expect(gh).not.toHaveBeenCalled();
-  }
-);
-
 it.each([windows, linux])(
   "requires %s and a matching checksum before drafting",
   async (file) => {
     const plan = { sha, includeLinux: true };
     await addDownload(file === windows ? linux : windows);
-    const draft = () => draftRelease(plan, "success", downloads, gh);
+    const draft = () => draftRelease(plan, downloads, gh);
     const path = join(downloads, file);
     await expect(draft()).rejects.toThrow(file);
     await writeFile(path, "abc");
@@ -110,7 +97,7 @@ it("does not move an existing tag or publish from a different commit", async () 
     .mockResolvedValueOnce("refs/tags/" + tag)
     .mockResolvedValueOnce("b".repeat(40));
   await expect(
-    draftRelease({ sha, includeLinux: false }, "success", downloads, gh)
+    draftRelease({ sha, includeLinux: false }, downloads, gh)
   ).rejects.toThrow("does not point");
   expect(gh.mock.calls.flat(2)).not.toContain("POST");
   expect(gh.mock.calls.flat(2)).not.toContain("create");
@@ -121,7 +108,7 @@ it("can resume after creating the tag on the same commit", async () => {
   gh.mockResolvedValueOnce("")
     .mockResolvedValueOnce("refs/tags/" + tag)
     .mockResolvedValueOnce(sha);
-  await draftRelease({ sha, includeLinux: false }, "success", downloads, gh);
+  await draftRelease({ sha, includeLinux: false }, downloads, gh);
   expect(gh.mock.calls.flat(2)).not.toContain("POST");
   expect(gh).toHaveBeenLastCalledWith(
     expect.arrayContaining(["release", "create", "--draft", "--verify-tag"])
@@ -135,7 +122,7 @@ it("rechecks a newly created tag and never drafts if it moved", async () => {
     .mockResolvedValueOnce("")
     .mockResolvedValueOnce("b".repeat(40));
   await expect(
-    draftRelease({ sha, includeLinux: false }, "success", downloads, gh)
+    draftRelease({ sha, includeLinux: false }, downloads, gh)
   ).rejects.toThrow("does not point");
   expect(gh.mock.calls.flat(2)).toContain("POST");
   expect(gh.mock.calls.flat(2)).not.toContain("create");

@@ -1,0 +1,38 @@
+all: "**/*"
+docs:
+  - "docs/**"
+  - ".github/readme/**"
+  - "{AGENTS,GLOSSARY,README}.md"
+
+ui:
+  - "src/{renderer,shared,preload,main}/**"
+  - "e2e/**"
+  - "scripts/capture-*"
+  - "electron.vite.config.ts"
+  - "playwright*.config.ts"
+  - "package.json"
+  - "pnpm-lock.yaml"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+  - ".github/actions/setup/**"
+
+packaging: &packaging
+  - "electron-builder.ts"
+  - ".github/workflows/{package,release}.yml"
+  - ".github/actions/setup/**"
+  - "e2e/{packaged,packaged-smoke,profiles,electron}.ts"
+  - "playwright.packaged.config.ts"
+  - "src/shared/app-identity.ts"
+  - "src/renderer/src/fold.svg"
+  - "scripts/window-icon.ts"
+
+windows:
+  - *packaging
+  - "scripts/{Setup,installer,build-windows,print-window}.*"
+  - "e2e/{windows-*,start-loadout.ps1}"
+  - "playwright.windows.config.ts"
+
+linux:
+  - *packaging
+  - "scripts/{AppRun,test-appimage.sh}"
+  - "e2e/appimage.ts"

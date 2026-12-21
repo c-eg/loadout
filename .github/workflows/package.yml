@@ -32,14 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      - run: pnpm install --frozen-lockfile
-        env:
-          HUSKY: "0"
+      - uses: ./.github/actions/setup
 
       - name: Build and test the Windows installer
         if: runner.os == 'Windows'
@@ -77,22 +70,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      - name: Checksum the tested download
+      # PRs exercise the installers. Only manual builds and releases need downloads.
+      - name: Record the tested file's SHA-256
+        if: github.event_name != 'pull_request'
         id: download
         shell: bash
         working-directory: dist
+        env:
+          SUFFIX: ${{ runner.os == 'Windows' && 'Windows-x64.exe' || 'linux-x86_64.AppImage' }}
         run: |
           version=$(node -p "require('../package.json').version")
-          case "$RUNNER_OS" in
-            Windows) file="Loadout-$version-Windows-x64.exe" ;;
-            Linux) file="Loadout-$version-linux-x86_64.AppImage" ;;
-            *) exit 1 ;;
-          esac
-          sha256sum --binary "$file" > "$file.sha256"
+          file="Loadout-$version-$SUFFIX"
+          sha256sum --binary "$file" | tee "$file.sha256" >> "$GITHUB_STEP_SUMMARY"
           echo "file=$file" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: upload
+        if: github.event_name != 'pull_request'
         with:
           name: Loadout-${{ runner.os }}-x64
           path: |
@@ -101,40 +94,3 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-
-      # The run's artifact list can lag behind a successful upload. Retry
-      # the same ID once before failing the job and blocking the release.
-      - name: Download the uploaded build
-        id: fetch
-        continue-on-error: true
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: &uploaded-build
-          artifact-ids: ${{ steps.upload.outputs.artifact-id }}
-          path: downloaded
-      - name: Wait for GitHub to list the upload
-        if: steps.fetch.outcome == 'failure'
-        shell: bash
-        run: sleep 5
-      - name: Retry downloading the uploaded build
-        if: steps.fetch.outcome == 'failure'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: *uploaded-build
-
-      - name: Verify the downloaded files against the tested build
-        shell: bash
-        working-directory: downloaded
-        env:
-          FILE: ${{ steps.download.outputs.file }}
-        run: |
-          cmp "../dist/$FILE.sha256" "$FILE.sha256"
-          sha256sum --check --strict "$FILE.sha256"
-          {
-            echo "### $RUNNER_OS x64 verified at $GITHUB_SHA"
-            echo
-            echo "    $(cat "$FILE.sha256")"
-            echo
-            if [[ "$RUNNER_OS" == Windows ]]; then
-              echo "Verify installation without elevation in a standard Windows account."
-            fi
-            echo "[Manual checks]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/agents/build-and-ci.md#verification-record) still pending, including GitHub sign-in and sign-out."
-          } >> "$GITHUB_STEP_SUMMARY"

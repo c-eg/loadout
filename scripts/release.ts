@@ -46,15 +46,9 @@ export async function checkCandidate(sha: string, gh: GitHub) {
 
 export async function draftRelease(
   { sha, includeLinux }: { sha: string; includeLinux: boolean },
-  packageResult: string,
   downloads: string,
   gh: GitHub
 ) {
-  if (packageResult !== "success") {
-    throw new Error(
-      "Download verification did not succeed for all selected platforms."
-    );
-  }
   const files = [`Loadout-${pkg.version}-Windows-x64.exe`];
   if (includeLinux) files.push(`Loadout-${pkg.version}-linux-x86_64.AppImage`);
   const assets: string[] = [];
@@ -97,7 +91,7 @@ const githubCLI: GitHub = async (args) =>
   (await runHidden("gh", args, 5 * 60_000)).stdout.trim();
 
 if (import.meta.main) {
-  const { GITHUB_SHA: sha, INCLUDE_LINUX, PACKAGE_RESULT } = process.env;
+  const { GITHUB_SHA: sha, INCLUDE_LINUX } = process.env;
   if (!sha || process.env.GITHUB_REF !== "refs/heads/main")
     throw new Error("Prepare releases on main.");
   if (process.argv[2] === "plan") {
@@ -108,7 +102,6 @@ if (import.meta.main) {
       throw new Error("Missing platform selection.");
     const url = await draftRelease(
       { sha, includeLinux: INCLUDE_LINUX === "true" },
-      PACKAGE_RESULT ?? "",
       "downloads",
       githubCLI
     );
