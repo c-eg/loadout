@@ -3,6 +3,7 @@ import { onMounted, shallowRef } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type { Appearance } from "../../../shared/loadout-bridge";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import ZoomSetting from "./ZoomSetting.vue";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
 
@@ -90,5 +91,6 @@ async function select(choice: Appearance) {
     <p v-if="'error' in state" role="alert" class="error-message">
       {{ state.error }}
     </p>
+    <ZoomSetting />
   </section>
 </template>

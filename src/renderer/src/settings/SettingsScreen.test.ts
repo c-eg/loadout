@@ -170,6 +170,25 @@ it("offers System, Light and Dark in Settings and restores the last selection", 
   );
 });
 
+it("announces the current zoom once and keeps focus when the window resizes", async () => {
+  const user = userEvent.setup();
+  let factor = 1;
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    getZoomFactor: () => factor,
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const zoomIn = await screen.findByRole("button", { name: "Zoom in" });
+  zoomIn.focus();
+  await waitForAnnouncer();
+  const messages = observeAnnouncements();
+  factor = 1.2;
+  await fireEvent(window, new Event("resize"));
+  await fireEvent(window, new Event("resize"));
+  expect(zoomIn).toHaveFocus();
+  await waitFor(() => expect(messages).toEqual(["Zoom 120%."]));
+});
+
 it("restores the saved Appearance and explains a failed change", async () => {
   const user = userEvent.setup();
   renderLoadout({

@@ -688,6 +688,43 @@ h2 {
   outline-offset: 2px;
 }
 
+.zoom-setting {
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--border);
+}
+
+.zoom-controls,
+.zoom-steps {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zoom-controls {
+  flex-wrap: wrap;
+}
+
+.zoom-controls .secondary-button {
+  height: 36px;
+  scroll-margin-block: 4px;
+}
+
+.zoom-steps {
+  gap: clamp(4px, 1vw, 8px);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.zoom-steps span {
+  width: 5ch;
+}
+
+.zoom-steps .secondary-button {
+  width: clamp(26px, 18vw, 36px);
+  padding: 0;
+  font-size: 1.2rem;
+}
+
 .update-frequency {
   padding-block-end: 12px;
   border-block-end: 1px solid var(--border);

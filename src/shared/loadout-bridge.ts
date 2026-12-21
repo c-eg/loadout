@@ -9,6 +9,8 @@ import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
 
+export type ZoomAction = "in" | "out" | "reset";
+
 export const openLibrary = "loadout:open-library";
 export const checkFinished = "loadout:check-finished";
 export const installProgressChannel = (id: string) =>
@@ -67,10 +69,12 @@ export interface LoadoutOperations extends Omit<
   ): Promise<SourcePreview | MissingPublicRepository>;
   copyGitHubCode(): Promise<void>;
   openGitHubVerification(): Promise<void>;
+  changeZoom(action: ZoomAction): Promise<void>;
 }
 
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
+  getZoomFactor(): number;
   onOpenLibrary(
     listener: (destination: LibraryDestination) => void
   ): () => void;
@@ -96,6 +100,7 @@ export const loadoutBridgeChannels = {
   installSkills: "loadout:install-skills",
   getAppearance: "loadout:get-appearance",
   setAppearance: "loadout:set-appearance",
+  changeZoom: "loadout:change-zoom",
   getWindowSettings: "loadout:get-window-settings",
   setWindowSettings: "loadout:set-window-settings",
   getUpdateSettings: "loadout:get-update-settings",

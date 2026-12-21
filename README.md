@@ -28,6 +28,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 - **Keep checking in the background on Windows.** In **Settings → General**, choose whether to start silently at sign-in, minimise to the tray or close to the tray. Each switch starts off. Double-click the tray icon or launch Loadout again to reopen it. Right-click the icon to check for Skill updates or exit.
 - **Protect local edits.** The **Needs attention** filter shows **Modified** and **Missing** copies. Automatic updates skip Modified copies. You can keep your edits or restore the Library version.
 - **Choose your theme.** Follow the system theme or select **Light** or **Dark** in **Settings → Appearance**.
+- **Adjust zoom.** In **Settings → Appearance**, use **−** and **+** to change the size of the app or **Reset** to return to 100%. The percentage also updates when you use Ctrl with **−**, **+** or **0** (Command on macOS).
 
 ## Supported AI tools
 

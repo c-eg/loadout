@@ -36,7 +36,11 @@ import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
-import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
+import {
+  applicationMenuTemplate,
+  changeZoom,
+  createLoadoutWindow,
+} from "./window-chrome";
 import { windowIconFileName } from "./window-icon";
 import {
   readWindowSettings,
@@ -284,6 +288,9 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     ...engine,
     previewSource: previewSourceForRenderer(engine),
     checkForUpdates: checks.checkForUpdates,
+    async changeZoom(action) {
+      changeZoom(window, action);
+    },
     getWindowSettings: tray?.getWindowSettings ?? engine.getWindowSettings,
     setWindowSettings: tray?.setWindowSettings ?? engine.setWindowSettings,
     async copyGitHubCode() {
