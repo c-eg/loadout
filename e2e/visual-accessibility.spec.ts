@@ -931,6 +931,13 @@ test("Skill update preferences wrap and keep keyboard focus in forced colours at
         name: "Auto-apply updates",
       });
       await page.getByRole("radio", { name: "Light" }).press("Tab");
+      const zoom = page.getByRole("group", { name: "Zoom" });
+      for (const name of ["Zoom out", "Zoom in", "Reset zoom"]) {
+        const button = zoom.getByRole("button", { name });
+        await expectTargetSize(button);
+        await expectFocusRing(button);
+        await page.keyboard.press("Tab");
+      }
       await expectTargetSize(frequency);
       await expectFocusRing(frequency);
       await page.keyboard.press("ArrowUp");
@@ -966,6 +973,7 @@ test("Skill update preferences wrap and keep keyboard focus in forced colours at
       }
       for (const element of [
         page.getByRole("main"),
+        zoom,
         updates,
         frequency.locator(".."),
         toggle.locator(".."),

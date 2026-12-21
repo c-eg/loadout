@@ -5,7 +5,7 @@ import {
   previewSourceForRenderer,
   type LoadoutBridge,
   type CheckEvent,
-  type LibraryDestination,
+  type NavigationDestination,
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
 import { modalCountKey } from "../dialogs/modal-state";
@@ -17,10 +17,10 @@ export function renderLoadout(
 ): ReturnType<typeof render> & {
   notify: ReturnType<typeof createToasts>["notify"];
   finishScheduledCheck(result: CheckEvent): void;
-  activateNotification(destination: LibraryDestination): void;
+  navigate(destination: NavigationDestination): void;
 } {
-  const activations = new Set<(destination: LibraryDestination) => void>();
-  const onOpenLibrary: LoadoutBridge["onOpenLibrary"] = (listener) => {
+  const activations = new Set<(destination: NavigationDestination) => void>();
+  const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
     activations.add(listener);
     return () => activations.delete(listener);
   };
@@ -39,8 +39,9 @@ export function renderLoadout(
         [toastsKey as symbol]: toasts,
         [loadoutBridgeKey as symbol]: {
           platform: "linux",
+          getZoomFactor: () => 1,
           onCheckFinished,
-          onOpenLibrary,
+          onNavigate,
           ...bridge,
           previewSource: previewSourceForRenderer(bridge),
         },
@@ -50,7 +51,7 @@ export function renderLoadout(
   return {
     ...app,
     notify: toasts.notify,
-    activateNotification(destination: LibraryDestination) {
+    navigate(destination: NavigationDestination) {
       for (const listener of activations) listener(destination);
     },
     finishScheduledCheck(result: CheckEvent) {

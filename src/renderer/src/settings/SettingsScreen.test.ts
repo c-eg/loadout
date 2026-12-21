@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
+import type { LoadoutBridge } from "../../../shared/loadout-bridge";
 import { renderLoadout } from "../testing/render-loadout";
 import {
   expectToast,
@@ -149,13 +150,16 @@ async function openSettings() {
 
 it("offers System, Light and Dark in Settings and restores the last selection", async () => {
   const { user, click } = await openSettings();
+  const appearance = within(screen.getByRole("region", { name: "Appearance" }));
+  const theme = await appearance.findByRole("radiogroup", { name: "Theme" });
+  expect(appearance.getByRole("group", { name: "Zoom" })).toBeVisible();
   const select = async (name: string) => {
     const option = await screen.findByRole("radio", { name });
     await waitFor(() => expect(option).toBeEnabled());
     await user.click(option);
     expect(option).toBeChecked();
   };
-  expect(await screen.findByRole("radio", { name: "System" })).toBeChecked();
+  expect(within(theme).getByRole("radio", { name: "System" })).toBeChecked();
   await select("Light");
   await click("Library");
   expect(
@@ -168,6 +172,56 @@ it("offers System, Light and Dark in Settings and restores the last selection", 
   await waitFor(() =>
     expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled()
   );
+});
+
+it("announces the current zoom once and keeps focus when the window resizes", async () => {
+  const user = userEvent.setup();
+  let factor = 1;
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    getZoomFactor: () => factor,
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const zoom = screen.getByRole("group", { name: "Zoom" });
+  expect(zoom).toHaveAccessibleDescription("100%");
+  const zoomIn = await screen.findByRole("button", { name: "Zoom in" });
+  zoomIn.focus();
+  await waitForAnnouncer();
+  const messages = observeAnnouncements();
+  factor = 1.2;
+  await fireEvent(window, new Event("resize"));
+  await fireEvent(window, new Event("resize"));
+  expect(zoomIn).toHaveFocus();
+  expect(zoom).toHaveAccessibleDescription("120%");
+  await waitFor(() => expect(messages).toEqual(["Zoom 120%."]));
+});
+
+it("keeps zoom controls focusable during a change and allows retry after failure", async () => {
+  const user = userEvent.setup();
+  const pending = gate();
+  const changeZoom = vi
+    .fn<LoadoutBridge["changeZoom"]>()
+    .mockResolvedValue(undefined)
+    .mockImplementationOnce(async () => {
+      await pending.waiting;
+      throw new Error("Window unavailable.");
+    });
+  renderLoadout({ ...sandbox.launchEngine(), changeZoom });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const zoomIn = await screen.findByRole("button", { name: "Zoom in" });
+  await user.click(zoomIn);
+  expect(zoomIn).toHaveFocus();
+  expect(zoomIn).toHaveAttribute("aria-disabled", "true");
+  await user.keyboard("{Enter}");
+  expect(changeZoom).toHaveBeenCalledTimes(1);
+  pending.release();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Window unavailable."
+  );
+  expect(zoomIn).toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(changeZoom).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("restores the saved Appearance and explains a failed change", async () => {
@@ -236,7 +290,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
   const messages = observeAnnouncements();
   await user.click(dark);
   await waitFor(() =>
-    expect(politeRegion()).toHaveTextContent("Appearance saved. Dark.")
+    expect(politeRegion()).toHaveTextContent("Theme saved. Dark.")
   );
   for (const label of ["Manual", "Every 6 hours"]) {
     await user.selectOptions(frequency, label);
@@ -248,7 +302,7 @@ it("explains automatic updates and saves the frequency and opt-in in Settings", 
     /^Loadout automatically updates your Library and the copies it manages for your AI tools\. It skips Modified copies/
   );
   expect(messages).toEqual([
-    "Appearance saved. Dark.",
+    "Theme saved. Dark.",
     "Update check frequency saved. Manual.",
     "Update check frequency saved. Every 6 hours.",
     "Auto-apply updates enabled.",

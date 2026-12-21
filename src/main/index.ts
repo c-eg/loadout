@@ -21,10 +21,7 @@ import {
   type FileManager,
 } from "../core";
 import { appId } from "../shared/app-identity";
-import {
-  openLibrary,
-  previewSourceForRenderer,
-} from "../shared/loadout-bridge";
+import { previewSourceForRenderer } from "../shared/loadout-bridge";
 import {
   desktopPlatform,
   defaultWindowHeight,
@@ -36,7 +33,11 @@ import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
-import { applicationMenuTemplate, createLoadoutWindow } from "./window-chrome";
+import {
+  applicationMenuTemplate,
+  changeZoom,
+  createLoadoutWindow,
+} from "./window-chrome";
 import { windowIconFileName } from "./window-icon";
 import {
   readWindowSettings,
@@ -233,9 +234,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
             );
             notification.once("click", () => {
               notifications.delete(notification);
-              if (contents.isDestroyed() || tray?.exiting) return;
-              restoreWindow?.();
-              contents.send(openLibrary, destination);
+              tray?.openDestination(destination);
             });
             notification.show();
           },
@@ -284,6 +283,9 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     ...engine,
     previewSource: previewSourceForRenderer(engine),
     checkForUpdates: checks.checkForUpdates,
+    async changeZoom(action) {
+      changeZoom(window, action);
+    },
     getWindowSettings: tray?.getWindowSettings ?? engine.getWindowSettings,
     setWindowSettings: tray?.setWindowSettings ?? engine.setWindowSettings,
     async copyGitHubCode() {

@@ -16,8 +16,9 @@ Someone who enables only **Start Loadout with Windows** can receive background u
 
 Show one tray icon whenever any switch is on, including while the window is open. Remove it when all three are off. Double-clicking the icon or launching Loadout again from Start or a shortcut restores and focuses the existing window where the user left it. A manual launch always shows the window.
 
-Right-click offers exactly two commands, separated by a divider.
+Right-click offers three groups separated by dividers.
 
+- **Library**, **AI Tools** and **Settings** restore and focus the existing window on the selected screen. As with in-app navigation, each screen keeps its state. If a dialog is open, wait for the user to finish it before switching screens.
 - **Check for Skill Updates** starts a manual check without opening or focusing the window.
 - **Exit Loadout** bypasses **Close to tray** and quits without prompting. Let any Skill update being applied finish safely first. Leave the next sign-in preference unchanged.
 

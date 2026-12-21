@@ -1166,6 +1166,37 @@ for (const theme of ["light", "dark"] as const) {
     );
   });
 
+  test(`axe (${theme}): failed zoom change in Settings`, async () => {
+    await withCaptureSession(
+      {
+        theme,
+        githubAccount: "signed-out",
+        width: 640,
+        height: 480,
+        zoom: 250,
+      },
+      async ({ app, page }) => {
+        await openSettings(page);
+        await app.evaluate(({ BrowserWindow }, channel) => {
+          const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
+          ipc.removeHandler(channel);
+          ipc.handle(channel, () => ({
+            ok: false,
+            message: "Window unavailable.",
+          }));
+        }, loadoutBridgeChannels.changeZoom);
+        const zoomIn = page.getByRole("button", { name: "Zoom in" });
+        await zoomIn.press("Enter");
+        const alert = page.getByRole("alert");
+        await expect(alert).toContainText("Couldn't change zoom");
+        await expect(alert).toBeInViewport({ ratio: 1 });
+        await expect(zoomIn).toBeFocused();
+        await expect(zoomIn).toBeInViewport({ ratio: 1 });
+        await scan(page, "Failed zoom change");
+      }
+    );
+  });
+
   test(`axe (${theme}): Settings through GitHub sign-in`, async () => {
     let approved = false;
     await withCaptureSession(

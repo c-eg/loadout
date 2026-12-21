@@ -136,6 +136,16 @@ async function receiveConfirmationWhileAway() {
 }
 
 describe("switching screens", () => {
+  it("keeps search focused when the tray reopens the current Library", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const { navigate } = renderLoadout(sandbox.launchEngine());
+    const search = await screen.findByRole("searchbox");
+    await userEvent.setup().type(search, "forms");
+    navigate("library");
+    await setImmediate();
+    expect(search).toHaveFocus();
+  });
+
   it("delivers independent preference saves once after a modal closes", async () => {
     await sandbox.installSkill("acme/documents", pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
@@ -170,7 +180,7 @@ describe("switching screens", () => {
     expect(messages).toEqual([]);
     await nextFrame();
     expect(messages).toEqual([
-      "Appearance saved. Dark.",
+      "Theme saved. Dark.",
       "Auto-apply updates enabled.",
     ]);
     await user.click(trigger);
@@ -340,7 +350,7 @@ describe("switching screens", () => {
     expect(messages).toEqual([
       "Opening your Library…",
       "Looking for AI tools on this computer…",
-      "Loading appearance…",
+      "Loading theme…",
       "Loading update settings…",
       "Checking sign-in…",
     ]);

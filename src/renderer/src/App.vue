@@ -11,7 +11,11 @@ import {
   watch,
   watchEffect,
 } from "vue";
-import type { LibraryDestination } from "../../shared/loadout-bridge";
+import {
+  screens,
+  type NavigationDestination,
+  type ScreenId,
+} from "../../shared/loadout-bridge";
 import { topBarHeight } from "../../shared/window-chrome";
 import { provideAnnouncer } from "./announcements";
 import { useModalOpen } from "./dialogs/modal-state";
@@ -19,20 +23,13 @@ import { useDismissibleMenu } from "./dismissible-menu";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
 import { useLoadoutBridge } from "./loadout-bridge";
+import { focusScreenHeading } from "./screen-heading";
 import SettingsScreen from "./settings/SettingsScreen.vue";
 import TargetsScreen from "./targets/TargetsScreen.vue";
 import { useToasts, type Toast } from "./toasts";
 import NotificationToast from "./NotificationToast.vue";
 
-const screens = [
-  { id: "library", label: "Library", icon: "library" },
-  { id: "targets", label: "AI Tools", icon: "targets" },
-  { id: "settings", label: "Settings", icon: "settings" },
-] as const;
-
-type ScreenId = (typeof screens)[number]["id"];
-
-const { platform, onOpenLibrary } = useLoadoutBridge();
+const { platform, onNavigate } = useLoadoutBridge();
 const { visible: visibleToasts, getToast } = useToasts();
 const modalOpen = useModalOpen();
 const { announcements, announcementDialog } = provideAnnouncer(modalOpen);
@@ -139,9 +136,12 @@ const {
   dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
 } = useDismissibleMenu(menuButton, menuList);
 
-async function showAndFocus(id: ScreenId) {
+async function showAndFocus(id: ScreenId, options?: FocusOptions) {
   menuOpen.value = false;
   await show(id);
+  // Focusing an offscreen heading would undo the restored scroll position.
+  if (options?.preventScroll && content.value?.scrollTop)
+    return focusScreenHeading(content.value, options);
   focusMain();
 }
 
@@ -170,9 +170,9 @@ async function show(id: ScreenId) {
 
 // Switching screens unmounts the current dialog. Keep the latest click
 // until the user finishes the decision, unless they navigate away first.
-const pendingDestination = shallowRef<LibraryDestination>();
+const pendingDestination = shallowRef<NavigationDestination>();
 onBeforeUnmount(
-  onOpenLibrary((destination) => {
+  onNavigate((destination) => {
     pendingDestination.value = destination;
   })
 );
@@ -184,6 +184,10 @@ watch(
   async ([destination, blocked]) => {
     if (!destination || blocked) return;
     pendingDestination.value = undefined;
+    if (typeof destination === "string") {
+      if (destination === currentScreen.value) return;
+      return showAndFocus(destination, { preventScroll: true });
+    }
     await show("library");
     views.library.value?.openResult(destination);
     // Inspection saves the current position before scrolling to the first failure.
@@ -292,7 +296,7 @@ function refreshOther(changed: "library" | "targets") {
               "
               @click="show(screen.id)"
             >
-              <OutlineIcon :name="screen.icon" />
+              <OutlineIcon :name="screen.id" />
               {{ screen.label }}
               <span v-if="attention[screen.id]" class="nav-attention-dot" />
             </button>
@@ -330,7 +334,7 @@ function refreshOther(changed: "library" | "targets") {
               "
               @click="showAndFocus(screen.id)"
             >
-              <OutlineIcon :name="screen.icon" />
+              <OutlineIcon :name="screen.id" />
               <span class="app-menu-label">{{ screen.label }}</span>
               <span v-if="attention[screen.id]" class="nav-attention-dot" />
             </button>
