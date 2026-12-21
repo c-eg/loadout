@@ -37,6 +37,7 @@ export function registerWindowsTray(
   check: () => void,
   profileRoot?: string
 ) {
+  const contents = window.webContents;
   let settings = initialSettings;
   let tray: Tray | undefined;
   let phase: "running" | "draining" | "quitting" = "running";
@@ -51,7 +52,6 @@ export function registerWindowsTray(
   // The tray can be used at sign-in before the renderer is listening.
   let pendingDestination: NavigationDestination | undefined;
   function openDestination(destination: NavigationDestination) {
-    const contents = window.webContents;
     if (phase !== "running" || contents.isDestroyed()) return;
     contents.off("did-finish-load", openPending);
     pendingDestination = destination;
@@ -61,9 +61,10 @@ export function registerWindowsTray(
   }
 
   function openPending() {
-    if (phase !== "running" || !pendingDestination) return;
+    if (phase !== "running" || !pendingDestination || contents.isDestroyed())
+      return;
     restore();
-    window.webContents.send(navigate, pendingDestination);
+    contents.send(navigate, pendingDestination);
     pendingDestination = undefined;
   }
 

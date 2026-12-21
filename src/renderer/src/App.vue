@@ -136,12 +136,12 @@ const {
   dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
 } = useDismissibleMenu(menuButton, menuList);
 
-async function showAndFocus(id: ScreenId, source: "app" | "tray" = "app") {
+async function showAndFocus(id: ScreenId, options?: FocusOptions) {
   menuOpen.value = false;
   await show(id);
   // Focusing an offscreen heading would undo the restored scroll position.
-  if (source === "tray" && content.value?.scrollTop)
-    return focusScreenHeading(content.value, { preventScroll: true });
+  if (options?.preventScroll && content.value?.scrollTop)
+    return focusScreenHeading(content.value, options);
   focusMain();
 }
 
@@ -184,8 +184,10 @@ watch(
   async ([destination, blocked]) => {
     if (!destination || blocked) return;
     pendingDestination.value = undefined;
-    if (typeof destination === "string")
-      return showAndFocus(destination, "tray");
+    if (typeof destination === "string") {
+      if (destination === currentScreen.value) return;
+      return showAndFocus(destination, { preventScroll: true });
+    }
     await show("library");
     views.library.value?.openResult(destination);
     // Inspection saves the current position before scrolling to the first failure.

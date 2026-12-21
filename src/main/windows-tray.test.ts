@@ -169,6 +169,22 @@ it("opens the last tray choice once the sign-in window has loaded", async () => 
   );
 });
 
+it("ignores a notification clicked after the window has closed", async () => {
+  const { launch, window, state } = desktop();
+  const { webContents } = window;
+  const tray = await launch();
+  window.close();
+  // Electron rejects property access on a destroyed BrowserWindow.
+  Object.defineProperty(window, "webContents", {
+    get() {
+      throw new TypeError("Object has been destroyed");
+    },
+  });
+  tray.openDestination({ kind: "updates" });
+  expect(state()).toBe("closed");
+  expect(webContents.send).not.toHaveBeenCalled();
+});
+
 it("requires a new opt-in after uninstall removes the login item", async () => {
   const { engine, launch } = desktop();
   const saved = {

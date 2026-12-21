@@ -105,30 +105,36 @@ describe("Targets screen", () => {
     }
   });
 
-  it("waits for the disable decision before following a Windows notification", async () => {
-    await sandbox.enableTargets("claude-code");
-    await sandbox.installSkill("acme/tools", pdfToolsFiles, ["claude-code"]);
-    const user = userEvent.setup();
-    const { activateNotification } = await openTargetsScreen();
-    await user.click(
-      await screen.findByRole("switch", {
-        name: "Manage Skills for Claude Code",
-      })
-    );
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "Stop managing Skills for Claude Code?",
-    });
-    activateNotification({ kind: "all" });
-    await new Promise((resolve) => setTimeout(resolve));
-    expect(dialog).toBeVisible();
-    expect(
-      within(dialog).getByRole("radio", { name: "Keep all files" })
-    ).toHaveFocus();
-    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    await vi.waitFor(() =>
-      expect(screen.getByRole("heading", { name: "Library" })).toHaveFocus()
-    );
-  });
+  it.each([
+    ["a Windows notification", { kind: "all" }, "Library"],
+    ["a tray shortcut", "settings", "Settings"],
+  ] as const)(
+    "waits for the disable decision before following %s",
+    async (_, destination, name) => {
+      await sandbox.enableTargets("claude-code");
+      await sandbox.installSkill("acme/tools", pdfToolsFiles, ["claude-code"]);
+      const user = userEvent.setup();
+      const { navigate } = await openTargetsScreen();
+      await user.click(
+        await screen.findByRole("switch", {
+          name: "Manage Skills for Claude Code",
+        })
+      );
+      const dialog = await screen.findByRole("alertdialog", {
+        name: "Stop managing Skills for Claude Code?",
+      });
+      navigate(destination);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(dialog).toBeVisible();
+      expect(
+        within(dialog).getByRole("radio", { name: "Keep all files" })
+      ).toHaveFocus();
+      await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await vi.waitFor(() =>
+        expect(screen.getByRole("heading", { name })).toHaveFocus()
+      );
+    }
+  );
 
   it("opens the selected Skills Folder even when the Target is off and empty", async () => {
     await sandbox.enableTargets("claude-code");

@@ -5,7 +5,6 @@ import {
   previewSourceForRenderer,
   type LoadoutBridge,
   type CheckEvent,
-  type LibraryDestination,
   type NavigationDestination,
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
@@ -18,7 +17,7 @@ export function renderLoadout(
 ): ReturnType<typeof render> & {
   notify: ReturnType<typeof createToasts>["notify"];
   finishScheduledCheck(result: CheckEvent): void;
-  activateNotification(destination: LibraryDestination): void;
+  navigate(destination: NavigationDestination): void;
 } {
   const activations = new Set<(destination: NavigationDestination) => void>();
   const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
@@ -51,7 +50,7 @@ export function renderLoadout(
   return {
     ...app,
     notify: toasts.notify,
-    activateNotification(destination: LibraryDestination) {
+    navigate(destination: NavigationDestination) {
       for (const listener of activations) listener(destination);
     },
     finishScheduledCheck(result: CheckEvent) {
