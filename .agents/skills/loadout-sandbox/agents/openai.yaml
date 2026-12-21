@@ -1,0 +1,3 @@
+interface:
+  display_name: "Loadout Sandbox"
+  short_description: "Seed and verify isolated Loadout test states"
