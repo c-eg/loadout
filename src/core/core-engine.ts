@@ -1,10 +1,8 @@
 import { lstat, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { gitHubSourceUrl } from "../shared/source-location";
-import { messageOf } from "../shared/error-message";
 import type {
   ActiveTarget,
-  BuiltInTargetId,
   CoreEngine,
   GitHubAccount,
   InstallSkillRequest,
@@ -12,37 +10,35 @@ import type {
   SkillUpdateRequest,
   Target,
   TargetCopyReference,
-  TargetCopyState,
-  TargetPause,
   UnmanagedCollision,
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "./api";
 import type { FileManager } from "./file-manager";
-import { hostPaths, type HostEnvironment } from "./host-environment";
+import type { HostEnvironment } from "./host-environment";
 import { openScheduledAlertsFile } from "./library/scheduled-alerts-file";
 import { openWindowSettingsFile } from "./library/window-settings-file";
 import { openAppearanceFile } from "./library/appearance-file";
 import {
   isPlacedIn,
-  openLibraryManifestFile,
   placementIn,
   type LibraryManifest,
   type ManagedSkill,
-  type SkillPlacement,
 } from "./library/library-manifest-file";
 import { assertNewToLibrary } from "./library/library-status";
+import {
+  createLibraryTurns,
+  type LibraryWriter,
+  type PlannedCopy,
+} from "./library/library-turns";
 import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings-file";
-import { createSerialQueue } from "./serial-queue";
 import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
   isSkillFolder,
-  placeSkillFolder,
   readSkillFolder,
   removeSkillFolder,
-  type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
 import { isValidSkillName } from "./skills/skill-inspector";
@@ -57,17 +53,24 @@ import { isMissingPathError } from "./storage/missing-path";
 import {
   builtInTargetPresets,
   isToolOwnedFolder,
-  type ResolvedBuiltInTarget,
 } from "./targets/built-in-target-presets";
-import { detectSkillsFolderClashes } from "./targets/skills-folder-clashes";
+import { openTargetSettingsFile } from "./targets/target-settings-file";
 import {
-  openTargetSettingsFile,
-  type TargetSettings,
-} from "./targets/target-settings-file";
-import {
-  checkCopyFolder,
+  checkPlacedCopy,
   removeSyncedSkillFolder,
+  requirePlacement,
+  updateTargetCopy,
 } from "./targets/target-copies";
+import {
+  describeTarget,
+  describeTargets,
+  isDetected,
+  listEnabledTargets,
+  requireEnabledTarget,
+  resolveBuiltInTargets,
+  resolveTargetById,
+  type TargetSnapshot,
+} from "./targets/target-snapshot";
 import { findUnmanagedSkills } from "./targets/unmanaged-skills";
 
 export interface CoreEngineOptions {
@@ -87,37 +90,6 @@ interface DownloadedSkill extends InstallSkillRequest {
   contentHash: string;
 }
 
-interface PlannedCopy {
-  parentFolder: string;
-  skillName: string;
-  files: SkillFile[];
-  mode: SkillFolderPlacementMode;
-}
-
-interface TargetSnapshot {
-  resolvedTargets: ResolvedBuiltInTarget[];
-  settings: TargetSettings;
-  manifest: LibraryManifest;
-  clashes: ReadonlyMap<BuiltInTargetId, TargetPause>;
-}
-
-function findDataFolderClash({
-  clashes,
-}: TargetSnapshot): TargetPause | undefined {
-  return [...clashes.values()].find(
-    (pause) => pause.kind === "data-folder-clash"
-  );
-}
-
-async function targetMarkerExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function skillsFolderEntryExists(path: string): Promise<boolean> {
   try {
     await lstat(path);
@@ -125,101 +97,6 @@ async function skillsFolderEntryExists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-async function anyTargetMarkerExists(paths: string[]): Promise<boolean> {
-  const results = await Promise.all(paths.map(targetMarkerExists));
-  return results.includes(true);
-}
-
-async function placeCopies(
-  plannedCopies: PlannedCopy[],
-  recordPlacement: () => Promise<void>
-): Promise<void> {
-  const placements: SkillFolderPlacement[] = [];
-  try {
-    for (const { parentFolder, skillName, files, mode } of plannedCopies) {
-      placements.push(
-        await placeSkillFolder(parentFolder, skillName, files, mode)
-      );
-    }
-    await recordPlacement();
-  } catch (error) {
-    const results = await Promise.allSettled(
-      placements.map((placement) => placement.rollBack())
-    );
-    const failures = results.flatMap((result, index) => {
-      if (result.status === "fulfilled") {
-        return [];
-      }
-      const { folder, displacedFolder } = placements[index]!;
-      const original = displacedFolder
-        ? ` Original preserved at ${displacedFolder}.`
-        : "";
-      return [`${folder} (${messageOf(result.reason)})${original}`];
-    });
-    if (failures.length > 0) {
-      throw new Error(
-        `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
-        { cause: error }
-      );
-    }
-    throw error;
-  }
-  await Promise.allSettled(placements.map((placement) => placement.commit()));
-}
-
-function resolveTargetById(
-  resolvedTargets: readonly ResolvedBuiltInTarget[],
-  targetId: string
-): ResolvedBuiltInTarget {
-  const entry = resolvedTargets.find(
-    (candidate) => candidate.preset.id === targetId
-  );
-  if (!entry) {
-    throw new Error(`Unknown AI tool: ${targetId}`);
-  }
-  return entry;
-}
-
-function requirePlacement(skill: ManagedSkill, target: Target): SkillPlacement {
-  const placement = placementIn(skill, target.id);
-  if (!placement) {
-    throw new Error(`${skill.name} isn't active in ${target.name}.`);
-  }
-  return placement;
-}
-
-async function checkPlacedCopy(
-  skill: ManagedSkill,
-  target: Target
-): Promise<TargetCopyState> {
-  return checkCopyFolder(
-    join(target.skillsFolder, skill.name),
-    requirePlacement(skill, target).contentHash
-  );
-}
-
-function updateTargetCopy(
-  skillName: string,
-  incomingHash: string,
-  expectedHash?: string
-): SkillFolderPlacementMode {
-  return {
-    async verifyDisplaced(folder) {
-      if (
-        expectedHash &&
-        (await checkCopyFolder(folder, expectedHash)) !== "synced"
-      ) {
-        throw new Error(
-          `${skillName} changed during the update. Review its copies and try again.`
-        );
-      }
-    },
-    async canDiscardReplacement(folder) {
-      return (await checkCopyFolder(folder, incomingHash)) === "synced";
-    },
-  };
 }
 
 function modifiedCopyError(
@@ -230,6 +107,37 @@ function modifiedCopyError(
   return new Error(
     `${target.name}'s copy of ${skillName} has changes made outside Loadout, and Loadout won't ${change} them unless you choose to.`
   );
+}
+
+function requireSkill(manifest: LibraryManifest, name: string): ManagedSkill {
+  const skill = manifest.findSkill(name);
+  if (!skill) {
+    throw new Error(`There's no Skill named ${name} in your Library.`);
+  }
+  return skill;
+}
+
+async function findUnmanagedSkill(
+  { targetId, name }: UnmanagedSkillReference,
+  snapshot: TargetSnapshot
+): Promise<UnmanagedSkill> {
+  const target = await requireEnabledTarget(targetId, snapshot);
+  const skills = await findUnmanagedSkills(target, snapshot.manifest);
+  const skill = skills.find((candidate) => candidate.name === name);
+  if (!skill) {
+    throw new Error(`${target.name} has no Unmanaged Skill named ${name}.`);
+  }
+  return skill;
+}
+
+async function resolveSkillInTarget(
+  { skillName, targetId }: TargetCopyReference,
+  snapshot: TargetSnapshot,
+  library: LibraryWriter
+): Promise<{ skill: ManagedSkill; target: Target }> {
+  const target = await requireEnabledTarget(targetId, snapshot);
+  await library.catchUp(target);
+  return { skill: requireSkill(snapshot.manifest, skillName), target };
 }
 
 async function describeLibrarySkill(
@@ -268,55 +176,6 @@ async function scanUnmanagedSkills(
   return found.flat();
 }
 
-async function describeTarget(
-  { preset, paths }: ResolvedBuiltInTarget,
-  settings: TargetSettings,
-  manifest: LibraryManifest,
-  pause?: TargetPause
-): Promise<Target> {
-  const { skillsFolder, detectionPaths } = paths;
-  const detected = await anyTargetMarkerExists(detectionPaths);
-  const base = {
-    id: preset.id,
-    name: preset.name,
-    skillsFolder,
-    detected,
-    managedSkillCount: manifest
-      .listSkills()
-      .filter((skill) => isPlacedIn(skill, preset.id)).length,
-    ...(preset.sharedSkillsNote && !paths.realSkillsFolder
-      ? { sharedSkillsNote: preset.sharedSkillsNote }
-      : {}),
-  };
-  if (pause) {
-    return { ...base, enabled: false, pause };
-  }
-  return {
-    ...base,
-    enabled: detected && settings.isTargetEnabled(preset.id),
-  };
-}
-
-async function enabledTarget(
-  targetId: BuiltInTargetId,
-  snapshot: TargetSnapshot
-): Promise<Target> {
-  const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
-  const target = await describeTarget(
-    entry,
-    snapshot.settings,
-    snapshot.manifest,
-    snapshot.clashes.get(entry.preset.id)
-  );
-  if (target.pause) {
-    throw new Error(target.pause.explanation);
-  }
-  if (!target.enabled) {
-    throw new Error(`Loadout isn't managing Skills for ${target.name}.`);
-  }
-  return target;
-}
-
 async function choosePlacementMode(
   target: Target,
   skillName: string,
@@ -353,19 +212,13 @@ export function createCoreEngine({
   fileManager,
   openExternal,
 }: CoreEngineOptions): CoreEngine {
-  const targetScope = host.sandboxTargetsDir ? "sandbox" : "real";
   const targetSettings = openTargetSettingsFile(
     join(
       dataDir,
-      targetScope === "sandbox" ? "sandbox-targets.json" : "targets.json"
+      host.sandboxTargetsDir ? "sandbox-targets.json" : "targets.json"
     )
   );
-  const libraryManifest = openLibraryManifestFile(
-    join(dataDir, "library.json"),
-    targetScope
-  );
-  const libraryFolder = join(dataDir, "library");
-  const runChangesSerially = createSerialQueue();
+  const turns = createLibraryTurns({ dataDir, host, targetSettings });
   const windowSettings = openWindowSettingsFile(
     join(dataDir, "window-settings.json")
   );
@@ -374,27 +227,21 @@ export function createCoreEngine({
     join(dataDir, "update-settings.json")
   );
   const history = openUpdateHistoryFile(join(dataDir, "update-history.json"));
-  function saveCheckData(save: () => Promise<void>) {
-    return runChangesSerially(async () => {
-      if (findDataFolderClash(await loadTargetSnapshot())) return;
-      await save();
-    });
-  }
   const allowance = openGitHubAllowance(
     join(dataDir, "github-allowance.json"),
     gitHub,
     now,
     createSourceAdapter,
-    saveCheckData
+    turns.saveIfWritable
   );
   let quitting = false;
   const libraryUpdates = createLibraryUpdates(
     allowance,
-    libraryManifest,
+    turns.readManifest,
     {
       read: history.read,
       save(lastCheck, checked) {
-        return saveCheckData(() => history.save(lastCheck, checked));
+        return turns.saveIfWritable(() => history.save(lastCheck, checked));
       },
     },
     updateSettings.getUpdateSettings,
@@ -402,92 +249,25 @@ export function createCoreEngine({
     () => quitting
   );
 
-  function resolveBuiltInTargets(): ResolvedBuiltInTarget[] {
-    return builtInTargetPresets.map((preset) => {
-      const paths = preset.resolvePaths(host);
-      if (!host.sandboxTargetsDir) return { preset, paths };
-      // Detect the AI Tool as usual, but reserve its real folder for overlap checks.
-      return {
-        preset,
-        paths: {
-          detectionPaths: paths.detectionPaths,
-          realSkillsFolder: paths.skillsFolder,
-          skillsFolder: hostPaths(host).join(
-            host.sandboxTargetsDir,
-            preset.id,
-            "skills"
-          ),
-        },
-      };
-    });
-  }
-
-  async function loadTargetSnapshot(): Promise<TargetSnapshot> {
-    const resolvedTargets = resolveBuiltInTargets();
-    const [settings, manifest, clashes] = await Promise.all([
-      targetSettings.read(),
-      libraryManifest.read(),
-      detectSkillsFolderClashes(resolvedTargets, host, dataDir),
-    ]);
-    return { resolvedTargets, settings, manifest, clashes };
-  }
-
-  async function describeAllTargets(
-    snapshot?: TargetSnapshot
-  ): Promise<Target[]> {
-    const { resolvedTargets, settings, manifest, clashes } =
-      snapshot ?? (await loadTargetSnapshot());
-    return Promise.all(
-      resolvedTargets.map((entry) =>
-        describeTarget(entry, settings, manifest, clashes.get(entry.preset.id))
-      )
-    );
-  }
-
-  async function writableLibrarySnapshot() {
-    const snapshot = await loadTargetSnapshot();
-    const clash = findDataFolderClash(snapshot);
-    if (clash) throw new Error(clash.explanation);
-    return snapshot;
-  }
-
-  async function listEnabledTargets(
-    snapshot?: TargetSnapshot
-  ): Promise<Target[]> {
-    return (await describeAllTargets(snapshot)).filter(
-      (target) => target.enabled
-    );
-  }
-
   async function requireLibrarySkill(skillName: string): Promise<ManagedSkill> {
-    const skill = (await libraryManifest.read()).findSkill(skillName);
-    if (!skill) {
-      throw new Error(`There's no Skill named ${skillName} in your Library.`);
-    }
-    return skill;
-  }
-
-  async function resolveSkillInTarget(
-    { skillName, targetId }: TargetCopyReference,
-    snapshot: TargetSnapshot
-  ): Promise<{ skill: ManagedSkill; target: Target }> {
-    const target = await enabledTarget(targetId, snapshot);
-    await catchUpTargets(snapshot, [target]);
-    const skill = await requireLibrarySkill(skillName);
-    return { skill, target };
+    return requireSkill(await turns.readManifest(), skillName);
   }
 
   async function placeLibraryCopy(
     skill: ManagedSkill,
     target: Target,
-    mode: SkillFolderPlacementMode
+    mode: SkillFolderPlacementMode,
+    library: LibraryWriter
   ): Promise<void> {
-    const files = await readSkillFolder(join(libraryFolder, skill.name));
+    const files = await readSkillFolder(join(turns.libraryFolder, skill.name));
     const placement = {
       targetId: target.id,
       contentHash: hashSkillFiles(files),
     };
-    await placeCopies(
+    const others = skill.placements.filter(
+      ({ targetId }) => targetId !== target.id
+    );
+    await library.place(
       [
         {
           parentFolder: target.skillsFolder,
@@ -496,71 +276,8 @@ export function createCoreEngine({
           mode,
         },
       ],
-      () => libraryManifest.addPlacement(skill.name, placement)
+      [{ ...skill, placements: [...others, placement] }]
     );
-  }
-
-  // A disabled, paused or undetected Target keeps its last placement hash.
-  // Only a copy that still matches that placement can safely catch up with
-  // the Library once the Target is available again.
-  async function refreshOutdatedCopies(
-    target: Target,
-    unverifiedLibraryCopy: "fail" | "skip"
-  ) {
-    const manifest = await libraryManifest.read();
-    const copies: PlannedCopy[] = [];
-    const refreshed: ManagedSkill[] = [];
-    for (const skill of manifest.listSkills()) {
-      const placement = placementIn(skill, target.id);
-      if (!placement || placement.contentHash === skill.contentHash) continue;
-      if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
-      const files = await readSkillFolder(join(libraryFolder, skill.name));
-      if (hashSkillFiles(files) !== skill.contentHash) {
-        if (unverifiedLibraryCopy === "skip") continue;
-        throw new Error(
-          `The Library copy of ${skill.name} changed outside Loadout. Check its files and try again.`
-        );
-      }
-      copies.push({
-        parentFolder: target.skillsFolder,
-        skillName: skill.name,
-        files,
-        mode: updateTargetCopy(
-          skill.name,
-          skill.contentHash,
-          placement.contentHash
-        ),
-      });
-      placement.contentHash = skill.contentHash;
-      refreshed.push(skill);
-    }
-    if (copies.length > 0) {
-      await placeCopies(copies, () => libraryManifest.saveSkills(refreshed));
-    }
-  }
-
-  // Targets also become available again without a choice in Loadout, such as
-  // when a clash is resolved or an AI tool comes back, so Loadout catches them
-  // up whenever it looks at them. Run inside runChangesSerially. A Skill whose
-  // Library copy can't be verified stays as placed until a later look, and
-  // nothing changes while a Skills Folder overlaps Loadout's data folder.
-  async function catchUpTargets(
-    snapshot: TargetSnapshot,
-    targets?: readonly Target[]
-  ) {
-    if (findDataFolderClash(snapshot)) return;
-    for (const target of targets ?? (await listEnabledTargets(snapshot))) {
-      await refreshOutdatedCopies(target, "skip");
-    }
-  }
-
-  async function readLibraryPlacements() {
-    const snapshot = await loadTargetSnapshot();
-    const enabledTargets = await listEnabledTargets(snapshot);
-    await catchUpTargets(snapshot, enabledTargets);
-    // Catch-up can change placement hashes, but never adds or removes placements.
-    const manifest = await libraryManifest.read();
-    return { enabledTargets, manifest };
   }
 
   async function describeLibrarySkills(
@@ -575,34 +292,16 @@ export function createCoreEngine({
     );
   }
 
-  async function describeLibrarySkillNamed(
-    skillName: string
+  // A change writes the manifest, not the snapshot it started from.
+  async function describeChangedSkill(
+    skillName: string,
+    snapshot: TargetSnapshot
   ): Promise<LibrarySkill> {
-    const [skill, enabledTargets] = await Promise.all([
-      requireLibrarySkill(skillName),
-      listEnabledTargets(),
-    ]);
-    return describeLibrarySkill(
-      skill,
-      enabledTargets,
-      (await libraryUpdates).summary(skill)
+    const [skill] = await describeLibrarySkills(
+      [await requireLibrarySkill(skillName)],
+      await listEnabledTargets(snapshot)
     );
-  }
-
-  async function findUnmanagedSkill({
-    targetId,
-    name,
-  }: UnmanagedSkillReference): Promise<UnmanagedSkill> {
-    const target = await enabledTarget(targetId, await loadTargetSnapshot());
-    const skills = await findUnmanagedSkills(
-      target,
-      await libraryManifest.read()
-    );
-    const skill = skills.find((candidate) => candidate.name === name);
-    if (!skill) {
-      throw new Error(`${target.name} has no Unmanaged Skill named ${name}.`);
-    }
-    return skill;
+    return skill!;
   }
 
   const applying = new Set<Promise<number>>();
@@ -630,14 +329,12 @@ export function createCoreEngine({
     const updates = await libraryUpdates;
     const downloads = await updates.download(requests, mode, adapter);
     if (!downloads.length) return 0;
-    return runChangesSerially(async () => {
+    return turns.changeLibrary(async (snapshot, library) => {
       if (
         mode === "automatic" &&
         !(await updateSettings.getUpdateSettings()).autoApplyUpdates
       )
         return 0;
-      const snapshot = await writableLibrarySnapshot();
-      const current = snapshot.manifest;
       const targets = await listEnabledTargets(snapshot);
       const copies: PlannedCopy[] = [];
       const skills: ManagedSkill[] = [];
@@ -649,12 +346,12 @@ export function createCoreEngine({
         contentHash,
       } of downloads) {
         const { skillName } = request;
-        const skill = current.findSkill(skillName);
+        const skill = snapshot.manifest.findSkill(skillName);
         if (!skill)
           throw new Error(`${skillName} is no longer in the Library.`);
         updates.requireUpdate(skill, request.commitSha);
         copies.push({
-          parentFolder: libraryFolder,
+          parentFolder: turns.libraryFolder,
           skillName,
           files,
           mode: "restore",
@@ -682,7 +379,7 @@ export function createCoreEngine({
         }
         skills.push({ ...skill, source, description, contentHash });
       }
-      await placeCopies(copies, () => libraryManifest.saveSkills(skills));
+      await library.place(copies, skills);
       for (const skill of skills) updates.forget(skill.name);
       return skills.length;
     });
@@ -692,53 +389,43 @@ export function createCoreEngine({
     ...gitHub,
     recordCheckAlerts: openScheduledAlertsFile(
       join(dataDir, "scheduled-alerts.json"),
-      saveCheckData
+      turns.saveIfWritable
     ),
     async prepareToQuit() {
       // Finish the current download and placement, without starting another
       // automatic update or waiting for unrelated Source checks.
       quitting = true;
       await Promise.allSettled(applying);
-      await runChangesSerially(async () => {});
+      await turns.afterChanges(async () => {});
     },
     getAppearance() {
-      return runChangesSerially(appearance.read);
+      return turns.afterChanges(appearance.read);
     },
     setAppearance(choice) {
-      return runChangesSerially(async () => {
-        await writableLibrarySnapshot();
-        await appearance.save(choice);
-      });
+      return turns.changeLibrary(() => appearance.save(choice));
     },
     getWindowSettings: windowSettings.read,
     setWindowSettings(settings) {
-      return runChangesSerially(async () => {
-        await writableLibrarySnapshot();
-        await windowSettings.save(settings);
-      });
+      return turns.changeLibrary(() => windowSettings.save(settings));
     },
     getUpdateSettings: updateSettings.getUpdateSettings,
     setUpdateSettings(settings) {
-      return runChangesSerially(async () => {
-        await writableLibrarySnapshot();
-        await updateSettings.setUpdateSettings(settings);
-      });
+      return turns.changeLibrary(() =>
+        updateSettings.setUpdateSettings(settings)
+      );
     },
     listTargets() {
-      return runChangesSerially(async () => {
-        const snapshot = await loadTargetSnapshot();
-        await catchUpTargets(snapshot);
-        return describeAllTargets(snapshot);
-      });
+      return turns.look(describeTargets);
     },
 
     async openTargetSkillsFolder(targetId) {
-      const { paths } = resolveTargetById(resolveBuiltInTargets(), targetId);
-      if (!(await anyTargetMarkerExists(paths.detectionPaths))) {
+      const entry = resolveTargetById(resolveBuiltInTargets(host), targetId);
+      if (!(await isDetected(entry))) {
         throw new Error("This AI tool is no longer detected.");
       }
       // The OS opener can also launch files. Only hand it an existing directory.
-      const folder = await stat(paths.skillsFolder).catch((error: unknown) => {
+      const { skillsFolder } = entry.paths;
+      const folder = await stat(skillsFolder).catch((error: unknown) => {
         if (isMissingPathError(error)) {
           throw new Error("The folder doesn't exist yet.", { cause: error });
         }
@@ -747,29 +434,24 @@ export function createCoreEngine({
       if (!folder.isDirectory()) {
         throw new Error("The path points to a file instead of a folder.");
       }
-      await fileManager.openFolder(paths.skillsFolder);
+      await fileManager.openFolder(skillsFolder);
     },
 
     setTargetEnabled(targetId, enabled, options) {
-      return runChangesSerially(async () => {
-        const snapshot = await loadTargetSnapshot();
+      return turns.changeTarget(async (snapshot, catchUp) => {
         const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
         const pause = snapshot.clashes.get(entry.preset.id);
         if (pause) {
           throw new Error(pause.explanation);
         }
         if (enabled) {
-          if (!(await anyTargetMarkerExists(entry.paths.detectionPaths))) {
+          if (!(await isDetected(entry))) {
             throw new Error(
               `Loadout can't manage Skills for ${entry.preset.name} because it isn't detected.`
             );
           }
         } else if (options?.onlyIfEmpty) {
-          const current = await describeTarget(
-            entry,
-            snapshot.settings,
-            snapshot.manifest
-          );
+          const current = await describeTarget(entry, snapshot);
           if (current.managedSkillCount > 0) {
             return current;
           }
@@ -778,15 +460,10 @@ export function createCoreEngine({
           entry.preset.id,
           enabled
         );
-        const target = await describeTarget(entry, settings, snapshot.manifest);
-        // During a data folder clash, a later look catches the Target up.
-        if (
-          target.enabled &&
-          !snapshot.settings.isTargetEnabled(target.id) &&
-          !findDataFolderClash(snapshot)
-        ) {
+        const target = await describeTarget(entry, { ...snapshot, settings });
+        if (target.enabled && !snapshot.settings.isTargetEnabled(target.id)) {
           try {
-            await refreshOutdatedCopies(target, "fail");
+            await catchUp(target);
           } catch (error) {
             await targetSettings.saveEnabledChoice(target.id, false);
             throw error;
@@ -801,9 +478,8 @@ export function createCoreEngine({
       disableTarget = false,
       expectedManagedSkillCount,
     }) {
-      return runChangesSerially(async () => {
-        const snapshot = await writableLibrarySnapshot();
-        const target = await enabledTarget(targetId, snapshot);
+      return turns.changeLibrary(async (snapshot, library) => {
+        const target = await requireEnabledTarget(targetId, snapshot);
         if (
           expectedManagedSkillCount !== undefined &&
           target.managedSkillCount !== expectedManagedSkillCount
@@ -826,7 +502,7 @@ export function createCoreEngine({
             keptModifiedCopies.push(skill.name);
             continue;
           }
-          await libraryManifest.removePlacement(skill.name, target.id);
+          await library.removePlacement(skill.name, target.id);
           removedSkills.push(skill.name);
         }
         // Modified copies keep their placements, so they stay protected if
@@ -837,8 +513,7 @@ export function createCoreEngine({
         return {
           target: await describeTarget(
             resolveTargetById(snapshot.resolvedTargets, target.id),
-            settings,
-            await libraryManifest.read()
+            { ...snapshot, settings, manifest: await turns.readManifest() }
           ),
           removedSkills,
           keptModifiedCopies,
@@ -851,7 +526,7 @@ export function createCoreEngine({
         "manual",
         (adapter) => adapter.discoverSkills(sourceInput)
       );
-      return previewDiscoveredSkills(discovery, await libraryManifest.read());
+      return previewDiscoveredSkills(discovery, await turns.readManifest());
     },
 
     async installSkills(requests, onProgress) {
@@ -875,9 +550,7 @@ export function createCoreEngine({
         }
       });
       onProgress?.({ kind: "placing" });
-      return runChangesSerially(async () => {
-        const snapshot = await writableLibrarySnapshot();
-        const { manifest } = snapshot;
+      return turns.changeLibrary(async (snapshot, library) => {
         const skills: ManagedSkill[] = [];
         const plannedCopies: PlannedCopy[] = [];
         for (const {
@@ -891,16 +564,18 @@ export function createCoreEngine({
         } of downloads) {
           const uniqueTargetIds = [...new Set(targetIds)];
           const targets = await Promise.all(
-            uniqueTargetIds.map((targetId) => enabledTarget(targetId, snapshot))
+            uniqueTargetIds.map((targetId) =>
+              requireEnabledTarget(targetId, snapshot)
+            )
           );
-          assertNewToLibrary(manifest, name, source);
+          assertNewToLibrary(snapshot.manifest, name, source);
           if (skills.some((skill) => skill.name === name)) {
             throw new Error(
               `Only one Skill named ${name} can be installed at a time.`
             );
           }
           plannedCopies.push({
-            parentFolder: libraryFolder,
+            parentFolder: turns.libraryFolder,
             skillName: name,
             files,
             mode: "create",
@@ -931,10 +606,11 @@ export function createCoreEngine({
             })),
           });
         }
-        await placeCopies(plannedCopies, () =>
-          libraryManifest.saveSkills(skills)
+        await library.place(plannedCopies, skills);
+        return describeLibrarySkills(
+          skills,
+          await listEnabledTargets(snapshot)
         );
-        return describeLibrarySkills(skills, await listEnabledTargets());
       });
     },
 
@@ -978,8 +654,7 @@ export function createCoreEngine({
     },
 
     getLibraryOverview() {
-      return runChangesSerially(async () => {
-        const { enabledTargets, manifest } = await readLibraryPlacements();
+      return turns.look(async ({ manifest }, enabledTargets) => {
         const [skills, unmanagedSkills] = await Promise.all([
           describeLibrarySkills(manifest.listSkills(), enabledTargets),
           scanUnmanagedSkills(enabledTargets, manifest),
@@ -988,20 +663,20 @@ export function createCoreEngine({
       });
     },
     listLibrarySkills() {
-      return runChangesSerially(async () => {
-        const { enabledTargets, manifest } = await readLibraryPlacements();
-        return describeLibrarySkills(manifest.listSkills(), enabledTargets);
-      });
+      return turns.look(({ manifest }, enabledTargets) =>
+        describeLibrarySkills(manifest.listSkills(), enabledTargets)
+      );
     },
 
     setSkillActiveInTarget(change) {
-      return runChangesSerially(async () => {
+      return turns.changeLibrary(async (snapshot, library) => {
         const { skill, target } = await resolveSkillInTarget(
           change,
-          await writableLibrarySnapshot()
+          snapshot,
+          library
         );
         if (isPlacedIn(skill, target.id) === change.active) {
-          return describeLibrarySkillNamed(skill.name);
+          return describeChangedSkill(skill.name, snapshot);
         }
         if (!change.active) {
           const placement = requirePlacement(skill, target);
@@ -1017,28 +692,22 @@ export function createCoreEngine({
               throw modifiedCopyError(target, skill.name, "delete");
             }
           }
-          await libraryManifest.removePlacement(skill.name, target.id);
-          return describeLibrarySkillNamed(skill.name);
+          await library.removePlacement(skill.name, target.id);
+          return describeChangedSkill(skill.name, snapshot);
         }
         const mode = await choosePlacementMode(
           target,
           skill.name,
           change.overwriteUnmanagedSkill ?? false
         );
-        await placeLibraryCopy(skill, target, mode);
-        return describeLibrarySkillNamed(skill.name);
+        await placeLibraryCopy(skill, target, mode, library);
+        return describeChangedSkill(skill.name, snapshot);
       });
     },
 
     removeSkillFromLibrary(skillName) {
-      return runChangesSerially(async () => {
-        const snapshot = await writableLibrarySnapshot();
-        const skill = snapshot.manifest.findSkill(skillName);
-        if (!skill) {
-          throw new Error(
-            `There's no Skill named ${skillName} in your Library.`
-          );
-        }
+      return turns.changeLibrary(async (snapshot, library) => {
+        const skill = requireSkill(snapshot.manifest, skillName);
         const placedTargets = (await listEnabledTargets(snapshot)).filter(
           (target) => isPlacedIn(skill, target.id)
         );
@@ -1052,9 +721,9 @@ export function createCoreEngine({
             ),
           }))
         );
-        await libraryManifest.removeSkill(skill.name);
+        await library.removeSkill(skill.name);
         (await libraryUpdates).forget(skill.name);
-        await removeSkillFolder(join(libraryFolder, skill.name));
+        await removeSkillFolder(join(turns.libraryFolder, skill.name));
         return {
           keptModifiedCopies: outcomes
             .filter(({ outcome }) => outcome === "modified")
@@ -1063,21 +732,22 @@ export function createCoreEngine({
       });
     },
 
-    checkTargetCopy(copy) {
-      return runChangesSerially(async () => {
-        const { skill, target } = await resolveSkillInTarget(
-          copy,
-          await loadTargetSnapshot()
+    checkTargetCopy({ skillName, targetId }) {
+      return turns.look(async (snapshot) => {
+        const target = await requireEnabledTarget(targetId, snapshot);
+        return checkPlacedCopy(
+          requireSkill(snapshot.manifest, skillName),
+          target
         );
-        return checkPlacedCopy(skill, target);
       });
     },
 
     restoreTargetCopy(restore) {
-      return runChangesSerially(async () => {
+      return turns.changeLibrary(async (snapshot, library) => {
         const { skill, target } = await resolveSkillInTarget(
           restore,
-          await writableLibrarySnapshot()
+          snapshot,
+          library
         );
         const copy = await checkPlacedCopy(skill, target);
         if (copy === "modified" && !restore.overwriteModifiedCopy) {
@@ -1087,79 +757,77 @@ export function createCoreEngine({
           await placeLibraryCopy(
             skill,
             target,
-            copy === "missing" ? "create" : "restore"
+            copy === "missing" ? "create" : "restore",
+            library
           );
         }
-        return describeLibrarySkillNamed(skill.name);
+        return describeChangedSkill(skill.name, snapshot);
       });
     },
 
     stopManagingTargetCopy(copy) {
-      return runChangesSerially(async () => {
+      return turns.changeLibrary(async (snapshot, library) => {
         const { skill, target } = await resolveSkillInTarget(
           copy,
-          await writableLibrarySnapshot()
+          snapshot,
+          library
         );
         requirePlacement(skill, target);
-        await libraryManifest.removePlacement(skill.name, target.id);
-        return describeLibrarySkillNamed(skill.name);
+        await library.removePlacement(skill.name, target.id);
+        return describeChangedSkill(skill.name, snapshot);
       });
     },
 
-    async findUnmanagedCollisions(skillNames, targetIds) {
-      const [targets, manifest] = await Promise.all([
-        listEnabledTargets(),
-        libraryManifest.read(),
-      ]);
-      const selected = targets.filter((target) =>
-        targetIds.includes(target.id)
-      );
-      const collisions: UnmanagedCollision[] = [];
-      for (const skillName of new Set(skillNames)) {
-        if (!isValidSkillName(skillName)) {
-          continue;
-        }
-        const managed = manifest.findSkill(skillName);
-        for (const target of selected) {
-          if (
-            isToolOwnedFolder(target.id, skillName) ||
-            (managed && isPlacedIn(managed, target.id))
-          ) {
+    findUnmanagedCollisions(skillNames, targetIds) {
+      return turns.look(async ({ manifest }, enabledTargets) => {
+        const selected = enabledTargets.filter((target) =>
+          targetIds.includes(target.id)
+        );
+        const collisions: UnmanagedCollision[] = [];
+        for (const skillName of new Set(skillNames)) {
+          if (!isValidSkillName(skillName)) {
             continue;
           }
-          // Ask the filesystem about the exact placement path. Case sensitivity
-          // can vary by volume even on the same computer.
-          if (await isSkillFolder(join(target.skillsFolder, skillName))) {
-            collisions.push({
-              skillName,
-              target: { id: target.id, name: target.name },
-            });
+          const managed = manifest.findSkill(skillName);
+          for (const target of selected) {
+            if (
+              isToolOwnedFolder(target.id, skillName) ||
+              (managed && isPlacedIn(managed, target.id))
+            ) {
+              continue;
+            }
+            // Ask the filesystem about the exact placement path. Case sensitivity
+            // can vary by volume even on the same computer.
+            if (await isSkillFolder(join(target.skillsFolder, skillName))) {
+              collisions.push({
+                skillName,
+                target: { id: target.id, name: target.name },
+              });
+            }
           }
         }
-      }
-      return collisions;
+        return collisions;
+      });
     },
 
     listUnmanagedSkills() {
       // Wait for changes such as a catch-up, so their working folders are
       // never listed as Unmanaged Skills.
-      return runChangesSerially(async () => {
-        const [targets, manifest] = await Promise.all([
-          listEnabledTargets(),
-          libraryManifest.read(),
-        ]);
-        return scanUnmanagedSkills(targets, manifest);
-      });
+      return turns.look(({ manifest }, enabledTargets) =>
+        scanUnmanagedSkills(enabledTargets, manifest)
+      );
     },
 
     async openUnmanagedSkillFolder(reference) {
-      const { folder } = await findUnmanagedSkill(reference);
+      const { folder } = await turns.look((snapshot) =>
+        findUnmanagedSkill(reference, snapshot)
+      );
       await fileManager.openFolder(folder);
     },
 
     removeUnmanagedSkill(reference) {
-      return runChangesSerially(async () => {
-        const { folder } = await findUnmanagedSkill(reference);
+      return turns.changeTarget(async (snapshot) => {
+        const { folder } = await findUnmanagedSkill(reference, snapshot);
         await removeSkillFolder(folder);
       });
     },

@@ -17,10 +17,7 @@ import {
   SourceUnavailableError,
   type SourceAdapter,
 } from "../sources/source-adapter";
-import type {
-  LibraryManifestFile,
-  ManagedSkill,
-} from "./library-manifest-file";
+import type { LibraryManifest, ManagedSkill } from "./library-manifest-file";
 import { sameRevision } from "../../shared/source-location";
 import type {
   LastCheck,
@@ -95,7 +92,7 @@ function checkIsDue(
 // pending updates offline. Only the adapter can supply an external URL.
 export async function createLibraryUpdates(
   allowance: GitHubAllowance,
-  manifest: LibraryManifestFile,
+  readManifest: () => Promise<LibraryManifest>,
   history: UpdateHistoryFile,
   getSettings: () => Promise<UpdateSettings>,
   now: () => number,
@@ -179,7 +176,7 @@ export async function createLibraryUpdates(
     const requestedManually = state.kind === "running" && state.hasManualCaller;
     if (!due && !requestedManually) return;
     const check = checkAdapter.createUpdateCheck();
-    const skills = (await manifest.read()).listSkills();
+    const skills = (await readManifest()).listSkills();
     if (!skills.length) return;
     let completed = false;
     const previous = lastCheck?.interruption;
@@ -360,7 +357,7 @@ export async function createLibraryUpdates(
     const savedFailure = lastCheck?.interruption;
     let interruption;
     if (savedFailure) {
-      const skills = (await manifest.read()).listSkills();
+      const skills = (await readManifest()).listSkills();
       interruption = {
         reason: savedFailure.reason,
         retryAt: savedFailure.retryAt,
@@ -455,7 +452,7 @@ export async function createLibraryUpdates(
       mode: "manual" | "automatic",
       adapter: SourceAdapter
     ) {
-      const installed = await manifest.read();
+      const installed = await readManifest();
       const check = mode === "manual" ? adapter.createUpdateCheck() : undefined;
       const seen = new Set<string>();
       const downloads = [];
