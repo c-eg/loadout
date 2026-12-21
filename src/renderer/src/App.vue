@@ -23,6 +23,7 @@ import { useDismissibleMenu } from "./dismissible-menu";
 import OutlineIcon from "./icons/OutlineIcon.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
 import { useLoadoutBridge } from "./loadout-bridge";
+import { focusScreenHeading } from "./screen-heading";
 import SettingsScreen from "./settings/SettingsScreen.vue";
 import TargetsScreen from "./targets/TargetsScreen.vue";
 import { useToasts, type Toast } from "./toasts";
@@ -135,9 +136,12 @@ const {
   dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
 } = useDismissibleMenu(menuButton, menuList);
 
-async function showAndFocus(id: ScreenId) {
+async function showAndFocus(id: ScreenId, source: "app" | "tray" = "app") {
   menuOpen.value = false;
   await show(id);
+  // Focusing an offscreen heading would undo the restored scroll position.
+  if (source === "tray" && content.value?.scrollTop)
+    return focusScreenHeading(content.value, { preventScroll: true });
   focusMain();
 }
 
@@ -180,7 +184,8 @@ watch(
   async ([destination, blocked]) => {
     if (!destination || blocked) return;
     pendingDestination.value = undefined;
-    if (typeof destination === "string") return showAndFocus(destination);
+    if (typeof destination === "string")
+      return showAndFocus(destination, "tray");
     await show("library");
     views.library.value?.openResult(destination);
     // Inspection saves the current position before scrolling to the first failure.
