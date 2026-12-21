@@ -1,22 +1,29 @@
-name: Draft release
+name: Prepare release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      include_linux:
+        description: Also build and verify the Linux x64 AppImage
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-concurrency: draft-${{ github.ref }}
+concurrency: prepare-release
 
 jobs:
   plan:
-    if: github.event.deleted == false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    outputs:
-      release: ${{ steps.validate.outputs.plan }}
     steps:
+      - name: Require main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Run Prepare release on main."
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -24,20 +31,24 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Check the tag and select downloads
-        id: validate
+      - name: Check the version before building
         env:
-          LOADOUT_LINUX_TAG: ${{ vars.LOADOUT_LINUX_TAG }}
-        run: node scripts/release.ts plan >> "$GITHUB_OUTPUT"
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release.ts plan
+
+  regression:
+    needs: plan
+    uses: ./.github/workflows/ci.yml
 
   package:
     needs: plan
     uses: ./.github/workflows/package.yml
     with:
-      include_linux: ${{ fromJSON(needs.plan.outputs.release).includeLinux }}
+      include_linux: ${{ inputs.include_linux }}
 
   draft:
-    needs: [plan, package]
+    needs: [regression, package]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -55,13 +66,13 @@ jobs:
           name: Loadout-Windows-x64
           path: downloads
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: fromJSON(needs.plan.outputs.release).includeLinux
+        if: inputs.include_linux
         with:
           name: Loadout-Linux-x64
           path: downloads
-      - name: Check final files and create a draft for manual review
+      - name: Verify files, tag the tested commit and create an unpublished draft
         env:
-          RELEASE_PLAN: ${{ needs.plan.outputs.release }}
+          INCLUDE_LINUX: ${{ inputs.include_linux }}
           PACKAGE_RESULT: ${{ needs.package.result }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/release.ts draft

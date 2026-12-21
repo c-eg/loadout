@@ -11,6 +11,12 @@ Test external behavior through public boundaries against real temporary director
    The [Windows installer check](./build-and-ci.md#windows-x64-installer) runs the same smoke against an installed executable. Run it only on a disposable desktop. Its separate config keeps installation and removal out of both routine tests and `pnpm test:packaged`.
 4. **Main process IPC** (`src/main/**/*.test.ts`, Vitest): invoke `registerLoadoutBridgeHandlers` directly against a stub `WebContents`, with `electron` mocked so the preload's `window.loadout` calls round-trip to it, to verify channel wiring and `senderFrame` checks.
 
+## Chromium layout tests
+
+Run `pnpm exec playwright install chromium --only-shell` once after installing or updating Playwright, then `pnpm test:renderer`. Tests in `e2e/*.browser.ts` use the built renderer, a fresh browser context and a temporary Core Engine with local fake GitHub. Use this for layout, focus, hover and motion. Keep business rules and state transitions in Vitest.
+
+Use Electron for IPC, native chrome, real zoom, storage, progress events, tray behaviour and restarts. Prefix critical desktop test titles with `@smoke` to include them in every code PR. Run `pnpm test:e2e --grep @smoke` for that subset or `pnpm test:e2e` for the entire Electron suite.
+
 ## Electron accessibility gate
 
 Run `pnpm test:e2e e2e/accessibility.spec.ts` for the [ADR-0013](../adr/0013-accessibility-and-notification-standards.md) checks alone. The regular `pnpm test:e2e` run includes them. In Light and Dark, `@axe-core/playwright` scans the whole built Chromium renderer for WCAG 2.2 A and AA violations, including computed text contrast. The `best-practice` tag also checks heading order and landmarks. Axe finishes in the same renderer to avoid opening a second Electron window.

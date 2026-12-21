@@ -4,25 +4,51 @@ import { join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { runHidden } from "./hidden-process.ts";
 
-export function releasePlan(tag: string, linuxTag: string, sha: string) {
-  if (tag !== `v${pkg.version}`) {
+const tag = `v${pkg.version}`;
+const ref = `refs/tags/${tag}`;
+type GitHub = (args: string[]) => Promise<string>;
+
+async function verifyTag(sha: string, gh: GitHub) {
+  const current = await gh([
+    "api",
+    `repos/{owner}/{repo}/commits/tags/${tag}`,
+    "--jq",
+    ".sha",
+  ]);
+  if (current !== sha) throw new Error(`${tag} does not point to ${sha}.`);
+}
+
+// Run both before the long builds and immediately before creating anything.
+// Allow a retry after a successful tag creation but an interrupted draft.
+export async function checkCandidate(sha: string, gh: GitHub) {
+  const releases = await gh([
+    "api",
+    "repos/{owner}/{repo}/releases",
+    "--paginate",
+    "--jq",
+    ".[].tag_name",
+  ]);
+  if (releases.split("\n").includes(tag)) {
     throw new Error(
-      `Expected tag v${pkg.version} for package.json, received ${tag}. Check the version and tag the matching commit.`
+      `A release or draft already exists for ${tag}. Review it in GitHub Releases.`
     );
   }
-  if (linuxTag && linuxTag !== tag) {
-    throw new Error(
-      `Set LOADOUT_LINUX_TAG to ${tag} for a tested Linux candidate or remove it for Windows only.`
-    );
-  }
-  return { tag, includeLinux: linuxTag === tag, sha };
+  const refs = await gh([
+    "api",
+    `repos/{owner}/{repo}/git/matching-refs/tags/${tag}`,
+    "--jq",
+    ".[].ref",
+  ]);
+  const tagged = refs.split("\n").includes(ref);
+  if (tagged) await verifyTag(sha, gh);
+  return tagged;
 }
 
 export async function draftRelease(
-  { tag, includeLinux, sha }: ReturnType<typeof releasePlan>,
+  { sha, includeLinux }: { sha: string; includeLinux: boolean },
   packageResult: string,
   downloads: string,
-  gh: (args: string[]) => Promise<string>
+  gh: GitHub
 ) {
   if (packageResult !== "success") {
     throw new Error(
@@ -42,24 +68,19 @@ export async function draftRelease(
     }
     assets.push(path, `${path}.sha256`);
   }
-  const current = await gh([
-    "api",
-    `repos/{owner}/{repo}/commits/tags/${tag}`,
-    "--jq",
-    ".sha",
-  ]);
-  if (current !== sha) throw new Error(`${tag} no longer points to ${sha}.`);
-  const releases = await gh([
-    "api",
-    "repos/{owner}/{repo}/releases",
-    "--paginate",
-    "--jq",
-    ".[].tag_name",
-  ]);
-  if (releases.split("\n").includes(tag)) {
-    throw new Error(
-      `A release or draft already exists for ${tag}. Review it in GitHub Releases.`
-    );
+  const tagged = await checkCandidate(sha, gh);
+  if (!tagged) {
+    await gh([
+      "api",
+      "repos/{owner}/{repo}/git/refs",
+      "--method",
+      "POST",
+      "-f",
+      `ref=${ref}`,
+      "-f",
+      `sha=${sha}`,
+    ]);
+    await verifyTag(sha, gh);
   }
   return gh([
     "release",
@@ -72,21 +93,24 @@ export async function draftRelease(
   ]);
 }
 
+const githubCLI: GitHub = async (args) =>
+  (await runHidden("gh", args, 5 * 60_000)).stdout.trim();
+
 if (import.meta.main) {
-  const env = process.env;
+  const { GITHUB_SHA: sha, INCLUDE_LINUX, PACKAGE_RESULT } = process.env;
+  if (!sha || process.env.GITHUB_REF !== "refs/heads/main")
+    throw new Error("Prepare releases on main.");
   if (process.argv[2] === "plan") {
-    const plan = releasePlan(
-      env.GITHUB_REF_NAME!,
-      env.LOADOUT_LINUX_TAG ?? "",
-      env.GITHUB_SHA!
-    );
-    console.log(`plan=${JSON.stringify(plan)}`);
+    await checkCandidate(sha, githubCLI);
+    console.log(`Preparing ${tag} at ${sha}.`);
   } else if (process.argv[2] === "draft") {
+    if (INCLUDE_LINUX !== "true" && INCLUDE_LINUX !== "false")
+      throw new Error("Missing platform selection.");
     const url = await draftRelease(
-      JSON.parse(env.RELEASE_PLAN!),
-      env.PACKAGE_RESULT!,
+      { sha, includeLinux: INCLUDE_LINUX === "true" },
+      PACKAGE_RESULT ?? "",
       "downloads",
-      async (args) => (await runHidden("gh", args, 5 * 60_000)).stdout.trim()
+      githubCLI
     );
     console.log(url);
   } else {

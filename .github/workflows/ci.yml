@@ -1,43 +1,114 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    name: Test (${{ matrix.os }})
-    timeout-minutes: 15
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: select
+        name: Choose checks for the merged changes
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Include both paths of renames and the entire PR, even on later pushes.
+            git diff --no-renames --name-only -z HEAD^1 HEAD | node scripts/ci-plan.ts >> "$GITHUB_OUTPUT"
+          else
+            node scripts/ci-plan.ts >> "$GITHUB_OUTPUT"
+          fi
+
+  suite:
+    needs: plan
     strategy:
       fail-fast: false
       matrix:
-        # Temporarily Windows-only while the repo is private (minutes cost & runner wait times).
-        # Re-enable ubuntu-latest and macos-latest once the repo is public.
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
+        suite: ${{ fromJSON(needs.plan.outputs.plan).suites }}
+    name: ${{ matrix.suite }}
+    runs-on: ${{ (matrix.suite == 'format' || matrix.suite == 'renderer') && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
         env:
           HUSKY: "0"
-      - run: pnpm check
-      - name: Allow Electron's sandbox on Ubuntu
-        if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # Split the large smoke spec across workers only for unpackaged CI runs.
-      - name: Electron smoke test
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm test:e2e --fully-parallel --workers=2
-      - name: Electron smoke test
-        if: runner.os != 'Linux'
-        run: pnpm test:e2e --fully-parallel --workers=2
+      - if: matrix.suite == 'format'
+        run: pnpm format:check
+      - if: matrix.suite == 'check'
+        run: pnpm check
+      - if: matrix.suite == 'renderer'
+        name: Renderer layout in Chromium
+        run: |
+          pnpm exec playwright install chromium --only-shell
+          pnpm test:renderer
+      - name: Electron tests
+        if: matrix.suite == 'smoke' || matrix.suite == 'accessibility' || matrix.suite == 'regression'
+        shell: bash
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          args=(--fully-parallel --workers=2)
+          case "$SUITE" in
+            smoke) args+=(--grep @smoke) ;;
+            accessibility) args+=(e2e/accessibility.spec.ts e2e/visual-accessibility.spec.ts) ;;
+          esac
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+            xvfb-run --auto-servernum pnpm test:e2e "${args[@]}"
+          else
+            pnpm test:e2e "${args[@]}"
+          fi
+
+  installers:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.plan).windows || fromJSON(needs.plan.outputs.plan).linux
+    uses: ./.github/workflows/package.yml
+    with:
+      linux_only: ${{ !fromJSON(needs.plan.outputs.plan).windows }}
+      include_linux: ${{ fromJSON(needs.plan.outputs.plan).linux }}
+
+  required:
+    # Keep the existing branch-protection context, including on docs-only PRs.
+    name: Test (windows-latest)
+    if: always()
+    needs: [plan, suite, installers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every selected job to pass
+        env:
+          PLAN: ${{ needs.plan.result }}
+          SUITES: ${{ needs.suite.result }}
+          INSTALLERS: ${{ needs.installers.result }}
+          EXPECTED: ${{ (fromJSON(needs.plan.outputs.plan || '{}').windows || fromJSON(needs.plan.outputs.plan || '{}').linux) && 'success' || 'skipped' }}
+        run: |
+          test "$PLAN" = success
+          test "$SUITES" = success
+          test "$INSTALLERS" = "$EXPECTED"

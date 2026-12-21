@@ -167,13 +167,16 @@ pnpm start        # preview the built app
 pnpm check        # lint, format check, type-check, and Vitest tests
 pnpm typecheck    # type-check main, preload, Core Engine, and renderer
 pnpm test         # Core Engine, main process, and renderer tests (Vitest)
-pnpm test:e2e     # build the app and run the Electron smoke tests (Playwright)
+pnpm test:e2e     # build the app and run all unpackaged Electron tests
+pnpm test:renderer # run layout checks in headless Chromium (see setup below)
 pnpm package:dir  # build a runnable desktop application under dist/
 pnpm package:win  # build the Windows x64 installer on Windows
 pnpm package:linux # build the Linux x64 AppImage on Linux
 ```
 
-Maintainers can [build and verify downloads in GitHub Actions](./docs/agents/build-and-ci.md#verify-downloads-on-demand) before [preparing a release](./docs/agents/build-and-ci.md#prepare-and-publish-a-release). See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [Windows installer](./docs/agents/build-and-ci.md#windows-x64-installer) and [AppImage](./docs/agents/build-and-ci.md#linux-appimage) checks.
+For renderer tests, install Chromium once with `pnpm exec playwright install chromium --only-shell`. See [commit and PR checks](./docs/agents/build-and-ci.md#commit-and-pr-checks) for the shorter smoke suite.
+
+Maintainers can [prepare a verified draft release](./docs/agents/build-and-ci.md#prepare-and-publish-a-release) or [build test downloads](./docs/agents/build-and-ci.md#verify-downloads-on-demand). See [local packaging and startup checks](./docs/agents/build-and-ci.md#packaged-desktop-checks) for launch paths, disposable profiles and the opt-in [Windows installer](./docs/agents/build-and-ci.md#windows-x64-installer) and [AppImage](./docs/agents/build-and-ci.md#linux-appimage) checks.
 
 Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` for fixtures run anonymously and ignore saved accounts. Packaged builds ignore these overrides.
 

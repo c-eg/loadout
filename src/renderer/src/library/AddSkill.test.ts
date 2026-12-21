@@ -392,52 +392,57 @@ describe("Add Skill", () => {
     ]);
   });
 
-  it("explains Library only before saving a first Skill without touching any Skills Folder", async () => {
-    await sandbox.installAiTool("cursor");
-    await sandbox.installAiTool("claude-code");
-    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
-    await findSkill(user, "acme/pdf-tools");
+  it.each([false, true])(
+    "saves a first Skill to the Library only (AI tools detected: %s)",
+    async (detected) => {
+      if (detected) {
+        await sandbox.installAiTool("cursor");
+        await sandbox.installAiTool("claude-code");
+      }
+      sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+      const user = userEvent.setup();
+      renderLoadout(sandbox.launchEngine());
+      await findSkill(user, "acme/pdf-tools");
 
-    expect(
-      await screen.findByRole("heading", { name: "Library only", level: 2 })
-    ).toBeVisible();
-    expect(
-      screen.getByRole("heading", { name: "Choose Skills and AI tools" })
-    ).toHaveFocus();
-    const explanation =
-      "Loadout isn’t managing Skills for any AI tools. This Skill won’t be installed in an AI tool yet.";
-    expect(
-      screen.getByRole("button", { name: "Choose AI Tools" })
-    ).toHaveAccessibleDescription(explanation);
-    await reviewInstallation(user);
-    expect(
-      screen.getByText(
-        "No AI tools selected. You can install copies later from your Library."
-      )
-    ).toBeVisible();
-    const plan = within(
-      screen.getByRole("region", { name: "Installation plan" })
-    );
-    expect(plan.getByText("Library")).toBeVisible();
-    expect(plan.getByText("1 Skill")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Add to Library" })
-    ).toHaveAccessibleDescription("1 Skill · Library only acme/pdf-tools");
-    await user.click(screen.getByRole("button", { name: "Add to Library" }));
+      expect(
+        await screen.findByRole("heading", { name: "Library only", level: 2 })
+      ).toBeVisible();
+      expect(
+        screen.getByRole("heading", { name: "Choose Skills and AI tools" })
+      ).toHaveFocus();
+      const explanation =
+        "Loadout isn’t managing Skills for any AI tools. This Skill won’t be installed in an AI tool yet.";
+      expect(
+        screen.getByRole("button", { name: "Choose AI Tools" })
+      ).toHaveAccessibleDescription(explanation);
+      await reviewInstallation(user);
+      expect(
+        screen.getByText(
+          "No AI tools selected. You can install copies later from your Library."
+        )
+      ).toBeVisible();
+      const plan = within(
+        screen.getByRole("region", { name: "Installation plan" })
+      );
+      expect(plan.getByText("Library")).toBeVisible();
+      expect(plan.getByText("1 Skill")).toBeVisible();
+      expect(
+        screen.getByRole("button", { name: "Add to Library" })
+      ).toHaveAccessibleDescription("1 Skill · Library only acme/pdf-tools");
+      await user.click(screen.getByRole("button", { name: "Add to Library" }));
 
-    expect(
-      within(await findManagedSkillRow("pdf-tools")).getByText(
-        "Not active in any AI tool"
-      )
-    ).toBeInTheDocument();
-    await expectToast("Added pdf-tools to your Library.");
-    expect(
-      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
-    ).toEqual(pdfToolsFiles);
-    expect(await filesIn(sandbox.homeDir)).toEqual({});
-  });
+      expect(
+        within(await findManagedSkillRow("pdf-tools")).getByText(
+          "Not active in any AI tool"
+        )
+      ).toBeInTheDocument();
+      await expectToast("Added pdf-tools to your Library.");
+      expect(
+        await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+      ).toEqual(pdfToolsFiles);
+      expect(await filesIn(sandbox.homeDir)).toEqual({});
+    }
+  );
 
   it("does not offer a previously enabled Target while it is paused by a Skills Folder clash", async () => {
     await sandbox.enableTargets("claude-code", "cursor");

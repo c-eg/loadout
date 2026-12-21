@@ -9,6 +9,9 @@ on:
         default: false
   workflow_call:
     inputs:
+      linux_only:
+        type: boolean
+        default: false
       include_linux:
         type: boolean
         default: false
@@ -22,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.include_linux && '["windows-latest","ubuntu-24.04"]' || '["windows-latest"]') }}
+        os: ${{ fromJSON(inputs.linux_only && '["ubuntu-24.04"]' || inputs.include_linux && '["windows-latest","ubuntu-24.04"]' || '["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -35,6 +38,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+        env:
+          HUSKY: "0"
 
       - name: Build and test the Windows installer
         if: runner.os == 'Windows'

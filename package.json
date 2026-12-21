@@ -24,6 +24,7 @@
     "test": "vitest run",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "test:watch": "vitest",
+    "test:renderer": "pnpm build && playwright test -c playwright.renderer.config.ts",
     "test:e2e": "node --eval \"require('electron')\" && electron-vite build && playwright test",
     "prepare": "husky"
   },

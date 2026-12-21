@@ -110,7 +110,7 @@ function signInEnvironment() {
   return env;
 }
 
-test("guards close, reload and quit during a Skill install", async () => {
+test("@smoke guards close, reload and quit during a Skill install", async () => {
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const app = await launchLoadout();
   const page = await app.firstWindow();
@@ -160,7 +160,7 @@ test("guards close, reload and quit during a Skill install", async () => {
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
 });
 
-test("isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
+test("@smoke isolates development installs from an earlier profile and real Targets until explicitly opted in", async () => {
   const { env, oldProfile, original, realSkills, before, modified } =
     await seedEarlierProfile(sandbox, github);
   github.publish("acme/slides", { files: slidesFiles });
@@ -260,7 +260,7 @@ test("refuses Linux basic_text storage before requesting a GitHub code", async (
   );
 });
 
-test("protects a GitHub sign-in with Windows safeStorage across restarts and clears it on sign-out", async () => {
+test("@smoke protects a GitHub sign-in with Windows safeStorage across restarts and clears it on sign-out", async () => {
   test.skip(
     process.platform !== "win32",
     "Exercises DPAPI without unlocking a desktop keychain."
@@ -322,7 +322,7 @@ test("keeps development endpoint overrides anonymous and shows the Loadout versi
   ).toBeVisible();
 });
 
-test("shows the Loadout brand and adapts the primary action to the system theme", async () => {
+test("@smoke shows the Loadout brand and adapts the primary action to the system theme", async () => {
   const app = await launchLoadout();
   const window = await app.firstWindow();
   await expectBrand(app, window);
@@ -340,7 +340,7 @@ test("shows the Loadout brand and adapts the primary action to the system theme"
   await expect(choose).toHaveCSS("background-color", "rgb(125, 183, 255)");
 });
 
-test("pins Loadout's own top bar above scrolling content in place of the system title bar and menu bar", async () => {
+test("@smoke pins Loadout's own top bar above scrolling content in place of the system title bar and menu bar", async () => {
   await sandbox.installClaudeCode();
   const app = await launchLoadout(
     { ...isolatedEnvironment(), LOADOUT_WINDOW_HEIGHT: "480" },
@@ -563,7 +563,7 @@ test("keeps zoom controls in view and marks the limits in a narrow window", asyn
   }
 });
 
-test("restores the selected zoom when Loadout reopens", async () => {
+test("@smoke restores the selected zoom when Loadout reopens", async () => {
   const app = await launchLoadout();
   const page = await app.firstWindow();
   await openSettings(page);
@@ -1903,7 +1903,7 @@ test("distinguishes Modified and Missing copies in both themes", async () => {
   await expect(targets).toBeHidden();
 });
 
-test("opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
+test("@smoke opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   const skillsFolder = await sandbox.installClaudeCode();
 
   const env = isolatedEnvironment();
@@ -1970,7 +1970,7 @@ test("selects a Target path by dragging and opens its Skills Folder only on clic
   await expect.poll(() => opened.jsonValue()).toEqual([skillsFolder]);
 });
 
-test("chooses a first Target by keyboard from a Library-only preview and installs only on confirmation", async () => {
+test("@smoke chooses a first Target by keyboard from a Library-only preview and installs only on confirmation", async () => {
   await sandbox.installClaudeCode();
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const page = await (await launchLoadout()).firstWindow();
@@ -2068,14 +2068,7 @@ test("chooses a first Target by keyboard from a Library-only preview and install
   await page.getByRole("button", { name: "Add Skill" }).click({ trial: true });
 });
 
-test("adds a Skill to the Library when no Targets are enabled", async () => {
-  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  const window = await (await launchLoadout()).firstWindow();
-  const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
-  await expect(row.getByText("Not active in any AI tool")).toBeVisible();
-});
-
-test("Windows sign-in updates a hidden Library and relaunch restores its existing screen", async () => {
+test("@smoke Windows sign-in updates a hidden Library and relaunch restores its existing screen", async () => {
   test.skip(process.platform !== "win32");
   const env = { ...isolatedEnvironment(), LOADOUT_HEADLESS: "0" };
   const preload = ["-r", join(import.meta.dirname, "windows-desktop.cjs")];
@@ -2218,7 +2211,7 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   expect(github.branchRequests).toHaveLength(before);
 });
 
-test("checks on launch and refreshes an open Library after waking and regaining focus", async () => {
+test("@smoke checks on launch and refreshes an open Library after waking and regaining focus", async () => {
   const repository = "acme/tools";
   function publish(description: string) {
     github.publish(repository, {
@@ -2836,7 +2829,7 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   expect(await filesIn(local)).toEqual({ "notes.md": "Local notes" });
 });
 
-test("installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
+test("@smoke installs a Skill from a GitHub Source over IPC and keeps it in the Library after restart", async () => {
   await sandbox.installClaudeCode();
   const skillContent = skillMarkdown(
     "name: pdf-tools\ndescription: Fill in and merge PDF forms."
@@ -2971,7 +2964,7 @@ const claudeCodeLifecycles = {
 };
 
 for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
-  test(`brings Claude Code's unmodified copy up to date from the Library once ${recovery}`, async () => {
+  test(`@smoke brings Claude Code's unmodified copy up to date from the Library once ${recovery}`, async () => {
     await mkdir(claudeFolder());
     const original = skillMarkdown(
       "name: pdf-tools\ndescription: Fill in and merge PDF forms."
@@ -3014,7 +3007,7 @@ for (const [recovery, lifecycle] of Object.entries(claudeCodeLifecycles)) {
   });
 }
 
-test("turns a Skill off and on in a Target, lists Unmanaged Skills, and removes the Skill from the Library over IPC", async () => {
+test("@smoke turns a Skill off and on in a Target, lists Unmanaged Skills, and removes the Skill from the Library over IPC", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
   await seedUnmanagedNotes(skillsFolder);
   github.publish("acme/pdf-tools", {
@@ -3162,7 +3155,7 @@ test("keeps the disable file choices and confirmation reachable by keyboard at h
   }
 });
 
-test("cleans up unmodified managed copies when disabling a Target, then leaves its Skills Folder alone while it is disabled", async () => {
+test("@smoke cleans up unmodified managed copies when disabling a Target, then leaves its Skills Folder alone while it is disabled", async () => {
   const skillsFolder = join(homeDir, ".claude", "skills");
   await seedUnmanagedNotes(skillsFolder);
   await sandbox.installCursor();
