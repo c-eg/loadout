@@ -35,6 +35,12 @@ function listedTexts(list: HTMLElement): string[] {
     .map((item) => item.textContent?.trim() ?? "");
 }
 
+function rowNames() {
+  return screen
+    .getAllByRole("listitem")
+    .map((row) => row.getAttribute("aria-label"));
+}
+
 async function findActiveTargets(skillName: string): Promise<string[]> {
   return within(await expandManagedSkillRow(skillName))
     .queryAllByRole("switch", { checked: true })
@@ -916,6 +922,32 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await findManagedSkillRow("pdf-tools")).toBeVisible();
   });
 
+  it("lists a new Skill alphabetically while it installs and once it is saved", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+    await sandbox.installSkill("acme/tools", slidesFiles, []);
+    sandbox.github.publish("acme/tools", { files: namedSkillFiles("release") });
+    const user = userEvent.setup();
+    const engine = sandbox.launchEngine();
+    const pending = gate();
+    renderLoadout({
+      ...engine,
+      async installSkills(requests) {
+        await pending.waiting;
+        return engine.installSkills(requests);
+      },
+    });
+    await findSkill(user, "acme/tools");
+    await reviewInstallation(user);
+    await user.click(
+      await screen.findByRole("button", { name: "Add to Library" })
+    );
+    await screen.findByRole("listitem", { name: "Installing release" });
+    expect(rowNames()).toEqual(["pdf-tools", "Installing release", "slides"]);
+    pending.release();
+    await findManagedSkillRow("release");
+    expect(rowNames()).toEqual(["pdf-tools", "release", "slides"]);
+  });
+
   it("keeps a failed row in place when the next repository succeeds", async () => {
     sandbox.github.publish("acme/slides", { files: slidesFiles });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
@@ -943,11 +975,11 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(
       screen.getByRole("listitem", { name: "Installing pdf-tools" })
     ).toHaveAccessibleDescription("Queued");
+    // acme/pdf-tools comes before acme/slides, although it was queued second.
+    expect(rowNames()).toEqual(["Installing pdf-tools", "Installing slides"]);
     first.release();
-    const installed = await findManagedSkillRow("pdf-tools");
-    const rows = screen.getAllByRole("listitem");
-    expect(rows[0]).toHaveAccessibleName("Failed to install slides");
-    expect(rows[1]).toBe(installed);
+    await findManagedSkillRow("pdf-tools");
+    expect(rowNames()).toEqual(["pdf-tools", "Failed to install slides"]);
     expect(screen.getByRole("button", { name: "Review slides" })).toBeEnabled();
   });
 

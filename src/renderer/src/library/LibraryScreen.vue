@@ -120,9 +120,6 @@ const reserved = computed(() => {
       names.set(skill.name, null);
   return names;
 });
-// The manifest is alphabetical. Keep this session's additions where their progress rows were.
-const arrivals = new Map<string, number>();
-let arrival = 0;
 const installedSkills = computed(() => {
   if (!("overview" in state.value)) return [];
   const names = new Set(pending.value.map((row) => row.skill.name));
@@ -931,7 +928,6 @@ async function install(batch: InstallBatch) {
     overview: state.value.overview,
     activity: { kind: "idle", feedback: noFeedback },
   };
-  for (const skill of batch.skills) arrivals.set(skill.name, ++arrival);
   enqueue(batch);
   await nextTick();
   // Clear scroll left over from a long checklist before revealing the new row.
@@ -1234,7 +1230,6 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         ref="managedList"
         :visible="visible && state.view === 'loaded'"
         :skills="installedSkills"
-        :arrivals="arrivals"
         :busy="working"
         @review="reviewInstall"
         @dismiss="remove"
