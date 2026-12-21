@@ -7,6 +7,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../core/testing/core-sandbox";
 import { gate } from "../core/testing/gate";
+import { navigate } from "../shared/loadout-bridge";
 import {
   pdfToolsFiles,
   revisedPdfToolsFiles,
@@ -18,6 +19,10 @@ const sandbox = useCoreSandbox();
 const icons = new Set<TestTray>();
 function currentIcon() {
   return [...icons][0];
+}
+function selectTrayItem(label: string) {
+  const item = currentIcon()!.menu.find((entry) => entry.label === label);
+  (item!.click as () => void)();
 }
 let broken = false;
 class TestTray extends EventEmitter {
@@ -71,6 +76,11 @@ afterEach(() => {
 function desktop() {
   let state = "hidden";
   const window = Object.assign(new EventEmitter(), {
+    webContents: Object.assign(new EventEmitter(), {
+      isDestroyed: () => state === "closed",
+      isLoadingMainFrame: (): boolean => false,
+      send: vi.fn<(channel: string, value: unknown) => void>(),
+    }),
     isMinimized: () => state === "minimised",
     isVisible: () => state !== "hidden",
     hide: () => {
@@ -136,6 +146,28 @@ it.each([0, 1, 2, 3, 4, 5, 6, 7])(
     expect(state()).toBe(closeToTray ? "hidden" : "closed");
   }
 );
+
+it("opens the last tray choice once the sign-in window has loaded", async () => {
+  const { engine, launch, window, state } = desktop();
+  await engine.setWindowSettings({
+    startWithWindows: true,
+    minimiseToTray: false,
+    closeToTray: false,
+  });
+  const { webContents } = window;
+  webContents.isLoadingMainFrame = () => true;
+  await launch(true);
+  selectTrayItem("AI Tools");
+  selectTrayItem("Settings");
+  expect(webContents.send).not.toHaveBeenCalled();
+  webContents.isLoadingMainFrame = () => false;
+  webContents.emit("did-finish-load");
+  expect(state()).toBe("focused");
+  expect(webContents.send).toHaveBeenCalledExactlyOnceWith(
+    navigate,
+    "settings"
+  );
+});
 
 it("requires a new opt-in after uninstall removes the login item", async () => {
   const { engine, launch } = desktop();
@@ -212,12 +244,15 @@ it("keeps a single tray until the last switch goes off and registers only an exp
   );
   await tray.setWindowSettings({ ...settings, closeToTray: true });
   expect(currentIcon()?.menu.map((item) => item.label ?? item.type)).toEqual([
+    "Library",
+    "AI Tools",
+    "Settings",
+    "separator",
     "Check for Skill Updates",
     "separator",
     "Exit Loadout",
   ]);
-  const [manual] = currentIcon()!.menu;
-  (manual!.click as () => void)();
+  selectTrayItem("Check for Skill Updates");
   expect(check).toHaveBeenCalledOnce();
   expect(state()).toBe("open");
   await tray.setWindowSettings({
@@ -232,7 +267,7 @@ it("keeps a single tray until the last switch goes off and registers only an exp
   await tray.setWindowSettings({ ...settings, startWithWindows: false });
   expect(icons.size).toBe(0);
   await tray.setWindowSettings({ ...settings, closeToTray: true });
-  (currentIcon()!.menu[2]!.click as () => void)();
+  selectTrayItem("Exit Loadout");
   expect(app.quit).toHaveBeenCalledOnce();
 });
 
@@ -273,7 +308,7 @@ it("Exit waits for an automatic update, bypasses Close to tray and keeps startup
   });
   const result = engine.checkForUpdatesIfDue();
   await started.waiting;
-  (currentIcon()!.menu[2]!.click as () => void)();
+  selectTrayItem("Exit Loadout");
   const before = state();
   download.release();
   await result;

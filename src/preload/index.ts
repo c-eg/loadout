@@ -5,8 +5,8 @@ import {
   checkFinished,
   type InstallProgress,
   type LibrarySkill,
-  openLibrary,
-  type LibraryDestination,
+  navigate,
+  type NavigationDestination,
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
@@ -52,12 +52,12 @@ const loadoutBridge: LoadoutBridge = {
       ipcRenderer.off(channel, notify);
     }
   },
-  onOpenLibrary(listener) {
-    const open = (_event: unknown, destination: LibraryDestination) =>
+  onNavigate(listener) {
+    const open = (_event: unknown, destination: NavigationDestination) =>
       listener(destination);
-    ipcRenderer.on(openLibrary, open);
+    ipcRenderer.on(navigate, open);
     return () => {
-      ipcRenderer.off(openLibrary, open);
+      ipcRenderer.off(navigate, open);
     };
   },
   onCheckFinished(listener) {

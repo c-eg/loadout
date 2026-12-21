@@ -2072,7 +2072,7 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   await app.evaluate(({ app: desktop }) => {
     const now = Date.now() + 61_000;
     Date.now = () => now;
-    desktop.emit("test-tray-menu", 0);
+    desktop.emit("test-tray-menu", "Check for Skill Updates");
   });
   await expect
     .poll(() =>
@@ -2090,12 +2090,30 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
     restored.getByRole("button", { name: /Updates available/, pressed: true })
   ).toBeVisible();
   await expect(restored.getByText("1 update available.")).toHaveCount(0);
+  for (const name of ["AI Tools", "Settings", "Library"]) {
+    await win.evaluate((window) => window.close());
+    await expect.poll(visible).toBe(false);
+    await app.evaluate(
+      ({ app: desktop }, label) => desktop.emit("test-tray-menu", label),
+      name
+    );
+    await expect.poll(visible).toBe(true);
+    await expect(
+      restored.getByRole("heading", { level: 1, name })
+    ).toBeFocused();
+  }
+  await expect(
+    restored.getByRole("button", { name: /Updates available/, pressed: true })
+  ).toBeVisible();
+  expect(app.windows()).toHaveLength(1);
   // A queued install would normally prompt on close. Explicit exit must not.
   await restored.evaluate(() =>
     window.addEventListener("beforeunload", (event) => event.preventDefault())
   );
   const closed = app.waitForEvent("close");
-  await app.evaluate(({ app: desktop }) => desktop.emit("test-tray-menu", 2));
+  await app.evaluate(({ app: desktop }) =>
+    desktop.emit("test-tray-menu", "Exit Loadout")
+  );
   await closed;
   // A stale Windows Run entry cannot opt a damaged profile back in.
   await writeFile(join(userDataDir, "window-settings.json"), "{");

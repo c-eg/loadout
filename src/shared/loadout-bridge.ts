@@ -9,7 +9,14 @@ import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
 
-export const openLibrary = "loadout:open-library";
+export const screens = [
+  { id: "library", label: "Library" },
+  { id: "targets", label: "AI Tools" },
+  { id: "settings", label: "Settings" },
+] as const;
+export type ScreenId = (typeof screens)[number]["id"];
+
+export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
 export const installProgressChannel = (id: string) =>
   `loadout:install-progress:${id}`;
@@ -26,6 +33,7 @@ export type CheckEvent =
 export type LibraryDestination =
   | { kind: "all" | "updates" }
   | { kind: "affected"; skills: CompletedUpdateCheck["skills"] };
+export type NavigationDestination = ScreenId | LibraryDestination;
 
 export interface MissingPublicRepository {
   kind: "missing-public-repository";
@@ -71,8 +79,8 @@ export interface LoadoutOperations extends Omit<
 
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
-  onOpenLibrary(
-    listener: (destination: LibraryDestination) => void
+  onNavigate(
+    listener: (destination: NavigationDestination) => void
   ): () => void;
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
 }
