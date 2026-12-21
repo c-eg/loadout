@@ -19,7 +19,6 @@ defineEmits<{ review: [job: InstallJob]; dismiss: [job: InstallJob] }>();
 const props = defineProps<{
   skills: LibrarySkill[];
   pending: PendingSkill[];
-  arrivals: ReadonlyMap<string, number>;
   busy: boolean;
   affectedSkills?: LibrarySkill[];
   enabledTargets: Target[];
@@ -115,8 +114,7 @@ watch([query, targetId, status], ([text], [previous], onCleanup) => {
 const sections = computed(() =>
   repositorySections(
     [...filteredSkills.value, ...incoming.value],
-    targetId.value,
-    props.arrivals
+    targetId.value
   )
 );
 const closed = reactive(new Set<string>());

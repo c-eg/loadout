@@ -15,14 +15,12 @@ interface RepositorySection {
   attention: number;
 }
 
-export function repositorySections(
-  skills: Row[],
-  targetId: Target["id"] | "",
-  arrivals: ReadonlyMap<string, number>
-) {
+export function repositorySections(skills: Row[], targetId: Target["id"] | "") {
   const sections = new Map<string, RepositorySection>();
-  const rank = (row: Row) => arrivals.get(skillOf(row).name) ?? -1;
-  for (const skill of skills.toSorted((a, b) => rank(a) - rank(b))) {
+  // Installing rows sort by name too, so they keep their position when they finish.
+  for (const skill of skills.toSorted((a, b) =>
+    skillOf(a).name < skillOf(b).name ? -1 : 1
+  )) {
     const label = skillOf(skill).source.repository;
     const key = label.toLowerCase();
     let section = sections.get(key);
@@ -35,9 +33,5 @@ export function repositorySections(
     if (hasAvailableUpdate(skill)) section.updates++;
     if (hasDrift(skill, targetId)) section.attention++;
   }
-  // Existing repositories stay alphabetical. Append new groups in queue order.
-  return [...sections.values()].toSorted(
-    (a, b) =>
-      rank(a.skills[0]!) - rank(b.skills[0]!) || a.key.localeCompare(b.key)
-  );
+  return [...sections.values()].toSorted((a, b) => a.key.localeCompare(b.key));
 }

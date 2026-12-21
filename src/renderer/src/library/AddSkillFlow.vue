@@ -165,10 +165,11 @@ const installableSkills = computed(
   () => shownPreview.value?.skills.filter(isNewToLibrary) ?? []
 );
 const hasInstallableSkills = computed(() => installableSkills.value.length > 0);
+// Match the Library's order so the first Skill here is also the first row there.
 const chosenSkills = computed(() =>
-  installableSkills.value.filter((skill) =>
-    isSkillSelected(skill, folderChoices.value)
-  )
+  installableSkills.value
+    .filter((skill) => isSkillSelected(skill, folderChoices.value))
+    .toSorted((a, b) => (a.name < b.name ? -1 : 1))
 );
 
 const {
