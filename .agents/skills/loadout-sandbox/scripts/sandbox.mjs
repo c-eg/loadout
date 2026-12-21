@@ -1,29 +1,20 @@
 import assert from "node:assert/strict";
-import {
-  access,
-  mkdir,
-  readFile,
-  realpath,
-  rm,
-  rmdir,
-  writeFile,
-  readdir,
-  lstat,
-} from "node:fs/promises";
+import { access, mkdir } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { _electron as electron } from "@playwright/test";
 import { isolatedElectronEnvironment } from "../../../../e2e/isolated-environment.ts";
-import { createTempFolder } from "../../../../scripts/capture-temp-root.ts";
+import { cleanSandbox, createSandbox, repo, useSandbox } from "./folders.mjs";
 import { startFakeGitHub } from "../../../../src/core/testing/fake-github.ts";
 import { publish, scenario, seed, showReview, verify } from "./scenarios.mjs";
 
-const repo = resolve(import.meta.dirname, "../../../..");
-const prefix = "loadout-sandbox-";
-const command = "node .agents/skills/loadout-sandbox/scripts/sandbox.mjs";
-const temp = await realpath(tmpdir());
-const marker = "loadout-sandbox.json";
+const script = join(repo, ".agents/skills/loadout-sandbox/scripts/sandbox.mjs");
+// Quote for PowerShell on Windows and POSIX shells elsewhere.
+const quoted = script.replaceAll(
+  "'",
+  process.platform === "win32" ? "''" : "'\\''"
+);
+const command = "node '" + quoted + "'";
 
 function environment(home, github, visible) {
   const isolated = isolatedElectronEnvironment(home);
@@ -47,7 +38,7 @@ function environment(home, github, visible) {
   };
 }
 
-async function run(root, plan, action) {
+async function run({ root, lock }, plan, action) {
   const entry = join(repo, "out/main/index.js");
   await access(entry).catch(() => {
     throw new Error("Run pnpm build before launching the sandbox.");
@@ -64,6 +55,7 @@ async function run(root, plan, action) {
         ? publish(github, plan, true)
         : undefined;
     app = await electron.launch({
+      colorScheme: null,
       executablePath: createRequire(import.meta.url)("electron"),
       args: [
         "-r",
@@ -73,12 +65,15 @@ async function run(root, plan, action) {
         entry,
         "--user-data-dir=" + profile,
       ],
-      env: environment(home, github, visible),
+      env: { ...environment(home, github, visible), LOADOUT_SESSION: lock },
       cwd: home,
     });
     const page = await app.firstWindow();
     page.setDefaultTimeout(15000);
     await page.waitForLoadState("load");
+    // On Windows app.process() is Playwright's shell, not the Electron main process.
+    const pid = await app.evaluate(() => process.pid);
+    await access(join(lock, "electron-" + pid));
     const paths = await app.evaluate(({ app: desktop, BrowserWindow }) => [
       desktop.getPath("userData"),
       desktop.getPath("sessionData"),
@@ -112,6 +107,14 @@ async function run(root, plan, action) {
           .toSorted(),
         plan.tools
       );
+      const dark = await app.evaluate(
+        ({ nativeTheme }) => nativeTheme.shouldUseDarkColors
+      );
+      await page.waitForFunction(
+        (expected) =>
+          matchMedia("(prefers-color-scheme: dark)").matches === expected,
+        dark
+      );
       await verify(page, plan, revision);
     }
     if (visible) {
@@ -143,75 +146,31 @@ async function run(root, plan, action) {
   }
 }
 
-async function main([action, id, ...args]) {
+async function main([action, ...args]) {
   if (action === "create") {
-    const plan = scenario([id, ...args]);
-    const folder = await createTempFolder(prefix, temp);
-    const root = folder.path;
-    const key = root.slice(-6);
-    try {
-      await mkdir(join(root, "home"));
-      if (plan.tools.includes("codex"))
-        await mkdir(join(root, "home", ".codex"));
-      if (plan.tools.length) await mkdir(join(root, "home", ".claude"));
-      await run(root, plan, "seed");
-      await run(root, plan, "verify");
-      await writeFile(
-        join(root, marker),
-        JSON.stringify({ root, repo, args: [id, ...args] })
-      );
-    } catch (error) {
-      await folder.remove();
-      throw error;
-    }
-    console.log(root);
-    for (const verb of ["open", "verify", "clean"])
-      console.log(command, verb, key);
+    const plan = scenario(args);
+    const id = await createSandbox(args, async (session) => {
+      const { root, id: key } = session;
+      console.log(root);
+      console.log(command, "clean", key);
+      const home = join(root, "home");
+      await mkdir(home);
+      if (plan.tools.includes("codex")) await mkdir(join(home, ".codex"));
+      if (plan.tools.length) await mkdir(join(home, ".claude"));
+      await run(session, plan, "seed");
+      await run(session, plan, "verify");
+    });
+    for (const verb of ["open", "verify"]) console.log(command, verb, id);
     return;
   }
   assert(
-    ["open", "verify", "clean"].includes(action) &&
-      args.length === 0 &&
-      /^[A-Za-z0-9]{6}$/.test(id),
+    ["open", "verify", "clean"].includes(action) && args.length === 1,
     "Use create SCENARIO [options], open ID, verify ID or clean ID"
   );
-  const root = join(temp, prefix + id);
-  assert(
-    !(await lstat(root)).isSymbolicLink() && (await realpath(root)) === root,
-    "Unexpected sandbox path"
+  if (action === "clean") return cleanSandbox(args[0]);
+  await useSandbox(args[0], (session) =>
+    run(session, scenario(session.args), action)
   );
-  const saved = JSON.parse(await readFile(join(root, marker), "utf8"));
-  assert(
-    saved.root === root && saved.repo === repo,
-    "Not a sandbox created by this checkout"
-  );
-  const lock = join(root, "in-use");
-  await mkdir(lock).catch((error) => {
-    if (error.code === "EEXIST")
-      throw new Error("Sandbox in use. Quit Loadout first.");
-    throw error;
-  });
-  try {
-    if (action === "clean") {
-      await rm(root, { recursive: true, maxRetries: 10, retryDelay: 100 });
-      console.log("Removed", root);
-      return;
-    }
-    // Do not reopen a profile or Target redirected outside the sandbox.
-    const entries = await readdir(root, {
-      recursive: true,
-      withFileTypes: true,
-    });
-    assert(
-      !entries.some((e) => e.isSymbolicLink()),
-      "Unexpected link inside sandbox"
-    );
-    await run(root, scenario(saved.args), action);
-  } finally {
-    await rmdir(lock).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
-    });
-  }
 }
 
 await main(process.argv.slice(2));

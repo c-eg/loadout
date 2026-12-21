@@ -1,7 +1,11 @@
+const { mkdirSync } = require("node:fs");
+const { join } = require("node:path");
+const { app, shell } = require("electron");
+// Register before main starts, even if the launcher dies during startup.
+mkdirSync(join(process.env.LOADOUT_SESSION, "electron-" + process.pid));
+app.setPath("home", process.env.HOME);
 // A visible development build can otherwise create a real Windows startup
 // entry that would launch outside this helper's isolated environment.
-const { app, shell } = require("electron");
-app.setPath("home", process.env.HOME);
 app.setLoginItemSettings = () => {
   throw new Error("Windows startup is disabled in the Loadout sandbox.");
 };

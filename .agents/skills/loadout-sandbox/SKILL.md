@@ -24,8 +24,8 @@ Choose the arguments after `create` to match the reproduction. Counts below are 
 
 Use 1–500 Skills (at least 3 for mixed and 2 for review). Keep Codex and pending counts within the collection size.
 
-`create` seeds a new temporary home and profile, restarts hidden Electron and checks the result. Report the observed counts, sandbox path and exact printed commands. Leave a requested manual sandbox available. For a disposable check, run the printed `clean ID` after testing.
+`create` prints the path and cleanup command before seeding, then verifies the state in a second hidden Electron launch. Report the observed counts, path and exact commands. The commands work from any directory using the same OS temp folder (PowerShell on Windows). Leave a requested manual sandbox available.
 
 - Give the user `open ID` for a visible relaunch. Keep its terminal running until Loadout quits. It restores the same home, tool folders, profile and local GitHub revisions. Sign-in, external links and Windows startup are disabled. Launching with just a profile flag loses that isolation.
-- Use `verify ID` for automation. It compares the persisted state with the original scenario in hidden Electron. Manual changes can make verification fail. Create another sandbox for a reset.
-- Quit Loadout before verifying or cleaning. Use the same checkout and the printed ID. Cleanup checks ownership and refuses an in-use sandbox.
+- Use `verify ID` for automation. It checks the original scenario and whether the renderer follows Electron's theme. Manual changes can make verification fail. Startup update checks can briefly disable Check for Updates. Both launch commands refuse symlinks and junctions inside the sandbox.
+- Quit Loadout before verifying or cleaning. Run `clean ID` after disposable checks. After interruption, retry once the launcher and Electron have exited. If creation or deletion was interrupted, use the printed cleanup command and create a new sandbox.
