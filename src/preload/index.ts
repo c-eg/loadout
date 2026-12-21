@@ -1,12 +1,12 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 import {
   installProgressChannel,
   loadoutBridgeChannels,
   checkFinished,
   type InstallProgress,
   type LibrarySkill,
-  openLibrary,
-  type LibraryDestination,
+  navigate,
+  type NavigationDestination,
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
@@ -35,6 +35,7 @@ const operations = Object.fromEntries(
 const loadoutBridge: LoadoutBridge = {
   ...operations,
   platform: desktopPlatform(process.platform),
+  getZoomFactor: () => webFrame.getZoomFactor(),
   async installSkills(requests, onProgress) {
     if (!onProgress) return operations.installSkills(requests);
     const id = crypto.randomUUID();
@@ -52,12 +53,12 @@ const loadoutBridge: LoadoutBridge = {
       ipcRenderer.off(channel, notify);
     }
   },
-  onOpenLibrary(listener) {
-    const open = (_event: unknown, destination: LibraryDestination) =>
+  onNavigate(listener) {
+    const open = (_event: unknown, destination: NavigationDestination) =>
       listener(destination);
-    ipcRenderer.on(openLibrary, open);
+    ipcRenderer.on(navigate, open);
     return () => {
-      ipcRenderer.off(openLibrary, open);
+      ipcRenderer.off(navigate, open);
     };
   },
   onCheckFinished(listener) {

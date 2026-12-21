@@ -303,7 +303,8 @@ describe("Loadout bridge over IPC", () => {
     expect(Object.keys(renderer).toSorted()).toEqual(
       [
         ...bridgeMethods,
-        "onOpenLibrary",
+        "getZoomFactor",
+        "onNavigate",
         "onCheckFinished",
         "platform",
       ].toSorted()

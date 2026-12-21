@@ -482,7 +482,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
   }
 });
 
-test("zooms in one step for both = and + on a US keyboard", async () => {
+test("Settings tracks both = and + zoom shortcuts on a US keyboard", async () => {
   const app = await launchLoadout();
   const window = await app.firstWindow();
   await window.getByRole("heading", { level: 1, name: "Library" }).waitFor();
@@ -503,7 +503,79 @@ test("zooms in one step for both = and + on a US keyboard", async () => {
     await expect
       .poll(() => native.evaluate((win) => win.webContents.zoomLevel))
       .toBeCloseTo(shift ? 1 : 0.5);
+    if (!shift) await openSettings(window);
+    await expect(
+      window.getByText(shift ? "120%" : "110%", { exact: true })
+    ).toBeVisible();
   }
+});
+
+test("Settings changes the window zoom in shortcut steps and resets to actual size", async () => {
+  const app = await launchLoadout();
+  const page = await app.firstWindow();
+  await openSettings(page);
+  const native = await app.browserWindow(page);
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  await expect(zoom).toContainText("100%");
+  for (const [name, level, percentage] of [
+    ["Zoom out", -0.5, "91%"],
+    ["Zoom in", 0, "100%"],
+    ["Zoom in", 0.5, "110%"],
+    ["Reset zoom", 0, "100%"],
+  ] as const) {
+    const button = zoom.getByRole("button", { name });
+    await button.press("Enter");
+    await expect(zoom).toContainText(percentage);
+    await expect(button).toBeFocused();
+    expect(
+      await native.evaluate((win) => win.webContents.zoomLevel)
+    ).toBeCloseTo(level);
+  }
+});
+
+test("keeps zoom controls in view and marks the limits in a narrow window", async () => {
+  const app = await launchNarrowWindowWithSkillSource();
+  const page = await app.firstWindow();
+  await openSettings(page);
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  for (const [action, steps, limit] of [
+    ["Zoom in", 18, "500%"],
+    ["Zoom out", 16, "25%"],
+  ] as const) {
+    const button = zoom.getByRole("button", { name: action });
+    await button.focus();
+    for (let step = 0; step < steps; step++) {
+      await page.keyboard.press("Enter");
+      await waitForFontsAndFrame(page);
+      await expect(button).toBeInViewport({ ratio: 1 });
+      if (action === "Zoom out" && step === steps - 2) {
+        await expect(zoom).toContainText("25.5%");
+      }
+    }
+    await expect(zoom).toContainText(limit);
+    await expect(button).toBeFocused();
+    await expect(button).toBeDisabled();
+    expect(
+      await zoom.evaluate((row) => row.scrollWidth - row.clientWidth)
+    ).toBeLessThanOrEqual(1);
+    await zoom.getByRole("button", { name: "Reset zoom" }).press("Enter");
+    await expect(zoom).toContainText("100%");
+  }
+});
+
+test("restores the selected zoom when Loadout reopens", async () => {
+  const app = await launchLoadout();
+  const page = await app.firstWindow();
+  await openSettings(page);
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await expect(page.getByRole("group", { name: "Zoom" })).toContainText("110%");
+  await app.close();
+
+  const restarted = await (await launchLoadout()).firstWindow();
+  await openSettings(restarted);
+  await expect(restarted.getByRole("group", { name: "Zoom" })).toContainText(
+    "110%"
+  );
 });
 
 test("swaps the tabs for a menu that stays usable up to the highest zoom", async () => {
@@ -2065,15 +2137,24 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   expect(github.branchRequests).toHaveLength(requests + 1);
   expect(app.windows()).toHaveLength(1);
   await setSwitch(restored, "Auto-apply updates", false);
+  // Reaching the switch can scroll Settings. Start at the top for the
+  // heading focus checks below. AI Tools covers restoring a scrolled screen.
+  const main = restored.getByRole("main");
+  await main.evaluate((region) => region.scrollTo(0, 0));
   await win.evaluate((window) => window.close());
   github.publish("acme/tools", {
     files: { ...revisedPdfToolsFiles, guide: "new" },
   });
-  await app.evaluate(({ app: desktop }) => {
+  await app.evaluate(() => {
     const now = Date.now() + 61_000;
     Date.now = () => now;
-    desktop.emit("test-tray-menu", 0);
   });
+  const selectTrayItem = (label: string) =>
+    app.evaluate(
+      ({ app: desktop }, item) => desktop.emit("test-tray-menu", item),
+      label
+    );
+  await selectTrayItem("Check for Skill Updates");
   await expect
     .poll(() =>
       app.evaluate(({ app: desktop }) =>
@@ -2090,12 +2171,45 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
     restored.getByRole("button", { name: /Updates available/, pressed: true })
   ).toBeVisible();
   await expect(restored.getByText("1 update available.")).toHaveCount(0);
+  for (const name of ["AI Tools", "Settings", "Library"]) {
+    await win.evaluate((window) => window.close());
+    await expect.poll(visible).toBe(false);
+    await selectTrayItem(name);
+    await expect.poll(visible).toBe(true);
+    await expect(
+      restored.getByRole("heading", { level: 1, name })
+    ).toBeFocused();
+  }
+  await expect(
+    restored.getByRole("button", { name: /Updates available/, pressed: true })
+  ).toBeVisible();
+  expect(app.windows()).toHaveLength(1);
+  await selectTrayItem("AI Tools");
+  await restored
+    .getByRole("button", { name: /Other supported AI tools/ })
+    .click();
+  await waitForFontsAndFrame(restored);
+  const position = await main.evaluate((region) => {
+    region.scrollTo(0, region.scrollHeight);
+    return region.scrollTop;
+  });
+  expect(position).toBeGreaterThan(0);
+  await selectTrayItem("Library");
+  await expect(
+    restored.getByRole("heading", { level: 1, name: "Library" })
+  ).toBeFocused();
+  await selectTrayItem("AI Tools");
+  await expect(
+    restored.getByRole("heading", { level: 1, name: "AI Tools" })
+  ).toBeVisible();
+  await expect(main).toHaveJSProperty("scrollTop", position);
+  await expect(main).toBeFocused();
   // A queued install would normally prompt on close. Explicit exit must not.
   await restored.evaluate(() =>
     window.addEventListener("beforeunload", (event) => event.preventDefault())
   );
   const closed = app.waitForEvent("close");
-  await app.evaluate(({ app: desktop }) => desktop.emit("test-tray-menu", 2));
+  await selectTrayItem("Exit Loadout");
   await closed;
   // A stale Windows Run entry cannot opt a damaged profile back in.
   await writeFile(join(userDataDir, "window-settings.json"), "{");

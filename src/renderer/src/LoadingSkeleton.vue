@@ -4,7 +4,7 @@ import { useAnnouncement } from "./announcements";
 const messages = {
   library: "Opening your Library…",
   targets: "Looking for AI tools on this computer…",
-  appearance: "Loading appearance…",
+  appearance: "Loading theme…",
   updates: "Loading update settings…",
   github: "Checking sign-in…",
 };

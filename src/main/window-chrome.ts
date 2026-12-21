@@ -6,6 +6,7 @@ import {
   type MenuItemConstructorOptions,
 } from "electron";
 import { topBarHeight, type DesktopPlatform } from "../shared/window-chrome";
+import type { ZoomAction } from "../shared/loadout-bridge";
 
 // Match the renderer's --surface and --text before Chromium paints its first
 // frame, so a dark launch never flashes white.
@@ -111,7 +112,7 @@ export function createLoadoutWindow(
     )
       return;
     event.preventDefault();
-    zoomIn(window);
+    changeZoom(window, "in");
   });
   // Chromium can restore an earlier zoom level for the page.
   contents.on("did-finish-load", refit);
@@ -120,17 +121,23 @@ export function createLoadoutWindow(
   return window;
 }
 
-function zoom(
-  window: BaseWindow | undefined,
-  change: (level: number) => number
-) {
+export function changeZoom(window: BaseWindow | undefined, action: ZoomAction) {
   if (!(window instanceof BrowserWindow)) return;
-  window.webContents.zoomLevel = change(window.webContents.zoomLevel);
+  const contents = window.webContents;
+  switch (action) {
+    case "in":
+      contents.zoomLevel += 0.5;
+      break;
+    case "out":
+      contents.zoomLevel -= 0.5;
+      break;
+    case "reset":
+      contents.zoomLevel = 0;
+      break;
+    default:
+      throw new Error("Invalid zoom action.");
+  }
   refits.get(window)?.();
-}
-
-function zoomIn(window: BaseWindow | undefined) {
-  zoom(window, (level) => level + 0.5);
 }
 
 // Same steps and shortcuts as Electron's zoom roles, which can't tell Loadout
@@ -139,17 +146,17 @@ const zoomItems: MenuItemConstructorOptions[] = [
   {
     label: "Actual Size",
     accelerator: "CommandOrControl+0",
-    click: (_item, window) => zoom(window, () => 0),
+    click: (_item, window) => changeZoom(window, "reset"),
   },
   {
     label: "Zoom In",
     accelerator: "CommandOrControl+Plus",
-    click: (_item, window) => zoomIn(window),
+    click: (_item, window) => changeZoom(window, "in"),
   },
   {
     label: "Zoom Out",
     accelerator: "CommandOrControl+-",
-    click: (_item, window) => zoom(window, (level) => level - 0.5),
+    click: (_item, window) => changeZoom(window, "out"),
   },
 ];
 
