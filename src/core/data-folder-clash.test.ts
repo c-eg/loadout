@@ -1,0 +1,67 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { CoreEngine } from "./api";
+import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
+import { filesIn, linkFolder, removePath } from "./testing/folder-files";
+import {
+  namedSkillFiles,
+  pdfToolsFiles,
+  slidesFiles,
+} from "./testing/skill-fixtures";
+
+const sandbox = useCoreSandbox();
+
+const pdfToolsCopy = {
+  skillName: "pdf-tools",
+  targetId: "claude-code",
+} as const;
+const slidesCopy = { skillName: "slides", targetId: "claude-code" } as const;
+
+const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
+  "turn a Skill on": (engine) =>
+    engine.setSkillActiveInTarget({ ...slidesCopy, active: true }),
+  "turn a Skill off": (engine) =>
+    engine.setSkillActiveInTarget({ ...pdfToolsCopy, active: false }),
+  "restore a Missing copy": async (engine) => {
+    await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
+    return engine.restoreTargetCopy(pdfToolsCopy);
+  },
+  "stop managing a copy": (engine) =>
+    engine.stopManagingTargetCopy(pdfToolsCopy),
+  "remove a Skill from the Library": (engine) =>
+    engine.removeSkillFromLibrary("pdf-tools"),
+  "clean up a Target": (engine) =>
+    engine.removeManagedSkillsFromTarget({ targetId: "claude-code" }),
+  "install a Skill": async (engine) => {
+    sandbox.github.publish("acme/charts", { files: namedSkillFiles("charts") });
+    const { source } = await previewOnlySkill(engine, "acme/charts");
+    return engine.installSkills([{ source, targetIds: ["claude-code"] }]);
+  },
+};
+
+describe.each(["the data folder", "the Library inside it"])(
+  "while another Skills Folder is linked to %s",
+  (linked) => {
+    it.each(Object.entries(changes))("refuses to %s", async (_, change) => {
+      await sandbox.enableTargets("claude-code");
+      await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+        "claude-code",
+      ]);
+      await sandbox.installSkill("acme/slides", slidesFiles, []);
+      await sandbox.installAiTool("cursor");
+      await linkFolder(
+        linked === "the data folder"
+          ? sandbox.dataDir
+          : join(sandbox.dataDir, "library"),
+        sandbox.skillsFolderOf("cursor")
+      );
+      const before = await filesIn(sandbox.dataDir);
+
+      await expect(change(sandbox.launchEngine())).rejects.toThrow(
+        /overlaps.*data folder/
+      );
+
+      expect(await filesIn(sandbox.dataDir)).toEqual(before);
+    });
+  }
+);

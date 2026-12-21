@@ -467,11 +467,10 @@ export function createCoreEngine({
     return skill;
   }
 
-  async function resolveSkillInTarget({
-    skillName,
-    targetId,
-  }: TargetCopyReference): Promise<{ skill: ManagedSkill; target: Target }> {
-    const snapshot = await loadTargetSnapshot();
+  async function resolveSkillInTarget(
+    { skillName, targetId }: TargetCopyReference,
+    snapshot: TargetSnapshot
+  ): Promise<{ skill: ManagedSkill; target: Target }> {
     const target = await enabledTarget(targetId, snapshot);
     await catchUpTargets(snapshot, [target]);
     const skill = await requireLibrarySkill(skillName);
@@ -997,7 +996,10 @@ export function createCoreEngine({
 
     setSkillActiveInTarget(change) {
       return runChangesSerially(async () => {
-        const { skill, target } = await resolveSkillInTarget(change);
+        const { skill, target } = await resolveSkillInTarget(
+          change,
+          await writableLibrarySnapshot()
+        );
         if (isPlacedIn(skill, target.id) === change.active) {
           return describeLibrarySkillNamed(skill.name);
         }
@@ -1063,14 +1065,20 @@ export function createCoreEngine({
 
     checkTargetCopy(copy) {
       return runChangesSerially(async () => {
-        const { skill, target } = await resolveSkillInTarget(copy);
+        const { skill, target } = await resolveSkillInTarget(
+          copy,
+          await loadTargetSnapshot()
+        );
         return checkPlacedCopy(skill, target);
       });
     },
 
     restoreTargetCopy(restore) {
       return runChangesSerially(async () => {
-        const { skill, target } = await resolveSkillInTarget(restore);
+        const { skill, target } = await resolveSkillInTarget(
+          restore,
+          await writableLibrarySnapshot()
+        );
         const copy = await checkPlacedCopy(skill, target);
         if (copy === "modified" && !restore.overwriteModifiedCopy) {
           throw modifiedCopyError(target, skill.name, "overwrite");
@@ -1088,7 +1096,10 @@ export function createCoreEngine({
 
     stopManagingTargetCopy(copy) {
       return runChangesSerially(async () => {
-        const { skill, target } = await resolveSkillInTarget(copy);
+        const { skill, target } = await resolveSkillInTarget(
+          copy,
+          await writableLibrarySnapshot()
+        );
         requirePlacement(skill, target);
         await libraryManifest.removePlacement(skill.name, target.id);
         return describeLibrarySkillNamed(skill.name);
