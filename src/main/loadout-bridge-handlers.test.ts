@@ -304,7 +304,7 @@ describe("Loadout bridge over IPC", () => {
       [
         ...bridgeMethods,
         "getZoomFactor",
-        "onOpenLibrary",
+        "onNavigate",
         "onCheckFinished",
         "platform",
       ].toSorted()

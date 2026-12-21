@@ -44,14 +44,14 @@ it("shows a tray check in-app once and follows a background alert without replay
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   await sandbox.installSkill("acme/slides", slidesFiles, []);
   const engine = sandbox.launchEngine();
-  const { finishScheduledCheck, activateNotification } = renderLoadout(engine);
+  const { finishScheduledCheck, navigate } = renderLoadout(engine);
   await findManagedSkillRow("pdf-tools");
   await clickButton("Settings");
   sandbox.github.publish(repository, { files: revised });
   const result = await engine.checkForUpdates();
   finishScheduledCheck({ kind: "background" });
   await fireEvent(window, new Event("focus"));
-  activateNotification({ kind: "updates" });
+  navigate({ kind: "updates" });
   expect(
     await screen.findByRole("button", {
       name: /Updates available/,
@@ -61,7 +61,7 @@ it("shows a tray check in-app once and follows a background alert without replay
   await findManagedSkillRow("pdf-tools");
   expect(screen.queryByText("slides")).toBeNull();
   expect(screen.queryByText("1 update available.")).toBeNull();
-  activateNotification({ kind: "all" });
+  navigate({ kind: "all" });
   await findManagedSkillRow("slides");
   finishScheduledCheck({ kind: "manual", result });
   await expectToast("1 update available.");
@@ -71,14 +71,14 @@ it("opens the affected Skills from a Windows notification after the Library refr
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   await sandbox.installSkill("acme/slides", slidesFiles, []);
   const engine = sandbox.launchEngine();
-  const { activateNotification, finishScheduledCheck } = renderLoadout(engine);
+  const { navigate, finishScheduledCheck } = renderLoadout(engine);
   await findManagedSkillRow("slides");
   await clickButton("Settings");
   sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
   const result = await engine.checkForUpdates();
   if (result.kind !== "completed") throw new Error("Expected a check");
   finishScheduledCheck({ kind: "background" });
-  activateNotification({
+  navigate({
     kind: "affected",
     skills: result.skills.filter((skill) => skill.unavailableReason),
   });

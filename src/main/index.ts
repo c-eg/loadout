@@ -21,10 +21,7 @@ import {
   type FileManager,
 } from "../core";
 import { appId } from "../shared/app-identity";
-import {
-  openLibrary,
-  previewSourceForRenderer,
-} from "../shared/loadout-bridge";
+import { previewSourceForRenderer } from "../shared/loadout-bridge";
 import {
   desktopPlatform,
   defaultWindowHeight,
@@ -237,9 +234,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
             );
             notification.once("click", () => {
               notifications.delete(notification);
-              if (contents.isDestroyed() || tray?.exiting) return;
-              restoreWindow?.();
-              contents.send(openLibrary, destination);
+              tray?.openDestination(destination);
             });
             notification.show();
           },
