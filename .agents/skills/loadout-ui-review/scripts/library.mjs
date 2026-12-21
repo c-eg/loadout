@@ -13,6 +13,9 @@ for (const options of [
   await review(options, async ({ page, github, checkpoint }) => {
     github.publish("acme/pdf-tools", { files: skills.pdfToolsFiles });
     const row = await ui.installSkill(page, "acme/pdf-tools", "pdf-tools");
+    github.publish("acme/slides", { files: skills.slidesFiles });
+    const slides = await ui.installSkill(page, "acme/slides", "slides");
+    await expect(slides).toBeVisible();
     await ui.dismissNotifications(page);
     github.publish("acme/pdf-tools", { files: skills.revisedPdfToolsFiles });
     const search = page.getByRole("searchbox");
@@ -36,6 +39,7 @@ for (const options of [
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.type("pdf");
       await expect(row).toBeVisible();
+      await expect(slides).toBeHidden();
       before = await checkpoint("Checking with new filter", checks);
     } finally {
       pending.release();
@@ -44,6 +48,7 @@ for (const options of [
       row.getByRole("button", { name: "Update pdf-tools" })
     ).toBeVisible();
     await expect(search).toHaveValue("pdf");
+    await expect(slides).toBeHidden();
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toBeVisible();
     const after = await checkpoint("Result with notification", {
