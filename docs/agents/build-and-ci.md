@@ -5,7 +5,6 @@ Non-obvious constraints not explained by config files.
 - **TypeScript pinned to `~6.0.3`**: `vue-tsc` breaks on TypeScript 7; keep TypeScript on the 6.0 line until `vue-tsc` supports 7.
 - **Preload must emit CommonJS (`.cjs`)**: Electron's sandboxed preload script cannot load ESM; keep `preload` configured for CJS `.cjs` output.
 - **Electron 45 lazy binary download & `ELECTRON_RUN_AS_NODE`**: `electron@45` has no `postinstall` script and downloads its binary lazily on `require('electron')`, while `electron-vite@6` reads `node_modules/electron/path.txt` directly (`Error: Electron uninstall`) and inherits `ELECTRON_RUN_AS_NODE` from Electron-hosted terminals. Keep `dev`/`start` routed through `scripts/run-electron-vite.mjs` and `node --eval "require('electron')"` ahead of `test:e2e` in `package.json`.
-- **Temporarily Windows-only CI**: `.github/workflows/ci.yml` runs only `windows-latest`. Keep the Linux-conditional steps intact so re-enabling Ubuntu and macOS stays a one-line matrix change. When those runners return, restore the draft PR handoff rule in `AGENTS.md` for Electron and OS-specific changes so macOS and Linux checks run before handoff.
 - **Ubuntu Electron sandbox**: GitHub's Ubuntu runners restrict unprivileged user namespaces via AppArmor, so CI disables `kernel.apparmor_restrict_unprivileged_userns` before launching Electron under `xvfb-run`.
 - **macOS runner-acquisition timeouts**: A `Test (macos-latest)` job that ends `cancelled` after ~15 minutes with 0 steps and a `"The job was not acquired by Runner of type hosted even after multiple attempts"` annotation is a GitHub `macos-arm64` capacity shortage, not an Electron hang; retry only the failed job with `gh run rerun <id> --failed`.
 - **Windows file-lock retries**: Windows Defender and Search Indexer transiently lock freshly written files and folders, causing `rename` and `rm` to throw `EPERM`, `EACCES`, `EBUSY` (and `ENOTEMPTY` on recursive delete). Route renames in `src/core`, `src/main` and their tests through `renameWithTransientLockRetry` in `src/core/storage/atomic-rename.ts` (`overwrite: "replace"` for files, `overwrite: "forbid"` for create-only folders) and deletions through `removeWithTransientLockRetry` in `src/core/storage/remove-with-retry.ts` (enforced by `.oxlintrc.json`).
@@ -13,12 +12,27 @@ Non-obvious constraints not explained by config files.
 - **Worktree diff base for `/code-review`**: Anchor `/code-review` on `origin/main` (after fetching) because local `main` in git worktrees can lag behind `origin/main`.
 - **Profile isolation** — Smoke tests pass `--user-data-dir` as a temporary root. Development uses `Loadout Development` and packaged builds use `Loadout Desktop` under that root. The unpackaged suite also redirects Electron's `appData` in a test-only preload to exercise default packaged startup. Screenshot captures redirect both `appData` and `userData` for compatibility with earlier builds. `e2e/capture-session.spec.ts` covers both conventions, with `e2e/legacy-capture-main.cjs` standing in for earlier builds. An explicit profile root alone does not isolate real Targets.
 
+## Commit and PR checks
+
+The pre-commit hook formats staged files and lints staged source files. Run `pnpm check` for the complete static checks and Vitest suite.
+
+[CI](../../.github/workflows/ci.yml) uses [path filters](../../.github/filters.yml) to compare the PR merge with its base, including both sides of a rename. A newer push cancels obsolete work on that PR.
+
+- Docs, glossary and README images alone run the formatting check.
+- Code changes run `pnpm check` and `pnpm test:smoke` in parallel on Windows.
+- UI, bridge, test harness and dependency changes also run `pnpm test:accessibility` and the [Chromium layout tests](testing.md#chromium-layout-tests).
+- Packaging changes add installer tests on the affected platforms. Shared packaging changes exercise both Windows and Linux. PRs retain wizard captures and failure diagnostics. Use **Verify downloads** for downloadable builds.
+
+The required GitHub Actions check keeps its name, **Test (windows-latest)**, and reports the combined result. It blocks failed and cancelled jobs and allows jobs skipped by the path filters. Keep the PR up to date with `main`. Choose **Enable auto-merge** on a PR when it should merge as soon as its requirements pass. There is no second CI run on merge.
+
+Choose **Actions → CI → Run workflow** on a reviewed branch for the full Vitest, Electron and Chromium suites. Release preparation includes these suites. Nothing runs on a schedule.
+
 ## Verify downloads on demand
 
 1. Open **Actions → Verify downloads → Run workflow**. Select the reviewed branch containing [the workflow](../../.github/workflows/package.yml). GitHub fixes the run to that revision. Confirm its commit SHA in the run summary.
 2. Leave **Also build and verify the Linux x64 AppImage** unchecked for Windows only, or select it to test both platforms. Choose **Run workflow**. No tag is required. This creates no tag, draft or release.
 3. Wait for every selected job to pass. Each runs on a fresh hosted desktop with temporary profiles and a local GitHub fixture. Linux uses Xvfb. If Linux fails, the run fails even if Windows passes. Fix the failure or start a separate Windows-only run.
-4. Under **Artifacts** on the successful run, download and extract **Loadout-Windows-x64** and, if selected, **Loadout-Linux-x64**. Each ZIP contains one download and its matching `.sha256` file. The workflow downloads each ZIP again and checks the extracted files against the tested build. Compare the extracted file's SHA-256 with the run summary before opening it.
+4. Under **Artifacts** on the successful run, download and extract **Loadout-Windows-x64** and, if selected, **Loadout-Linux-x64**. Each ZIP contains one download and its matching `.sha256` file. Compare the extracted file's SHA-256 with the tested build's checksum in the run summary before opening it.
 
 From a checkout with GitHub CLI, substitute the reviewed branch for `main`. Change `include_linux=false` to `include_linux=true` to request both platforms. Use the run ID from the Actions URL in the download command.
 
@@ -31,7 +45,7 @@ On Windows, run `Get-FileHash .\Loadout-<version>-Windows-x64.exe -Algorithm SHA
 
 If a job fails, start with its step log. For a failed Playwright check, look for `Playwright-<OS>-attempt-<number>` under **Artifacts**. The workflow keeps available error reports and traces for three days. Extract the ZIP and open a trace locally with `pnpm exec playwright show-trace path/to/trace.zip`. Failures before Playwright starts have only the job log. [Signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) can download both test builds and diagnostics.
 
-Branch pushes and pull requests run no packaging jobs. The [draft release workflow](../../.github/workflows/release.yml) calls this same read-only workflow at the tagged commit.
+Use this standalone check for test downloads. Release preparation invokes the same read-only packaging workflow itself. You can skip the standalone run when preparing a release.
 
 ### Verification record
 
@@ -45,21 +59,14 @@ For [#74](https://github.com/c-eg/loadout/issues/74), record the [first Windows-
 
 ## Prepare and publish a release
 
-1. Check the reviewed commit's `package.json` version and [verify its downloads](#verify-downloads-on-demand). Use the exact version prefixed with `v` for the tag, for example `v0.1.0` for `0.1.0`.
-2. **Choose platforms before tagging.** Windows x64 is always included. For Windows alone, leave the repository Actions variable `LOADOUT_LINUX_TAG` unset. For Linux too, first record the candidate's passing [verification results](#verification-record) in [#74](https://github.com/c-eg/loadout/issues/74), including installation, launch, upgrade, reinstall and data preservation. Then go to **Settings → Secrets and variables → Actions → Variables** and set `LOADOUT_LINUX_TAG` to the exact tag, such as `v0.1.0`. A different nonempty value stops the run. The manual workflow checkbox applies only to that test run. macOS is deferred to [#72](https://github.com/c-eg/loadout/issues/72).
-3. Tag the verified commit and push just that tag. Substitute the actual tag and commit SHA in both commands.
+1. Merge the reviewed changes, including a new `package.json` version, into `main`. Leave tagging to the workflow.
+2. Open **Actions → [Prepare release](../../.github/workflows/release.yml) → Run workflow** on **main**. Windows x64 is always included. Select **Also build and verify the Linux x64 AppImage** to include Linux. Confirm the run's commit SHA.
+3. The workflow checks for conflicts, then runs full regression and package verification in parallel at that SHA. Once all selected checks pass, it rechecks each download's SHA-256, creates the version tag (for example `v0.3.0`) and uploads those exact files to a draft. Pushing a tag does not trigger any workflow.
+4. Review the [draft](https://github.com/c-eg/loadout/releases). Confirm its tag, commit, generated notes and supported downloads. Expect `Loadout-<version>-Windows-x64.exe` and optionally `Loadout-<version>-linux-x86_64.AppImage`, each with a matching `.sha256`. Compare the assets with the run summary and complete the [manual checks](#verification-record) for each platform. A maintainer chooses **Publish release**.
 
-   ```sh
-   git tag v0.1.0 COMMIT_SHA
-   git push origin refs/tags/v0.1.0
-   ```
+If an upload is interrupted, check Releases for a partial draft. The workflow never replaces an existing draft or published release. Review and discard only an incomplete draft before retrying. Rerun the failed jobs in the same run to keep the tested SHA and artifacts. An existing tag is accepted only when it still points to that commit.
 
-4. Open **Actions → Draft release**. A version mismatch stops before packaging. Each selected job checks the installed version and the label beside the **Settings** heading. The draft job waits for all selected jobs, downloads their final artifacts and rechecks each SHA-256. Keep the variable unchanged through any retries. If Linux fails, fix it or deliberately remove the variable and rerun **all jobs** for Windows alone. Remove the variable after the successful run.
-5. Open [Releases](https://github.com/c-eg/loadout/releases) and edit the **Draft**. Confirm the tag and commit, review the generated notes and list only the supported downloads. Expect `Loadout-<version>-Windows-x64.exe` and, if selected, `Loadout-<version>-linux-x86_64.AppImage`, each with its own `.sha256`. Compare the downloaded assets with the **tagged run's** hashes and complete the [manual checks](#verification-record). Only a maintainer should choose **Publish release**.
-
-If an upload is interrupted, check Releases for a partial draft before retrying. The workflow refuses to replace an existing draft or published release. Keep an incomplete draft unpublished, review it and discard only the incomplete draft before retrying. Leave the tag in place.
-
-Run `pnpm exec vitest run scripts/release.test.ts` to rehearse with temporary downloads and a simulated GitHub CLI. This covers tag and platform failures, missing or changed files, reruns and both draft asset lists without creating a tag or release.
+Run `pnpm exec vitest run scripts/release.test.ts` to rehearse with temporary downloads and a simulated GitHub CLI. This covers tag conflicts, missing or changed files, reruns and both draft asset lists without creating a tag or release.
 
 ## Packaged desktop checks
 
@@ -78,7 +85,7 @@ By default, packaged launches use `Loadout Desktop` under Electron's app data di
 
 ### Automated smoke
 
-Run `pnpm test:packaged` on an isolated graphical desktop, such as a disposable Windows or macOS VM. The test opens **visible** windows. Packaged Loadout ignores `LOADOUT_HEADLESS`. The regular `pnpm test:e2e` and routine CI only launch unpackaged Electron.
+Run `pnpm test:packaged` on an isolated graphical desktop, such as a disposable Windows or macOS VM. The test opens **visible** windows. Packaged Loadout ignores `LOADOUT_HEADLESS`. The regular `pnpm test:e2e` command launches only unpackaged Electron. Installer jobs use disposable hosted runners.
 
 On Linux, run as an unprivileged user on a runner that allows Chromium's sandbox. On [Ubuntu hosts with AppArmor restrictions](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces), the executable needs permission to create user namespaces. Use a suitably configured disposable runner or an AppArmor profile for that binary. Keep the sandbox enabled.
 
@@ -118,7 +125,7 @@ The script builds a temporary `0.0.0-test` predecessor from the same bundles. Pl
 
 Use a disposable Windows x64 desktop with a signed-in user, the default per-user Programs folder and Windows PowerShell. The checks open real windows, install into the current account and write its Start menu, registry and installer cache. A temporary Electron profile alone does not isolate those changes. Use an account without an existing Loadout installation and keep it free of other Loadout processes.
 
-After the dependency setup above, run `pnpm.cmd test:win` on demand. It runs `pnpm package:win` first. Use `pnpm.cmd package:win` on its own for a build without installation or verification. Keep both commands out of routine CI.
+After the dependency setup above, run `pnpm.cmd test:win` on demand. It runs `pnpm package:win` first. Use `pnpm.cmd package:win` on its own for a build without installation or verification. CI runs installer checks only for packaging changes, on demand and during release preparation.
 
 The runner uses Windows PowerShell with a process-scoped execution policy and the Windows .NET Framework compiler. Group Policy still applies. Use a fresh account with no Loadout profiles, shortcut or cache. **The interactive test deletes the default packaged profile.** It drives native controls with Windows UI Automation. Verify downloads and the release workflow both require this suite. Native captures are under `test-results/**/wizard` and in the three-day Windows wizard artifact.
 

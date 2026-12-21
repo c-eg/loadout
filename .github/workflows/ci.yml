@@ -1,43 +1,105 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
-    name: Test (${{ matrix.os }})
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        # Temporarily Windows-only while the repo is private (minutes cost & runner wait times).
-        # Re-enable ubuntu-latest and macos-latest once the repo is public.
-        os: [windows-latest]
-    runs-on: ${{ matrix.os }}
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs == 'true' && steps.paths.outputs.docs_count == steps.paths.outputs.all_count }}
+      ui: ${{ steps.paths.outputs.ui }}
+      windows: ${{ steps.paths.outputs.windows }}
+      linux: ${{ steps.paths.outputs.linux }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-        env:
-          HUSKY: "0"
-      - run: pnpm check
-      - name: Allow Electron's sandbox on Ubuntu
-        if: runner.os == 'Linux'
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      # Split the large smoke spec across workers only for unpackaged CI runs.
-      - name: Electron smoke test
-        if: runner.os == 'Linux'
-        run: xvfb-run --auto-servernum pnpm test:e2e --fully-parallel --workers=2
-      - name: Electron smoke test
-        if: runner.os != 'Linux'
-        run: pnpm test:e2e --fully-parallel --workers=2
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: paths
+        if: github.event_name == 'pull_request'
+        with:
+          # Compare the checked-out merge to its base without API permissions.
+          token: ""
+          filters: .github/filters.yml
+
+  check:
+    needs: changes
+    runs-on: ${{ needs.changes.outputs.docs_only == 'true' && 'ubuntu-24.04' || 'windows-latest' }}
+    timeout-minutes: 15
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - if: needs.changes.outputs.docs_only == 'true'
+        run: pnpm format:check
+      - if: needs.changes.outputs.docs_only != 'true'
+        run: pnpm check
+
+  electron:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: ./.github/actions/setup
+      - if: github.event_name == 'pull_request'
+        run: pnpm test:smoke
+      - if: github.event_name != 'pull_request'
+        run: pnpm test:regression
+
+  accessibility:
+    needs: changes
+    # Full Electron regression already includes these tests.
+    if: needs.changes.outputs.ui == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: ./.github/actions/setup
+      - run: pnpm test:accessibility
+
+  renderer:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.ui == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - uses: ./.github/actions/setup
+      - run: pnpm exec playwright install chromium --only-shell
+      - run: pnpm test:renderer
+
+  installers:
+    needs: changes
+    if: needs.changes.outputs.windows == 'true' || needs.changes.outputs.linux == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      linux_only: ${{ needs.changes.outputs.windows == 'false' }}
+      include_linux: ${{ needs.changes.outputs.linux == 'true' }}
+
+  required:
+    # Keep the existing branch-protection check on every PR.
+    name: Test (windows-latest)
+    if: always()
+    needs: [changes, check, electron, accessibility, renderer, installers]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Block failed or cancelled checks
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

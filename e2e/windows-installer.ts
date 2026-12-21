@@ -328,12 +328,11 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   const cache = join(process.env.LOCALAPPDATA!, "loadout-updater");
   const folder = join(process.env.LOCALAPPDATA!, "Programs", "loadout");
   const executablePath = join(folder, "Loadout.exe");
+  // Windows resolves Electron's appData from the sandbox's USERPROFILE.
+  // Point Loadout at the same roaming folder the uninstaller manages while
+  // keeping AI Tool discovery inside the temporary home.
   const launch = () =>
-    sandbox.launch({
-      executablePath,
-      defaultProfile: true,
-      env: { ...env, APPDATA: roaming },
-    });
+    sandbox.launch({ executablePath, profileRoot: roaming, env });
 
   await wizard("Install");
   await wizard("Upgrade", "0.0.0");
