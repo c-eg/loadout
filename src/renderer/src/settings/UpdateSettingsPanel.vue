@@ -1,23 +1,38 @@
 <script setup lang="ts">
-import { nextTick, onMounted, shallowRef, useTemplateRef } from "vue";
+import { useTemplateRef } from "vue";
 import type { UpdateSettings } from "../../../shared/loadout-bridge";
-import { messageOf } from "../../../shared/error-message";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { useSavedPreference } from "./saved-preference";
 
-defineProps<{ visible: boolean }>();
+const { visible } = defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
-const saveError = useTemplateRef("saveError");
 const announceFrequency = useAnnouncement();
 const announceAutoApply = useAnnouncement();
 const frequencies = { manual: "Manual", "6h": "Every 6 hours", daily: "Daily" };
-type State =
-  | { kind: "loading" }
-  | { kind: "load-failed"; error: string }
-  | { kind: "ready" | "saving"; settings: UpdateSettings }
-  | { kind: "save-failed"; settings: UpdateSettings; error: string };
-const state = shallowRef<State>({ kind: "loading" });
+const { state, save } = useSavedPreference<UpdateSettings>(
+  () => visible,
+  useTemplateRef("saveError"),
+  {
+    read: () => bridge.getUpdateSettings(),
+    write: (settings) => bridge.setUpdateSettings(settings),
+    saved(settings, previous) {
+      if (settings.frequency !== previous.frequency)
+        announceFrequency(
+          `Update check frequency saved. ${frequencies[settings.frequency]}.`
+        );
+      if (settings.autoApplyUpdates !== previous.autoApplyUpdates)
+        announceAutoApply(
+          `Auto-apply updates ${settings.autoApplyUpdates ? "enabled" : "disabled"}.`
+        );
+    },
+    describeLoadFailure: (message) =>
+      `Couldn't load update settings: ${message}`,
+    describeSaveFailure: (message) =>
+      `Couldn't save update settings: ${message}`,
+  }
+);
 
 function currentBehaviour({ frequency, autoApplyUpdates }: UpdateSettings) {
   if (frequency === "manual") {
@@ -31,87 +46,30 @@ function currentBehaviour({ frequency, autoApplyUpdates }: UpdateSettings) {
     : `${check} and let me apply updates`;
 }
 
-async function load() {
-  state.value = { kind: "loading" };
-  try {
-    state.value = { kind: "ready", settings: await bridge.getUpdateSettings() };
-  } catch (cause) {
-    state.value = {
-      kind: "load-failed",
-      error: `Couldn't load update settings: ${messageOf(cause)}`,
-    };
-  }
-}
-
-onMounted(load);
-
-// Settings is shown again, and a read that failed may work now.
-function reload() {
-  if (state.value.kind === "load-failed") void load();
-}
-defineExpose({ reload });
-
-async function save(
-  settings: UpdateSettings,
-  next: UpdateSettings,
-  control: HTMLElement
-) {
-  if (state.value.kind === "saving") return;
-  state.value = { kind: "saving", settings };
-  try {
-    await bridge.setUpdateSettings(next);
-    state.value = { kind: "ready", settings: next };
-    if (settings.frequency !== next.frequency)
-      announceFrequency(
-        `Update check frequency saved. ${frequencies[next.frequency]}.`
-      );
-    if (settings.autoApplyUpdates !== next.autoApplyUpdates)
-      announceAutoApply(
-        `Auto-apply updates ${next.autoApplyUpdates ? "enabled" : "disabled"}.`
-      );
-  } catch (cause) {
-    state.value = {
-      kind: "save-failed",
-      settings,
-      error: `Couldn't save update settings: ${messageOf(cause)}`,
-    };
-    await nextTick();
-    // At high zoom a long error may not fit alongside the focused control.
-    if (document.activeElement === control) {
-      saveError.value?.scrollIntoView?.({ block: "nearest" });
-      control.scrollIntoView?.({ block: "nearest" });
-    }
-  }
-}
-
 function changeFrequency(settings: UpdateSettings, event: Event) {
   const select = event.target as HTMLSelectElement;
   const frequency = select.value as UpdateSettings["frequency"];
   select.value = settings.frequency;
-  void save(settings, { ...settings, frequency }, select);
+  void save({ ...settings, frequency });
 }
 
 function toggleAutoApply(settings: UpdateSettings, event: Event) {
   const toggle = event.target as HTMLInputElement;
   toggle.checked = settings.autoApplyUpdates;
-  void save(
-    settings,
-    { ...settings, autoApplyUpdates: !toggle.checked },
-    toggle
-  );
+  void save({ ...settings, autoApplyUpdates: !toggle.checked });
 }
 </script>
 
 <template>
   <section class="settings-panel" aria-labelledby="updates-heading">
     <h2 id="updates-heading">Skill updates</h2>
-    <template v-if="'settings' in state">
+    <template v-if="'value' in state">
       <label class="update-setting update-frequency">
         Update check frequency
         <select
-          :value="state.settings.frequency"
+          :value="state.value.frequency"
           :aria-disabled="state.kind === 'saving' || undefined"
-          @change="changeFrequency(state.settings, $event)"
+          @change="changeFrequency(state.value, $event)"
         >
           <option
             v-for="(label, value) in frequencies"
@@ -129,10 +87,10 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
             type="checkbox"
             class="target-switch"
             role="switch"
-            :checked="state.settings.autoApplyUpdates"
+            :checked="state.value.autoApplyUpdates"
             :aria-disabled="state.kind === 'saving' || undefined"
             aria-describedby="auto-apply-help"
-            @change="toggleAutoApply(state.settings, $event)"
+            @change="toggleAutoApply(state.value, $event)"
           />
         </label>
         <p
@@ -144,16 +102,14 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
           {{ state.error }}
         </p>
         <p id="auto-apply-help" class="screen-intro">
-          {{
-            state.settings.autoApplyUpdates ? "Loadout" : "If enabled, Loadout"
-          }}
+          {{ state.value.autoApplyUpdates ? "Loadout" : "If enabled, Loadout" }}
           automatically updates your Library and the copies it manages for your
           AI tools. It skips Modified copies so you can review your edits.
         </p>
       </div>
       <dl class="update-behaviour">
         <dt>Current behaviour</dt>
-        <dd>{{ currentBehaviour(state.settings) }}</dd>
+        <dd>{{ currentBehaviour(state.value) }}</dd>
       </dl>
     </template>
     <LoadingSkeleton

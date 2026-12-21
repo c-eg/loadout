@@ -249,3 +249,37 @@ test("reduced motion stops switch and Add Skill disclosure transitions", async (
     "SKILL.md"
   );
 });
+
+for (const { panel, method, role, name } of [
+  { panel: "theme", method: "setAppearance", role: "radio", name: "Dark" },
+  {
+    panel: "window",
+    method: "setWindowSettings",
+    role: "switch",
+    name: "Close to tray",
+  },
+] as const)
+  test(`a failed ${panel} setting stays in view beside its focused control`, async ({
+    page,
+  }) => {
+    test.skip(
+      panel === "window" && process.platform !== "win32",
+      "Only Windows has window settings."
+    );
+    await page.evaluate((key) => {
+      Object.assign(window.loadout, {
+        [key]: () => Promise.reject(new Error("The disk is full.")),
+      });
+    }, method);
+    await openSettings(page);
+    const control = page.getByRole(role, { name });
+    await expect(control).toBeVisible();
+    await page.setViewportSize({ width: 320, height: 200 });
+    await control.evaluate((el) => el.scrollIntoView({ block: "end" }));
+    await control.focus();
+    await control.press("Space");
+    const error = page.getByRole("alert").filter({ hasText: "disk is full" });
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(control).toBeInViewport({ ratio: 1 });
+    await expect(control).toBeFocused();
+  });

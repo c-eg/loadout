@@ -1,16 +1,10 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  ref,
-  useTemplateRef,
-  watch,
-} from "vue";
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type { ZoomAction } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { keepErrorInView } from "./saved-preference";
 
 const bridge = useLoadoutBridge();
 const announce = useAnnouncement();
@@ -55,16 +49,8 @@ async function change(action: ZoomAction) {
       kind: "failed",
       error: `Couldn't change zoom: ${messageOf(cause)}`,
     };
-    await nextTick();
-    // Keep the button visible if the error and controls can't fit together.
-    if (
-      focused &&
-      focused === document.activeElement &&
-      controls.value?.contains(focused)
-    ) {
-      changeError.value?.scrollIntoView?.({ block: "nearest" });
-      focused.scrollIntoView?.({ block: "nearest" });
-    }
+    if (controls.value?.contains(focused))
+      await keepErrorInView(changeError, focused);
   }
 }
 

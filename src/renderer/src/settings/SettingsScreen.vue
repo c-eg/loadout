@@ -29,9 +29,6 @@ const gitHubPanel = useTemplateRef("gitHubPanel");
 const accountAction = useTemplateRef("accountAction");
 const bridge = useLoadoutBridge();
 const { notify, dismiss, getToast } = useToasts();
-const generalPanel = useTemplateRef("generalPanel");
-const appearancePanel = useTemplateRef("appearancePanel");
-const updateSettingsPanel = useTemplateRef("updateSettingsPanel");
 type State =
   | GitHubStatus
   | {
@@ -165,13 +162,9 @@ async function update(operation: () => Promise<State>) {
 function refreshAccount() {
   if (state.value.kind === "signed-in") void update(bridge.getGitHubStatus);
 }
-// Shown again: another screen may have found that GitHub revoked access, and
-// reads that failed may work now.
+// Shown again: another screen may have found that GitHub revoked access.
 function revisit() {
   refreshAccount();
-  generalPanel.value?.reload();
-  appearancePanel.value?.reload();
-  updateSettingsPanel.value?.reload();
 }
 function signInFromLibrary() {
   fromLibrary.value = true;
@@ -274,13 +267,9 @@ const openGitHub = useCodeActionToast(
       <h1 ref="heading">Settings</h1>
       <small class="app-version">Loadout v{{ version }}</small>
     </div>
-    <GeneralPanel
-      v-if="bridge.platform === 'win32'"
-      ref="generalPanel"
-      :visible="visible"
-    />
-    <AppearancePanel ref="appearancePanel" :visible="visible" />
-    <UpdateSettingsPanel ref="updateSettingsPanel" :visible="visible" />
+    <GeneralPanel v-if="bridge.platform === 'win32'" :visible="visible" />
+    <AppearancePanel :visible="visible" />
+    <UpdateSettingsPanel :visible="visible" />
     <section
       ref="gitHubPanel"
       class="settings-panel github-panel"
