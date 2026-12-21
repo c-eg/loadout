@@ -893,7 +893,7 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeFocused();
         await scan(page, "Ready to install");
         await page.getByText("View selected Skills").press("Enter");
-        await expect(page.getByText("slides, notes")).toBeVisible();
+        await expect(page.getByText("notes, slides")).toBeVisible();
         await scan(page, "Ready to install with selected Skills expanded");
         await page.getByRole("button", { name: "Back" }).press("Enter");
         await codex.press("Space");
