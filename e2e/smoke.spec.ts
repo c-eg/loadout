@@ -2137,6 +2137,10 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
   expect(github.branchRequests).toHaveLength(requests + 1);
   expect(app.windows()).toHaveLength(1);
   await setSwitch(restored, "Auto-apply updates", false);
+  // Reaching the switch can scroll Settings. Start at the top for the
+  // heading focus checks below. AI Tools covers restoring a scrolled screen.
+  const main = restored.getByRole("main");
+  await main.evaluate((region) => region.scrollTo(0, 0));
   await win.evaluate((window) => window.close());
   github.publish("acme/tools", {
     files: { ...revisedPdfToolsFiles, guide: "new" },
@@ -2185,7 +2189,6 @@ test("Windows sign-in updates a hidden Library and relaunch restores its existin
     .getByRole("button", { name: /Other supported AI tools/ })
     .click();
   await waitForFontsAndFrame(restored);
-  const main = restored.getByRole("main");
   const position = await main.evaluate((region) => {
     region.scrollTo(0, region.scrollHeight);
     return region.scrollTop;
