@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import type { CoreEngine } from "./api";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
@@ -10,6 +11,10 @@ import {
 } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
+
+async function onlyCopyIn(engine: CoreEngine) {
+  return (await engine.listLibrarySkills())[0]?.activeTargets[0]?.copy;
+}
 
 it("reports a missing Skills Folder when a file blocks its parent directory", async () => {
   await sandbox.installAiTool("cursor");
@@ -182,7 +187,7 @@ it("keeps the development Library across mode changes without claiming a matchin
     })
   );
   await optedIn.setTargetEnabled("cursor", true);
-  expect(await optedIn.listUnmanagedSkills()).toMatchObject([
+  expect((await optedIn.getLibraryOverview()).unmanagedSkills).toMatchObject([
     { folder: realCopy },
   ]);
   expect(await optedIn.listLibrarySkills()).toMatchObject([
@@ -210,10 +215,10 @@ it("preserves Modified real copies across sandbox updates and keeps the sandbox 
   });
   await development.checkForUpdates();
   await development.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-  expect(await launchDevelopment().checkTargetCopy(copy)).toBe("synced");
-  expect(await sandbox.launchEngine().checkTargetCopy(copy)).toBe("modified");
+  expect(await onlyCopyIn(launchDevelopment())).toBe("synced");
+  expect(await onlyCopyIn(sandbox.launchEngine())).toBe("modified");
   await development.setSkillActiveInTarget({ ...copy, active: false });
-  expect(await sandbox.launchEngine().checkTargetCopy(copy)).toBe("modified");
+  expect(await onlyCopyIn(sandbox.launchEngine())).toBe("modified");
   expect(await filesIn(realCopy)).toEqual({
     ...pdfToolsFiles,
     ...pdfToolsLocalChange,
@@ -244,7 +249,9 @@ it("leaves a real copy Unmanaged after removing the Skill from the shared develo
 
   const optedIn = sandbox.launchEngine();
   expect(await optedIn.listLibrarySkills()).toEqual([]);
-  expect(await optedIn.listUnmanagedSkills()).toMatchObject([{ folder: real }]);
+  expect((await optedIn.getLibraryOverview()).unmanagedSkills).toMatchObject([
+    { folder: real },
+  ]);
   expect(await filesIn(real)).toEqual(pdfToolsFiles);
 });
 
@@ -264,7 +271,7 @@ it("detects AI Tools through host settings but confines their copies to independ
   }
   const targetIds = ["claude-code", "cursor", "opencode"] as const;
   for (const id of targetIds) await engine.setTargetEnabled(id, true);
-  expect(await engine.listUnmanagedSkills()).toEqual([]);
+  expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
   await engine.installSkills([{ source, targetIds: [...targetIds] }]);

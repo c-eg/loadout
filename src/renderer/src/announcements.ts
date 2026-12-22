@@ -17,28 +17,13 @@ interface Announcement {
   message: string;
 }
 
-type DialogAnnouncement = (
-  element: HTMLDialogElement | null,
-  message?: string
-) => void;
 type Message = string | (() => string);
-const dialogKey: InjectionKey<DialogAnnouncement> =
-  Symbol("announcementDialog");
 const announceKey: InjectionKey<(source: symbol, message?: Message) => void> =
   Symbol("announce");
 
 export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
-  const announcementDialog = shallowRef<HTMLDialogElement | null>(null);
   const pending = shallowReactive(new Map<symbol, Message>());
   const announcements = shallowRef<Announcement[]>([]);
-
-  const dialogSource = Symbol("dialog");
-  provide(dialogKey, (element, message) => {
-    announcementDialog.value = element;
-    announcements.value = message
-      ? [{ source: dialogSource, id: Symbol(), message }]
-      : [];
-  });
 
   // Give the empty region (or the shell leaving its inert state) a paint
   // before publishing. Sources can still withdraw messages in the meantime.
@@ -79,24 +64,7 @@ export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
     if (current.some((entry) => entry.source === source))
       announcements.value = current.filter((entry) => entry.source !== source);
   });
-  return { announcements, announcementDialog };
-}
-
-// A native modal makes the shell inert. Move the same empty live region
-// inside it while ordinary feedback stays queued until dismissal.
-export function useDialogAnnouncement(
-  dialog: Readonly<Ref<HTMLDialogElement | null>>,
-  message: () => string
-) {
-  const destination = inject(dialogKey);
-  if (!destination) throw new Error("The app announcer has not been provided.");
-  watch(dialog, (element) => destination(element));
-  watch(message, (value) => {
-    if (dialog.value) destination(dialog.value, value);
-  });
-  onScopeDispose(() => {
-    destination(null);
-  });
+  return announcements;
 }
 
 // Each caller owns one replaceable message. Clearing a transient state or

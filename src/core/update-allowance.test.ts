@@ -65,7 +65,7 @@ it("saves each new reset learned while previewing and installing a Skill during 
   });
 });
 
-it("retains the latest GitHub wait after a scheduled check, an individual lookup and applying a known update", async () => {
+it("retains the latest GitHub wait after a scheduled check and applying a known update", async () => {
   const repository = "acme/alpha";
   await sandbox.installSkill(repository, namedSkillFiles("alpha"), []);
   const { commitSha } = sandbox.github.publish(repository, {
@@ -86,16 +86,10 @@ it("retains the latest GitHub wait after a scheduled check, an individual lookup
     retryAt: 120_000,
   });
   reset = 240;
-  expect(await launch().checkSkillForUpdate("alpha")).toBe(true);
-  expect(await launch().getUpdateCheckState()).toMatchObject({
-    reason: "github",
-    retryAt: 240_000,
-  });
-  reset = 360;
   await launch().updateSkills([{ skillName: "alpha", commitSha }]);
   expect(await launch().getUpdateCheckState()).toMatchObject({
     reason: "github",
-    retryAt: 360_000,
+    retryAt: 240_000,
   });
 });
 

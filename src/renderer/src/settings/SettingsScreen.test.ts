@@ -243,7 +243,27 @@ it("restores the saved Appearance and explains a failed change", async () => {
   expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled();
 });
 
-it("loads Appearance and update settings again when Settings is shown after a failed read", async () => {
+// Assistive technology can change a control without focusing it first.
+it("doesn't scroll to another focused element when a change fails", async () => {
+  const user = userEvent.setup();
+  renderLoadout({
+    ...sandbox.launchEngine(),
+    async setAppearance() {
+      throw new Error("Disk full.");
+    },
+  });
+  await user.click(screen.getByRole("button", { name: "Settings" }));
+  const dark = await screen.findByRole("radio", { name: "Dark" });
+  const zoomIn = await screen.findByRole("button", { name: "Zoom in" });
+  zoomIn.scrollIntoView = vi.fn<Element["scrollIntoView"]>();
+  zoomIn.focus();
+  await fireEvent.click(dark);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
+  expect(zoomIn).toHaveFocus();
+  expect(zoomIn.scrollIntoView).not.toHaveBeenCalled();
+});
+
+it("loads every preference again when Settings is shown after a failed read", async () => {
   const user = userEvent.setup();
   const engine = sandbox.launchEngine();
   let reachable = false;
@@ -255,11 +275,13 @@ it("loads Appearance and update settings again when Settings is shown after a fa
     };
   renderLoadout({
     ...engine,
+    platform: "win32",
+    getWindowSettings: unlessReachable(engine.getWindowSettings),
     getAppearance: unlessReachable(engine.getAppearance),
     getUpdateSettings: unlessReachable(engine.getUpdateSettings),
   });
   await user.click(screen.getByRole("button", { name: "Settings" }));
-  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+  await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(3));
   reachable = true;
   await user.click(screen.getByRole("button", { name: "Library" }));
   await user.click(screen.getByRole("button", { name: "Settings" }));
@@ -267,6 +289,9 @@ it("loads Appearance and update settings again when Settings is shown after a fa
   expect(
     await screen.findByRole("combobox", { name: "Update check frequency" })
   ).toHaveDisplayValue("Daily");
+  expect(
+    await screen.findByRole("switch", { name: "Close to tray" })
+  ).not.toBeChecked();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 

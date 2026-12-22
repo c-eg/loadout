@@ -3313,8 +3313,21 @@ button.install-step > span {
 .folder-review header {
   padding: 15px 16px;
 }
-.folder-review label {
+.folder-review label,
+.blocked-folder {
   border-top: 1px solid var(--border);
+}
+.blocked-folder {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
+}
+.blocked-folder .icon {
+  margin-top: 2px;
+  color: var(--text-muted);
 }
 .folder-review .replace-all {
   font-weight: 600;
@@ -3436,7 +3449,8 @@ button.install-step > span {
   .review-tools small {
     font-size: 0.76rem;
   }
-  .folder-review label {
+  .folder-review label,
+  .blocked-folder {
     padding: 9px;
   }
   .install-footer {
@@ -3475,7 +3489,8 @@ button.install-step > span {
     display: none;
   }
   .review-tools button,
-  .folder-review label {
+  .folder-review label,
+  .blocked-folder {
     padding: 3px;
     line-height: 1.15;
     gap: 4px;

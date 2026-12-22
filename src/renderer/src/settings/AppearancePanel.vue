@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from "vue";
-import { messageOf } from "../../../shared/error-message";
+import { computed, useTemplateRef } from "vue";
 import type { Appearance } from "../../../shared/loadout-bridge";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import ZoomSetting from "./ZoomSetting.vue";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
+import { useSavedPreference } from "./saved-preference";
 
-defineProps<{ visible: boolean }>();
+const { visible } = defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
 const announce = useAnnouncement();
 const labels = {
@@ -15,49 +15,22 @@ const labels = {
   light: "Light",
   dark: "Dark",
 } satisfies Record<Appearance, string>;
-type State =
-  | { kind: "loading" }
-  | { kind: "load-failed"; error: string }
-  | { kind: "ready" | "saving"; selected: Appearance }
-  | { kind: "save-failed"; selected: Appearance; error: string };
-const state = shallowRef<State>({ kind: "loading" });
-
-async function load() {
-  state.value = { kind: "loading" };
-  try {
-    state.value = { kind: "ready", selected: await bridge.getAppearance() };
-  } catch (cause) {
-    state.value = {
-      kind: "load-failed",
-      error: `Couldn't load theme: ${messageOf(cause)}`,
-    };
+const { state, save } = useSavedPreference<Appearance>(
+  () => visible,
+  useTemplateRef("saveError"),
+  {
+    read: () => bridge.getAppearance(),
+    write: (choice) => bridge.setAppearance(choice),
+    saved: (choice) => announce(`Theme saved. ${labels[choice]}.`),
+    describeLoadFailure: (message) => `Couldn't load theme: ${message}`,
+    describeSaveFailure: (message) => `Couldn't save theme: ${message}`,
   }
-}
-
-onMounted(load);
-
-// Settings is shown again, and a read that failed may work now.
-function reload() {
-  if (state.value.kind === "load-failed") void load();
-}
-defineExpose({ reload });
-
-async function select(choice: Appearance) {
-  if (!("selected" in state.value) || state.value.kind === "saving") return;
-  const previous = state.value.selected;
-  state.value = { kind: "saving", selected: choice };
-  try {
-    await bridge.setAppearance(choice);
-    state.value = { kind: "ready", selected: choice };
-    announce(`Theme saved. ${labels[choice]}.`);
-  } catch (cause) {
-    state.value = {
-      kind: "save-failed",
-      selected: previous,
-      error: `Couldn't save theme: ${messageOf(cause)}`,
-    };
-  }
-}
+);
+// A radio group shows the new choice at once.
+const selected = computed(() => {
+  if (state.value.kind === "saving") return state.value.next;
+  return "value" in state.value ? state.value.value : undefined;
+});
 </script>
 
 <template>
@@ -66,7 +39,7 @@ async function select(choice: Appearance) {
     <div class="appearance-setting">
       <span id="theme-label">Theme</span>
       <div
-        v-if="'selected' in state"
+        v-if="selected"
         class="appearance-options"
         role="radiogroup"
         aria-labelledby="theme-label"
@@ -76,9 +49,9 @@ async function select(choice: Appearance) {
             type="radio"
             name="appearance"
             :value="choice"
-            :checked="state.selected === choice"
-            :disabled="state.kind === 'saving' && state.selected !== choice"
-            @change="select(choice)"
+            :checked="selected === choice"
+            :disabled="state.kind === 'saving' && selected !== choice"
+            @change="save(choice, $event)"
           />
           <span>{{ label }}</span>
         </label>
@@ -89,7 +62,12 @@ async function select(choice: Appearance) {
         :visible="visible"
       />
     </div>
-    <p v-if="'error' in state" role="alert" class="error-message">
+    <p
+      v-if="'error' in state"
+      ref="saveError"
+      role="alert"
+      class="error-message"
+    >
       {{ state.error }}
     </p>
     <ZoomSetting />

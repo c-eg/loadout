@@ -37,7 +37,6 @@ export interface LibraryManifest {
 export interface LibraryManifestFile {
   read(): Promise<LibraryManifest>;
   saveSkills(skills: ManagedSkill[]): Promise<void>;
-  addPlacement(skillName: string, placement: SkillPlacement): Promise<void>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
   removeSkill(skillName: string): Promise<void>;
 }
@@ -175,16 +174,6 @@ export function openLibraryManifestFile(
           ])
         ),
       }));
-    },
-    addPlacement(skillName, { targetId, contentHash }) {
-      return updateSkills((skills) => {
-        const skill = skills[skillName];
-        if (!skill) {
-          return skills;
-        }
-        const targets = { ...skill[key], [targetId]: { contentHash } };
-        return { ...skills, [skillName]: { ...skill, [key]: targets } };
-      });
     },
     removePlacement(skillName, targetId) {
       return updateSkills((skills) => {

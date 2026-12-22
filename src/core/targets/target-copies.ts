@@ -1,7 +1,12 @@
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { messageOf } from "../../shared/error-message";
-import type { TargetCopyState } from "../api";
+import type { Target, TargetCopyState } from "../api";
+import {
+  placementIn,
+  type ManagedSkill,
+  type SkillPlacement,
+} from "../library/library-manifest-file";
 import { isMissingPathError } from "../storage/missing-path";
 import { hashSkillFiles } from "../skills/skill-content-hash";
 import {
@@ -9,6 +14,7 @@ import {
   readSkillFolder,
   removeSkillFolder,
   workingFolderFor,
+  type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
 
 // Loadout only ever places real files and folders, so anything else (such as a
@@ -43,6 +49,49 @@ export async function checkCopyFolder(
   } catch {
     return "modified";
   }
+}
+
+export function requirePlacement(
+  skill: ManagedSkill,
+  target: Target
+): SkillPlacement {
+  const placement = placementIn(skill, target.id);
+  if (!placement) {
+    throw new Error(`${skill.name} isn't active in ${target.name}.`);
+  }
+  return placement;
+}
+
+export async function checkPlacedCopy(
+  skill: ManagedSkill,
+  target: Target
+): Promise<TargetCopyState> {
+  return checkCopyFolder(
+    join(target.skillsFolder, skill.name),
+    requirePlacement(skill, target).contentHash
+  );
+}
+
+export function updateTargetCopy(
+  skillName: string,
+  incomingHash: string,
+  expectedHash?: string
+): SkillFolderPlacementMode {
+  return {
+    async verifyDisplaced(folder) {
+      if (
+        expectedHash &&
+        (await checkCopyFolder(folder, expectedHash)) !== "synced"
+      ) {
+        throw new Error(
+          `${skillName} changed during the update. Review its copies and try again.`
+        );
+      }
+    },
+    async canDiscardReplacement(folder) {
+      return (await checkCopyFolder(folder, incomingHash)) === "synced";
+    },
+  };
 }
 
 export type SyncedCopyRemovalOutcome = "removed" | "modified" | "missing";

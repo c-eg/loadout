@@ -221,9 +221,9 @@ it("guards the review during final checks and hands focus to the incoming Skill 
   const engine = sandbox.launchEngine();
   renderLoadout({
     ...engine,
-    async findUnmanagedCollisions(names, targets) {
+    async findPlacementConflicts(names, targets) {
       if (submitting) await preflight.waiting;
-      return engine.findUnmanagedCollisions(names, targets);
+      return engine.findPlacementConflicts(names, targets);
     },
     async installSkills(requests) {
       await pending.waiting;

@@ -604,6 +604,23 @@ for (const theme of ["light", "dark"] as const) {
       await scan(page, "Replace a single folder");
       await page.getByRole("button", { name: "Cancel" }).click();
 
+      const drafts = join(sandbox.homeDir, ".claude", "skills", "drafts");
+      await mkdir(drafts);
+      await writeFile(join(drafts, "notes.md"), "not a Skill");
+      github.publish("acme/drafts", { files: namedSkillFiles("drafts") });
+      await page.getByRole("button", { name: "Add Skill" }).click();
+      await submitRepository(
+        page.getByRole("textbox", { name: "GitHub repository" }),
+        "acme/drafts"
+      );
+      await page.getByRole("button", { name: "Review folders" }).click();
+      await expect(
+        page.getByRole("heading", { name: "This copy can't be installed" })
+      ).toBeVisible();
+      await expect(page.getByRole("checkbox")).toHaveCount(0);
+      await scan(page, "A copy that can't be installed");
+      await page.getByRole("button", { name: "Cancel" }).click();
+
       github.simulateRateLimit(3600);
       await page
         .getByRole("button", { name: "Check for Updates" })
@@ -991,7 +1008,7 @@ for (const theme of ["light", "dark"] as const) {
             ok: false,
             message: "Folder unavailable",
           }));
-        }, loadoutBridgeChannels.findUnmanagedCollisions);
+        }, loadoutBridgeChannels.findPlacementConflicts);
         await regainFocus(page);
         await expect(main.getByRole("alert")).toContainText(
           "Folder unavailable"

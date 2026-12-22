@@ -7,6 +7,7 @@ import { useCoreSandbox, type HiddenAiTool } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
   pdfToolsFiles,
+  revisedPdfToolsFiles,
   skillMarkdown,
   slidesFiles,
 } from "./testing/skill-fixtures";
@@ -198,7 +199,7 @@ describe("removing all Managed Skills from a Target", () => {
       },
       { name: "slides", activeTargets: [] },
     ]);
-    expect(await engine.listUnmanagedSkills()).toEqual([]);
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   });
 
   it("treats a copy replaced by a folder link as Modified, leaving the link and its files alone", async () => {
@@ -244,6 +245,45 @@ describe("removing all Managed Skills from a Target", () => {
       });
     }
   );
+});
+
+describe("while a copy in another Target can't catch up with the Library", () => {
+  it("still opens an Unmanaged Skill's folder and finds what is in the way of a copy", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
+      "SKILL.md": "my notes Skill",
+    });
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    const hiddenCursor = await sandbox.hideAiTool("cursor");
+    const engine = sandbox.launchEngine();
+    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+      files: revisedPdfToolsFiles,
+    });
+    await engine.checkForUpdates();
+    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    await hiddenCursor.restore();
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (from === sandbox.skillFolderIn("cursor", "pdf-tools"))
+        throw new Error("Cursor's copy is locked.");
+      return fs.rename(from, to);
+    });
+    await expect(engine.listTargets()).rejects.toThrow("locked");
+
+    await engine.openUnmanagedSkillFolder({
+      targetId: "claude-code",
+      name: "notes",
+    });
+    expect(sandbox.openedFolders).toEqual([notes]);
+    expect(
+      await engine.findPlacementConflicts(["notes"], ["claude-code"])
+    ).toEqual([
+      { kind: "unmanaged-skill", skillName: "notes", target: claudeCode },
+    ]);
+  });
 });
 
 describe("disabling a Target and cleaning up its Managed Skills", () => {
@@ -295,13 +335,13 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
       ...slidesFiles,
       "notes.md": "mine",
     });
-    await expect(
-      restarted.setSkillActiveInTarget({
+    expect(
+      await restarted.setSkillActiveInTarget({
         skillName: "slides",
         targetId: "claude-code",
         active: false,
       })
-    ).rejects.toThrow("won't delete");
+    ).toEqual({ kind: "modified-copy" });
   });
 
   it("disables a Target holding only Modified copies without deleting anything", async () => {
@@ -447,13 +487,13 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
     });
     const engine = sandbox.launchEngine();
 
-    await expect(
-      engine.setSkillActiveInTarget({
+    expect(
+      await engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "claude-code",
         active: false,
       })
-    ).rejects.toThrow("won't delete");
+    ).toEqual({ kind: "modified-copy" });
     expect(await filesIn(copy)).toEqual({
       ...pdfToolsFiles,
       "notes.md": "saved mid-toggle",
@@ -563,7 +603,6 @@ describe("disabling a Target and keeping its files", () => {
     await expect(
       engine.setSkillActiveInTarget({ ...slidesCopy, active: false })
     ).rejects.toThrow(refusal);
-    await expect(engine.checkTargetCopy(slidesCopy)).rejects.toThrow(refusal);
     await expect(
       engine.restoreTargetCopy({ ...slidesCopy, overwriteModifiedCopy: true })
     ).rejects.toThrow(refusal);
@@ -590,9 +629,9 @@ describe("disabling a Target and keeping its files", () => {
         activeTargets: [{ ...claudeCode, copy: "not-checked" }],
       },
     ]);
-    expect(await engine.listUnmanagedSkills()).toEqual([]);
+    expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
     expect(
-      await engine.findUnmanagedCollisions(["notes"], ["claude-code"])
+      await engine.findPlacementConflicts(["notes"], ["claude-code"])
     ).toEqual([]);
     expect(await engine.removeSkillFromLibrary("slides")).toEqual({
       keptModifiedCopies: [],

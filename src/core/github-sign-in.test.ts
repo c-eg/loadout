@@ -399,13 +399,18 @@ describe("GitHub Device Flow", () => {
     const { skills } = await engine.previewSource(repository);
     await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
     publish("original", "v2");
-    expect(await engine.checkSkillForUpdate("pdf-tools")).toBe(false);
+    expect(await engine.checkForUpdates()).toMatchObject({ available: 0 });
     publish("updated", "v2");
-    expect(await engine.checkSkillForUpdate("pdf-tools")).toBe(true);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await engine.checkForUpdates()).toMatchObject({ available: 1 });
     await engine.signOutOfGitHub();
-    await expect(engine.checkSkillForUpdate("pdf-tools")).rejects.toThrow(
-      /GitHub couldn't find/
-    );
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await engine.checkForUpdates()).toMatchObject({
+      unavailable: 1,
+      skills: [
+        { unavailableReason: expect.stringMatching(/GitHub couldn't find/) },
+      ],
+    });
   });
   it("keeps Add Skill and manual Update working when the allowance cache cannot be written", async () => {
     await mkdir(join(sandbox.dataDir, "github-allowance.json"), {

@@ -2685,8 +2685,6 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   const app = await launchNarrowWindowWithSkillSource();
   const page = await app.firstWindow();
   const local = join(homeDir, ".claude", "skills", "pdf-tools");
-  await mkdir(local, { recursive: true });
-  await writeFile(join(local, "notes.md"), "Local notes");
   github.publish("acme/collection", {
     files: {
       "beta/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
@@ -2802,6 +2800,9 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
       page.getByRole("progressbar", { name: "Files downloaded for pdf-tools" })
     ).toBeInViewport();
     await expect(page.getByRole("button", { name: "Add Skill" })).toBeEnabled();
+    // Appears after the final check, so only the installation can find it.
+    await mkdir(local, { recursive: true });
+    await writeFile(join(local, "notes.md"), "Local notes");
   } finally {
     responses.release();
   }
@@ -2810,7 +2811,9 @@ test("chooses, skips and inspects competing folders by keyboard at 200% zoom", a
   );
   await expect(page.getByRole("progressbar")).toHaveCount(0);
   await page.getByRole("button", { name: "Review pdf-tools" }).press("Enter");
-  await expect(review).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Review folders" })
+  ).toBeFocused();
   await expect(stable).toBeChecked();
   await target.press("Space");
   await expect(target).not.toBeChecked();

@@ -24,7 +24,10 @@ describe("turning a managed Skill on or off per Target", () => {
       active: false,
     });
 
-    expect(updated.activeTargets).toEqual([claudeCode]);
+    expect(updated).toMatchObject({
+      kind: "changed",
+      skill: { activeTargets: [claudeCode] },
+    });
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(
       await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
@@ -47,7 +50,10 @@ describe("turning a managed Skill on or off per Target", () => {
       active: true,
     });
 
-    expect(updated.activeTargets).toEqual([claudeCode, cursor]);
+    expect(updated).toMatchObject({
+      kind: "changed",
+      skill: { activeTargets: [claudeCode, cursor] },
+    });
     expect(
       await filesIn(join(sandbox.skillsFolderOf("cursor"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
@@ -100,8 +106,11 @@ describe("turning a managed Skill on or off per Target", () => {
       active: false,
     });
 
-    expect(alreadyOn.activeTargets).toEqual([claudeCode]);
-    expect(alreadyOff.activeTargets).toEqual([claudeCode]);
+    for (const unchanged of [alreadyOn, alreadyOff])
+      expect(unchanged).toMatchObject({
+        kind: "changed",
+        skill: { activeTargets: [claudeCode] },
+      });
     expect(
       await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);

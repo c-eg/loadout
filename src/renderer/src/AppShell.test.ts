@@ -117,8 +117,6 @@ async function receiveConfirmationWhileAway() {
   const { hold, held } = holdResponses();
   const { user, show } = openLoadout({
     ...engine,
-    checkTargetCopy: (reference) =>
-      hold(() => engine.checkTargetCopy(reference)),
     setSkillActiveInTarget: (change) =>
       hold(() => engine.setSkillActiveInTarget(change)),
   });
@@ -128,9 +126,9 @@ async function receiveConfirmationWhileAway() {
   });
   await user.click(trigger);
   await show("Settings");
-  const check = held[0]!;
-  check.answer();
-  await check.answered;
+  const question = held[0]!;
+  question.answer();
+  await question.answered;
   await setImmediate();
   return { user, show, row, trigger, finishSave: () => held[1]!.answer() };
 }
@@ -1013,7 +1011,6 @@ describe("refreshing in the background", () => {
     const getLibraryOverview = vi.spyOn(engine, "getLibraryOverview");
     const listTargets = vi.spyOn(engine, "listTargets");
     const listLibrarySkills = vi.spyOn(engine, "listLibrarySkills");
-    const listUnmanagedSkills = vi.spyOn(engine, "listUnmanagedSkills");
     const { click } = openLoadout(engine);
     const row = await expandManagedSkillRow("pdf-tools");
     expect(getLibraryOverview).toHaveBeenCalledTimes(1);
@@ -1030,7 +1027,6 @@ describe("refreshing in the background", () => {
     // Only the independently mounted Targets screen reads Targets on opening and focus.
     expect(listTargets).toHaveBeenCalledTimes(2);
     expect(listLibrarySkills).not.toHaveBeenCalled();
-    expect(listUnmanagedSkills).not.toHaveBeenCalled();
   });
 
   it("preserves Library choices made during a failed update reload through retry", async () => {
