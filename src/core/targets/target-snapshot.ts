@@ -1,4 +1,5 @@
 import { stat } from "node:fs/promises";
+import { choiceAllows } from "../../shared/skill-choice";
 import type { BuiltInTargetId, Target, TargetPause } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 import {
@@ -99,7 +100,11 @@ export async function describeTarget(
     skillsFolder: paths.skillsFolder,
     detected,
     managedSkillCount,
-    inactiveSkillCount: skills.length - managedSkillCount,
+    outstandingSkillCount: skills.filter(
+      (skill) =>
+        !isPlacedIn(skill, preset.id) &&
+        choiceAllows(skillChoice, skill.source.repository)
+    ).length,
     ...(skillChoice && { skillChoice }),
     ...(preset.sharedSkillsNote && !paths.realSkillsFolder
       ? { sharedSkillsNote: preset.sharedSkillsNote }

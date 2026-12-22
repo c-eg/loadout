@@ -2,7 +2,7 @@
 
 A **Target** can have a **Skill Choice**: every **Skill**, everything from chosen repositories, or only the **Skills** the user picks. Saving one turns on the matching **Managed Skills** once. After that it only decides whether **Add Skill** starts with the **Target** selected. **Skills** join the **Library** only through **Add Skill**, so that covers every new one while the user can still see it and deselect it.
 
-A **Skill Choice** never turns a **Skill** off, and Loadout never enforces it later. A **Target** set to every **Skill** can still have some turned off by hand or left out of an installation. **AI Tools** and the Library's **Not active** filter show the difference and let the user close it.
+A **Skill Choice** never turns a **Skill** off, and Loadout never enforces it later. A **Target** set to every **Skill** can still have some turned off by hand or left out of an installation. The count in **AI Tools** shows when a **Target** is behind on what its choice covers, and the Library's **Not active** filter lists everything that's off there. Both let the user catch it up.
 
 ## Considered Options
 

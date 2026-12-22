@@ -37,10 +37,7 @@ import {
   type InstallJob,
 } from "./skill-installs";
 import ReplaceSkillsDialog from "../targets/ReplaceSkillsDialog.vue";
-import {
-  describeTurnedOnSkills,
-  replaceableSkills,
-} from "../targets/turned-on-skills";
+import { reportTurnedOnSkills } from "../targets/turned-on-skills";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -700,14 +697,17 @@ function turnOnSkills(
         skillNames,
         overwriteUnmanagedSkills,
       });
-      const report = describeTurnedOnSkills(outcome, target);
-      if (report) notify({ id: `library:${report.message}`, ...report });
-      const replaceable = replaceableSkills(outcome);
+      const replaceable = reportTurnedOnSkills(outcome, target, notify);
       if (!replaceable.length) return idle;
       // Show what was turned on while this question waits.
-      const overview = await readOverview();
-      if (state.value.view === "loaded")
-        state.value = { ...state.value, overview };
+      try {
+        const overview = await readOverview();
+        if (state.value.view === "loaded")
+          state.value = { ...state.value, overview };
+      } catch {
+        // Keep the last list. The refresh after the question tries again.
+        background.request();
+      }
       emit("changed");
       return {
         kind: "choosing",

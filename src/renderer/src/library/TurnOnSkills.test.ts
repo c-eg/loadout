@@ -135,7 +135,9 @@ describe("Turning on a repository's Skills in one AI tool", () => {
       })
     );
     expect(shownSkills()).toEqual(["beta", "charts"]);
-    await user.click(dialog.getByRole("checkbox", { name: "Replace beta" }));
+    await user.click(
+      dialog.getByRole("checkbox", { name: "beta, replace in Cursor" })
+    );
     await user.click(dialog.getByRole("button", { name: "Replace 1 folder" }));
 
     await expectToast("Turned on beta in Cursor.");
@@ -143,6 +145,38 @@ describe("Turning on a repository's Skills in one AI tool", () => {
       namedSkillFiles("beta")
     );
     await vi.waitFor(() => expect(shownSkills()).toEqual(["charts"]));
+  });
+
+  it("still asks about the AI tool's own Skill when the Library can't be read again yet", async () => {
+    await installUnevenly();
+    await sandbox.seedTargetFolder("cursor", "beta", {
+      "SKILL.md": "my own Skill",
+    });
+    const engine = sandbox.launchEngine();
+    let failing = false;
+    const user = await showNotActiveInCursor({
+      ...engine,
+      async turnOnSkills(request) {
+        failing = true;
+        return engine.turnOnSkills(request);
+      },
+      async getLibraryOverview() {
+        if (!failing) return engine.getLibraryOverview();
+        failing = false;
+        throw new Error("busy");
+      },
+    });
+    await user.click(screen.getByRole("button", { name: turnOnTools }));
+
+    const dialog = within(
+      await screen.findByRole("alertdialog", {
+        name: "Cursor already has its own beta",
+      })
+    );
+    await user.click(dialog.getByRole("button", { name: "Keep it" }));
+
+    await expectToast("Turned on alpha in Cursor.");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("explains a failure and keeps the list", async () => {

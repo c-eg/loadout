@@ -423,6 +423,58 @@ describe("Add Skill", () => {
     expect(checkbox("Claude Code")).not.toBeChecked();
   });
 
+  it("follows an answer changed in AI Tools while adding, but not an unchanged one", async () => {
+    await sandbox.enableTargets("claude-code", "cursor", "codex");
+    const engine = sandbox.launchEngine();
+    await engine.chooseTargetSkills("claude-code", { kind: "every" });
+    await engine.chooseTargetSkills("cursor", { kind: "picked" });
+    await engine.chooseTargetSkills("codex", { kind: "every" });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(engine);
+    await findSkill(user, "acme/pdf-tools");
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Claude Code" })
+    );
+    expect(
+      screen.getByText(/^OpenAI Codex gets new Skills from acme/)
+    ).toBeVisible();
+
+    await engine.chooseTargetSkills("cursor", { kind: "every" });
+    await engine.chooseTargetSkills("codex", { kind: "picked" });
+    await fireEvent.focus(window);
+
+    expect(
+      await screen.findByText(
+        "Cursor gets new Skills from acme/pdf-tools. Deselect it to leave it out this time."
+      )
+    ).toBeVisible();
+    expect(checkbox("Cursor")).toBeChecked();
+    expect(checkbox("OpenAI Codex")).not.toBeChecked();
+    expect(checkbox("Claude Code")).not.toBeChecked();
+  });
+
+  it("selects an AI tool that was turned on before it was asked", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installAiTool("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    const user = userEvent.setup();
+    renderLoadout(engine);
+    await findSkill(user, "acme/pdf-tools");
+    await screen.findByRole("checkbox", { name: "Claude Code" });
+    await engine.setTargetEnabled("cursor", true);
+    await fireEvent.focus(window);
+    expect(
+      await screen.findByRole("checkbox", { name: "Cursor" })
+    ).not.toBeChecked();
+
+    await engine.chooseTargetSkills("cursor", { kind: "every" });
+    await fireEvent.focus(window);
+
+    await waitFor(() => expect(checkbox("Cursor")).toBeChecked());
+  });
+
   it("explains shared folder visibility even when the other AI tool is unselected", async () => {
     await sandbox.enableTargets("codex", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });

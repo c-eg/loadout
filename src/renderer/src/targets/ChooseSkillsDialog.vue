@@ -5,9 +5,11 @@ import type {
   SkillChoice,
   Target,
 } from "../../../shared/loadout-bridge";
-import { choiceCovers, sameRepository } from "../../../shared/skill-choice";
+import { choiceCovers } from "../../../shared/skill-choice";
+import { isSameRepository } from "../../../shared/source-location";
 import { countLabel } from "../count-label";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { repositorySections } from "../library/skill-sections";
 
 const { target, skills } = defineProps<{
   target: Target;
@@ -28,35 +30,32 @@ function isActiveHere(skill: LibrarySkill) {
 }
 
 const repositories = computed(() => {
-  const groups = new Map<string, { name: string; skills: LibrarySkill[] }>();
+  const listed = repositorySections(skills, "").map((section) => ({
+    name: section.label,
+    total: section.skills.length,
+  }));
   // A chosen repository may have no Skills in the Library for now.
-  for (const name of savedRepositories)
-    groups.set(name.toLowerCase(), { name, skills: [] });
-  for (const skill of skills) {
-    const name = skill.source.repository;
-    const key = name.toLowerCase();
-    const group = groups.get(key) ?? { name, skills: [] };
-    group.skills.push(skill);
-    groups.set(key, group);
-  }
-  return [...groups]
-    .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(([, group]) => {
-      const total = group.skills.length;
-      const active = group.skills.filter(isActiveHere).length;
-      return {
-        name: group.name,
-        checked: chosen.value.some((name) => sameRepository(name, group.name)),
-        summary:
-          active && active < total
-            ? `${active} of ${total} active`
-            : countLabel(total, "Skill"),
-      };
-    });
+  const absent = savedRepositories
+    .filter((name) => !listed.some((it) => isSameRepository(it.name, name)))
+    .map((name) => ({ name, total: 0 }));
+  return [...listed, ...absent].map(({ name, total }) => {
+    const active = skills.filter(
+      (skill) =>
+        isActiveHere(skill) && isSameRepository(skill.source.repository, name)
+    ).length;
+    return {
+      name,
+      checked: chosen.value.some((other) => isSameRepository(other, name)),
+      summary:
+        active && active < total
+          ? `${active} of ${total} active`
+          : countLabel(total, "Skill"),
+    };
+  });
 });
 
 function toggle(name: string) {
-  const others = chosen.value.filter((other) => !sameRepository(other, name));
+  const others = chosen.value.filter((other) => !isSameRepository(other, name));
   chosen.value =
     others.length < chosen.value.length ? others : [...others, name];
 }

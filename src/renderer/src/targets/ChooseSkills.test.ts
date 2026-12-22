@@ -1,6 +1,6 @@
 import { readdir } from "node:fs/promises";
 import userEvent from "@testing-library/user-event";
-import { screen, within } from "@testing-library/vue";
+import { fireEvent, screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
@@ -93,7 +93,8 @@ describe("Choosing which Skills an AI tool gets", () => {
     await user.click(dialog.getByRole("button", { name: "Turn on 1 Skill" }));
 
     await expectToast("Turned on charts in Cursor.");
-    expect(within(cursor).getByText("1 of 3 Managed Skills")).toBeVisible();
+    // Everything it was asked to have, so nothing looks left behind.
+    expect(within(cursor).getByText("1 Managed Skill")).toBeVisible();
     expect(
       within(cursor).getByText(
         "New Skills from studio/charts turn on here too."
@@ -121,6 +122,43 @@ describe("Choosing which Skills an AI tool gets", () => {
     expect(within(cursor).getByText("4 Managed Skills")).toBeVisible();
   });
 
+  it("shows when an AI tool is behind on a repository it should have", async () => {
+    await installSkillsInClaude();
+    const engine = sandbox.launchEngine();
+    await engine.chooseTargetSkills("cursor", {
+      kind: "repositories",
+      repositories: ["studio/charts", "studio/slides"],
+    });
+    await engine.setSkillActiveInTarget({
+      skillName: "slides",
+      targetId: "cursor",
+      active: false,
+    });
+
+    const { cursor } = await openAiTools();
+
+    expect(within(cursor).getByText("1 of 2 Managed Skills")).toBeVisible();
+  });
+
+  it("counts Skills that finish installing while the question is open", async () => {
+    await installSkillsInClaude();
+    const engine = sandbox.launchEngine();
+    const { user } = await openAiTools(engine);
+    const dialog = within(await openQuestion(user));
+    await user.click(dialog.getByRole("radio", { name: "Every Skill" }));
+    expect(
+      dialog.getByRole("button", { name: "Turn on 3 Skills" })
+    ).toBeVisible();
+
+    await sandbox.installSkill("studio/notes", namedSkillFiles("notes"), []);
+    await fireEvent.focus(window);
+
+    await user.click(
+      await dialog.findByRole("button", { name: "Turn on 4 Skills" })
+    );
+    await expectToast("Turned on 4 Skills in Cursor.");
+  });
+
   it("only saves the answer when there is nothing to turn on", async () => {
     await installSkillsInClaude();
     const { user, cursor } = await openAiTools();
@@ -139,7 +177,7 @@ describe("Choosing which Skills an AI tool gets", () => {
     await vi.waitFor(() =>
       expect(messages).toEqual(["Saved your choice for Cursor."])
     );
-    expect(within(cursor).getByText("0 of 3 Managed Skills")).toBeVisible();
+    expect(within(cursor).getByText("0 Managed Skills")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
   });
 
@@ -168,7 +206,9 @@ describe("Choosing which Skills an AI tool gets", () => {
     expect(dialog.queryByRole("checkbox", { checked: true })).toBeNull();
     expect(dialog.getByRole("button", { name: "Replace" })).toBeDisabled();
     await user.click(dialog.getByRole("checkbox", { name: "Replace all" }));
-    await user.click(dialog.getByRole("checkbox", { name: "Replace slides" }));
+    await user.click(
+      dialog.getByRole("checkbox", { name: "slides, replace in Cursor" })
+    );
     await user.click(dialog.getByRole("button", { name: "Replace 1 folder" }));
 
     await expectToast("Turned on pdf-tools in Cursor.");

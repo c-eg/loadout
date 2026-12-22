@@ -1,10 +1,12 @@
 import type { LinkedSource, SkillSource } from "../core/api";
 
+// GitHub ignores letter case in repository names.
+export function isSameRepository(a: string, b: string): boolean {
+  return a.toLowerCase() === b.toLowerCase();
+}
+
 export function isSameSkillSource(a: SkillSource, b: SkillSource): boolean {
-  return (
-    a.repository.toLowerCase() === b.repository.toLowerCase() &&
-    a.path === b.path
-  );
+  return isSameRepository(a.repository, b.repository) && a.path === b.path;
 }
 
 export function sameRevision(a: SkillSource, b: SkillSource) {

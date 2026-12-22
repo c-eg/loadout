@@ -63,7 +63,7 @@ const all = computed({
             v-model="replacing"
             type="checkbox"
             :value="name"
-            :aria-label="`Replace ${name}`"
+            :aria-label="`${name}, replace in ${targetName}`"
             :autofocus="single"
           />
           <span>{{ name }}</span>

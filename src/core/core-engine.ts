@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
+import { messageOf } from "../shared/error-message";
 import { choiceCovers } from "../shared/skill-choice";
 import { gitHubSourceUrl } from "../shared/source-location";
 import type {
@@ -53,7 +54,7 @@ import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
 import { isMissingPathError } from "./storage/missing-path";
 import { builtInTargetPresets } from "./targets/built-in-target-presets";
-import { findObstacle } from "./targets/placement-check";
+import { findConflict, findObstacle } from "./targets/placement-check";
 import { openTargetSettingsFile } from "./targets/target-settings-file";
 import {
   checkPlacedCopy,
@@ -234,7 +235,14 @@ export function createCoreEngine({
     target: Target,
     mode: SkillFolderPlacementMode
   ): Promise<{ copy: PlannedCopy; placed: ManagedSkill }> {
-    const files = await readSkillFolder(join(turns.libraryFolder, skill.name));
+    const files = await readSkillFolder(
+      join(turns.libraryFolder, skill.name)
+    ).catch((error: unknown) => {
+      throw new Error(
+        `Loadout couldn't read ${skill.name} in your Library: ${messageOf(error)}`,
+        { cause: error }
+      );
+    });
     const placement = {
       targetId: target.id,
       contentHash: hashSkillFiles(files),
@@ -275,15 +283,11 @@ export function createCoreEngine({
     const leftAlone: PlacementConflict[] = [];
     for (const skill of skills) {
       if (isPlacedIn(skill, target.id)) continue;
-      const obstacle = await findObstacle(target, skill.name);
+      const conflict = await findConflict(target, skill.name);
       const replacing =
-        overwriteUnmanagedSkills && obstacle?.kind === "unmanaged-skill";
-      if (obstacle && !replacing) {
-        leftAlone.push({
-          ...obstacle,
-          skillName: skill.name,
-          target: { id: target.id, name: target.name },
-        });
+        overwriteUnmanagedSkills && conflict?.kind === "unmanaged-skill";
+      if (conflict && !replacing) {
+        leftAlone.push(conflict);
         continue;
       }
       const { copy, placed } = await planLibraryCopy(
@@ -294,7 +298,7 @@ export function createCoreEngine({
       copies.push(copy);
       placedSkills.push(placed);
     }
-    await library.place(copies, placedSkills);
+    if (copies.length > 0) await library.place(copies, placedSkills);
     return { turnedOn: placedSkills.map(({ name }) => name), leftAlone };
   }
 
@@ -543,15 +547,19 @@ export function createCoreEngine({
       return turns.changeLibrary(async (snapshot, library) => {
         const target = await requireEnabledTarget(targetId, snapshot);
         await library.catchUp(target);
-        const outcome = await turnOn(
-          snapshot.manifest
-            .listSkills()
-            .filter(({ source }) => choiceCovers(choice, source.repository)),
-          target,
-          library
-        );
         await targetSettings.saveSkillChoice(target.id, choice);
-        return outcome;
+        try {
+          return await turnOn(
+            snapshot.manifest
+              .listSkills()
+              .filter(({ source }) => choiceCovers(choice, source.repository)),
+            target,
+            library
+          );
+        } catch (error) {
+          await targetSettings.saveSkillChoice(target.id, target.skillChoice);
+          throw error;
+        }
       });
     },
 
@@ -831,14 +839,8 @@ export function createCoreEngine({
           const managed = snapshot.manifest.findSkill(skillName);
           for (const target of selected) {
             if (managed && isPlacedIn(managed, target.id)) continue;
-            const obstacle = await findObstacle(target, skillName);
-            if (obstacle) {
-              conflicts.push({
-                ...obstacle,
-                skillName,
-                target: { id: target.id, name: target.name },
-              });
-            }
+            const conflict = await findConflict(target, skillName);
+            if (conflict) conflicts.push(conflict);
           }
         }
         return conflicts;

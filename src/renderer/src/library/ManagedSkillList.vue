@@ -77,7 +77,7 @@ const firstIncoming = computed(() => {
   }
   return first;
 });
-function isActive(skill: LibrarySkill) {
+function matchesTarget(skill: LibrarySkill) {
   return (
     !targetId.value ||
     skill.activeTargets.some((target) => target.id === targetId.value)
@@ -85,14 +85,14 @@ function isActive(skill: LibrarySkill) {
 }
 const groups = computed(() => {
   const found = props.skills.filter(matchesSearch);
-  const matches = found.filter(isActive);
+  const matches = found.filter(matchesTarget);
   return {
     All: matches,
     "Updates available": matches.filter(hasAvailableUpdate),
     "Needs attention": matches.filter((skill) =>
       hasDrift(skill, targetId.value)
     ),
-    "Not active": found.filter((skill) => !isActive(skill)),
+    "Not active": found.filter((skill) => !matchesTarget(skill)),
   };
 });
 const filteredSkills = computed(() => groups.value[status.value]);

@@ -3084,7 +3084,7 @@ test("@smoke gives a second Target one repository's Skills, replaces its own cop
   const own = window.getByRole("alertdialog", {
     name: "Cursor already has its own notes",
   });
-  await own.getByRole("checkbox", { name: "Replace notes" }).check();
+  await own.getByRole("checkbox", { name: "notes, replace in Cursor" }).check();
   await own.getByRole("button", { name: "Replace 1 folder" }).click();
   await expect(
     window

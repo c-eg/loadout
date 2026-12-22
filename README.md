@@ -48,7 +48,7 @@ In **AI Tools**, turn on the switch next to an AI tool to let Loadout manage Ski
 
 ### Choose which Skills an AI tool gets
 
-Select **Choose Skills** beside an AI tool that's turned on. Nothing is chosen for you the first time.
+Once your Library has a Skill, select **Choose Skills** beside an AI tool that's turned on. Nothing is chosen for you the first time.
 
 - **Every Skill** turns on everything in your Library.
 - **Everything from some repositories** turns on all Skills from the repositories you check.
@@ -58,7 +58,7 @@ When you add Skills later, Loadout selects the AI tools whose answer covers that
 
 If the AI tool already has its own Skill with the same name, Loadout leaves it alone and asks whether to replace it.
 
-**See what an AI tool is missing.** The count in **AI Tools**, such as **50 of 60 Managed Skills**, shows when an AI tool has only part of your Library. In **Library**, choose the AI tool from **All AI tools** and select **Not active**. Use the button beside a repository to turn on the Skills listed under it.
+**See what an AI tool is missing.** The count in **AI Tools**, such as **50 of 60 Managed Skills**, shows when an AI tool is behind on the Skills it should get. Until you choose, it's compared with your whole Library. In **Library**, choose the AI tool from **All AI tools** and select **Not active**. Use the button beside a repository to turn on the Skills listed under it.
 
 ### Stop managing an AI tool
 

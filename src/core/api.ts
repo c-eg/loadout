@@ -33,8 +33,9 @@ interface TargetDetails extends TargetReference {
   // Managed Skills Loadout records as placed in this Target, whatever their
   // copies look like now.
   managedSkillCount: number;
-  // The other Managed Skills in the Library.
-  inactiveSkillCount: number;
+  // Managed Skills that aren't placed here although the Skill Choice covers
+  // them. Until there is a choice, every other Managed Skill in the Library.
+  outstandingSkillCount: number;
   // Absent until the user makes one.
   skillChoice?: SkillChoice;
   sharedSkillsNote?: string;
@@ -245,8 +246,8 @@ export interface TurnOnSkillsRequest {
   overwriteUnmanagedSkills?: boolean;
 }
 
-// Loadout turns on what it can. The user decides about any Skill whose folder
-// is already taken in the Target.
+// The user decides about any Skill whose folder is already taken in the Target.
+// The rest are turned on together or not at all.
 export interface TurnedOnSkills {
   turnedOn: string[];
   leftAlone: PlacementConflict[];

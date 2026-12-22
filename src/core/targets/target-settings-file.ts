@@ -22,9 +22,10 @@ export interface TargetSettingsFile {
     targetId: BuiltInTargetId,
     enabled: boolean
   ): Promise<TargetSettings>;
+  // Undefined forgets the choice, as if the user had never made one.
   saveSkillChoice(
     targetId: BuiltInTargetId,
-    choice: SkillChoice
+    choice: SkillChoice | undefined
   ): Promise<TargetSettings>;
 }
 
@@ -39,6 +40,7 @@ function parseSkillChoice(value: unknown): SkillChoice | undefined {
     value.kind === "repositories" &&
     "repositories" in value &&
     Array.isArray(value.repositories) &&
+    value.repositories.length > 0 &&
     value.repositories.every((name) => typeof name === "string")
   )
     return { kind: value.kind, repositories: value.repositories };
@@ -95,7 +97,7 @@ export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
     saveEnabledChoice: (targetId, enabled) => save(targetId, { enabled }),
     async saveSkillChoice(targetId, choice) {
       const skills = parseSkillChoice(choice);
-      if (!skills) throw new Error("Invalid Skill choice.");
+      if (choice && !skills) throw new Error("Invalid Skill choice.");
       return save(targetId, { skills });
     },
   };

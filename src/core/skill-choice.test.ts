@@ -29,7 +29,7 @@ describe("choosing which Skills a Target gets", () => {
     await sandbox.github.close();
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 0,
-      inactiveSkillCount: 3,
+      outstandingSkillCount: 3,
     });
     expect(await cursorTarget()).not.toHaveProperty("skillChoice");
 
@@ -51,7 +51,7 @@ describe("choosing which Skills a Target gets", () => {
     ]);
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 3,
-      inactiveSkillCount: 0,
+      outstandingSkillCount: 0,
       skillChoice: { kind: "every" },
     });
   });
@@ -79,7 +79,11 @@ describe("choosing which Skills a Target gets", () => {
       "charts",
       "slides",
     ]);
-    expect(await cursorTarget()).toMatchObject({ skillChoice: choice });
+    expect(await cursorTarget()).toMatchObject({
+      managedSkillCount: 2,
+      outstandingSkillCount: 0,
+      skillChoice: choice,
+    });
   });
 
   it("never turns a Skill off when the choice becomes narrower", async () => {
@@ -126,7 +130,7 @@ describe("choosing which Skills a Target gets", () => {
     );
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 1,
-      inactiveSkillCount: 2,
+      outstandingSkillCount: 2,
       skillChoice: { kind: "every" },
     });
   });
@@ -148,16 +152,24 @@ describe("choosing which Skills a Target gets", () => {
     });
   });
 
-  it("turns nothing on and saves no choice when one Skill can't be copied", async () => {
+  it("turns nothing on and keeps the earlier choice when one Skill can't be copied", async () => {
     await installThreeSkills();
     await removePath(join(sandbox.dataDir, "library", "slides"));
+    const engine = sandbox.launchEngine();
+    const chooseEvery = () =>
+      engine.chooseTargetSkills("cursor", { kind: "every" });
+    const problem = "Loadout couldn't read slides in your Library";
 
-    await expect(
-      sandbox.launchEngine().chooseTargetSkills("cursor", { kind: "every" })
-    ).rejects.toThrow("ENOENT");
-
+    await expect(chooseEvery()).rejects.toThrow(problem);
     expect(await cursorTarget()).toMatchObject({ managedSkillCount: 0 });
     expect(await cursorTarget()).not.toHaveProperty("skillChoice");
+
+    await engine.chooseTargetSkills("cursor", { kind: "picked" });
+    await expect(chooseEvery()).rejects.toThrow(problem);
+    expect(await cursorTarget()).toMatchObject({
+      managedSkillCount: 0,
+      skillChoice: { kind: "picked" },
+    });
     await expect(readdir(sandbox.skillsFolderOf("cursor"))).rejects.toThrow(
       "ENOENT"
     );
@@ -167,6 +179,7 @@ describe("choosing which Skills a Target gets", () => {
     { kind: "all" },
     { kind: "repositories" },
     { kind: "repositories", repositories: [7] },
+    { kind: "repositories", repositories: [] },
     "every",
     null,
   ])("treats an unreadable saved choice as no choice: %j", async (skills) => {

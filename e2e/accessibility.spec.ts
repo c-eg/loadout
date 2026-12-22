@@ -727,7 +727,9 @@ for (const theme of ["light", "dark"] as const) {
       const own = page.getByRole("alertdialog", {
         name: "Cursor already has its own versions of 2 Skills",
       });
-      await own.getByRole("checkbox", { name: "Replace notes" }).check();
+      await own
+        .getByRole("checkbox", { name: "notes, replace in Cursor" })
+        .check();
       await expect(
         own.getByRole("button", { name: "Replace 1 folder" })
       ).toBeVisible();

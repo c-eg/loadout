@@ -1,6 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import type { PlacementObstacle, Target } from "../api";
+import type { PlacementConflict, PlacementObstacle, Target } from "../api";
 import { isSkillFolder } from "../skills/skill-folder";
 import { isToolOwnedFolder } from "./built-in-target-presets";
 
@@ -45,4 +45,18 @@ export async function findObstacle(
     };
   }
   return { kind: "unmanaged-skill" };
+}
+
+export async function findConflict(
+  target: Target,
+  skillName: string
+): Promise<PlacementConflict | undefined> {
+  const obstacle = await findObstacle(target, skillName);
+  return (
+    obstacle && {
+      ...obstacle,
+      skillName,
+      target: { id: target.id, name: target.name },
+    }
+  );
 }

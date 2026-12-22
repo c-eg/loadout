@@ -147,7 +147,7 @@ const expanded = computed(
             v-if="
               target.enabled &&
               (target.managedSkillCount ||
-                target.inactiveSkillCount ||
+                target.outstandingSkillCount ||
                 target.skillChoice)
             "
             type="button"

@@ -3,21 +3,15 @@ import type {
   TurnedOnSkills,
 } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
+import type { Toast } from "../toasts";
 
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
-// Skills whose own version in the AI tool the user can choose to replace.
-export function replaceableSkills({ leftAlone }: TurnedOnSkills): string[] {
-  return leftAlone
-    .filter(({ kind }) => kind === "unmanaged-skill")
-    .map(({ skillName }) => skillName);
-}
-
 // Undefined when nothing was turned on and nothing needs explaining.
-export function describeTurnedOnSkills(
+function describeTurnedOnSkills(
   { turnedOn, leftAlone }: TurnedOnSkills,
   target: TargetReference
-): { kind: "success" | "warning"; message: string } | undefined {
+): Pick<Toast, "kind" | "message"> | undefined {
   const blocked = leftAlone.flatMap((conflict) =>
     conflict.kind === "blocked" ? [conflict] : []
   );
@@ -41,4 +35,17 @@ export function describeTurnedOnSkills(
     kind: blocked.length ? "warning" : "success",
     message: sentences.join(" "),
   };
+}
+
+// Returns the Unmanaged Skills the user can still choose to replace.
+export function reportTurnedOnSkills(
+  outcome: TurnedOnSkills,
+  target: TargetReference,
+  notify: (toast: Toast) => void
+): string[] {
+  const report = describeTurnedOnSkills(outcome, target);
+  if (report) notify({ id: `turned-on:${report.message}`, ...report });
+  return outcome.leftAlone
+    .filter(({ kind }) => kind === "unmanaged-skill")
+    .map(({ skillName }) => skillName);
 }

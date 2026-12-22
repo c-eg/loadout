@@ -17,7 +17,7 @@ import type {
   Target,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
-import { choiceCovers } from "../../../shared/skill-choice";
+import { choiceAllows, choiceCovers } from "../../../shared/skill-choice";
 import { useAnnouncement } from "../announcements";
 import FolderReview from "./FolderReview.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
@@ -157,12 +157,16 @@ const shownPreview = computed<SourcePreview | undefined>(() => {
   };
 });
 const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
-// The user's own answers in AI Tools, so explain why these start selected.
-const savedAnswers = computed(() => {
+// The user's own Skill Choices in AI Tools. Explain why these are selected.
+const skillChoiceNote = computed(() => {
   if (!("preview" in state.value)) return "";
   const { preview, enabledTargets } = state.value;
   const names = enabledTargets
-    .filter(({ skillChoice }) => choiceCovers(skillChoice, preview.repository))
+    .filter(
+      ({ id, skillChoice }) =>
+        selectedTargetIds.value.includes(id) &&
+        choiceCovers(skillChoice, preview.repository)
+    )
     .map(({ name }) => name);
   if (!names.length) return "";
   const [verb, one] = names.length === 1 ? ["gets", "it"] : ["get", "one"];
@@ -428,7 +432,7 @@ async function findSkill() {
   newlyInstalled.value = new Set();
   state.value = { step: "fetching" };
   announcePreview(fetching);
-  // The saved answers decide which of these Targets start ticked. Any changed
+  // Skill Choices decide which of these Targets start ticked. Any changed
   // while the Skill is being found are caught up with once the preview shows.
   targetRefresh.clearPending();
   restoringBatch = false;
@@ -450,9 +454,8 @@ async function findSkill() {
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
     selectedTargetIds.value = enabledTargets
-      .filter(
-        ({ skillChoice }) =>
-          !skillChoice || choiceCovers(skillChoice, preview.repository)
+      .filter(({ skillChoice }) =>
+        choiceAllows(skillChoice, preview.repository)
       )
       .map((target) => target.id);
     folderChoices.value = new Map(
@@ -510,9 +513,27 @@ function refreshSelection(targets: Target[], selected: BuiltInTargetId[]) {
   return { enabledTargets, remaining };
 }
 
-// Only drop disabled Targets. A new Target is offered unticked unless its saved
-// answer covers this repository, and a selection made while the read was in
-// flight still counts.
+// A Skill Choice made or changed in the meantime decides again, because it's
+// the user's latest answer.
+function followChangedChoices(
+  shown: { preview: SourcePreview; enabledTargets: Target[] },
+  enabledTargets: Target[],
+  selected: BuiltInTargetId[]
+) {
+  const { repository } = shown.preview;
+  return enabledTargets
+    .filter(({ id, skillChoice }) => {
+      const before = shown.enabledTargets.find((target) => target.id === id);
+      return skillChoice &&
+        JSON.stringify(skillChoice) !== JSON.stringify(before?.skillChoice)
+        ? choiceCovers(skillChoice, repository)
+        : selected.includes(id);
+    })
+    .map((target) => target.id);
+}
+
+// Otherwise only drop disabled Targets. A new Target is offered unticked, and a
+// selection made while the read was in flight still counts.
 const targetRefresh = useBackgroundRefresh(
   () =>
     state.value.step === "previewing" || state.value.step === "reviewing"
@@ -526,20 +547,13 @@ const targetRefresh = useBackgroundRefresh(
   },
   (shown, { targets, rescan }) => {
     retryTargetsOnReturn = false;
-    const { enabledTargets, remaining } = refreshSelection(
-      targets,
-      selectedTargetIds.value
-    );
-    const added = enabledTargets
-      .filter(
-        ({ id, skillChoice }) =>
-          !shown.enabledTargets.some((target) => target.id === id) &&
-          choiceCovers(skillChoice, shown.preview.repository)
-      )
-      .map((target) => target.id);
+    const selected = selectedTargetIds.value;
+    const { enabledTargets, remaining } = refreshSelection(targets, selected);
+    const next = followChangedChoices(shown, enabledTargets, remaining);
     const changed =
-      added.length > 0 || remaining.length !== selectedTargetIds.value.length;
-    if (changed) selectedTargetIds.value = [...remaining, ...added];
+      next.length !== selected.length ||
+      next.some((id) => !selected.includes(id));
+    if (changed) selectedTargetIds.value = next;
     if (rescan || changed) refreshFolders();
     state.value = { ...shown, enabledTargets };
     handOffPlanFocus();
@@ -789,7 +803,9 @@ async function proceed(event: MouseEvent) {
               <TargetIcon :id="target.id" /> {{ target.name }}
             </label>
           </div>
-          <p v-if="savedAnswers" class="target-note">{{ savedAnswers }}</p>
+          <p v-if="skillChoiceNote" class="target-note">
+            {{ skillChoiceNote }}
+          </p>
           <SharedFolderNotes
             :targets="state.enabledTargets"
             :note-id="noteId"

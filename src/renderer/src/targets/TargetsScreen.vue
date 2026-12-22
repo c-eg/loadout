@@ -30,7 +30,7 @@ import DisableTargetDialog from "./DisableTargetDialog.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
 import ReplaceSkillsDialog from "./ReplaceSkillsDialog.vue";
 import TargetGroup from "./TargetGroup.vue";
-import { describeTurnedOnSkills, replaceableSkills } from "./turned-on-skills";
+import { reportTurnedOnSkills } from "./turned-on-skills";
 
 type Feedback = { kind: "none" } | { kind: "error"; message: string };
 
@@ -139,6 +139,22 @@ const background = useBackgroundRefresh(
   }
 );
 
+// An installation can finish while the user decides which Skills to turn on.
+// Keep their answer and count the Skills it covers now.
+const question = useBackgroundRefresh(
+  () => {
+    if (state.value.view !== "loaded") return;
+    const { activity } = state.value;
+    return activity.kind === "choosing" &&
+      activity.choice.kind === "choose-skills"
+      ? activity.choice
+      : undefined;
+  },
+  () => bridge.listLibrarySkills(),
+  (choice, skills) =>
+    setActivity({ kind: "choosing", choice: { ...choice, skills } })
+);
+
 // Loading again at once, so another request can't start a second retry that
 // lands after the user has moved on.
 async function retryLoading() {
@@ -153,6 +169,7 @@ function refresh() {
     return;
   }
   background.request();
+  if (pendingChoice.value?.kind === "choose-skills") question.request();
 }
 
 // Shown again. Only Targets that couldn't be found need another read.
@@ -271,9 +288,7 @@ async function finishTurningOn(
   outcome: TurnedOnSkills
 ): Promise<Activity> {
   await reloadTargets();
-  const report = describeTurnedOnSkills(outcome, target);
-  if (report) notify({ id: `turned-on:${report.message}`, ...report });
-  const skillNames = replaceableSkills(outcome);
+  const skillNames = reportTurnedOnSkills(outcome, target, notify);
   if (!skillNames.length) return { kind: "idle", feedback: noFeedback };
   // The Library shows what was turned on while this question waits.
   emit("changed");
