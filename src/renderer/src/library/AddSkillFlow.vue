@@ -17,6 +17,7 @@ import type {
   Target,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
+import { choiceCovers } from "../../../shared/skill-choice";
 import { useAnnouncement } from "../announcements";
 import FolderReview from "./FolderReview.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
@@ -154,6 +155,18 @@ const shownPreview = computed<SourcePreview | undefined>(() => {
         : skill;
     }),
   };
+});
+const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+// The user's own answers in AI Tools, so explain why these start selected.
+const savedAnswers = computed(() => {
+  if (!("preview" in state.value)) return "";
+  const { preview, enabledTargets } = state.value;
+  const names = enabledTargets
+    .filter(({ skillChoice }) => choiceCovers(skillChoice, preview.repository))
+    .map(({ name }) => name);
+  if (!names.length) return "";
+  const [verb, one] = names.length === 1 ? ["gets", "it"] : ["get", "one"];
+  return `${conjunction.format(names)} ${verb} new Skills from ${preview.repository}. Deselect ${one} to leave it out this time.`;
 });
 const distinctSkillCount = computed(
   () => new Set(shownPreview.value?.skills.map((skill) => skill.name)).size
@@ -415,8 +428,8 @@ async function findSkill() {
   newlyInstalled.value = new Set();
   state.value = { step: "fetching" };
   announcePreview(fetching);
-  // These Targets start ticked. Any changed while the Skill is being found
-  // are caught up with once the preview shows.
+  // The saved answers decide which of these Targets start ticked. Any changed
+  // while the Skill is being found are caught up with once the preview shows.
   targetRefresh.clearPending();
   restoringBatch = false;
   retryTargetsOnReturn = false;
@@ -436,7 +449,12 @@ async function findSkill() {
     ]);
     const enabledTargets = targets.filter((target) => target.enabled);
     const skill = onlySkillIn(preview);
-    selectedTargetIds.value = enabledTargets.map((target) => target.id);
+    selectedTargetIds.value = enabledTargets
+      .filter(
+        ({ skillChoice }) =>
+          !skillChoice || choiceCovers(skillChoice, preview.repository)
+      )
+      .map((target) => target.id);
     folderChoices.value = new Map(
       skill && isNewToLibrary(skill) ? [[skill.name, skill.source.path]] : []
     );
@@ -492,8 +510,9 @@ function refreshSelection(targets: Target[], selected: BuiltInTargetId[]) {
   return { enabledTargets, remaining };
 }
 
-// Only drop disabled Targets. A new Target is offered unticked, and a
-// selection made while the read was in flight still counts.
+// Only drop disabled Targets. A new Target is offered unticked unless its saved
+// answer covers this repository, and a selection made while the read was in
+// flight still counts.
 const targetRefresh = useBackgroundRefresh(
   () =>
     state.value.step === "previewing" || state.value.step === "reviewing"
@@ -511,9 +530,17 @@ const targetRefresh = useBackgroundRefresh(
       targets,
       selectedTargetIds.value
     );
-    const dropped = remaining.length !== selectedTargetIds.value.length;
-    if (dropped) selectedTargetIds.value = remaining;
-    if (rescan || dropped) refreshFolders();
+    const added = enabledTargets
+      .filter(
+        ({ id, skillChoice }) =>
+          !shown.enabledTargets.some((target) => target.id === id) &&
+          choiceCovers(skillChoice, shown.preview.repository)
+      )
+      .map((target) => target.id);
+    const changed =
+      added.length > 0 || remaining.length !== selectedTargetIds.value.length;
+    if (changed) selectedTargetIds.value = [...remaining, ...added];
+    if (rescan || changed) refreshFolders();
     state.value = { ...shown, enabledTargets };
     handOffPlanFocus();
   }
@@ -762,6 +789,7 @@ async function proceed(event: MouseEvent) {
               <TargetIcon :id="target.id" /> {{ target.name }}
             </label>
           </div>
+          <p v-if="savedAnswers" class="target-note">{{ savedAnswers }}</p>
           <SharedFolderNotes
             :targets="state.enabledTargets"
             :note-id="noteId"

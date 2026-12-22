@@ -208,7 +208,7 @@ describe("switching screens", () => {
       // Wait for both Targets refreshes so the initial zero can't satisfy
       // the final check while the disable confirmation would still open.
       await cursor.findByText(
-        state === "on" ? "1 Managed Skill" : "0 Managed Skills"
+        state === "on" ? "1 Managed Skill" : "0 of 1 Managed Skill"
       );
     }
     await show("AI Tools");

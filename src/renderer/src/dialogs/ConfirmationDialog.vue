@@ -6,6 +6,8 @@ type ConfirmationDialogProps = {
   title: string;
   confirmLabel: string;
   confirmStyle?: "primary" | "danger";
+  // The user still has to make a choice in the dialog.
+  confirmDisabled?: boolean;
   cancelLabel?: string;
 } & (
   | {
@@ -23,6 +25,7 @@ const {
   title,
   confirmLabel,
   confirmStyle = "danger",
+  confirmDisabled = false,
   cancelLabel = "Cancel",
   alternativeLabel,
   defaultChoice = "cancel",
@@ -82,6 +85,7 @@ useModalDialog(dialog);
       <button
         type="button"
         :class="`${confirmStyle}-button`"
+        :disabled="confirmDisabled"
         @click="emit('confirm')"
       >
         {{ confirmLabel }}

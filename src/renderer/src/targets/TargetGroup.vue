@@ -5,7 +5,7 @@ import { countLabel } from "../count-label";
 import { useSharedFolderNoteId } from "./shared-folder-note";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
-import { formatManagedSkillCount } from "./format-managed-skill-count";
+import { formatActiveSkillCount } from "./format-managed-skill-count";
 import TargetActionsMenu from "./TargetActionsMenu.vue";
 import TargetPath from "./TargetPath.vue";
 
@@ -22,6 +22,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   openFolder: [target: Target];
   toggle: [target: Target, enabled: boolean];
+  chooseSkills: [target: Target];
   removeManagedSkills: [target: Target];
 }>();
 
@@ -31,6 +32,21 @@ function onSwitchChange(target: Target, event: Event) {
   targetSwitch.checked = target.enabled;
   if (props.busy) return;
   emit("toggle", target, requestedEnabled);
+}
+
+const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
+
+function describeSkillChoice({ skillChoice }: Target) {
+  if (!skillChoice) return;
+  if (skillChoice.kind === "picked")
+    return "New Skills stay off until you turn them on.";
+  if (skillChoice.kind === "every") return "New Skills turn on here too.";
+  const { repositories } = skillChoice;
+  const sources =
+    repositories.length > 3
+      ? `${repositories.length} repositories`
+      : conjunction.format(repositories);
+  return `New Skills from ${sources} turn on here too.`;
 }
 
 const headingId = useId();
@@ -103,6 +119,9 @@ const expanded = computed(
             <strong>Shared folder</strong>
             {{ target.sharedSkillsNote }}
           </p>
+          <p v-if="target.enabled && target.skillChoice" class="target-note">
+            {{ describeSkillChoice(target) }}
+          </p>
           <p v-if="target.pause" class="target-pause-note">
             <template
               v-for="(part, index) in target.pause.explanationParts"
@@ -122,8 +141,23 @@ const expanded = computed(
         </span>
         <div v-else class="target-actions">
           <span class="target-skill-count">
-            {{ formatManagedSkillCount(target.managedSkillCount) }}
+            {{ formatActiveSkillCount(target) }}
           </span>
+          <button
+            v-if="
+              target.enabled &&
+              (target.managedSkillCount ||
+                target.inactiveSkillCount ||
+                target.skillChoice)
+            "
+            type="button"
+            class="secondary-button"
+            :aria-label="`Choose Skills for ${target.name}`"
+            :aria-disabled="busy || undefined"
+            @click="!busy && emit('chooseSkills', target)"
+          >
+            Choose Skills
+          </button>
           <div class="target-controls">
             <input
               class="target-switch"

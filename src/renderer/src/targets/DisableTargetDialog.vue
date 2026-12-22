@@ -15,7 +15,7 @@ const groupId = useId();
 
 <template>
   <ConfirmationDialog
-    class="disable-target-dialog"
+    class="choice-dialog"
     :title="`Stop managing Skills for ${target.name}?`"
     :confirm-label="
       choice === 'keep'
@@ -32,7 +32,7 @@ const groupId = useId();
       {{ target.name }}. Your Library stays intact.
     </p>
     <template #choices>
-      <div role="radiogroup" :aria-labelledby="groupId" class="disable-choices">
+      <div role="radiogroup" :aria-labelledby="groupId" class="dialog-choices">
         <span :id="groupId">What happens to the files?</span>
         <label>
           <input

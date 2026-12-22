@@ -361,6 +361,68 @@ describe("Add Skill", () => {
     ).not.toBeChecked();
   });
 
+  it("starts with the AI tools whose saved answer covers the repository and says why", async () => {
+    await sandbox.enableTargets("claude-code", "cursor", "codex");
+    const engine = sandbox.launchEngine();
+    await engine.chooseTargetSkills("claude-code", { kind: "every" });
+    await engine.chooseTargetSkills("cursor", { kind: "picked" });
+    await engine.chooseTargetSkills("codex", {
+      kind: "repositories",
+      repositories: ["acme/pdf-tools"],
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    const user = userEvent.setup();
+    renderLoadout(engine);
+
+    await findSkill(user, "acme/pdf-tools");
+    expect(
+      await screen.findByText(
+        "Claude Code and OpenAI Codex get new Skills from acme/pdf-tools. Deselect one to leave it out this time."
+      )
+    ).toBeVisible();
+    expect(checkbox("Claude Code")).toBeChecked();
+    expect(checkbox("OpenAI Codex")).toBeChecked();
+    expect(checkbox("Cursor")).not.toBeChecked();
+    await user.click(checkbox("Claude Code"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await findSkill(user, "acme/slides");
+    expect(
+      await screen.findByText(
+        "Claude Code gets new Skills from acme/slides. Deselect it to leave it out this time."
+      )
+    ).toBeVisible();
+    expect(checkbox("Claude Code")).toBeChecked();
+    expect(checkbox("OpenAI Codex")).not.toBeChecked();
+    expect(checkbox("Cursor")).not.toBeChecked();
+  });
+
+  it("selects an AI tool set up while adding only if its answer covers the repository", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installAiTool("cursor");
+    await sandbox.installAiTool("codex");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+    await user.click(
+      await screen.findByRole("checkbox", { name: "Claude Code" })
+    );
+
+    const elsewhere = sandbox.launchEngine();
+    await elsewhere.setTargetEnabled("cursor", true);
+    await elsewhere.setTargetEnabled("codex", true);
+    await elsewhere.chooseTargetSkills("codex", { kind: "every" });
+    await fireEvent.focus(window);
+
+    expect(
+      await screen.findByRole("checkbox", { name: "OpenAI Codex" })
+    ).toBeChecked();
+    expect(checkbox("Cursor")).not.toBeChecked();
+    expect(checkbox("Claude Code")).not.toBeChecked();
+  });
+
   it("explains shared folder visibility even when the other AI tool is unselected", async () => {
     await sandbox.enableTargets("codex", "cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });

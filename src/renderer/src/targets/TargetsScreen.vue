@@ -8,9 +8,12 @@ import {
   watch,
 } from "vue";
 import type {
+  LibrarySkill,
   SetTargetEnabledOptions,
+  SkillChoice,
   Target,
   TargetCleanup,
+  TurnedOnSkills,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useAnnouncement } from "../announcements";
@@ -22,15 +25,20 @@ import { handOffLostFocus } from "../focus-handoff";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { useToasts } from "../toasts";
+import ChooseSkillsDialog from "./ChooseSkillsDialog.vue";
 import DisableTargetDialog from "./DisableTargetDialog.vue";
 import { formatManagedSkillCount } from "./format-managed-skill-count";
+import ReplaceSkillsDialog from "./ReplaceSkillsDialog.vue";
 import TargetGroup from "./TargetGroup.vue";
+import { describeTurnedOnSkills, replaceableSkills } from "./turned-on-skills";
 
 type Feedback = { kind: "none" } | { kind: "error"; message: string };
 
 type PendingChoice =
   | { kind: "disable"; target: Target }
-  | { kind: "remove-managed-skills"; target: Target };
+  | { kind: "remove-managed-skills"; target: Target }
+  | { kind: "choose-skills"; target: Target; skills: LibrarySkill[] }
+  | { kind: "replace-skills"; target: Target; skillNames: string[] };
 
 type Activity =
   | { kind: "idle"; feedback: Feedback }
@@ -244,6 +252,64 @@ function setTargetEnabled(
   );
 }
 
+function askWhichSkills(target: Target) {
+  void runChange(
+    async () => ({
+      kind: "choosing",
+      choice: {
+        kind: "choose-skills",
+        target,
+        skills: await bridge.listLibrarySkills(),
+      },
+    }),
+    (message) => `Loadout couldn't open your Library: ${message}`
+  );
+}
+
+async function finishTurningOn(
+  target: Target,
+  outcome: TurnedOnSkills
+): Promise<Activity> {
+  await reloadTargets();
+  const report = describeTurnedOnSkills(outcome, target);
+  if (report) notify({ id: `turned-on:${report.message}`, ...report });
+  const skillNames = replaceableSkills(outcome);
+  if (!skillNames.length) return { kind: "idle", feedback: noFeedback };
+  // The Library shows what was turned on while this question waits.
+  emit("changed");
+  return {
+    kind: "choosing",
+    choice: { kind: "replace-skills", target, skillNames },
+  };
+}
+
+function chooseSkills(target: Target, choice: SkillChoice) {
+  void runChange(
+    async () => {
+      const outcome = await bridge.chooseTargetSkills(target.id, choice);
+      if (!outcome.turnedOn.length && !outcome.leftAlone.length)
+        announceTarget(`Saved your choice for ${target.name}.`);
+      return finishTurningOn(target, outcome);
+    },
+    (message) => `Loadout couldn't turn on Skills in ${target.name}: ${message}`
+  );
+}
+
+function replaceSkills(target: Target, skillNames: string[]) {
+  void runChange(
+    async () =>
+      finishTurningOn(
+        target,
+        await bridge.turnOnSkills({
+          targetId: target.id,
+          skillNames,
+          overwriteUnmanagedSkills: true,
+        })
+      ),
+    (message) => `Loadout couldn't turn on Skills in ${target.name}: ${message}`
+  );
+}
+
 async function openFolder(target: Target) {
   const id = `open-folder:${target.id}`;
   try {
@@ -347,6 +413,7 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
         :busy="working"
         @open-folder="openFolder"
         @toggle="onToggle"
+        @choose-skills="askWhichSkills"
         @remove-managed-skills="
           (target) => askToChoose({ kind: 'remove-managed-skills', target })
         "
@@ -366,6 +433,20 @@ function removeManagedSkills(target: Target, disableTarget: boolean) {
       @keep="setTargetEnabled(pendingChoice.target, false)"
       @delete-unchanged="removeManagedSkills(pendingChoice.target, true)"
       @cancel="settle(noFeedback)"
+    />
+    <ChooseSkillsDialog
+      v-else-if="pendingChoice?.kind === 'choose-skills'"
+      :target="pendingChoice.target"
+      :skills="pendingChoice.skills"
+      @choose="chooseSkills(pendingChoice.target, $event)"
+      @cancel="settle(noFeedback)"
+    />
+    <ReplaceSkillsDialog
+      v-else-if="pendingChoice?.kind === 'replace-skills'"
+      :target-name="pendingChoice.target.name"
+      :skill-names="pendingChoice.skillNames"
+      @replace="replaceSkills(pendingChoice.target, $event)"
+      @keep="settle(noFeedback)"
     />
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'remove-managed-skills'"
