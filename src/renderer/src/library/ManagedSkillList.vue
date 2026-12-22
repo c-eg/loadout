@@ -15,7 +15,11 @@ import type { PendingSkill, InstallJob } from "./skill-installs";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import { repositorySections } from "./skill-sections";
 
-defineEmits<{ review: [job: InstallJob]; dismiss: [job: InstallJob] }>();
+const emit = defineEmits<{
+  review: [job: InstallJob];
+  dismiss: [job: InstallJob];
+  turnOn: [target: Target, skillNames: string[]];
+}>();
 const props = defineProps<{
   skills: LibrarySkill[];
   pending: PendingSkill[];
@@ -27,6 +31,9 @@ const props = defineProps<{
 const search = useTemplateRef("search");
 const query = ref("");
 const targetId = ref<Target["id"] | "">("");
+const chosenTarget = computed(() =>
+  props.enabledTargets.find((target) => target.id === targetId.value)
+);
 watch(
   () => props.enabledTargets,
   (targets) => {
@@ -36,6 +43,10 @@ watch(
 );
 
 const status = ref<keyof typeof groups.value>("All");
+// Only one AI tool at a time can have Skills that aren't active in it.
+watch(targetId, (id) => {
+  if (!id && status.value === "Not active") status.value = "All";
+});
 function matchesSearch(
   skill: Pick<LibrarySkill, "name" | "description" | "source">
 ) {
@@ -66,21 +77,22 @@ const firstIncoming = computed(() => {
   }
   return first;
 });
+function isActive(skill: LibrarySkill) {
+  return (
+    !targetId.value ||
+    skill.activeTargets.some((target) => target.id === targetId.value)
+  );
+}
 const groups = computed(() => {
-  const matches = props.skills.filter((skill) => {
-    if (
-      targetId.value &&
-      !skill.activeTargets.some((target) => target.id === targetId.value)
-    )
-      return false;
-    return matchesSearch(skill);
-  });
+  const found = props.skills.filter(matchesSearch);
+  const matches = found.filter(isActive);
   return {
     All: matches,
     "Updates available": matches.filter(hasAvailableUpdate),
     "Needs attention": matches.filter((skill) =>
       hasDrift(skill, targetId.value)
     ),
+    "Not active": found.filter((skill) => !isActive(skill)),
   };
 });
 const filteredSkills = computed(() => groups.value[status.value]);
@@ -117,6 +129,19 @@ const sections = computed(() =>
     targetId.value
   )
 );
+// The AI tool whose inactive Skills are listed, ready to turn on together.
+const turnOnIn = computed(() =>
+  status.value === "Not active" ? chosenTarget.value : undefined
+);
+function turnOnLabel(count: number) {
+  return count === 1 ? "Turn on 1" : `Turn on all ${count}`;
+}
+function turnOnShown(target: Target, section: (typeof sections.value)[number]) {
+  const names = section.skills.map((row) =>
+    "job" in row ? row.skill.name : row.name
+  );
+  emit("turnOn", target, names);
+}
 const closed = reactive(new Set<string>());
 // A newly discovered Skill can reveal its repository unless the user
 // closed it after the refresh started.
@@ -262,6 +287,7 @@ defineExpose({
       <div class="library-filter-row">
         <button
           v-for="(skills, label) in groups"
+          v-show="label !== 'Not active' || chosenTarget"
           :key="label"
           type="button"
           class="status-filter"
@@ -322,6 +348,16 @@ defineExpose({
           </span>
         </button>
       </h2>
+      <button
+        v-if="turnOnIn"
+        type="button"
+        class="secondary-button group-action"
+        :aria-label="`${turnOnLabel(section.skills.length)} from ${section.label} in ${turnOnIn.name}`"
+        :aria-disabled="busy || undefined"
+        @click="!busy && turnOnShown(turnOnIn, section)"
+      >
+        {{ turnOnLabel(section.skills.length) }}
+      </button>
       <ul
         v-if="!closed.has(section.key)"
         class="skill-list"
@@ -336,8 +372,8 @@ defineExpose({
             :row="skill"
             :first="firstIncoming.get(skill.job) === skill"
             :busy="busy"
-            @review="$emit('review', $event)"
-            @dismiss="$emit('dismiss', $event)"
+            @review="emit('review', $event)"
+            @dismiss="emit('dismiss', $event)"
           />
           <slot v-else v-bind="rowProps(skill, expanded)" />
         </template>
@@ -360,6 +396,9 @@ defineExpose({
         <h2>No managed Skills match “{{ query.trim() }}”</h2>
         <p>Search by name, description or GitHub repository.</p>
       </template>
+      <h2 v-else-if="turnOnIn">
+        Every managed Skill is active in {{ turnOnIn.name }}
+      </h2>
       <h2 v-else>No managed Skills match your filters</h2>
       <button
         ref="clearButton"

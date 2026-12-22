@@ -34,7 +34,7 @@ const all = computed({
     "
     :confirm-disabled="!replacing.length"
     :cancel-label="single ? 'Keep it' : 'Keep them all'"
-    @confirm="emit('replace', replacing)"
+    @confirm="emit('replace', [...replacing])"
     @cancel="emit('keep')"
   >
     <p v-if="single">

@@ -76,7 +76,7 @@ const turningOn = computed(
     ).length
 );
 const hint = computed(() => {
-  if (choice.value) return "";
+  if (choice.value) return "You can change this later.";
   return kind.value
     ? "Choose at least one repository."
     : "Choose one to continue.";
@@ -95,10 +95,7 @@ const hint = computed(() => {
     @confirm="choice && emit('choose', choice)"
     @cancel="emit('cancel')"
   >
-    <p>
-      Loadout copies them from your Library. This never turns a Skill off, and
-      you can change it later.
-    </p>
+    <p>Loadout copies them from your Library and never turns a Skill off.</p>
     <template #choices>
       <div
         role="radiogroup"
@@ -117,7 +114,7 @@ const hint = computed(() => {
           />
           <span :id="`${groupId}-every`">Every Skill</span>
           <span :id="`${groupId}-every-description`">
-            Everything in your Library now, and new Skills as you add them.
+            Everything in your Library, and new Skills you add.
           </span>
         </label>
         <label>

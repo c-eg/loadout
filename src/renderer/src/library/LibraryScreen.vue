@@ -36,6 +36,11 @@ import {
   type InstallBatch,
   type InstallJob,
 } from "./skill-installs";
+import ReplaceSkillsDialog from "../targets/ReplaceSkillsDialog.vue";
+import {
+  describeTurnedOnSkills,
+  replaceableSkills,
+} from "../targets/turned-on-skills";
 import AddSkillFlow from "./AddSkillFlow.vue";
 import ManagedSkillList from "./ManagedSkillList.vue";
 import ManagedSkillRow from "./ManagedSkillRow.vue";
@@ -62,6 +67,7 @@ type PendingChoice =
       requests: SkillUpdateRequest[];
     }
   | { kind: "unmanaged-collision"; skill: LibrarySkill; target: Target }
+  | { kind: "replace-skills"; target: Target; skillNames: string[] }
   | { kind: "turn-off-modified-copy"; skill: LibrarySkill; target: Target }
   | { kind: "discard-modified-copy"; skill: LibrarySkill; target: Target }
   | { kind: "remove-from-library"; skill: LibrarySkill; explanation: string }
@@ -236,7 +242,7 @@ const pendingChoice = computed(() =>
 // Remember the next row or group before Vue detaches the current one.
 function fallbackFor(focused: Element) {
   const row = focused.closest<HTMLElement>(".skill-row");
-  const group = row?.closest(".repository-group");
+  const group = focused.closest(".repository-group");
   const next = row?.nextElementSibling ?? group?.nextElementSibling;
   const section = row?.closest(".unmanaged-skills");
   return () => {
@@ -254,7 +260,7 @@ function fallbackFor(focused: Element) {
       return;
     }
     if (
-      focused.matches('[role="switch"]') &&
+      focused.matches('[role="switch"], .group-action') &&
       managedList.value?.focusClearFilters()
     )
       return;
@@ -679,6 +685,36 @@ function changeSkillTarget(
       return idle;
     },
     describeChangeFailure(skill, target)
+  );
+}
+
+function turnOnSkills(
+  target: Target,
+  skillNames: string[],
+  overwriteUnmanagedSkills = false
+) {
+  void runChange(
+    async () => {
+      const outcome = await bridge.turnOnSkills({
+        targetId: target.id,
+        skillNames,
+        overwriteUnmanagedSkills,
+      });
+      const report = describeTurnedOnSkills(outcome, target);
+      if (report) notify({ id: `library:${report.message}`, ...report });
+      const replaceable = replaceableSkills(outcome);
+      if (!replaceable.length) return idle;
+      // Show what was turned on while this question waits.
+      const overview = await readOverview();
+      if (state.value.view === "loaded")
+        state.value = { ...state.value, overview };
+      emit("changed");
+      return {
+        kind: "choosing",
+        choice: { kind: "replace-skills", target, skillNames: replaceable },
+      };
+    },
+    (message) => `Loadout couldn't turn on Skills in ${target.name}: ${message}`
   );
 }
 
@@ -1193,6 +1229,7 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
         :busy="working"
         @review="reviewInstall"
         @dismiss="remove"
+        @turn-on="turnOnSkills"
         :affected-skills="inspection"
         :enabled-targets="state.overview.enabledTargets"
         v-slot="{ skill, enabledTargets, expanded, setExpanded }"
@@ -1245,6 +1282,13 @@ onUnmounted(() => window.removeEventListener("focus", refresh));
           overwriteUnmanagedSkill: true,
         })
       "
+    />
+    <ReplaceSkillsDialog
+      v-else-if="pendingChoice?.kind === 'replace-skills'"
+      :target-name="pendingChoice.target.name"
+      :skill-names="pendingChoice.skillNames"
+      @replace="turnOnSkills(pendingChoice.target, $event, true)"
+      @keep="settle(noFeedback)"
     />
     <ConfirmationDialog
       v-else-if="pendingChoice?.kind === 'update-modified-copy'"

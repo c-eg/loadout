@@ -2139,6 +2139,16 @@ h2 {
   margin-top: 4px;
 }
 
+.repository-group:has(> .group-action) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+}
+
+.repository-group:has(> .group-action) > .skill-list {
+  grid-column: 1 / -1;
+}
+
 .skill-list {
   margin: 0;
   padding: 0;
@@ -3698,7 +3708,7 @@ button.install-step > span {
   font-weight: 600;
 }
 
-.dialog-choices label {
+.dialog-choices > label {
   display: grid;
   grid-template-columns: 16px 1fr;
   gap: 2px 12px;
@@ -3709,28 +3719,75 @@ button.install-step > span {
   cursor: pointer;
 }
 
-.dialog-choices input {
+.dialog-choices > label > input {
   width: 16px;
   height: 16px;
   margin: 4px 0 0;
   cursor: inherit;
 }
 
-.dialog-choices label span:last-child {
+.dialog-choices > label span:last-child {
   grid-column: 2;
   font-size: 0.9rem;
   font-weight: 400;
   color: var(--text-muted);
 }
 
-.dialog-choices label:has(:checked) {
+.dialog-choices > label:has(:checked) {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
 
-.dialog-choices label:focus-within {
+.dialog-choices > label:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.dialog-checklist {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  font-weight: 400;
+}
+
+/* Lines the repositories up under the answer they belong to. */
+.dialog-choices > .dialog-checklist {
+  margin-left: 28px;
+}
+
+.dialog-checklist label {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.dialog-checklist label + label {
+  border-top: 1px solid var(--border);
+}
+
+.dialog-checklist input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  scroll-margin-block: 8px;
+  cursor: inherit;
+}
+
+.dialog-checklist small {
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.dialog-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
 }
 
 .choice-dialog .dialog-actions button {
@@ -3745,12 +3802,12 @@ button.install-step > span {
     scroll-padding-block: 8px;
   }
 
-  .dialog-choices label {
+  .dialog-choices > label {
     padding: 8px;
     column-gap: 8px;
   }
 
-  .dialog-choices label span:last-child {
+  .dialog-choices > label span:last-child {
     grid-column: 1 / -1;
   }
 
@@ -3769,13 +3826,13 @@ button.install-step > span {
     scroll-padding-block: 4px;
   }
 
-  .dialog-choices label {
+  .dialog-choices > label {
     grid-template-columns: 1fr;
     padding: 6px;
     line-height: 1.25;
   }
 
-  .dialog-choices input {
+  .dialog-choices > label > input {
     /* Scroll the three-line option name into view with the radio. */
     scroll-margin-block-end: 3.75rem;
   }
@@ -3788,12 +3845,12 @@ button.install-step > span {
 }
 
 @media (forced-colors: active) {
-  .dialog-choices label:has(:checked) {
+  .dialog-choices > label:has(:checked) {
     border-color: Highlight;
   }
 
   .target-option input:focus-visible,
-  .dialog-choices label:focus-within {
+  .dialog-choices > label:focus-within {
     outline-color: CanvasText;
   }
 

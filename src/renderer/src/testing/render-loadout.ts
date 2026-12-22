@@ -2,8 +2,10 @@ import { render } from "@testing-library/vue";
 import { ref } from "vue";
 import type { CoreEngine } from "../../../core/api";
 import {
+  loadoutBridgeChannels,
   previewSourceForRenderer,
   type LoadoutBridge,
+  type LoadoutOperations,
   type CheckEvent,
   type NavigationDestination,
 } from "../../../shared/loadout-bridge";
@@ -11,6 +13,25 @@ import App from "../App.vue";
 import { modalCountKey } from "../dialogs/modal-state";
 import { loadoutBridgeKey } from "../loadout-bridge";
 import { createToasts, toastsKey } from "../toasts";
+
+// Electron copies every argument on its way to the main process and refuses
+// what it can't copy, such as Vue's reactive arrays.
+function copyArguments(bridge: Partial<LoadoutOperations>) {
+  return Object.fromEntries(
+    Object.keys(loadoutBridgeChannels).flatMap((name) => {
+      const operation = bridge[name as keyof LoadoutOperations] as
+        ((...args: unknown[]) => unknown) | undefined;
+      if (!operation) return [];
+      const copied = async (...args: unknown[]) =>
+        operation(
+          ...args.map((arg) =>
+            typeof arg === "function" ? arg : structuredClone(arg)
+          )
+        );
+      return [[name, copied]];
+    })
+  );
+}
 
 export function renderLoadout(
   bridge: CoreEngine & Partial<LoadoutBridge>
@@ -43,7 +64,10 @@ export function renderLoadout(
           onCheckFinished,
           onNavigate,
           ...bridge,
-          previewSource: previewSourceForRenderer(bridge),
+          ...copyArguments({
+            ...bridge,
+            previewSource: previewSourceForRenderer(bridge),
+          }),
         },
       },
     },
