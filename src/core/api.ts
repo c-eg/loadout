@@ -21,12 +21,22 @@ export interface TargetPause {
   explanationParts: Array<string | { path: string }>;
 }
 
+// Which Skills the user wants in a Target, including ones added later.
+export type SkillChoice =
+  | { kind: "every" }
+  | { kind: "repositories"; repositories: string[] }
+  | { kind: "picked" };
+
 interface TargetDetails extends TargetReference {
   skillsFolder: string;
   detected: boolean;
   // Managed Skills Loadout records as placed in this Target, whatever their
   // copies look like now.
   managedSkillCount: number;
+  // The other Managed Skills in the Library.
+  inactiveSkillCount: number;
+  // Absent until the user makes one.
+  skillChoice?: SkillChoice;
   sharedSkillsNote?: string;
 }
 
@@ -229,6 +239,19 @@ export type PlacementConflict = PlacementObstacle & {
   target: TargetReference;
 };
 
+export interface TurnOnSkillsRequest {
+  targetId: BuiltInTargetId;
+  skillNames: string[];
+  overwriteUnmanagedSkills?: boolean;
+}
+
+// Loadout turns on what it can. The user decides about any Skill whose folder
+// is already taken in the Target.
+export interface TurnedOnSkills {
+  turnedOn: string[];
+  leftAlone: PlacementConflict[];
+}
+
 export interface UnmanagedSkill {
   name: string;
   folder: string;
@@ -303,6 +326,12 @@ export interface CoreEngine extends GitHubAccount {
   removeManagedSkillsFromTarget(
     request: TargetCleanupRequest
   ): Promise<TargetCleanup>;
+  // Turns on the Skills the choice covers. Never turns one off.
+  chooseTargetSkills(
+    targetId: BuiltInTargetId,
+    choice: SkillChoice
+  ): Promise<TurnedOnSkills>;
+  turnOnSkills(request: TurnOnSkillsRequest): Promise<TurnedOnSkills>;
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(
     requests: InstallSkillRequest[],

@@ -88,14 +88,19 @@ export async function describeTarget(
 ): Promise<Target> {
   const { preset, paths } = entry;
   const detected = await isDetected(entry);
+  const skills = manifest.listSkills();
+  const managedSkillCount = skills.filter((skill) =>
+    isPlacedIn(skill, preset.id)
+  ).length;
+  const skillChoice = settings.skillChoiceFor(preset.id);
   const base = {
     id: preset.id,
     name: preset.name,
     skillsFolder: paths.skillsFolder,
     detected,
-    managedSkillCount: manifest
-      .listSkills()
-      .filter((skill) => isPlacedIn(skill, preset.id)).length,
+    managedSkillCount,
+    inactiveSkillCount: skills.length - managedSkillCount,
+    ...(skillChoice && { skillChoice }),
     ...(preset.sharedSkillsNote && !paths.realSkillsFolder
       ? { sharedSkillsNote: preset.sharedSkillsNote }
       : {}),

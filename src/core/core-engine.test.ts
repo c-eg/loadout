@@ -137,6 +137,7 @@ describe("built-in Target auto-detection", () => {
       skillsFolder: join(sandbox.homeDir, ".claude", "skills"),
       detected: true,
       managedSkillCount: 0,
+      inactiveSkillCount: 0,
       enabled: false,
     });
   });

@@ -103,6 +103,8 @@ export const loadoutBridgeChannels = {
   openTargetSkillsFolder: "loadout:open-target-skills-folder",
   setTargetEnabled: "loadout:set-target-enabled",
   removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",
+  chooseTargetSkills: "loadout:choose-target-skills",
+  turnOnSkills: "loadout:turn-on-skills",
   previewSource: "loadout:preview-source",
   installSkills: "loadout:install-skills",
   getAppearance: "loadout:get-appearance",

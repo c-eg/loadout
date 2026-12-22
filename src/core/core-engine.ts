@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
+import { choiceCovers } from "../shared/skill-choice";
 import { gitHubSourceUrl } from "../shared/source-location";
 import type {
   ActiveTarget,
@@ -12,6 +13,7 @@ import type {
   SkillUpdateRequest,
   Target,
   TargetCopyReference,
+  TurnedOnSkills,
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "./api";
@@ -227,12 +229,11 @@ export function createCoreEngine({
     return requireSkill(await turns.readManifest(), skillName);
   }
 
-  async function placeLibraryCopy(
+  async function planLibraryCopy(
     skill: ManagedSkill,
     target: Target,
-    mode: SkillFolderPlacementMode,
-    library: LibraryWriter
-  ): Promise<void> {
+    mode: SkillFolderPlacementMode
+  ): Promise<{ copy: PlannedCopy; placed: ManagedSkill }> {
     const files = await readSkillFolder(join(turns.libraryFolder, skill.name));
     const placement = {
       targetId: target.id,
@@ -241,17 +242,60 @@ export function createCoreEngine({
     const others = skill.placements.filter(
       ({ targetId }) => targetId !== target.id
     );
-    await library.place(
-      [
-        {
-          parentFolder: target.skillsFolder,
+    return {
+      copy: {
+        parentFolder: target.skillsFolder,
+        skillName: skill.name,
+        files,
+        mode,
+      },
+      placed: { ...skill, placements: [...others, placement] },
+    };
+  }
+
+  async function placeLibraryCopy(
+    skill: ManagedSkill,
+    target: Target,
+    mode: SkillFolderPlacementMode,
+    library: LibraryWriter
+  ): Promise<void> {
+    const { copy, placed } = await planLibraryCopy(skill, target, mode);
+    await library.place([copy], [placed]);
+  }
+
+  // Places every copy together, so a failure turns none of them on.
+  async function turnOn(
+    skills: ManagedSkill[],
+    target: Target,
+    library: LibraryWriter,
+    overwriteUnmanagedSkills = false
+  ): Promise<TurnedOnSkills> {
+    const copies: PlannedCopy[] = [];
+    const placedSkills: ManagedSkill[] = [];
+    const leftAlone: PlacementConflict[] = [];
+    for (const skill of skills) {
+      if (isPlacedIn(skill, target.id)) continue;
+      const obstacle = await findObstacle(target, skill.name);
+      const replacing =
+        overwriteUnmanagedSkills && obstacle?.kind === "unmanaged-skill";
+      if (obstacle && !replacing) {
+        leftAlone.push({
+          ...obstacle,
           skillName: skill.name,
-          files,
-          mode,
-        },
-      ],
-      [{ ...skill, placements: [...others, placement] }]
-    );
+          target: { id: target.id, name: target.name },
+        });
+        continue;
+      }
+      const { copy, placed } = await planLibraryCopy(
+        skill,
+        target,
+        replacing ? "replace" : "create"
+      );
+      copies.push(copy);
+      placedSkills.push(placed);
+    }
+    await library.place(copies, placedSkills);
+    return { turnedOn: placedSkills.map(({ name }) => name), leftAlone };
   }
 
   async function describeLibrarySkills(
@@ -492,6 +536,37 @@ export function createCoreEngine({
           removedSkills,
           keptModifiedCopies,
         };
+      });
+    },
+
+    chooseTargetSkills(targetId, choice) {
+      return turns.changeLibrary(async (snapshot, library) => {
+        const target = await requireEnabledTarget(targetId, snapshot);
+        await library.catchUp(target);
+        const outcome = await turnOn(
+          snapshot.manifest
+            .listSkills()
+            .filter(({ source }) => choiceCovers(choice, source.repository)),
+          target,
+          library
+        );
+        await targetSettings.saveSkillChoice(target.id, choice);
+        return outcome;
+      });
+    },
+
+    turnOnSkills({ targetId, skillNames, overwriteUnmanagedSkills }) {
+      return turns.changeLibrary(async (snapshot, library) => {
+        const target = await requireEnabledTarget(targetId, snapshot);
+        await library.catchUp(target);
+        return turnOn(
+          [...new Set(skillNames)].map((name) =>
+            requireSkill(snapshot.manifest, name)
+          ),
+          target,
+          library,
+          overwriteUnmanagedSkills
+        );
       });
     },
 
