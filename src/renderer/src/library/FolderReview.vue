@@ -22,11 +22,15 @@ const groups = computed(() =>
     })
     .filter((group) => group.rows.length)
 );
-const current = ref(groups.value[0]?.target.id);
+// The page asks which Skills to replace, so start at a tool that has one.
+const firstGroup = computed(
+  () => groups.value.find((group) => group.skills.length) ?? groups.value[0]
+);
+const current = ref(firstGroup.value?.target.id);
 const active = computed(
   () =>
     groups.value.find((group) => group.target.id === current.value) ??
-    groups.value[0]
+    firstGroup.value
 );
 // Stay on the fallback tool even if a later refresh restores the old one.
 watch(
@@ -54,6 +58,16 @@ function captureFocusFallback() {
       : bulk.value;
 }
 defineExpose({ captureFocusFallback });
+
+function summary({ rows, skills, replaced }: (typeof groups.value)[number]) {
+  const skipped = rows.length - skills.length;
+  return [
+    ...(skills.length
+      ? [`${skills.length - replaced} kept`, `${replaced} replaced`]
+      : []),
+    ...(skipped ? [`${skipped} skipped`] : []),
+  ].join(" · ");
+}
 
 function choose(id: BuiltInTargetId) {
   current.value = id;
@@ -90,18 +104,16 @@ function toggle(rows: ExistingFolder[], clear: boolean) {
       aria-label="AI tools with existing folders"
     >
       <button
-        v-for="{ target, rows, replaced } in groups"
-        :key="target.id"
+        v-for="group in groups"
+        :key="group.target.id"
         type="button"
-        :aria-pressed="active.target.id === target.id"
-        @click="choose(target.id)"
+        :aria-pressed="active.target.id === group.target.id"
+        @click="choose(group.target.id)"
       >
-        <TargetIcon :id="target.id" />
+        <TargetIcon :id="group.target.id" />
         <span>
-          <strong>{{ target.name }}</strong>
-          <small
-            >{{ rows.length - replaced }} kept · {{ replaced }} replaced</small
-          >
+          <strong>{{ group.target.name }}</strong>
+          <small>{{ summary(group) }}</small>
         </span>
       </button>
     </div>

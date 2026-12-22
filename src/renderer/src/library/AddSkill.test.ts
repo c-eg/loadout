@@ -621,6 +621,9 @@ describe("Add Skill", () => {
 
     await reviewInstallation(user);
     expect(screen.getByText("2 existing folders in Cursor")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Cursor/ })).toHaveTextContent(
+      "1 kept · 0 replaced · 1 skipped"
+    );
     expect(
       screen.getByText(/folder named beta that isn't a Skill/)
     ).toBeVisible();
@@ -639,6 +642,40 @@ describe("Add Skill", () => {
       namedSkillFiles("alpha")
     );
     expect(await filesIn(folder)).toEqual(drafts);
+  });
+
+  it("starts review at an AI tool with a Skill to replace and still shows what it skips elsewhere", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      "notes.md": "my notes, not a Skill",
+    });
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = userEvent.setup();
+    renderLoadout(sandbox.launchEngine());
+    await findSkill(user, "acme/pdf-tools");
+
+    await reviewInstallation(user);
+    expect(
+      screen.getByText(
+        /^Cursor already has a Skill with the same name\. Check it/
+      )
+    ).toBeVisible();
+    expect(checkbox("pdf-tools, replace in Cursor")).toBeVisible();
+    const cursor = screen.getByRole("button", { name: /^Cursor/ });
+    expect(cursor).toHaveAttribute("aria-pressed", "true");
+    expect(cursor).toHaveTextContent("1 kept · 0 replaced");
+    expect(cursor).not.toHaveTextContent("skipped");
+
+    const claudeCode = screen.getByRole("button", { name: /^Claude Code/ });
+    expect(claudeCode).toHaveTextContent("1 skipped");
+    expect(claudeCode).not.toHaveTextContent("kept");
+    await user.click(claudeCode);
+    expect(
+      screen.getByText(/^Claude Code already has a folder named pdf-tools/)
+    ).toBeVisible();
   });
 
   it("asks again if an approved Skill has become an ordinary folder", async () => {
