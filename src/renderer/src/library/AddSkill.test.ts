@@ -59,6 +59,33 @@ function engineWithLateFolder(targetId: SandboxTargetId): CoreEngine {
   };
 }
 
+// Reopening a failed install reads the AI tools and their folders again. Going
+// to Review before that settles starts another read, and Loadout ignores presses
+// while it looks at folders.
+function watchReads(engine: CoreEngine) {
+  let reading = 0;
+  function watched<Args extends unknown[], Result>(
+    read: (...args: Args) => Promise<Result>
+  ) {
+    return async (...args: Args) => {
+      reading++;
+      try {
+        return await read(...args);
+      } finally {
+        reading--;
+      }
+    };
+  }
+  return {
+    engine: {
+      ...engine,
+      listTargets: watched(engine.listTargets),
+      findPlacementConflicts: watched(engine.findPlacementConflicts),
+    },
+    settled: () => waitFor(() => expect(reading).toBe(0)),
+  };
+}
+
 async function findActiveTargets(skillName: string): Promise<string[]> {
   return within(await expandManagedSkillRow(skillName))
     .queryAllByRole("switch", { checked: true })
@@ -2250,7 +2277,8 @@ describe("Add Skill from a multi-skill Source", () => {
     await sandbox.enableTargets("cursor");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = userEvent.setup();
-    renderLoadout(sandbox.launchEngine());
+    const { engine, settled } = watchReads(sandbox.launchEngine());
+    renderLoadout(engine);
     await findSkill(user, "acme/pdf-tools");
     await reviewInstallation(user);
     const pending = gate();
@@ -2270,6 +2298,7 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await filesIn(folder)).toEqual(local);
     sandbox.github.publish("acme/pdf-tools", { files: slidesFiles });
     await user.click(screen.getByRole("button", { name: "Review pdf-tools" }));
+    await settled();
     await reviewInstallation(user);
     expect(
       await screen.findByRole("checkbox", {
@@ -2286,9 +2315,9 @@ describe("Add Skill from a multi-skill Source", () => {
 
   it("requires fresh approval on retry after mixed choices", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    const { user, pdf, notes, own } = await selectBothWithCursorCollisions(
-      engineWithLateFolder("claude-code")
-    );
+    const { engine, settled } = watchReads(engineWithLateFolder("claude-code"));
+    const { user, pdf, notes, own } =
+      await selectBothWithCursorCollisions(engine);
     async function resolveBoth() {
       await reviewInstallation(user);
       const replace = checkbox("pdf-tools, replace in Cursor");
@@ -2302,6 +2331,7 @@ describe("Add Skill from a multi-skill Source", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("isn't a Skill");
     expect(await filesIn(pdf)).toEqual(own);
     await user.click(screen.getByRole("button", { name: "Review pdf-tools" }));
+    await settled();
     await user.click(screen.getByRole("checkbox", { name: "Claude Code" }));
     await resolveBoth();
     expect(await findActiveTargets("pdf-tools")).toEqual(["Cursor"]);
