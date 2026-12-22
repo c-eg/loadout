@@ -3048,6 +3048,79 @@ test("@smoke turns a Skill off and on in a Target, lists Unmanaged Skills, and r
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
 });
 
+test("@smoke gives a second Target one repository's Skills, replaces its own copy and catches up with a later Skill over IPC", async () => {
+  await sandbox.installClaudeCode();
+  await sandbox.installCursor();
+  const cursor = join(homeDir, ".cursor", "skills");
+  await seedUnmanagedNotes(cursor);
+  github.publish("acme/tools", { files: collectionFiles(["alpha", "notes"]) });
+  github.publish("acme/later", { files: namedSkillFiles("later") });
+  let app = await launchLoadout();
+  let window = await app.firstWindow();
+  await setTargetEnabled(window, "Claude Code", true);
+  await installSkills(window, "acme/tools", ["alpha", "notes"]);
+  await setTargetEnabled(window, "Cursor", true);
+
+  const choose = window.getByRole("button", {
+    name: "Choose Skills for Cursor",
+  });
+  await choose.press("Enter");
+  const question = window.getByRole("alertdialog", {
+    name: "Which Skills should Cursor get?",
+  });
+  const answers = question.getByRole("radio");
+  await expect(answers.first()).toBeFocused();
+  await expect(question.getByRole("radio", { checked: true })).toHaveCount(0);
+  await window.keyboard.press("Shift+Tab");
+  await expect(question.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await window.keyboard.press("Tab");
+  await expect(answers.first()).toBeFocused();
+  await question
+    .getByRole("radio", { name: "Everything from some repositories" })
+    .check();
+  await question.getByRole("checkbox", { name: /^acme\/tools/ }).check();
+  await question.getByRole("button", { name: "Turn on 2 Skills" }).click();
+
+  const own = window.getByRole("alertdialog", {
+    name: "Cursor already has its own notes",
+  });
+  await own.getByRole("checkbox", { name: "Replace notes" }).check();
+  await own.getByRole("button", { name: "Replace 1 folder" }).click();
+  await expect(
+    window
+      .getByRole("region", { name: "Notifications" })
+      .getByText("Turned on notes in Cursor.")
+  ).toBeVisible();
+  await expect(window.getByRole("listitem", { name: "Cursor" })).toContainText(
+    "New Skills from acme/tools turn on here too."
+  );
+  await expect(choose).toBeFocused();
+  expect(await filesIn(cursor)).toEqual(collectionFiles(["alpha", "notes"]));
+
+  await dismissNotifications(window);
+  await installSkill(window, "acme/later", "later");
+  await app.close();
+  app = await launchLoadout();
+  window = await app.firstWindow();
+  await window
+    .getByRole("combobox", { name: "Filter by AI tool" })
+    .selectOption({ label: "Cursor" });
+  await window.getByRole("button", { name: "Not active 1" }).click();
+  await window
+    .getByRole("button", { name: "Turn on 1 from acme/later in Cursor" })
+    .click();
+  await expect(
+    window.getByRole("heading", {
+      name: "Every managed Skill is active in Cursor",
+    })
+  ).toBeVisible();
+  expect((await readdir(cursor)).toSorted()).toEqual([
+    "alpha",
+    "later",
+    "notes",
+  ]);
+});
+
 async function openNarrowTargetsWithManagedSkill() {
   const app = await launchNarrowWindowWithSkillSource();
   const page = await app.firstWindow();

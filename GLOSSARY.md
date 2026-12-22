@@ -90,6 +90,10 @@ _Avoid_: Custom folder, user target, local target
 A local folder that holds **Skills**, one per subfolder. No two **Targets** may have the same or overlapping **Skills Folders**.
 _Avoid_: Skills directory, skills dir, path
 
+**Skill Choice**:
+The user's saved answer to which **Skills** a **Target** should get: every **Skill**, everything from chosen repositories, or only the ones they pick. Saving it turns on the matching **Managed Skills**. Later it decides whether **Add Skill** starts with that **Target** selected. It never turns a **Skill** off.
+_Avoid_: Sync rule, subscription, auto-install
+
 **Synced**:
 A **Managed Skill**'s copy in an enabled **Target** whose files still match what Loadout placed there. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
 _Avoid_: Clean, up to date

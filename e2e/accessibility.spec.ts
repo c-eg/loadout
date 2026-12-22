@@ -664,6 +664,107 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 
+  test(`axe (${theme}): choosing which Skills an AI tool gets`, async () => {
+    const sandbox = await createElectronSandbox();
+    const github = await startFakeGitHub();
+    try {
+      await sandbox.installClaudeCode();
+      await sandbox.installCursor();
+      const { engine } = await seedClaudeSkill({
+        dataDir: join(sandbox.root, "Loadout Development"),
+        homeDir: sandbox.homeDir,
+        env: sandbox.env,
+        github,
+        repository: "acme/pdf-tools",
+        files: pdfToolsFiles,
+      });
+      for (const name of ["notes", "charts"]) {
+        github.publish(`acme/${name}`, { files: namedSkillFiles(name) });
+        const { skills } = await engine.previewSource(`acme/${name}`);
+        await engine.installSkills([
+          { source: skills[0]!.source, targetIds: ["claude-code"] },
+        ]);
+      }
+      await engine.setTargetEnabled("cursor", true);
+      const cursor = join(sandbox.homeDir, ".cursor", "skills");
+      for (const name of ["notes", "charts"]) {
+        await mkdir(join(cursor, name), { recursive: true });
+        await writeFile(join(cursor, name, "SKILL.md"), "my own Skill");
+      }
+      await engine.setAppearance(theme);
+      const app = await sandbox.launch({
+        env: environmentWithFakeGitHub(sandbox, github),
+      });
+      const page = await app.firstWindow();
+      await expectTheme(page, theme);
+      await openTargets(page);
+      await expect(
+        page.getByRole("listitem", { name: "Cursor" })
+      ).toContainText("0 of 3 Managed Skills");
+      await scan(page, "AI tool without most of the Library");
+
+      await page
+        .getByRole("button", { name: "Choose Skills for Cursor" })
+        .press("Enter");
+      const question = page.getByRole("alertdialog", {
+        name: "Which Skills should Cursor get?",
+      });
+      await expect(question.and(page.locator("dialog:modal"))).toBeVisible();
+      await expect(
+        question.getByRole("button", { name: "Save" })
+      ).toBeDisabled();
+      await scan(page, "Which Skills, before an answer");
+      await question
+        .getByRole("radio", { name: "Everything from some repositories" })
+        .check();
+      await question
+        .getByRole("checkbox", { name: /^acme\/pdf-tools/ })
+        .check();
+      await scan(page, "Which Skills, with a repository chosen");
+      await question.getByRole("radio", { name: "Every Skill" }).check();
+      await question.getByRole("button", { name: "Turn on 3 Skills" }).click();
+
+      const own = page.getByRole("alertdialog", {
+        name: "Cursor already has its own versions of 2 Skills",
+      });
+      await own.getByRole("checkbox", { name: "Replace notes" }).check();
+      await expect(
+        own.getByRole("button", { name: "Replace 1 folder" })
+      ).toBeVisible();
+      await scan(page, "Skills to replace in an AI tool");
+      await own.getByRole("button", { name: "Keep them all" }).click();
+      await expect(
+        page.getByRole("listitem", { name: "Cursor" })
+      ).toContainText("New Skills turn on here too.");
+      await scan(page, "AI tool with a saved answer");
+
+      await openLibrary(page);
+      await page
+        .getByRole("combobox", { name: "Filter by AI tool" })
+        .selectOption("cursor");
+      await page.getByRole("button", { name: "Not active 2" }).click();
+      await expect(
+        page.getByRole("button", {
+          name: "Turn on 1 from acme/notes in Cursor",
+        })
+      ).toBeVisible();
+      await scan(page, "Skills that aren't active in an AI tool");
+
+      github.publish("acme/slides", { files: slidesFiles });
+      await page.getByRole("button", { name: "Add Skill" }).click();
+      await submitRepository(
+        page.getByRole("textbox", { name: "GitHub repository" }),
+        "acme/slides"
+      );
+      await expect(
+        page.getByText("Cursor gets new Skills from acme/slides.")
+      ).toBeVisible();
+      await scan(page, "Add Skill following a saved answer");
+    } finally {
+      await Promise.all([sandbox.close(), github.close()]);
+    }
+  });
+
   test(`axe (${theme}): Drift recovery at 200% zoom`, async () => {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();

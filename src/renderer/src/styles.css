@@ -2145,8 +2145,20 @@ h2 {
   column-gap: 8px;
 }
 
+.repository-group:has(> .group-action) > h2 button {
+  height: 100%;
+}
+
 .repository-group:has(> .group-action) > .skill-list {
   grid-column: 1 / -1;
+}
+
+/* Keep long repository names readable once they'd share a narrow row. */
+@media (max-width: 480px) {
+  .repository-group:has(> .group-action) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4px;
+  }
 }
 
 .skill-list {
@@ -3830,6 +3842,21 @@ button.install-step > span {
     grid-template-columns: 1fr;
     padding: 6px;
     line-height: 1.25;
+  }
+
+  .dialog-choices > .dialog-checklist {
+    margin-left: 0;
+  }
+
+  .dialog-checklist label {
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 2px 6px;
+    padding: 6px;
+    line-height: 1.25;
+  }
+
+  .dialog-checklist small {
+    grid-column: 2;
   }
 
   .dialog-choices > label > input {

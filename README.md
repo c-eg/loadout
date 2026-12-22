@@ -24,6 +24,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 - **Install one Skill or several.** Paste a GitHub link, review the file list and any script warnings, then choose what to install. Public repositories work without Git, a terminal or a GitHub account.
 - **Find a Skill across AI tools.** Search by name, description or GitHub repository. Open **All AI tools** and choose an AI tool to see which Skills are active in it.
+- **Set up another AI tool in one step.** In **AI Tools**, select **Choose Skills** to give an AI tool every Skill in your Library, everything from some repositories or only the ones you pick. Loadout remembers your answer the next time you add Skills.
 - **Review updates.** Loadout checks daily by default. Expand a Skill with an update to review the changes on GitHub when available. In **Settings → Skill updates**, choose **Manual**, **Every 6 hours** or **Daily**. Turn on **Auto-apply updates** to install updates automatically.
 - **Keep checking in the background on Windows.** In **Settings → General**, choose whether to start silently at sign-in, minimise to the tray or close to the tray. Each switch starts off. Double-click the tray icon or launch Loadout again to reopen it where you left off. Right-click the icon to open **Library**, **AI Tools** or **Settings**, check for Skill updates or exit.
 - **Protect local edits.** The **Needs attention** filter shows **Modified** and **Missing** copies. Automatic updates skip Modified copies. You can keep your edits or restore the Library version.
@@ -44,6 +45,22 @@ In **AI Tools**, turn on the switch next to an AI tool to let Loadout manage Ski
 | Google Antigravity | `~/.gemini/config/skills`                                    |                                                                                 |
 | Devin / Windsurf   | `%APPDATA%\devin\skills` (Windows), `~/.config/devin/skills` |                                                                                 |
 | OpenCode           | `~/.config/opencode/skills`                                  | Respects `OPENCODE_CONFIG_DIR` and `XDG_CONFIG_HOME`                            |
+
+### Choose which Skills an AI tool gets
+
+Select **Choose Skills** beside an AI tool that's turned on. Nothing is chosen for you the first time.
+
+- **Every Skill** turns on everything in your Library.
+- **Everything from some repositories** turns on all Skills from the repositories you check.
+- **Only the Skills I pick** leaves everything as it is. Turn on each Skill in your Library.
+
+When you add Skills later, Loadout selects the AI tools whose answer covers that repository. Deselect one to leave it out that time. Changing your answer never turns a Skill off.
+
+If the AI tool already has its own Skill with the same name, Loadout leaves it alone and asks whether to replace it.
+
+**See what an AI tool is missing.** The count in **AI Tools**, such as **50 of 60 Managed Skills**, shows when an AI tool has only part of your Library. In **Library**, choose the AI tool from **All AI tools** and select **Not active**. Use the button beside a repository to turn on the Skills listed under it.
+
+### Stop managing an AI tool
 
 Turn off the switch to stop managing Skills for that AI tool. If it has Managed Skills, choose **Keep all files** or **Delete unchanged copies**. Both options preserve your Library, local edits and Unmanaged Skills.
 
@@ -83,7 +100,7 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 1. In the empty **Library**, select **Choose AI Tools**. Under **Detected on this computer**, turn on a switch to start managing Skills for that AI tool. Return to **Library** and select **Add your first Skill**.
 2. Enter `owner/repo` or paste a GitHub link to a repository or a folder on its default branch. Select **Find Skill**.
-3. On **Select**, choose which AI tools get copies. Other AI tools can see Skills in a shared folder even if you leave them unselected. For example, Cursor can read Skills installed for OpenAI Codex.
+3. On **Select**, choose which AI tools get copies. An AI tool starts selected unless you've [chosen its Skills](#choose-which-skills-an-ai-tool-gets) and that answer leaves this repository out. Other AI tools can see Skills in a shared folder even if you leave them unselected. For example, Cursor can read Skills installed for OpenAI Codex.
 4. Check the file lists and any script warnings. If Loadout finds several Skills, select the ones you want. If folders share a Skill name, choose one folder or skip that Skill.
 5. Select **Review folders** or **Review installation**. For each AI tool with matching folders, check only the folders you want to replace. Unchecked folders keep their files. Loadout never replaces a folder that isn’t a Skill. It explains why and skips that copy. Each selected Skill still goes into your Library and can be copied to other AI tools. **Back** keeps your choices until you change a Skill, its source folder or an AI tool. Any such change clears all replacement choices.
 6. Check the summary. **Install and replace** shows how many folders Loadout will overwrite across all AI tools. Each checked folder is replaced in full, so any local edits and extra files are permanently lost. Otherwise, select **Install** with the number of selected Skills, or **Add to Library** if no copies will be installed.
