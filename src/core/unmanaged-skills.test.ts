@@ -1,6 +1,7 @@
 import { lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { renameWithTransientLockRetry } from "./storage/atomic-rename";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
@@ -15,6 +16,9 @@ async function previewPdfTools() {
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   return previewOnlySkill(sandbox.launchEngine(), "acme/pdf-tools");
 }
+
+const ignoresLetterCase =
+  process.platform === "win32" || process.platform === "darwin";
 
 const claudeCode = { id: "claude-code", name: "Claude Code" };
 const cursor = { id: "cursor", name: "Cursor" };
@@ -210,6 +214,72 @@ describe("acting on an Unmanaged Skill", () => {
     }
   );
 
+  it.skipIf(!ignoresLetterCase)(
+    "still protects a managed copy and Claude Code's own synced folder after their letter case changes",
+    async () => {
+      await sandbox.enableTargets("claude-code");
+      await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+        "claude-code",
+      ]);
+      const skillsFolder = sandbox.skillsFolderOf("claude-code");
+      await renameWithTransientLockRetry(
+        join(skillsFolder, "pdf-tools"),
+        join(skillsFolder, "PDF-Tools"),
+        { overwrite: "replace" }
+      );
+      await sandbox.seedTargetFolder("claude-code", "Synced", {
+        "SKILL.md": "owned by Claude Code",
+      });
+      await sandbox.seedTargetFolder("claude-code", "My-Notes", {
+        "SKILL.md": "my notes Skill",
+      });
+      const engine = sandbox.launchEngine();
+
+      const { skills, unmanagedSkills } = await engine.getLibraryOverview();
+      expect(skills).toMatchObject([
+        { activeTargets: [{ ...claudeCode, copy: "synced" }] },
+      ]);
+      expect(unmanagedSkills).toMatchObject([{ name: "My-Notes" }]);
+      for (const name of ["PDF-Tools", "Synced"])
+        await expect(
+          engine.removeUnmanagedSkill({ targetId: "claude-code", name })
+        ).rejects.toThrow(`Claude Code has no Unmanaged Skill named ${name}.`);
+      expect((await readdir(skillsFolder)).toSorted()).toEqual([
+        "My-Notes",
+        "PDF-Tools",
+        "Synced",
+      ]);
+    }
+  );
+
+  it.skipIf(ignoresLetterCase)(
+    "treats a folder that differs only in letter case as its own Skill where the volume does",
+    async () => {
+      await sandbox.enableTargets("claude-code");
+      await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+        "claude-code",
+      ]);
+      for (const name of ["PDF-Tools", "Synced"])
+        await sandbox.seedTargetFolder("claude-code", name, {
+          "SKILL.md": "my own version",
+        });
+      const engine = sandbox.launchEngine();
+
+      expect((await engine.getLibraryOverview()).unmanagedSkills).toMatchObject(
+        [{ name: "PDF-Tools" }, { name: "Synced" }]
+      );
+      // The managed copy is gone, so nothing else answers to its name.
+      await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
+      await engine.removeUnmanagedSkill({
+        targetId: "claude-code",
+        name: "PDF-Tools",
+      });
+      expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
+        "Synced",
+      ]);
+    }
+  );
+
   it("refuses to act on an Unmanaged Skill in a Target that isn't enabled", async () => {
     await sandbox.installAiTool("cursor");
     await sandbox.seedTargetFolder("cursor", "notes", {
@@ -268,7 +338,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
         skillName: "broken-link",
         target: cursor,
         explanation:
-          "Cursor already has a folder named broken-link that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.",
+          "Cursor already has a link named broken-link that isn't a Skill, and Loadout won't overwrite it. Move or rename that link, then try again.",
       },
       {
         kind: "blocked",
@@ -282,7 +352,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
         skillName: "notes",
         target: cursor,
         explanation:
-          "Cursor already has a folder named notes that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.",
+          "Cursor already has a file named notes that isn't a Skill, and Loadout won't overwrite it. Move or rename that file, then try again.",
       },
       {
         kind: "blocked",

@@ -4,12 +4,16 @@ import type { PlacementObstacle, Target } from "../api";
 import { isSkillFolder } from "../skills/skill-folder";
 import { isToolOwnedFolder } from "./built-in-target-presets";
 
-async function entryExists(path: string): Promise<boolean> {
+// Looks at a link itself rather than what it leads to.
+export async function findEntry(
+  path: string
+): Promise<"file" | "folder" | "link" | undefined> {
   try {
-    await lstat(path);
-    return true;
+    const entry = await lstat(path);
+    if (entry.isSymbolicLink()) return "link";
+    return entry.isDirectory() ? "folder" : "file";
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -30,13 +34,14 @@ export async function findObstacle(
     };
   }
   const folder = join(target.skillsFolder, skillName);
-  if (!(await entryExists(folder))) {
+  const entry = await findEntry(folder);
+  if (!entry) {
     return undefined;
   }
   if (!(await isSkillFolder(folder))) {
     return {
       kind: "blocked",
-      explanation: `${target.name} already has a folder named ${skillName} that isn't a Skill, and Loadout won't overwrite it. Move or rename that folder, then try again.`,
+      explanation: `${target.name} already has a ${entry} named ${skillName} that isn't a Skill, and Loadout won't overwrite it. Move or rename that ${entry}, then try again.`,
     };
   }
   return { kind: "unmanaged-skill" };

@@ -5,7 +5,7 @@ import {
   isPlacedIn,
   type LibraryManifest,
 } from "../library/library-manifest-file";
-import { findObstacle } from "./placement-check";
+import { findEntry, findObstacle } from "./placement-check";
 
 async function listFolderEntryNames(folder: string): Promise<string[]> {
   try {
@@ -27,17 +27,36 @@ function managedSkillNamesIn(
   );
 }
 
+// Skill names and tool-owned folders are lowercase. Where the volume ignores
+// letter case, a folder renamed to PDF-Tools is still the copy Loadout placed
+// as pdf-tools. Elsewhere the two are separate folders.
+async function placementNameOf(
+  entryName: string,
+  entryNames: readonly string[],
+  skillsFolder: string
+): Promise<string> {
+  const placementName = entryName.toLowerCase();
+  return !entryNames.includes(placementName) &&
+    (await findEntry(join(skillsFolder, placementName)))
+    ? placementName
+    : entryName;
+}
+
 export async function findUnmanagedSkills(
   target: Target,
   manifest: LibraryManifest
 ): Promise<UnmanagedSkill[]> {
   const managedNames = managedSkillNamesIn(target, manifest);
-  const candidateNames = (await listFolderEntryNames(target.skillsFolder))
-    .filter((name) => !managedNames.has(name))
-    .toSorted();
+  const entryNames = await listFolderEntryNames(target.skillsFolder);
   const found = await Promise.all(
-    candidateNames.map(async (name) => {
-      const obstacle = await findObstacle(target, name);
+    entryNames.toSorted().map(async (name) => {
+      const placementName = await placementNameOf(
+        name,
+        entryNames,
+        target.skillsFolder
+      );
+      if (managedNames.has(placementName)) return [];
+      const obstacle = await findObstacle(target, placementName);
       if (obstacle?.kind !== "unmanaged-skill") return [];
       const folder = join(target.skillsFolder, name);
       return [{ name, folder, target: { id: target.id, name: target.name } }];
