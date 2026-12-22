@@ -51,7 +51,7 @@ const selected = computed(() => {
             :value="choice"
             :checked="selected === choice"
             :disabled="state.kind === 'saving' && selected !== choice"
-            @change="save(choice)"
+            @change="save(choice, $event)"
           />
           <span>{{ label }}</span>
         </label>

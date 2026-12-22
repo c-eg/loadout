@@ -22,10 +22,7 @@ const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
     engine.setSkillActiveInTarget({ ...slidesCopy, active: true }),
   "turn a Skill off": (engine) =>
     engine.setSkillActiveInTarget({ ...pdfToolsCopy, active: false }),
-  "restore a Missing copy": async (engine) => {
-    await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
-    return engine.restoreTargetCopy(pdfToolsCopy);
-  },
+  "restore a Missing copy": (engine) => engine.restoreTargetCopy(pdfToolsCopy),
   "stop managing a copy": (engine) =>
     engine.stopManagingTargetCopy(pdfToolsCopy),
   "remove a Skill from the Library": (engine) =>
@@ -48,21 +45,23 @@ const linkedFolders = {
 describe.each(Object.entries(linkedFolders))(
   "while another Skills Folder is linked to %s",
   (_, linkedFolder) => {
-    it.each(Object.entries(changes))("refuses to %s", async (__, change) => {
+    it.each(Object.entries(changes))("refuses to %s", async (name, change) => {
       await sandbox.enableTargets("claude-code");
       await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
         "claude-code",
       ]);
       await sandbox.installSkill("acme/slides", slidesFiles, []);
+      if (name === "restore a Missing copy")
+        await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
       await sandbox.installAiTool("cursor");
       await linkFolder(linkedFolder(), sandbox.skillsFolderOf("cursor"));
-      const before = await filesIn(sandbox.dataDir);
+      const before = await filesIn(sandbox.rootDir);
 
       await expect(change(sandbox.launchEngine())).rejects.toThrow(
         /overlaps.*data folder/
       );
 
-      expect(await filesIn(sandbox.dataDir)).toEqual(before);
+      expect(await filesIn(sandbox.rootDir)).toEqual(before);
     });
   }
 );

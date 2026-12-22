@@ -50,13 +50,13 @@ function changeFrequency(settings: UpdateSettings, event: Event) {
   const select = event.target as HTMLSelectElement;
   const frequency = select.value as UpdateSettings["frequency"];
   select.value = settings.frequency;
-  void save({ ...settings, frequency });
+  void save({ ...settings, frequency }, event);
 }
 
 function toggleAutoApply(settings: UpdateSettings, event: Event) {
   const toggle = event.target as HTMLInputElement;
   toggle.checked = settings.autoApplyUpdates;
-  void save({ ...settings, autoApplyUpdates: !toggle.checked });
+  void save({ ...settings, autoApplyUpdates: !toggle.checked }, event);
 }
 </script>
 

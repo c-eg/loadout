@@ -40,7 +40,7 @@ function toggle(
   event: Event
 ) {
   (event.target as HTMLInputElement).checked = settings[key];
-  void save({ ...settings, [key]: !settings[key] });
+  void save({ ...settings, [key]: !settings[key] }, event);
 }
 </script>
 

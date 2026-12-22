@@ -42,10 +42,9 @@ export function useSavedPreference<T>(
     if (shown && state.value.kind === "load-failed") void load();
   });
 
-  async function save(next: T) {
+  async function save(next: T, { target }: Event) {
     if (!("value" in state.value) || state.value.kind === "saving") return;
     const { value } = state.value;
-    const control = document.activeElement;
     state.value = { kind: "saving", value, next };
     try {
       await preference.write(next);
@@ -57,7 +56,7 @@ export function useSavedPreference<T>(
         value,
         error: preference.describeSaveFailure(messageOf(error), next, value),
       };
-      await keepErrorInView(saveError, control);
+      await keepErrorInView(saveError, target as Element);
     }
   }
 
