@@ -1,60 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, useTemplateRef } from "vue";
+import { computed, ref, useId } from "vue";
 import type {
   LibrarySkill,
   SkillChoice,
   Target,
 } from "../../../shared/loadout-bridge";
 import { choiceCovers } from "../../../shared/skill-choice";
-import { isSameRepository } from "../../../shared/source-location";
 import { countLabel } from "../count-label";
-import { focusScreenHeading } from "../screen-heading";
+import RepositoryTicks from "./RepositoryTicks.vue";
 import { isOn } from "./skill-places";
-import { repositorySections } from "./skill-sections";
 
-const { target, skills, busy, changing } = defineProps<{
+const { target, skills, busy } = defineProps<{
   target: Target;
   skills: LibrarySkill[];
   busy: boolean;
-  // The user came back to a question they had already answered.
-  changing: boolean;
 }>();
-const emit = defineEmits<{ choose: [choice: SkillChoice]; cancel: [] }>();
+const emit = defineEmits<{ choose: [choice: SkillChoice] }>();
 
-const saved = target.skillChoice;
-const savedRepositories =
-  saved?.kind === "repositories" ? saved.repositories : [];
 // Undefined until the user answers. Loadout never guesses.
-const kind = ref(saved?.kind);
-const chosen = ref(savedRepositories);
+const kind = ref<SkillChoice["kind"]>();
+const chosen = ref<string[]>([]);
 const headingId = useId();
 const groupName = useId();
-const heading = useTemplateRef("heading");
-onMounted(() => {
-  if (changing) focusScreenHeading(heading.value);
-});
-
-const repositories = computed(() => {
-  const listed = repositorySections(skills).map((section) => ({
-    name: section.label,
-    total: section.skills.length,
-  }));
-  // A chosen repository may have no Skills in the Library for now.
-  const absent = savedRepositories
-    .filter((name) => !listed.some((it) => isSameRepository(it.name, name)))
-    .map((name) => ({ name, total: 0 }));
-  return [...listed, ...absent].map(({ name, total }) => ({
-    name,
-    count: countLabel(total, "Skill"),
-    checked: chosen.value.some((other) => isSameRepository(other, name)),
-  }));
-});
-
-function toggle(name: string) {
-  const others = chosen.value.filter((other) => !isSameRepository(other, name));
-  chosen.value =
-    others.length < chosen.value.length ? others : [...others, name];
-}
 
 const choice = computed((): SkillChoice | undefined => {
   if (kind.value !== "repositories") return kind.value && { kind: kind.value };
@@ -72,14 +39,12 @@ const turningOn = computed(
 );
 const action = computed(() => {
   if (turningOn.value) return `Turn on ${countLabel(turningOn.value, "Skill")}`;
-  return changing ? "Save" : "Continue";
+  return "Continue";
 });
 const help = computed(() => {
   if (!kind.value) return "Choose one to continue.";
   if (!choice.value) return "Tick at least one repository.";
-  return changing
-    ? "This never turns a Skill off."
-    : "You can change this later.";
+  return "You can change what happens to new Skills in Settings.";
 });
 
 function submit() {
@@ -89,9 +54,7 @@ function submit() {
 
 <template>
   <form class="question" @submit.prevent="submit">
-    <h2 :id="headingId" ref="heading">
-      Which Skills should {{ target.name }} get?
-    </h2>
+    <h2 :id="headingId">Which Skills should {{ target.name }} get?</h2>
     <div class="card" role="radiogroup" :aria-labelledby="headingId">
       <label class="answer">
         <input v-model="kind" type="radio" :name="groupName" value="every" />
@@ -116,22 +79,12 @@ function submit() {
           </span>
         </span>
       </label>
-      <div
+      <RepositoryTicks
         v-if="kind === 'repositories'"
-        class="answer-list"
-        role="group"
-        aria-label="Repositories"
-      >
-        <label
-          v-for="{ name, count, checked } in repositories"
-          :key="name"
-          class="tick-row"
-        >
-          <input type="checkbox" :checked="checked" @change="toggle(name)" />
-          <b>{{ name }}</b>
-          <span class="small muted">{{ count }}</span>
-        </label>
-      </div>
+        v-model="chosen"
+        :skills="skills"
+        label="Repositories"
+      />
       <label class="answer">
         <input v-model="kind" type="radio" :name="groupName" value="picked" />
         <span>
@@ -148,14 +101,6 @@ function submit() {
         :aria-disabled="busy || undefined"
       >
         {{ action }}
-      </button>
-      <button
-        v-if="changing"
-        type="button"
-        class="secondary-button"
-        @click="emit('cancel')"
-      >
-        Cancel
       </button>
       <span class="small muted">{{ help }}</span>
     </div>

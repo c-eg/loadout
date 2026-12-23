@@ -20,15 +20,15 @@ import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
-import { joinNames } from "../join-names";
 import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
 import { useLibrary } from "./library-store";
 import OwnVersions from "./OwnVersions.vue";
 import PendingSkillRow from "./PendingSkillRow.vue";
+import SkillFilter, { type SkillFilterChoice } from "./SkillFilter.vue";
 import type { InstallJob, PendingSkill } from "./skill-installs";
 import {
-  countOn,
+  isInUse,
   isOn,
   namesOf,
   statusEverywhere,
@@ -38,7 +38,6 @@ import {
 import { repositoryKey, repositorySections } from "./skill-sections";
 import SkillLink from "./SkillLink.vue";
 import SkillQuestion from "./SkillQuestion.vue";
-import ToolMenu from "./ToolMenu.vue";
 
 const { target, visible } = defineProps<{
   // The AI tool whose Skills to show. Every Skill without one.
@@ -58,18 +57,13 @@ const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const search = useTemplateRef("search");
 const query = ref("");
+const filter = ref<SkillFilterChoice>("all");
 // An AI tool opens on its question until it has an answer or any Skills. From
 // then on its list stays, even if the user turns off the last Skill.
-type Mode =
-  | { kind: "opening" }
-  | { kind: "list"; onlyOff: boolean }
-  | { kind: "changing-choice" };
-const mode = shallowRef<Mode>({ kind: "opening" });
+const settled = shallowRef(false);
 function askAgain() {
-  mode.value = { kind: "opening" };
-}
-function showList(onlyOff = false) {
-  mode.value = { kind: "list", onlyOff };
+  settled.value = false;
+  filter.value = "all";
 }
 watch(() => target?.id, askAgain);
 // Undoing an answer brings its question back.
@@ -88,16 +82,12 @@ const shownSkills = computed(() =>
 const unanswered = computed(
   () => target && !target.skillChoice && !target.managedSkillCount
 );
-const changingChoice = computed(() => mode.value.kind === "changing-choice");
 const asking = computed(
   () =>
-    target &&
-    shownSkills.value.length > 0 &&
-    (changingChoice.value ||
-      (unanswered.value && mode.value.kind === "opening"))
+    target && shownSkills.value.length > 0 && unanswered.value && !settled.value
 );
 watchEffect(() => {
-  if (target && !unanswered.value && mode.value.kind === "opening") showList();
+  if (target && !unanswered.value) settled.value = true;
 });
 
 // Uppercasing treats both forms of Greek sigma alike, even mid-query.
@@ -109,17 +99,40 @@ function matches(...fields: (string | undefined)[]) {
   );
 }
 
+const on = computed(() =>
+  shownSkills.value.filter((skill) =>
+    target ? isOn(skill, target) : isInUse(skill)
+  )
+);
 const off = computed(() =>
-  target ? shownSkills.value.filter((skill) => !isOn(skill, target)) : []
+  shownSkills.value.filter((skill) => !on.value.includes(skill))
 );
-const narrowed = computed(
-  () => mode.value.kind === "list" && mode.value.onlyOff
+const filtered = computed(
+  () => ({ all: shownSkills, on, off })[filter.value].value
 );
-watch(off, (some) => {
-  if (narrowed.value && !some.length) showList();
+const filters = computed(() => [
+  { value: "all" as const, label: "All", count: shownSkills.value.length },
+  {
+    value: "on" as const,
+    label: target ? "On" : "In use",
+    count: on.value.length,
+  },
+  {
+    value: "off" as const,
+    label: target ? "Off" : "Not in use",
+    count: off.value.length,
+  },
+]);
+const filterLabel = computed(
+  () => filters.value.find(({ value }) => value === filter.value)!.label
+);
+const narrowed = computed(() => filter.value !== "all");
+// The last one can leave the list the user is looking at.
+watch(filtered, (some) => {
+  if (!some.length) filter.value = "all";
 });
 const listed = computed(() =>
-  (narrowed.value ? off.value : shownSkills.value).filter((skill) =>
+  filtered.value.filter((skill) =>
     matches(skill.name, skill.description, skill.source.repository)
   )
 );
@@ -154,13 +167,16 @@ const sections = computed(() =>
     const total = shownSkills.value.filter(
       (skill) => repositoryKey(skill) === section.key
     );
-    const on = target ? total.filter((skill) => isOn(skill, target)).length : 0;
-    // A search can hide some of what the button would turn on.
-    const ready = words.value ? [] : readyToTurnOn(total);
+    const inUse = total.filter((skill) => on.value.includes(skill)).length;
+    // The list has to show everything the button would turn on.
+    const ready =
+      words.value || filter.value === "on" ? [] : readyToTurnOn(total);
     return {
       ...section,
-      tally: describeTally(total.length, on, ready.length),
-      action: describeAction(on, ready.length),
+      tally: target
+        ? describeTally(total.length, inUse, ready.length)
+        : countShown(section.skills.length, total.length),
+      action: describeAction(inUse, ready.length),
       turnOn: () =>
         target &&
         library.turnOnSkills(
@@ -170,16 +186,19 @@ const sections = computed(() =>
     };
   })
 );
-function describeAction(on: number, ready: number) {
-  if (ready === 1) return on ? "Turn on the other one" : "Turn it on";
-  return ready ? `Turn on ${on ? "the other" : "all"} ${ready}` : "";
+function describeAction(inUse: number, ready: number) {
+  if (ready === 1) return inUse ? "Turn on the other one" : "Turn it on";
+  return ready ? `Turn on ${inUse ? "the other" : "all"} ${ready}` : "";
 }
-function describeTally(total: number, on: number, ready: number) {
+function describeTally(total: number, inUse: number, ready: number) {
   if (!total) return "";
-  if (!target) return countLabel(total, "Skill");
-  if (on === total) return `All ${total} on`;
-  if (!on) return ready ? "" : `None of ${total} on`;
-  return `${on} of ${total} on`;
+  if (inUse === total) return `All ${total} on`;
+  if (!inUse) return ready ? "" : `None of ${total} on`;
+  return `${inUse} of ${total} on`;
+}
+function countShown(shown: number, total: number) {
+  if (!total) return "";
+  return `${narrowed.value ? `${shown} of ` : ""}${countLabel(total, "Skill")}`;
 }
 
 const unmanagedRows = computed(() => {
@@ -203,7 +222,7 @@ const unmanagedRows = computed(() => {
 const toggled = reactive(new Map<string, boolean>());
 const looking = computed(() => !!words.value || narrowed.value);
 const placeKey = (key: string) =>
-  JSON.stringify([target?.id, narrowed.value, words.value, key]);
+  JSON.stringify([target?.id, filter.value, words.value, key]);
 function isExpanded(key: string) {
   return (
     toggled.get(placeKey(key)) ??
@@ -220,41 +239,10 @@ watch(incomingNames, (_, previous) => {
   );
   if (!added.length) return;
   query.value = "";
-  if (narrowed.value) showList();
+  filter.value = "all";
   for (const row of added) toggled.set(placeKey(repositoryKey(row)), true);
 });
 
-const summary = computed(() => {
-  if (!target) return "";
-  const total = shownSkills.value.length;
-  const on = total - off.value.length;
-  if (total === 1)
-    return on ? "Your only Skill is on." : "Your only Skill is off.";
-  if (!on) return `None of your ${total} Skills are on yet.`;
-  return on === total
-    ? `All ${total} Skills on.`
-    : `${on} of ${total} Skills on.`;
-});
-const showOffLabel = computed(() => {
-  if (!off.value.length || off.value.length === shownSkills.value.length)
-    return "";
-  if (narrowed.value) return "Show every Skill";
-  return off.value.length === 1
-    ? "Show the one that’s off"
-    : `Show the ${off.value.length} that are off`;
-});
-const rule = computed(() => {
-  const choice = target?.skillChoice;
-  if (choice?.kind === "every") return "New Skills turn on here too.";
-  if (choice?.kind !== "repositories")
-    return "New Skills stay off until you turn them on.";
-  const { repositories } = choice;
-  const sources =
-    repositories.length > 3
-      ? `${repositories.length} repositories`
-      : joinNames(repositories);
-  return `New Skills from ${sources} turn on here too.`;
-});
 const sharing = computed(() => {
   if (!target) return "";
   const readers = (target.alsoReadBy ?? []).filter(({ id }) =>
@@ -273,6 +261,7 @@ const sharing = computed(() => {
 const everything = computed(() => {
   const ready = readyToTurnOn(shownSkills.value);
   if (new Set(ready.map(repositoryKey)).size < 2 || words.value) return "";
+  if (filter.value === "on") return "";
   if (target?.skillChoice?.kind === "repositories") return "";
   const all = ready.length === shownSkills.value.length;
   return `Turn on ${all ? "all" : "the other"} ${ready.length} Skills`;
@@ -284,6 +273,10 @@ function turnOnEverything() {
       readyToTurnOn(shownSkills.value).map(({ name }) => name)
     );
 }
+// One Skill has its switch, and a search can hide the rest.
+const canTurnOffEvery = computed(
+  () => filter.value === "on" && on.value.length > 1 && !words.value
+);
 const ownVersions = computed(() =>
   target ? library.ownVersionsIn(target) : []
 );
@@ -327,26 +320,33 @@ watch(query, () => {
   cancelResults();
   searchTimer = window.setTimeout(() => announceResults(resultCount), 300);
 });
-watch(narrowed, () => visible && announceResults(resultCount));
+watch(filter, () => visible && announceResults(resultCount));
 
 function clearSearch() {
   query.value = "";
   search.value?.focus();
 }
+function searchEverySkill() {
+  filter.value = "all";
+  search.value?.focus();
+}
 
 // A switch, a button or a whole row can go away once its change lands.
-watch([listed, sections, asking, ownVersions, everything], () => {
-  const focused = document.activeElement;
-  const row = focused?.closest(".skill-row");
-  const next = row?.nextElementSibling;
-  void handOffLostFocus(root.value, () => {
-    if (!visible) return;
-    const nextRow = next?.isConnected ? next : undefined;
-    const control = nextRow?.querySelector<HTMLElement>("button, input");
-    if (control) control.focus();
-    else focusHeading();
-  });
-});
+watch(
+  [listed, sections, asking, ownVersions, everything, canTurnOffEvery],
+  () => {
+    const focused = document.activeElement;
+    const row = focused?.closest(".skill-row");
+    const next = row?.nextElementSibling;
+    void handOffLostFocus(root.value, () => {
+      if (!visible) return;
+      const nextRow = next?.isConnected ? next : undefined;
+      const control = nextRow?.querySelector<HTMLElement>("button, input");
+      if (control) control.focus();
+      else focusHeading();
+    });
+  }
+);
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
@@ -387,23 +387,6 @@ const idPrefix = useId();
           {{ name }}
         </option>
       </select>
-      <ToolMenu
-        v-if="target"
-        :key="target.id"
-        :target="target"
-        :busy="busy"
-        :has-any="countOn(skills, target) > 0"
-        :has-more="off.length > 0"
-        @open-folder="library.openTargetFolder(target)"
-        @turn-on-every="
-          library.turnOnSkills(
-            target,
-            off.map(({ name }) => name)
-          )
-        "
-        @turn-off-every="library.ask({ kind: 'turn-off-every-skill', target })"
-        @stop-managing="library.setTargetEnabled(target, false)"
-      />
       <div v-if="!asking && skills.length" class="search-field">
         <OutlineIcon name="search" />
         <input
@@ -435,54 +418,39 @@ const idPrefix = useId();
 
     <SkillQuestion
       v-if="target && asking"
-      :key="`${target.id}/${changingChoice}`"
+      :key="target.id"
       :target="target"
       :skills="shownSkills"
       :busy="busy"
-      :changing="changingChoice"
-      @choose="
-        (choice) => {
-          if (changingChoice) showList();
-          library.chooseSkills(target!, choice);
-        }
-      "
-      @cancel="showList()"
+      @choose="(choice) => library.chooseSkills(target!, choice)"
     />
     <template v-else>
-      <div v-if="target && shownSkills.length" class="view-summary muted">
-        <p>
-          {{ summary }}
-          <button
-            v-if="showOffLabel"
-            type="button"
-            class="secondary-button small-button"
-            @click="showList(!narrowed)"
-          >
-            {{ showOffLabel }}
-          </button>
-        </p>
-        <p>
-          {{ rule }}
-          <button
-            type="button"
-            class="secondary-button small-button"
-            aria-label="Change which Skills this AI tool gets"
-            @click="mode = { kind: 'changing-choice' }"
-          >
-            Change
-          </button>
-        </p>
-        <p v-if="sharing">{{ sharing }}</p>
+      <div v-if="shownSkills.length" class="list-tools">
+        <SkillFilter v-model="filter" :options="filters" />
+        <button
+          v-if="everything"
+          type="button"
+          class="secondary-button"
+          :aria-disabled="busy || undefined"
+          @click="turnOnEverything"
+        >
+          {{ everything }}
+        </button>
+        <button
+          v-if="target && canTurnOffEvery"
+          type="button"
+          class="secondary-button"
+          :aria-disabled="busy || undefined"
+          @click="
+            !busy && library.ask({ kind: 'turn-off-every-skill', target })
+          "
+        >
+          Turn off every Skill…
+        </button>
       </div>
-      <button
-        v-if="everything"
-        type="button"
-        class="secondary-button everything"
-        :aria-disabled="busy || undefined"
-        @click="turnOnEverything"
-      >
-        {{ everything }}
-      </button>
+      <p v-if="sharing && shownSkills.length" class="list-note muted">
+        {{ sharing }}
+      </p>
       <OwnVersions
         v-if="target && ownVersions.length"
         :key="JSON.stringify(ownVersions)"
@@ -622,10 +590,24 @@ const idPrefix = useId();
         class="nothing"
       >
         <h2>No Skills match “{{ query.trim() }}”</h2>
-        <p class="muted">Search by name, description or GitHub repository.</p>
-        <button type="button" class="secondary-button" @click="clearSearch">
-          Clear search
-        </button>
+        <template v-if="narrowed">
+          <p class="muted">
+            This only looked at Skills that are {{ filterLabel.toLowerCase() }}.
+          </p>
+          <button
+            type="button"
+            class="secondary-button"
+            @click="searchEverySkill"
+          >
+            Search every Skill
+          </button>
+        </template>
+        <template v-else>
+          <p class="muted">Search by name, description or GitHub repository.</p>
+          <button type="button" class="secondary-button" @click="clearSearch">
+            Clear search
+          </button>
+        </template>
       </div>
       <div v-else-if="!skills.length && !incoming.length" class="nothing">
         <h2>Your Library is empty</h2>

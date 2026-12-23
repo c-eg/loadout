@@ -244,8 +244,8 @@ export async function turnOffEverySkill(
   targetName: string
 ): Promise<string> {
   await openTool(page, targetName);
-  await page.getByRole("button", { name: `More for ${targetName}` }).click();
-  await page.getByRole("menuitem", { name: "Turn off every Skill…" }).click();
+  await page.getByRole("radio", { name: /^On / }).check();
+  await page.getByRole("button", { name: "Turn off every Skill…" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Turn off every Skill" })

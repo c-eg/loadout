@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import {
+  collectionFiles,
   namedSkillFiles,
   pdfToolsFiles,
   skillMarkdown,
@@ -86,6 +87,44 @@ describe("every Skill in the Library", () => {
     expect(await findSkillRow("slides")).toHaveTextContent(
       "Not checked in Cursor"
     );
+  });
+
+  it("lists only the Skills in use, or only the ones that aren't", async () => {
+    await sandbox.enableTargets("claude-code", "cursor", "codex");
+    await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
+    await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
+    await sandbox.installSkill("acme/pdf", pdfToolsFiles, ["cursor"]);
+    // Loadout can't tell, so it doesn't call this one unused.
+    await sandbox.hideAiTool("cursor");
+    const user = openLibrary();
+    await findSkillRow("slides");
+    const filter = within(screen.getByRole("radiogroup", { name: "Show" }));
+    await user.click(filter.getByRole("radio", { name: "In use 2" }));
+    expect(shownSkills()).toEqual(["pdf-tools", "slides"]);
+    await user.click(filter.getByRole("radio", { name: "Not in use 1" }));
+    expect(shownSkills()).toEqual(["notes"]);
+    await user.click(filter.getByRole("radio", { name: "All 3" }));
+    expect(shownSkills()).toHaveLength(3);
+  });
+
+  it("counts what a repository has in the list, out of all it has", async () => {
+    await sandbox.enableTargets("cursor");
+    sandbox.github.publish("acme/tools", {
+      files: collectionFiles(["alpha", "beta"]),
+    });
+    const engine = sandbox.launchEngine();
+    const { skills } = await engine.previewSource("acme/tools");
+    await engine.installSkills([
+      { source: skills[0]!.source, targetIds: ["cursor"] },
+      { source: skills[1]!.source, targetIds: [] },
+    ]);
+    const user = openLibrary();
+    const tools = within(
+      await screen.findByRole("region", { name: "acme/tools" })
+    );
+    expect(tools.getByText("2 Skills")).toBeVisible();
+    await user.click(screen.getByRole("radio", { name: "In use 1" }));
+    expect(tools.getByText("1 of 2 Skills")).toBeVisible();
   });
 
   it("replaces where a Skill is on with what needs attention", async () => {

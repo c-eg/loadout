@@ -558,11 +558,11 @@ describe("AI tools the user has already answered for", () => {
     const claude = await screen.findByRole("checkbox", { name: "Claude Code" });
     expect(claude).toBeChecked();
     expect(claude).toHaveAccessibleDescription(
-      "Ticked because it gets every Skill."
+      "Ticked because it gets every new Skill."
     );
     expect(checkbox("OpenAI Codex")).toBeChecked();
     expect(checkbox("OpenAI Codex")).toHaveAccessibleDescription(
-      "Ticked because it gets everything from here. Cursor can already use OpenAI Codex’s copy."
+      "Ticked because it gets new Skills from here. Cursor can already use OpenAI Codex’s copy."
     );
     expect(checkbox("Cursor")).not.toBeChecked();
     expect(checkbox("Cursor")).not.toHaveAccessibleDescription();

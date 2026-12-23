@@ -359,6 +359,11 @@ export interface CoreEngine extends GitHubAccount {
     targetId: BuiltInTargetId,
     choice: SkillChoice
   ): Promise<TurnedOnSkills>;
+  // Only for Skills added later. The ones already here stay as they are.
+  saveSkillChoice(
+    targetId: BuiltInTargetId,
+    choice: SkillChoice
+  ): Promise<void>;
   turnOnSkills(request: TurnOnSkillsRequest): Promise<TurnedOnSkills>;
   turnOffSkills(
     request: TurnOffSkillsRequest

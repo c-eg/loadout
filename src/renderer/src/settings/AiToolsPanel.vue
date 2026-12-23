@@ -75,6 +75,7 @@ function toggle(target: Target, event: Event) {
           type="button"
           class="secondary-button small-button"
           :aria-label="`Open folder for ${target.name}`"
+          :title="target.skillsFolder"
           @click="library.openTargetFolder(target)"
         >
           <OutlineIcon name="folder" />

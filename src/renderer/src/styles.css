@@ -806,6 +806,16 @@ input[type="radio"] {
   outline-offset: 2px;
 }
 
+/* It narrows what is on screen, so it is marked like the place the user is in. */
+.segments.filter input:checked + span {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.segments input:disabled + span {
+  opacity: 0.55;
+}
+
 .segments:not(:has(input:checked)) label + label {
   border-left: 1px solid var(--control-border);
 }
@@ -1187,23 +1197,18 @@ ul {
   margin-left: auto;
 }
 
-.view-summary {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-top: 8px;
-}
-
-.view-summary p {
+.list-tools {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  margin: 0;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
 }
 
-.everything {
-  margin-top: 16px;
+.list-note {
+  margin: 0;
+  padding-top: 10px;
 }
 
 .shelf-view > .notice {
@@ -1216,10 +1221,10 @@ ul {
 }
 
 .view-head + .band-group,
-.view-summary + .band-group,
-.everything + .band-group,
+.list-tools + .band-group,
+.list-note + .band-group,
 .notice + .band-group {
-  padding-top: 22px;
+  padding-top: 18px;
 }
 
 .band {
@@ -1431,35 +1436,6 @@ button.skill-name::after {
 
 .pending-skill .error-message p {
   margin: 0;
-}
-
-/* One AI tool's menu */
-.tool-menu {
-  position: relative;
-}
-
-.tool-menu-list {
-  position: absolute;
-  z-index: 4;
-  top: calc(100% + 4px);
-  left: 0;
-  width: 264px;
-  max-width: calc(100vw - 32px);
-}
-
-.tool-menu-path {
-  margin: 0 0 6px;
-  padding: 7px 10px 9px;
-  border-bottom: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 0.83rem;
-}
-
-.tool-menu hr {
-  height: 1px;
-  margin: 6px 0;
-  border: 0;
-  background: var(--border);
 }
 
 /* Which Skills should this AI tool get? */
@@ -1990,6 +1966,16 @@ li.set-row .set-label {
   font-weight: 600;
 }
 
+.set-row > .answer-list {
+  flex-basis: 100%;
+  margin: 2px 0 6px 34px;
+}
+
+.set-row > .answer-list + p {
+  flex-basis: 100%;
+  margin-left: 34px;
+}
+
 /* One sentence with paths in it, not a row of parts. */
 .set-row > .pause-note {
   display: block;
@@ -2249,6 +2235,14 @@ li.set-row .set-label {
     clip-path: inset(50%);
   }
 
+  .list-tools {
+    padding-top: 8px;
+  }
+
+  :is(.list-tools, .list-note) + .band-group {
+    padding-top: 10px;
+  }
+
   .jump {
     display: block;
     flex: 0 1 200px;
@@ -2281,20 +2275,26 @@ li.set-row .set-label {
 }
 
 @media (max-width: 520px) {
-  /* The menu needs the whole width, wherever its button ends up. */
+  /* Search and the filter have a line each here, so save room for Skills. */
+  .view {
+    padding-top: 12px;
+  }
+
   .view-head {
-    position: relative;
+    row-gap: 6px;
   }
 
-  .tool-menu {
-    position: static;
+  .list-tools {
+    padding-top: 6px;
   }
 
-  .tool-menu-list {
-    top: 40px;
-    right: 0;
-    width: auto;
-    max-width: none;
+  :is(.list-tools, .list-note) + .band-group {
+    padding-top: 8px;
+  }
+
+  .band {
+    min-height: 40px;
+    padding-block: 2px;
   }
 
   .jump {
@@ -2337,6 +2337,11 @@ li.set-row .set-label {
 
   .answer-list {
     margin-left: 16px;
+  }
+
+  .set-row > .answer-list,
+  .set-row > .answer-list + p {
+    margin-left: 0;
   }
 
   .unmanaged-place .place-words {
@@ -2490,6 +2495,16 @@ li.set-row .set-label {
 
   .answer {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tick-row {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding-inline: 4px;
+  }
+
+  .tick-row b {
+    flex-basis: calc(100% - 24px);
   }
 
   .set-row {

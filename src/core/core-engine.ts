@@ -591,6 +591,13 @@ export function createCoreEngine({
       });
     },
 
+    saveSkillChoice(targetId, choice) {
+      return turns.changeLibrary(async (snapshot) => {
+        const target = await requireEnabledTarget(targetId, snapshot);
+        await targetSettings.saveSkillChoice(target.id, choice);
+      });
+    },
+
     turnOnSkills({ targetId, skillNames, replacing }) {
       return turns.changeLibrary(async (snapshot, library) => {
         const target = await requireEnabledTarget(targetId, snapshot);

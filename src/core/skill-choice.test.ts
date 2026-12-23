@@ -198,6 +198,50 @@ describe("choosing which Skills a Target gets", () => {
   });
 });
 
+describe("choosing what happens to Skills added later", () => {
+  it("remembers the choice without turning anything on or off", async () => {
+    await installThreeSkills();
+    const engine = sandbox.launchEngine();
+    await engine.setSkillActiveInTarget({
+      skillName: "charts",
+      targetId: "cursor",
+      active: true,
+    });
+    const some = {
+      kind: "repositories" as const,
+      repositories: ["acme/slides"],
+    };
+
+    for (const choice of [{ kind: "every" as const }, some]) {
+      await engine.saveSkillChoice("cursor", choice);
+
+      expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([
+        "charts",
+      ]);
+      expect(await cursorTarget()).toMatchObject({
+        managedSkillCount: 1,
+        skillChoice: choice,
+      });
+    }
+  });
+
+  it("needs Loadout to manage the Target and a choice it can read back", async () => {
+    await installThreeSkills();
+    const engine = sandbox.launchEngine();
+    await expect(
+      engine.saveSkillChoice("cursor", {
+        kind: "repositories",
+        repositories: [],
+      })
+    ).rejects.toThrow("Invalid Skill choice.");
+    await engine.setTargetEnabled("cursor", false);
+    await expect(
+      engine.saveSkillChoice("cursor", { kind: "every" })
+    ).rejects.toThrow("Loadout isn't managing Skills for Cursor.");
+    expect(await cursorTarget()).not.toHaveProperty("skillChoice");
+  });
+});
+
 describe("undoing several Skills turned on together", () => {
   it("turns off exactly those Skills and puts the earlier choice back", async () => {
     await installThreeSkills();

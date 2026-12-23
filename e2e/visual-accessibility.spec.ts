@@ -154,10 +154,11 @@ for (const theme of ["light", "dark"]) {
         await expectContrast(group);
         await group.press("Enter");
         await expectFocusRing(group);
-        await page.getByRole("button", { name: "Change which Skills" }).click();
-        await expectContrast(page.getByText(/New Skills turn on here too/));
+        const filter = page.getByRole("radiogroup", { name: "Show" });
+        await expectContrast(filter, "border");
+        await expectContrast(filter.getByText(/^All /));
+        await expectContrast(filter.getByText(/^Off /));
 
-        await page.getByRole("button", { name: "Cancel" }).click();
         await page.getByRole("button", { name: "Add Skills" }).click();
         const source = page.getByRole("textbox", { name: "GitHub repository" });
         await expectContrast(source, "border");
@@ -484,6 +485,7 @@ test("long searches wrap and clear by keyboard at 200% in forced colours", async
       for (const control of [
         clear.first(),
         page.getByRole("button", { name: "Add Skills" }),
+        page.getByRole("radio", { name: /^All / }),
         clear.last(),
       ]) {
         await page.keyboard.press("Tab");

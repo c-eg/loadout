@@ -1,6 +1,6 @@
 # Apply Skill Choices when adding Skills, not in the background
 
-A **Target** can have a **Skill Choice**: every **Skill**, everything from chosen repositories, or only the **Skills** the user picks. Saving one turns on the matching **Managed Skills** once. After that it only decides whether **Add Skills** starts with the **Target** ticked. **Skills** join the **Library** only through **Add Skills**, so that covers every new one while the user can still see it and untick it.
+A **Target** can have a **Skill Choice**: every **Skill**, everything from chosen repositories, or only the **Skills** the user picks. A new **Target**'s page asks for one, and answering turns on the matching **Managed Skills** once. After that it only decides whether **Add Skills** starts with the **Target** ticked, so it is changed in Settings, as what happens to new **Skills**. Changing it there turns nothing on or off. **Skills** join the **Library** only through **Add Skills**, so that covers every new one while the user can still see it and untick it.
 
 A **Skill Choice** never turns a **Skill** off, and Loadout never enforces it later. A **Target** set to every **Skill** can still have some turned off by hand or left out of an installation. The **Target**'s page counts what's on, lists what's off and turns on the rest of a repository at once, so the user can catch it up.
 

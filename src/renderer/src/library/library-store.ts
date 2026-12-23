@@ -610,6 +610,19 @@ function createLibrary(shell: Shell) {
     });
   }
 
+  // Only for Skills added later, unlike the answer above.
+  function saveSkillChoice(target: Target, choice: SkillChoice) {
+    void runChange(
+      async () => {
+        forgetUndo(target.id);
+        await bridge.saveSkillChoice(target.id, choice);
+        announceChange(`Saved your choice for ${target.name}.`);
+      },
+      (message) =>
+        `Loadout couldn't save your choice for ${target.name}: ${message}`
+    );
+  }
+
   function turnOnSkills(
     target: Target,
     skillNames: string[],
@@ -796,6 +809,7 @@ function createLibrary(shell: Shell) {
     deleteUnmanagedSkill,
     updateSkills,
     chooseSkills,
+    saveSkillChoice,
     turnOnSkills,
     setTargetEnabled,
     setTargetsEnabled,

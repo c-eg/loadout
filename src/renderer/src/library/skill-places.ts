@@ -32,6 +32,11 @@ export function countOn(skills: LibrarySkill[], target: Pick<Target, "id">) {
   return skills.filter((skill) => isOn(skill, target)).length;
 }
 
+// Loadout can't tell for an AI tool it isn't checking, so that counts too.
+export function isInUse(skill: LibrarySkill) {
+  return skill.activeTargets.some(({ copy }) => copy !== "missing");
+}
+
 export function placesWith(
   skill: LibrarySkill,
   targets: Target[],

@@ -9,6 +9,7 @@ import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import AiToolsPanel from "./AiToolsPanel.vue";
 import AppearancePanel from "./AppearancePanel.vue";
+import NewSkillsPanel from "./NewSkillsPanel.vue";
 import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 import WindowsPanel from "./WindowsPanel.vue";
 
@@ -59,6 +60,17 @@ defineExpose({
         :visible="visible"
         @choose-skills="emit('chooseSkills', $event)"
       />
+    </section>
+    <section
+      v-if="enabledTargets.length"
+      class="settings-group"
+      aria-labelledby="new-skills-heading"
+    >
+      <div>
+        <h2 id="new-skills-heading">New Skills</h2>
+        <p class="small muted">When you add them</p>
+      </div>
+      <NewSkillsPanel :visible="visible" />
     </section>
     <section class="settings-group" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Skill updates</h2>

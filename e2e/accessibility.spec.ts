@@ -260,7 +260,7 @@ for (const theme of ["light", "dark"] as const) {
     });
   });
 
-  test(`axe (${theme}): AI tools, their menus and stopping`, async () => {
+  test(`axe (${theme}): AI tools, turning off every Skill and stopping`, async () => {
     await withSeededLibrary(
       theme,
       async ({ page, homeDir }) => {
@@ -270,18 +270,11 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("switch", { name: "pdf-tools in Claude Code" })
         ).toHaveAccessibleDescription("Edited outside Loadout");
         await scan(page, "An AI tool's Skills");
-        const more = page.getByRole("button", { name: "More for Claude Code" });
-        await more.press("Enter");
-        const off = page.getByRole("menuitem", {
-          name: "Turn off every Skill…",
-        });
-        await expect(
-          page.getByRole("menuitem", { name: "Open folder" })
-        ).toBeFocused();
-        await scan(page, "An AI tool's menu");
-        await scanConfirmation(off, "Turn off every Skill in Claude Code?", {
-          returnFocus: more,
-        });
+        await page.getByRole("radio", { name: /^On / }).check();
+        const off = page.getByRole("button", { name: "Turn off every Skill…" });
+        await expect(off).toBeVisible();
+        await scan(page, "What is on in an AI tool");
+        await scanConfirmation(off, "Turn off every Skill in Claude Code?");
 
         const drafts = join(homeDir, ".cursor", "skills", "slides");
         await mkdir(drafts, { recursive: true });
@@ -297,6 +290,12 @@ for (const theme of ["light", "dark"] as const) {
 
         await openSettings(page);
         await expect(page.getByText("Paused", { exact: true })).toHaveCount(2);
+        await page
+          .getByRole("combobox", { name: "New Skills in Claude Code" })
+          .selectOption("repositories");
+        await expect(
+          page.getByText("Tick at least one repository.")
+        ).toBeVisible();
         await scan(page, "Settings with paused AI tools");
         await scanConfirmation(
           page.getByRole("switch", { name: "Manage Skills for Claude Code" }),
@@ -373,16 +372,14 @@ for (const theme of ["light", "dark"] as const) {
       await own.getByRole("radio", { name: "Keep it" }).first().check();
       await own.getByRole("button", { name: "Done" }).click();
       await dismissNotifications(page);
-      await page
-        .getByRole("button", { name: "Show the 2 that are off" })
-        .click();
+      await page.getByRole("radio", { name: "Off 2" }).check();
       await scan(page, "What is off in an AI tool");
 
       github.publish("acme/slides", { files: slidesFiles });
       await findSkills(page, "acme/slides");
       await expect(
         page.getByRole("checkbox", { name: "Cursor" })
-      ).toHaveAccessibleDescription("Ticked because it gets every Skill.");
+      ).toHaveAccessibleDescription("Ticked because it gets every new Skill.");
       await scan(page, "Add Skills following a saved answer");
     } finally {
       await Promise.all([sandbox.close(), github.close()]);

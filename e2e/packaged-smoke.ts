@@ -12,7 +12,6 @@ import {
 import {
   openLibrary,
   openSettings,
-  openTool,
   setAppearance,
   setTargetEnabled,
 } from "./loadout-ui";
@@ -67,11 +66,10 @@ export async function checkPackagedApp(executablePath: string) {
     await expectNativeControls(app, page);
 
     await setTargetEnabled(page, "Claude Code", true);
-    await openTool(page, "Claude Code");
-    await page.getByRole("button", { name: "More for Claude Code" }).click();
-    await expect(page.getByText(skillsFolder, { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
     await openSettings(page);
+    await expect(
+      page.getByRole("button", { name: "Open folder for Claude Code" })
+    ).toHaveAccessibleDescription(skillsFolder);
     const version = await app.evaluate(({ app: application }) =>
       application.getVersion()
     );

@@ -92,7 +92,7 @@ A local folder that holds **Skills**, one per subfolder. No two **Targets** may 
 _Avoid_: Skills directory, skills dir, path
 
 **Skill Choice**:
-The user's saved answer to which **Skills** a **Target** should get: every **Skill**, everything from chosen repositories, or only the ones they pick. Saving it turns on the matching **Managed Skills**. Later it decides whether **Add Skills** starts with that **Target** ticked. A **Target** without one starts unticked. It never turns a **Skill** off.
+The user's saved answer to which **Skills** a **Target** should get: every **Skill**, everything from chosen repositories, or only the ones they pick. Answering it on the **Target**'s page turns on the matching **Managed Skills**. Later it decides whether **Add Skills** starts with that **Target** ticked, which is all that changing it in Settings affects. A **Target** without one starts unticked. It never turns a **Skill** off.
 _Avoid_: Sync rule, subscription, auto-install
 
 **Synced**:

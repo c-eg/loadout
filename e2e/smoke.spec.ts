@@ -190,12 +190,12 @@ test("@smoke isolates development installs from an earlier profile and real Targ
   expect(await filesIn(oldProfile)).toEqual(original);
 });
 
-// The menu for an AI tool says which folder Loadout copies Skills into.
+// Settings says which folder Loadout copies Skills into.
 async function expectSkillsFolder(page: Page, tool: string, folder: string) {
-  await openTool(page, tool);
-  await page.getByRole("button", { name: `More for ${tool}` }).click();
-  await expect(page.getByText(folder, { exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await openSettings(page);
+  await expect(
+    page.getByRole("button", { name: `Open folder for ${tool}` })
+  ).toHaveAccessibleDescription(folder);
 }
 
 test("the packaged profile starts fresh and leaves earlier copies Unmanaged regardless of the development override", async () => {
@@ -1064,17 +1064,19 @@ test("fits every page from the smallest window up to 500% zoom", async () => {
     await expectFits(window, `Library ${at}`);
     await openTool(window, "Claude Code");
     await expectFits(window, `AI tool ${at}`);
-    await window.getByRole("button", { name: "More for Claude Code" }).click();
-    await expect(
-      window.getByRole("menuitem", { name: "Open folder" })
-    ).toBeFocused();
-    await expectFits(window, `AI tool menu ${at}`);
-    await window.keyboard.press("Escape");
+    await window.getByRole("radio", { name: /^On / }).check();
+    await expectFits(window, `What is on in an AI tool ${at}`);
     await openSkill(window, "pdf-tools");
     await expectFits(window, `Skill ${at}`);
     await openUpdates(window);
     await expectFits(window, `Updates ${at}`);
     await openSettings(window);
+    await window
+      .getByRole("combobox", { name: "New Skills in Claude Code" })
+      .selectOption("repositories");
+    await expect(
+      window.getByRole("group", { name: "Repositories for Claude Code" })
+    ).toBeVisible();
     await expectFits(window, `Settings ${at}`);
     await findSkills(window, repository);
     await window.getByRole("checkbox", { name: "slides" }).check();
@@ -2253,9 +2255,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
   await expect(
     notifications.getByText("Turned on alpha in Cursor.")
   ).toBeVisible();
-  await expect(
-    window.getByText("New Skills from acme/tools turn on here too.")
-  ).toBeVisible();
+  await expect(window.getByRole("radio", { name: "On 1" })).toBeVisible();
   await window.getByRole("button", { name: "Undo" }).click();
   await expect(question).toBeVisible();
   expect(await readdir(cursor)).toEqual(["notes"]);
@@ -2281,9 +2281,9 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
   app = await launchLoadout();
   window = await app.firstWindow();
   await openTool(window, "Cursor");
-  await window.getByRole("button", { name: "Show the one that’s off" }).click();
+  await window.getByRole("radio", { name: "Off 1" }).check();
   await window.getByRole("switch", { name: "later in Cursor" }).click();
-  await expect(window.getByText("All 3 Skills on.")).toBeVisible();
+  await expect(window.getByRole("radio", { name: "On 3" })).toBeVisible();
   expect((await readdir(cursor)).toSorted()).toEqual([
     "alpha",
     "later",
@@ -2433,12 +2433,15 @@ test("turns off every Skill in an AI tool on request, still managing it", async 
   const skillsFolder = join(homeDir, ".claude", "skills");
   await seedUnmanagedNotes(skillsFolder);
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  github.publish("acme/slides", { files: slidesFiles });
   const window = await (await launchLoadout()).firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
+  await installSkill(window, "acme/slides", "slides");
   expect(await turnOffEverySkill(window, "Claude Code")).toBe(
-    "Turned off 1 Skill in Claude Code."
+    "Turned off 2 Skills in Claude Code."
   );
+  await window.getByRole("radio", { name: "Off 2" }).check();
   await expect(
     window.getByRole("switch", { name: "pdf-tools in Claude Code" })
   ).not.toBeChecked();

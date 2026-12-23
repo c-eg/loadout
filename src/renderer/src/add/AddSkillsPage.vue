@@ -236,8 +236,8 @@ function whyTicked(target: Target) {
   if (!covers(target.skillChoice)) return "";
   if (!isTicked(target)) return "Left out this time.";
   return target.skillChoice?.kind === "every"
-    ? "Ticked because it gets every Skill."
-    : "Ticked because it gets everything from here.";
+    ? "Ticked because it gets every new Skill."
+    : "Ticked because it gets new Skills from here.";
 }
 const sharing = computed(() =>
   describeSharing(ticked.value, library.targets.value)
