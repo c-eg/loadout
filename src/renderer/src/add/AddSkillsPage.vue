@@ -545,7 +545,11 @@ async function add(event: MouseEvent) {
   <div ref="root" class="add-page">
     <div class="page">
       <header>
-        <button type="button" class="quiet-button back" @click="emit('leave')">
+        <button
+          type="button"
+          class="secondary-button small-button back"
+          @click="emit('leave')"
+        >
           <OutlineIcon name="chevron-right" />{{ from }}
         </button>
         <h1 ref="heading">Add Skills</h1>
@@ -576,7 +580,7 @@ async function add(event: MouseEvent) {
           />
           <button
             type="submit"
-            class="secondary-button"
+            :class="preview ? 'secondary-button' : 'primary-button'"
             :disabled="!input.trim()"
             :aria-disabled="lookup.kind === 'finding' || undefined"
           >
@@ -610,12 +614,19 @@ async function add(event: MouseEvent) {
             computer, so only public repositories work.
           </template>
           <template v-else>
-            If it’s private,
-            <button type="button" class="link-button" @click="signIn">
-              sign in to GitHub</button
-            >. If not, check the spelling.
+            If it’s private, sign in to GitHub. If not, check the spelling.
           </template>
         </p>
+        <button
+          v-if="
+            account.access.value !== 'unavailable' && lookup.signInAvailable
+          "
+          type="button"
+          class="secondary-button small-button"
+          @click="signIn"
+        >
+          Sign in to GitHub
+        </button>
       </div>
       <p v-else-if="lookup.kind === 'finding'" class="muted">
         Looking for Skills…

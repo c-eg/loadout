@@ -147,7 +147,7 @@ function find() {
         yet.
       </p>
     </form>
-    <button type="button" class="quiet-button" @click="emit('skip')">
+    <button type="button" class="secondary-button" @click="emit('skip')">
       Skip for now
     </button>
   </div>

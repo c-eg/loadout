@@ -121,8 +121,7 @@ for (const theme of ["light", "dark"]) {
         const nav = page.getByRole("navigation", { name: "Main" });
         const updates = nav.getByRole("button", { name: "Updates" });
         await expectContrast(updates);
-        await expectContrast(updates.locator(".nav-count"));
-        await expectContrast(updates.locator(".nav-count"), "fill");
+        await expectContrast(updates.locator(".nav-attention-dot"), "fill");
         await expectContrast(update);
         await expectContrast(update, "border");
         await update.hover();
@@ -376,7 +375,7 @@ test("a repository Loadout can't see stays keyboard accessible at 200% in forced
       await expectContentFits(page);
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
-      const signIn = alert.getByRole("button", { name: "sign in to GitHub" });
+      const signIn = alert.getByRole("button", { name: "Sign in to GitHub" });
       await expectFocusRing(signIn);
       await expectContrast(signIn);
       await page.keyboard.press("Space");

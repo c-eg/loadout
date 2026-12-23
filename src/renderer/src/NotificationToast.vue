@@ -141,7 +141,7 @@ watch(
         <button
           v-if="action"
           type="button"
-          class="toast-action"
+          class="secondary-button small-button toast-action"
           :aria-disabled="action.disabled?.() || undefined"
           :tabindex="action.disabled?.() ? -1 : undefined"
           @click="act(action)"
@@ -152,7 +152,7 @@ watch(
     </div>
     <button
       type="button"
-      class="toast-dismiss"
+      class="icon-button toast-dismiss"
       :aria-label="`Dismiss notification: ${toast.message}`"
       @click="dismiss(toast.id)"
     >

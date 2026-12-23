@@ -25,7 +25,11 @@ const description = computed(
 
 <template>
   <article class="detail" :aria-labelledby="headingId">
-    <button type="button" class="quiet-button back" @click="emit('back')">
+    <button
+      type="button"
+      class="secondary-button small-button back"
+      @click="emit('back')"
+    >
       <OutlineIcon name="chevron-right" />{{ from }}
     </button>
     <header>
@@ -49,7 +53,7 @@ const description = computed(
           </div>
           <button
             type="button"
-            class="quiet-button"
+            class="secondary-button small-button"
             :aria-label="`Open folder for ${skill.name} in ${skill.target.name}`"
             @click="library.openUnmanagedSkill(skill)"
           >
@@ -57,7 +61,7 @@ const description = computed(
           </button>
           <button
             type="button"
-            class="quiet-button destructive"
+            class="secondary-button small-button destructive"
             :aria-label="`Delete… ${skill.name} from ${skill.target.name}`"
             :aria-disabled="busy || undefined"
             @click="

@@ -257,7 +257,7 @@ watch([newVersions, changes], () => {
         </p>
         <button
           type="button"
-          class="secondary-button"
+          :class="allClear ? 'primary-button' : 'secondary-button'"
           :disabled="!skills.length"
           :aria-disabled="busy || checkUnavailable || undefined"
           :aria-describedby="`${idPrefix}-line`"
@@ -410,7 +410,7 @@ watch([newVersions, changes], () => {
                 <span>{{ target.name }}</span>
                 <button
                   type="button"
-                  class="quiet-button"
+                  class="secondary-button small-button"
                   :aria-label="`${item.leaveOne}: ${item.skill.name} in ${target.name}`"
                   :aria-disabled="busy || undefined"
                   @click="item.leave([target])"
@@ -419,7 +419,7 @@ watch([newVersions, changes], () => {
                 </button>
                 <button
                   type="button"
-                  class="quiet-button"
+                  class="secondary-button small-button"
                   :aria-label="`${item.fixOne}: ${item.skill.name} in ${target.name}`"
                   :aria-disabled="busy || undefined"
                   @click="item.fix([target])"

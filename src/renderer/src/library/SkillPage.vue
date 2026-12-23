@@ -149,7 +149,11 @@ function update() {
 
 <template>
   <article ref="root" class="detail" :aria-labelledby="headingId">
-    <button type="button" class="quiet-button back" @click="emit('back')">
+    <button
+      type="button"
+      class="secondary-button small-button back"
+      @click="emit('back')"
+    >
       <OutlineIcon name="chevron-right" />{{ from }}
     </button>
     <header>
@@ -163,6 +167,7 @@ function update() {
         >
           {{ skill.source.repository }} on GitHub
           <span class="visually-hidden">(opens in browser)</span>
+          <OutlineIcon name="external-link" />
         </a>
         <template v-else>{{ skill.source.repository }}</template>
       </p>
@@ -192,7 +197,7 @@ function update() {
         <button
           v-if="notice.several"
           type="button"
-          class="link-button"
+          class="secondary-button small-button"
           @click="emit('showUpdates')"
         >
           Decide one at a time
@@ -210,11 +215,12 @@ function update() {
         >
           See what changed
           <span class="visually-hidden">(opens in browser)</span>
+          <OutlineIcon name="external-link" />
         </a>
       </p>
       <button
         type="button"
-        class="secondary-button small-button"
+        class="primary-button small-button"
         :aria-disabled="busy || checks.checking.value || undefined"
         @click="update"
       >
@@ -231,7 +237,7 @@ function update() {
         <template v-if="enabledTargets.length > 1">
           <button
             type="button"
-            class="quiet-button"
+            class="secondary-button small-button"
             :aria-disabled="busy || !offTargets.length || undefined"
             @click="
               !busy &&
@@ -243,7 +249,7 @@ function update() {
           </button>
           <button
             type="button"
-            class="quiet-button"
+            class="secondary-button small-button"
             :aria-disabled="busy || !syncedTargets.length || undefined"
             @click="
               !busy &&
@@ -296,7 +302,7 @@ function update() {
 
     <button
       type="button"
-      class="quiet-button destructive"
+      class="secondary-button small-button destructive"
       :aria-disabled="busy || undefined"
       @click="!busy && library.ask({ kind: 'remove-from-library', skill })"
     >

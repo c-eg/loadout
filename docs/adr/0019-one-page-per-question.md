@@ -21,3 +21,4 @@ Pages use the words people would use themselves, such as **Edited outside Loadou
 - A **Missing** copy counts as off everywhere, because the **AI Tool** can't use it. Turning the **Skill** on there copies it again, alone or with others.
 - An empty profile opens a setup page. It ends when the user finishes or skips it, not when their first choice makes it look finished.
 - There are no filters to combine. A search looks in every repository, and an **AI Tool**'s page can list just what's off.
+- Anything that acts looks like a button, and the page's main action is the filled one. Underlined text is always a link that opens the browser. Tabs, the list of **AI Tools**, **Skill** rows and repository headings are ways around the app, so they keep their own look.

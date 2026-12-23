@@ -788,7 +788,7 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "A repository that may be private");
         await page.keyboard.press("Tab");
         await page.keyboard.press("Tab");
-        const signIn = page.getByRole("button", { name: "sign in to GitHub" });
+        const signIn = page.getByRole("button", { name: "Sign in to GitHub" });
         await expect(signIn).toBeFocused();
         await page.keyboard.press("Enter");
         const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });

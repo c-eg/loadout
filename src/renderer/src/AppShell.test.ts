@@ -470,14 +470,14 @@ describe("loading", () => {
 });
 
 describe("what needs attention", () => {
-  it("counts Skills with a decision to make on Updates", async () => {
+  it("says on Updates how many Skills need a decision, without a number in the bar", async () => {
     await installWithEditedCursorCopy();
     const { user, show, click } = openLoadout();
     await findSkillRow("pdf-tools");
     expect(tab("Updates")).toHaveAccessibleDescription(
       "1 Skill needs a decision"
     );
-    expect(tab("Updates")).toHaveTextContent("Updates 1");
+    expect(tab("Updates")).toHaveTextContent(/^Updates$/);
     expect(tab("Library")).not.toHaveAccessibleDescription();
     expect(tab("Settings")).not.toHaveAccessibleDescription();
     await show("Updates");
@@ -696,7 +696,7 @@ describe("menu for a narrow top bar", () => {
     );
     const updates = menu.getByRole("button", { name: "Updates" });
     expect(updates).toHaveAccessibleDescription("1 Skill needs a decision");
-    expect(updates).toHaveTextContent("Updates1");
+    expect(updates).toHaveTextContent(/^Updates$/);
     expect(
       menu.getByRole("button", { name: "Settings" })
     ).not.toHaveAccessibleDescription();

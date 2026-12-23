@@ -51,12 +51,13 @@ function folderName(path: string) {
         </label>
         <button
           type="button"
-          class="quiet-button"
+          class="secondary-button small-button"
           :aria-expanded="filesShown"
           :aria-controls="`${id}-files`"
           :aria-label="`${countLabel(preview.files.length, 'file')} in ${name}`"
           @click="filesShown = !filesShown"
         >
+          <OutlineIcon name="chevron-right" class="disclosure-icon" />
           {{ countLabel(preview.files.length, "file") }}
         </button>
       </div>

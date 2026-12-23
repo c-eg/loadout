@@ -96,7 +96,7 @@ describe("signing in while adding Skills", () => {
     await user.tab();
     await user.tab();
     expect(
-      screen.getByRole("button", { name: "sign in to GitHub" })
+      screen.getByRole("button", { name: "Sign in to GitHub" })
     ).toHaveFocus();
     await user.keyboard("{Enter}");
     const dialog = within(await findDialog());
@@ -133,7 +133,7 @@ describe("signing in while adding Skills", () => {
     const { user, engine } = openLoadout();
     await findSkills(user, "acme/missing");
     const signIn = await screen.findByRole("button", {
-      name: "sign in to GitHub",
+      name: "Sign in to GitHub",
     });
     await user.click(signIn);
     await screen.findByText("WDJB-MJHT");

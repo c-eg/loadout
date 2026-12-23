@@ -64,7 +64,7 @@ function toggle(target: Target, event: Event) {
         <button
           v-if="target.enabled && !target.managedSkillCount && skills.length"
           type="button"
-          class="secondary-button small-button"
+          class="primary-button small-button"
           :aria-label="`Choose Skills for ${target.name}`"
           @click="emit('chooseSkills', target)"
         >
@@ -73,7 +73,7 @@ function toggle(target: Target, event: Event) {
         <button
           v-if="target.detected"
           type="button"
-          class="quiet-button"
+          class="secondary-button small-button"
           :aria-label="`Open folder for ${target.name}`"
           @click="library.openTargetFolder(target)"
         >

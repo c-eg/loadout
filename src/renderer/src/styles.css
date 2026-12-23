@@ -335,7 +335,7 @@ h2 {
 }
 
 /* In line after the label, so it can't cover it in a narrow menu. */
-.app-menu-item :is(.nav-attention-dot, .nav-count) {
+.app-menu-item .nav-attention-dot {
   position: static;
   flex-shrink: 0;
   margin-left: auto;
@@ -399,19 +399,6 @@ h2 {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 0 2px var(--surface-raised);
-}
-
-.nav-count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 0.77rem;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 .app-content {
@@ -563,11 +550,16 @@ a {
   text-underline-offset: 3px;
 }
 
+/* Laid out apart from its text, so the underline stops where the words do. */
+a:has(.icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 a .icon {
   width: 0.95em;
   height: 0.95em;
-  margin-left: 3px;
-  vertical-align: -0.1em;
 }
 
 /* Buttons */
@@ -635,56 +627,21 @@ a .icon {
   background: var(--danger-hover);
 }
 
-.quiet-button {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 0.87rem;
-  text-align: left;
-  overflow-wrap: anywhere;
-  cursor: pointer;
-  scroll-margin-block: 6px;
-}
-
-.quiet-button:hover:not([aria-disabled="true"]) {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.quiet-button.destructive:hover:not([aria-disabled="true"]) {
-  background: var(--danger-surface);
+.secondary-button.destructive {
   color: var(--danger-text);
 }
 
-.quiet-button.back {
+.secondary-button.destructive:hover:not([aria-disabled="true"]) {
+  background: var(--danger-surface);
+}
+
+.back {
   align-self: flex-start;
-  margin: 0 0 2px -8px;
+  margin-bottom: 10px;
 }
 
-.quiet-button.back .icon {
+.back .icon {
   transform: rotate(180deg);
-}
-
-.link-button {
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-text);
-  font: inherit;
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }
 
 .icon-button {
@@ -693,17 +650,16 @@ a .icon {
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--control-border);
   border-radius: 7px;
-  background: transparent;
-  color: var(--text-muted);
+  background: var(--surface-raised);
+  color: var(--text);
   cursor: pointer;
 }
 
 .icon-button:hover:not([aria-disabled="true"]),
 .icon-button[aria-expanded="true"] {
   background: var(--surface-hover);
-  color: var(--text);
 }
 
 .primary-button:disabled,
@@ -718,7 +674,6 @@ a .icon {
   .primary-button,
   .secondary-button,
   .danger-button,
-  .quiet-button,
   .icon-button,
   .switch,
   select
@@ -1142,9 +1097,7 @@ ul {
 }
 
 .side-more {
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: 0.87rem;
+  margin-top: 12px;
 }
 
 .view {
@@ -1223,21 +1176,11 @@ ul {
   display: none;
 }
 
-.search-field button {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.search-field button:hover {
-  color: var(--text);
+.search-field .icon-button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: -4px;
 }
 
 .view-head > .add-button:nth-last-child(1):not(.search-field + *) {
@@ -1245,10 +1188,17 @@ ul {
 }
 
 .view-summary {
-  padding-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
 }
 
 .view-summary p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   margin: 0;
 }
 
@@ -1597,13 +1547,12 @@ button.skill-name::after {
   max-width: 540px;
 }
 
-.detail > .quiet-button {
+.detail > .secondary-button {
   align-self: flex-start;
-  margin-left: -8px;
 }
 
 .detail > .back {
-  margin-bottom: -12px;
+  margin-bottom: -6px;
 }
 
 .detail p {
@@ -1631,8 +1580,8 @@ button.skill-name::after {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px;
-  padding-bottom: 4px;
+  gap: 8px;
+  padding-bottom: 6px;
 }
 
 .use-head h2 {
@@ -1708,6 +1657,10 @@ label.place {
 }
 
 .lookup-problem {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   padding: 14px 16px;
   overflow-wrap: anywhere;
 }
@@ -1768,9 +1721,9 @@ label.place {
   font-weight: 600;
 }
 
-.pick-head .quiet-button {
-  min-height: 24px;
-  padding-block: 0;
+.pick-head .small-button {
+  min-height: 26px;
+  padding-block: 1px;
 }
 
 .script-warning {
@@ -1902,9 +1855,8 @@ label.place {
   gap: 10px;
 }
 
-.setup-page > .quiet-button {
+.setup-page > .secondary-button {
   align-self: flex-start;
-  margin-left: -8px;
 }
 
 .setup-tools .tick-row {
@@ -2121,37 +2073,15 @@ li.set-row .set-label {
   border-color: var(--danger-text);
 }
 
-.toast button {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  min-height: 24px;
-  padding: 3px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.toast .toast-dismiss {
+.toast-dismiss {
+  flex: none;
+  width: 26px;
+  height: 26px;
   margin-left: auto;
 }
 
-.toast .toast-action {
-  margin: 6px 12px 0 0;
-  padding: 0;
-  font-weight: 600;
-  text-decoration: underline;
-}
-
-.toast .toast-action[aria-disabled="true"] {
-  cursor: default;
-  text-decoration: none;
-
-  &:not(:focus) {
-    opacity: 0.65;
-  }
+.toast-action {
+  margin: 8px 8px 0 0;
 }
 
 .background-install {
@@ -2517,7 +2447,7 @@ li.set-row .set-label {
     grid-row: 2;
   }
 
-  .toast .toast-action {
+  .toast-action {
     margin-inline-end: 0;
   }
 }
@@ -2668,7 +2598,6 @@ li.set-row .set-label {
     border: 1px solid CanvasText;
   }
 
-  .nav-count,
   .nav-attention-dot {
     forced-color-adjust: none;
     background: ButtonText;
@@ -2676,7 +2605,7 @@ li.set-row .set-label {
     box-shadow: none;
   }
 
-  [aria-current="page"] :is(.nav-attention-dot, .nav-count) {
+  [aria-current="page"] .nav-attention-dot {
     background: HighlightText;
     color: Highlight;
   }

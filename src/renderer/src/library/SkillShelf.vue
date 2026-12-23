@@ -416,6 +416,7 @@ const idPrefix = useId();
         <button
           v-if="query"
           type="button"
+          class="icon-button"
           aria-label="Clear search"
           @click="clearSearch"
         >
@@ -454,7 +455,7 @@ const idPrefix = useId();
           <button
             v-if="showOffLabel"
             type="button"
-            class="link-button"
+            class="secondary-button small-button"
             @click="showList(!narrowed)"
           >
             {{ showOffLabel }}
@@ -464,7 +465,7 @@ const idPrefix = useId();
           {{ rule }}
           <button
             type="button"
-            class="link-button"
+            class="secondary-button small-button"
             aria-label="Change which Skills this AI tool gets"
             @click="mode = { kind: 'changing-choice' }"
           >
