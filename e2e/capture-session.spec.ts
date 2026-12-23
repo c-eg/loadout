@@ -15,13 +15,11 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import { isolatedElectronEnvironment } from "./isolated-environment";
 import {
-  assertFullTargetPaths,
   installSkill,
-  openTargets,
-  revealTargetPath,
+  openSettings,
+  openTool,
   setTargetEnabled,
   signInWithGitHub,
-  truncatedTargetPaths,
 } from "./loadout-ui";
 
 // Screenshot sessions launch the current build and, through withBuiltRef,
@@ -88,17 +86,13 @@ test("screenshot sessions give the current build its temporary profile and a wri
       });
       expectApart(userDataDir, skillsFolder);
 
-      await openTargets(page);
-      const row = page.getByRole("listitem", {
-        name: "Claude Code",
-        exact: true,
-      });
-      await revealTargetPath(page, "Claude Code");
-      await expect(row.getByText(skillsFolder, { exact: true })).toBeVisible();
-      await expect(row.getByText("Paused")).toHaveCount(0);
+      await setTargetEnabled(page, "Claude Code", true);
+      await expect(page.getByText("Paused", { exact: true })).toHaveCount(0);
+      await openTool(page, "Claude Code");
+      await page.getByRole("button", { name: "More for Claude Code" }).click();
+      await expect(page.getByText(skillsFolder, { exact: true })).toBeVisible();
 
       github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
-      await setTargetEnabled(page, "Claude Code", true);
       await installSkill(page, "acme/pdf-tools", "pdf-tools");
 
       expect(await filesIn(skillsFolder)).toEqual({
@@ -113,14 +107,17 @@ test("screenshot sessions give the current build its temporary profile and a wri
   );
 });
 
-test("the GitHub fixture can sign in with the account announcement in the app shell", async () => {
+test("the GitHub fixture can sign in and say so in a notification", async () => {
   await withCaptureSession(
     { githubAccount: "signed-out" },
     async ({ page }) => {
-      const announcer = page.locator('[aria-live="polite"]');
       await signInWithGitHub(page);
-      await expect(announcer).toHaveText("Signed in to GitHub.");
-      await expect(page.getByRole("main").getByRole("status")).toHaveCount(0);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(
+        page
+          .getByRole("region", { name: "Notifications" })
+          .getByText("Signed in to GitHub as @octocat.")
+      ).toBeVisible();
     }
   );
 });
@@ -193,50 +190,17 @@ test("the legacy fixture pauses its Target under the earlier screenshot layout",
   }
 });
 
-test("measures which Target paths a long temp root cuts off", async () => {
+test("a session cleans up everything it made under a chosen temp root", async () => {
   const outer = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
   try {
     await withCaptureSession(
-      {
-        width: 640,
-        tempRoot: join(outer, "long-temporary-root-".repeat(3)),
-        setupSandbox: seedSampleHome,
-      },
+      { tempRoot: join(outer, "lt"), setupSandbox: seedSampleHome },
       async ({ page, homeDir }) => {
-        await openTargets(page);
-        const truncated = await truncatedTargetPaths(page);
-        expect(truncated).toContainEqual(
-          expect.objectContaining({
-            target: "Claude Code",
-            path: skillsFolderIn(homeDir),
-          })
-        );
-        for (const { scrollWidth, clientWidth } of truncated) {
-          expect(scrollWidth).toBeGreaterThan(clientWidth);
-        }
-        await expect(assertFullTargetPaths(page)).rejects.toThrow(
-          /Claude Code/
-        );
-
-        await revealTargetPath(page, "Claude Code");
-        await assertFullTargetPaths(page);
-        await page
-          .getByRole("button", { name: "Short path for Claude Code" })
-          .press("Space");
-
-        // Measured from layout, so the check passes once the paths fit.
-        await page.addStyleTag({ content: ".target-path { font-size: 2px }" });
-        expect(await truncatedTargetPaths(page)).toEqual([]);
-        await assertFullTargetPaths(page);
+        expect(contains(outer, homeDir)).toBe(true);
+        await openSettings(page);
         await expect(
-          page.getByRole("button", { name: /path for Claude Code/ })
-        ).toHaveCount(0);
-        // When the disclosure disappears, focus moves to the folder button.
-        const opener = page.getByRole("button", {
-          name: /Open Skills Folder for Claude Code$/,
-        });
-        await expect(opener).toHaveText(skillsFolderIn(homeDir));
-        await expect(opener).toBeFocused();
+          page.getByRole("listitem", { name: "Claude Code", exact: true })
+        ).toBeVisible();
       }
     );
     expect(await readdir(outer)).toEqual([]);

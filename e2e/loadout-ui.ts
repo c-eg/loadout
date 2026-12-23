@@ -16,15 +16,22 @@ export async function regainFocus(page: Page): Promise<void> {
 }
 
 /**
- * Switches to a screen from the top bar. Screens keep what the user left open,
- * such as an unfinished Add Skill flow, so this waits for nothing on them.
+ * Switches to a screen from the top bar, skipping first-launch setup. Screens
+ * keep what the user left open, such as an unfinished Add Skills page, so this
+ * waits for nothing on them.
  */
 export async function showScreen(page: Page, name: string): Promise<void> {
   const nav = page.getByRole("navigation", { name: "Main" });
   const tab = nav.getByRole("button", { name, exact: true });
   const menu = nav.getByRole("button", { name: "Menu" });
-  // firstWindow() can resolve before the top bar mounts. Wait for either
-  // layout before deciding which control to use.
+  const skip = page.getByRole("button", { name: "Skip for now" });
+  // firstWindow() can resolve before the top bar mounts, and setup hides it
+  // once the Library turns out to be empty.
+  await tab.or(menu).or(skip).first().waitFor();
+  await page
+    .locator('.skeleton[data-shape="library"]')
+    .waitFor({ state: "detached" });
+  if (await skip.isVisible()) await skip.click();
   await tab.or(menu).first().waitFor();
   if (await tab.isVisible()) {
     await tab.click();
@@ -38,28 +45,51 @@ export async function showScreen(page: Page, name: string): Promise<void> {
     .click();
 }
 
-// Each screen shows its heading at once and its content only after loading, so
-// wait for the loading message to go as well.
-async function openScreen(
+/** Shows every Skill, leaving any page the user had open in the Library. */
+export async function openLibrary(page: Page): Promise<void> {
+  await showScreen(page, "Library");
+  // The brand leads here from anywhere. It hides at the highest zoom.
+  await page.locator(".app-name").dispatchEvent("click");
+  await page.locator(".shelf-view").waitFor();
+}
+
+/** Settings starts with the AI tools. */
+export async function openSettings(page: Page): Promise<void> {
+  await showScreen(page, "Settings");
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  await page.waitForFunction(
+    () => !document.querySelector(".settings-page .skeleton")
+  );
+}
+
+export async function openUpdates(page: Page): Promise<void> {
+  await showScreen(page, "Updates");
+  await page.getByRole("button", { name: "Check now" }).waitFor();
+}
+
+/** Opens one AI tool's page from the side list, or its narrow replacement. */
+export async function openTool(page: Page, targetName: string): Promise<void> {
+  await openLibrary(page);
+  const side = page
+    .getByRole("navigation", { name: "Skills by AI tool" })
+    .getByRole("button", { name: new RegExp(`^${targetName}`) });
+  if (await side.isVisible()) await side.click();
+  else
+    await page
+      .getByRole("combobox", { name: "Show Skills for" })
+      .selectOption({ label: targetName });
+}
+
+/** Opens a Skill's own page from the list of every Skill. */
+export async function openSkill(
   page: Page,
-  name: string,
-  loadingMessage: string
-): Promise<void> {
-  await showScreen(page, name);
-  await page.getByRole("heading", { name, exact: true }).waitFor();
-  await page.getByText(loadingMessage).waitFor({ state: "hidden" });
-}
-
-export function openLibrary(page: Page): Promise<void> {
-  return openScreen(page, "Library", "Opening your Library…");
-}
-
-export function openTargets(page: Page): Promise<void> {
-  return openScreen(page, "AI Tools", "Looking for AI tools on this computer…");
-}
-
-export function openSettings(page: Page): Promise<void> {
-  return openScreen(page, "Settings", "Checking sign-in…");
+  skillName: string
+): Promise<Locator> {
+  await openLibrary(page);
+  await libraryRow(page, skillName).getByRole("button").first().click();
+  const skill = page.getByRole("article", { name: skillName, exact: true });
+  await skill.waitFor();
+  return skill;
 }
 
 /** Wait for the other choices to become available again after saving. */
@@ -146,18 +176,11 @@ export function capturePagePng(
   });
 }
 
-/**
- * Scoped to the Library's Managed Skills because the Add Skill picker also labels
- * its choices with Skill names.
- */
+/** A Skill in the Library's list. Other pages list the same names. */
 export function libraryRow(page: Page, skillName: string): Locator {
   return page
-    .getByRole("group", { name: "Managed Skills" })
-    .getByRole("listitem", { name: skillName, exact: true });
-}
-
-export async function expandSkillRow(row: Locator): Promise<void> {
-  await row.getByRole("button", { name: /^Expand /, expanded: false }).click();
+    .getByRole("listitem", { name: skillName, exact: true })
+    .and(page.locator("[data-skill]"));
 }
 
 /**
@@ -176,66 +199,8 @@ export async function setSwitch(
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }
 
-/** A temporary home may be long enough for the Target to shorten its path. */
-export async function revealTargetPath(page: Page, targetName: string) {
-  const row = page.getByRole("listitem", { name: targetName, exact: true });
-  await row.waitFor();
-  await waitForFontsAndFrame(page);
-  const full = row.getByRole("button", { name: `Full path for ${targetName}` });
-  if (await full.isVisible()) await full.click();
-}
-
-export interface TruncatedTargetPath {
-  target: string;
-  path: string;
-  scrollWidth: number;
-  clientWidth: number;
-}
-
 /**
- * Check shortened paths against their full one-line width. Older builds
- * clip the visible code element itself instead of offering Full path.
- */
-export async function truncatedTargetPaths(
-  page: Page
-): Promise<TruncatedTargetPath[]> {
-  await waitForFontsAndFrame(page);
-  return page.locator(".target-row").evaluateAll((rows) =>
-    rows.flatMap((row) => {
-      const path = row.querySelector<HTMLElement>(
-        '.target-path:has([aria-expanded="false"]) .target-path-measure, code.target-path'
-      );
-      if (!path || path.scrollWidth <= path.clientWidth) {
-        return [];
-      }
-      return [
-        {
-          target: row.getAttribute("aria-label") ?? "",
-          path: path.dataset.path ?? path.textContent ?? "",
-          scrollWidth: path.scrollWidth,
-          clientWidth: path.clientWidth,
-        },
-      ];
-    })
-  );
-}
-
-/** Throws unless every Skills Folder path on the Targets screen shows in full. */
-export async function assertFullTargetPaths(page: Page): Promise<void> {
-  const truncated = await truncatedTargetPaths(page);
-  if (truncated.length > 0) {
-    const rows = truncated.map(
-      ({ target, path, scrollWidth, clientWidth }) =>
-        `${target}: ${path} (${scrollWidth}px in ${clientWidth}px)`
-    );
-    throw new Error(
-      `Skills Folder paths are cut off. Use a shorter temp root or a wider window.\n${rows.join("\n")}`
-    );
-  }
-}
-
-/**
- * Disabling a Target that holds Managed Skills asks first, so use
+ * Turning off an AI tool that holds Skills asks first, so use
  * `disableTarget` for one.
  */
 export async function setTargetEnabled(
@@ -243,117 +208,98 @@ export async function setTargetEnabled(
   targetName: string,
   enabled: boolean
 ): Promise<void> {
-  await openTargets(page);
+  await openSettings(page);
   await setSwitch(page, `Manage Skills for ${targetName}`, enabled);
 }
 
-const disableChoices = {
-  "keep files": "Stop and keep files",
-  "clean up": "Stop and delete unchanged copies",
+const stopChoices = {
+  "keep files": /^Leave /,
+  "clean up": /^Delete /,
 };
 
 /**
- * Disables an enabled Target that holds Managed Skills, answering the
- * question that asks what to do with them.
+ * Stops managing an AI tool that holds Skills, answering the question about
+ * what happens to them.
  */
 export async function disableTarget(
   page: Page,
   targetName: string,
-  managedSkills: keyof typeof disableChoices
+  managedSkills: keyof typeof stopChoices
 ): Promise<void> {
-  await openTargets(page);
+  await openSettings(page);
   const name = `Manage Skills for ${targetName}`;
   await page.getByRole("switch", { name, exact: true, checked: true }).click();
-  const dialog = page.getByRole("alertdialog", {
-    name: `Stop managing Skills for ${targetName}?`,
-  });
-  if (managedSkills === "clean up") {
-    await dialog
-      .getByRole("radio", { name: "Delete unchanged copies" })
-      .check();
-  }
-  await dialog
-    .getByRole("button", { name: disableChoices[managedSkills] })
+  await page
+    .getByRole("alertdialog", { name: `Stop managing ${targetName}?` })
+    .getByRole("button", { name: stopChoices[managedSkills] })
     .click();
   await page
     .getByRole("switch", { name, exact: true, checked: false })
     .waitFor();
 }
 
-/**
- * Removes the Managed Skills from an enabled Target and returns the report
- * once it shows.
- */
-export async function removeAllManagedSkills(
+/** Turns off every Skill in one AI tool and returns the report once it shows. */
+export async function turnOffEverySkill(
   page: Page,
   targetName: string
 ): Promise<string> {
-  await openTargets(page);
-  const name = "Remove all Managed Skills";
-  const row = page.getByRole("listitem", { name: targetName, exact: true });
-  await row
-    .getByRole("button", { name: `More actions for ${targetName}` })
+  await openTool(page, targetName);
+  await page.getByRole("button", { name: `More for ${targetName}` }).click();
+  await page.getByRole("menuitem", { name: "Turn off every Skill…" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Turn off every Skill" })
     .click();
-  await row.getByRole("menuitem", { name }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name }).click();
   const report = page
     .getByRole("region", { name: "Notifications" })
     .getByRole("status")
-    .filter({ hasText: /^Loadout (removed|didn't remove)/ });
+    .filter({ hasText: /^Turned off/ });
   await report.waitFor();
   return (await report.textContent()) ?? "";
 }
 
-async function findSkills(page: Page, repository: string) {
+/** Opens Add Skills and searches a repository, without choosing anything. */
+export async function findSkills(
+  page: Page,
+  repository: string
+): Promise<void> {
   await openLibrary(page);
-  await page
-    .getByRole("button", { name: /^Add (Skill|your first Skill|to Library)$/ })
-    .click();
+  await page.getByRole("button", { name: "Add Skills" }).first().click();
   await page
     .getByRole("textbox", { name: "GitHub repository" })
     .fill(repository);
-  await page.getByRole("button", { name: "Find Skill" }).click();
+  await page.getByRole("button", { name: "Find Skills" }).click();
 }
 
-/** Review the selection, leaving any matching folders untouched. */
-async function installSelection(page: Page) {
-  await page
-    .getByRole("button", { name: /^Review (installation|folders)$/ })
-    .click();
-  await page
-    .getByRole("button", { name: /^(Install \d+ Skills?|Add to Library)$/ })
-    .click();
-}
-
-/** Choose several Skills from one repository, keeping the default Targets. */
+/**
+ * Adds several Skills from one repository, turning them on in every AI tool
+ * Loadout manages. Expects none of them to have a folder there already.
+ */
 export async function installSkills(
   page: Page,
   repository: string,
   names: string[]
-) {
+): Promise<void> {
   await findSkills(page, repository);
-  for (const name of names) {
+  for (const name of names)
     await page.getByRole("checkbox", { name, exact: true }).check();
-  }
-  await installSelection(page);
+  const tools = page
+    .getByRole("region", { name: "Turn on in" })
+    .locator(".tool-ticks")
+    .getByRole("checkbox");
+  for (const tool of await tools.all()) await tool.check();
+  await page.getByRole("button", { name: /^Add \d+ Skills?$/ }).click();
   for (const name of names) await libraryRow(page, name).waitFor();
 }
 
-/**
- * Adds the only Skill in `repository` to the Library and any enabled Targets.
- * Returns its Library row once it appears.
- */
+/** Adds one Skill, as `installSkills` does, and returns its Library row. */
 export async function installSkill(
   page: Page,
   repository: string,
   skillName: string
 ): Promise<Locator> {
-  await findSkills(page, repository);
-  await page.getByRole("region", { name: skillName }).waitFor();
-  await installSelection(page);
-  const row = libraryRow(page, skillName);
-  await row.waitFor();
-  return row;
+  await installSkills(page, repository, [skillName]);
+  return libraryRow(page, skillName);
 }
 
 /**
@@ -377,13 +323,14 @@ export async function dismissNotifications(page: Page): Promise<void> {
 }
 
 /**
- * Wait for a fresh visible result. A successful check leaves the button
- * unavailable until the cooldown expires.
+ * Checks from Updates and waits for a fresh visible result. The button then
+ * stays unavailable until Loadout can check again.
  */
 export async function checkForUpdates(page: Page): Promise<void> {
+  await openUpdates(page);
   await dismissNotifications(page);
   const notifications = page.getByRole("region", { name: "Notifications" });
-  await page.getByRole("button", { name: "Check for Updates" }).click();
+  await page.getByRole("button", { name: "Check now" }).click();
   await notifications
     .getByRole("status")
     .or(notifications.getByRole("alert"))

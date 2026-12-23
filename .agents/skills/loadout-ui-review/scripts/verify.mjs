@@ -7,14 +7,15 @@ import { review, ui } from "./review.mjs";
 await review(
   { width: 640, height: 480, zoom: 200, theme: "dark" },
   async ({ page, checkpoint }) => {
-    const add = page.getByRole("button", { name: "Add to Library" });
+    await ui.openLibrary(page);
+    const add = page.getByRole("button", { name: "Add Skills" });
     const check = (label) =>
       checkpoint(label, {
         boxes: { main: page.getByRole("main") },
         focus: add,
         pointer: add,
       });
-    await page.getByRole("button", { name: "Choose AI Tools" }).press("Tab");
+    await page.getByRole("combobox", { name: "Show Skills for" }).press("Tab");
     await check("Unobstructed");
     for (const outline of ["none", "2px solid rgb(37 99 235 / 0)"]) {
       const noRing = await page.addStyleTag({

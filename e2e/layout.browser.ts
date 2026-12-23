@@ -1,5 +1,5 @@
 import { gate } from "../src/core/testing/gate";
-import { expect, type Locator } from "@playwright/test";
+import { expect } from "@playwright/test";
 import {
   collectionFiles,
   pdfToolsFiles,
@@ -8,26 +8,17 @@ import {
 import { test } from "./renderer-fixture";
 import { expectFocusRing, expectTargetSize } from "./layout";
 import {
-  checkForUpdates,
   dismissNotifications,
+  findSkills,
   installSkill,
-  installSkills,
   libraryRow,
   openSettings,
-  showScreen,
   waitForFontsAndFrame,
 } from "./loadout-ui";
 
-async function expectHoverCorners(row: Locator, radius: string) {
-  const header = row
-    .getByRole("button", { name: /^(Expand|Collapse) / })
-    .locator("..");
-  await header.hover();
-  await expect(header).toHaveCSS("border-bottom-left-radius", radius);
-  await expect(header).toHaveCSS("border-bottom-right-radius", radius);
-}
+const several = ["one", "two", "three", "four", "five", "six"];
 
-test("expanding a script warning keeps Add Skills on a single scrollbar", async ({
+test("opening a Skill's files keeps Add Skills on a single scrollbar", async ({
   page,
   github,
 }) => {
@@ -39,19 +30,11 @@ test("expanding a script warning keeps Add Skills on a single scrollbar", async 
       "omega/scripts/format.sh": "# example",
     },
   });
-  await page.getByRole("button", { name: "Add to Library" }).click();
-  const input = page.getByRole("textbox", { name: "GitHub repository" });
-  await input.fill("acme/tools");
-  await input.press("Enter");
-  const scripts = page
-    .locator("summary")
-    .filter({ hasText: "AI tools may run" });
-  await expect(scripts).toHaveCount(2);
-  await scripts.first().press("Enter");
+  await findSkills(page, "acme/tools");
+  await expect(page.getByText(/AI tools may run its 1 script/)).toHaveCount(2);
+  await page.getByRole("button", { name: "2 files in alpha" }).press("Enter");
   await expect(
-    page
-      .getByText("scripts/collect.py", { exact: true })
-      .filter({ visible: true })
+    page.getByText("scripts/collect.py", { exact: true })
   ).toBeVisible();
   const main = page.getByRole("main");
   expect(await main.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
@@ -72,36 +55,24 @@ test("a new completion notification keeps the focused Skill above the footer", a
   const { treeSha } = github.publish("acme/pdf-tools", {
     files: pdfToolsFiles,
   });
-  github.publish("acme/tools", {
-    files: collectionFiles(["one", "two", "three", "four", "five", "six"]),
-  });
-  const add = page.getByRole("button", { name: "Add to Library" });
-  await add.click();
-  const input = page.getByRole("textbox", { name: "GitHub repository" });
-  await input.fill("acme/pdf-tools");
-  await input.press("Enter");
-  await page.getByRole("button", { name: "Review installation" }).click();
+  github.publish("acme/tools", { files: collectionFiles(several) });
+  await findSkills(page, "acme/pdf-tools");
+  await page.getByRole("checkbox", { name: "pdf-tools" }).check();
+  const add = page.getByRole("button", { name: "Add 1 Skill" });
   await expect(add).toBeEnabled();
   const pending = gate();
-  const choice = page.getByRole("checkbox", { name: "one" });
+  const choice = page.getByRole("checkbox", { name: "one", exact: true });
+  const toast = page.getByRole("region", { name: "Notifications" });
   try {
     github.pauseResponsesUntil(pending.waiting, treeSha);
     await add.press("Enter");
-    await page.getByRole("button", { name: "Add Skill", exact: true }).click();
-    await input.fill("acme/tools");
-    await input.press("Enter");
-    await page
-      .getByRole("checkbox", { name: "Select all Skills" })
-      .press("Space");
+    await findSkills(page, "acme/tools");
     await choice.press("Space");
     await choice.evaluate((el) => el.scrollIntoView({ block: "end" }));
-    await expect(
-      page.getByRole("region", { name: "Notifications" })
-    ).toBeHidden();
+    await expect(toast).toBeHidden();
   } finally {
     pending.release();
   }
-  const toast = page.getByRole("region", { name: "Notifications" });
   await expect(toast).toBeVisible();
   await waitForFontsAndFrame(page);
   await expect(choice).toBeFocused();
@@ -114,28 +85,26 @@ test("a new completion notification keeps the focused Skill above the footer", a
   await expect(toast).toBeVisible();
 });
 
-test("the sticky Review installation action sits just above a completion notification", async ({
+test("the pinned Add action sits just above a completion notification", async ({
   page,
   github,
 }) => {
   await page.setViewportSize({ width: 640, height: 480 });
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-  github.publish("acme/tools", {
-    files: collectionFiles(["one", "two", "three", "four", "five", "six"]),
-  });
+  github.publish("acme/tools", { files: collectionFiles(several) });
   await installSkill(page, "acme/pdf-tools", "pdf-tools");
-  await page.getByRole("button", { name: "Add Skill" }).click();
-  const input = page.getByRole("textbox", { name: "GitHub repository" });
-  await input.fill("acme/tools");
-  await input.press("Enter");
-  await page
-    .getByRole("checkbox", { name: "Select all Skills" })
-    .press("Space");
-
-  const action = page.getByRole("button", { name: "Review installation" });
   const toast = page.getByRole("region", { name: "Notifications" });
-  await expect(action).toBeInViewport({ ratio: 1 });
   await toast.hover();
+  // Opening a page by keyboard leaves the pointer resting on the notification.
+  await page.getByRole("button", { name: "Add Skills" }).press("Enter");
+  await page.keyboard.type("acme/tools");
+  await page.keyboard.press("Enter");
+  await page
+    .getByRole("checkbox", { name: "Select all new Skills" })
+    .press("Space");
+  const action = page.getByRole("button", { name: "Add 6 Skills" });
+  await expect(action).toBeInViewport({ ratio: 1 });
+  await expect(action).toBeEnabled();
   const notice = (await toast.boundingBox())!;
   const pinned = (await action.boundingBox())!;
   expect(pinned.y + pinned.height).toBeLessThanOrEqual(notice.y);
@@ -148,106 +117,79 @@ test("the sticky Review installation action sits just above a completion notific
     .toBeCloseTo(pinned.y + room, 0);
 });
 
-test("only a collapsed last visible Skill row has rounded bottom corners on hover", async ({
-  page,
-  github,
-}) => {
-  const slides = { "slides/SKILL.md": slidesFiles["SKILL.md"] };
-  github.publish("acme/tools", {
-    files: { ...slides, "pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"] },
-  });
-  await installSkills(page, "acme/tools", ["pdf-tools", "slides"]);
-  const first = libraryRow(page, "pdf-tools");
-  const last = libraryRow(page, "slides");
-
-  await expectHoverCorners(first, "0px");
-  await expectHoverCorners(last, "9px");
-  await last.getByRole("button", { name: "Expand slides" }).click();
-  await expectHoverCorners(last, "0px");
-  await last.getByRole("button", { name: "Collapse slides" }).click();
-  await expectHoverCorners(last, "9px");
-
-  // Inspection temporarily shows just the affected row.
-  github.publish("acme/tools", { files: slides });
-  await checkForUpdates(page);
-  await page.getByRole("button", { name: "View affected Skills" }).click();
-  await expect(last).toBeHidden();
-  await first.getByRole("button", { name: "Collapse pdf-tools" }).click();
-  await expectHoverCorners(first, "9px");
-  await page.getByRole("button", { name: "Show all Skills" }).click();
-  await expectHoverCorners(first, "0px");
-});
-
-test("repository and Skill chevrons use the same transition and respect reduced motion", async ({
+test("a whole Skill row opens its page and shows where the pointer is", async ({
   page,
   github,
 }) => {
   github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
-  const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
-  const skill = row.getByRole("button", { name: /^Expand/ });
-  const chevrons = [group.locator("svg").first(), skill.locator("svg")];
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  for (const icon of chevrons) {
-    await expect(icon).toHaveCSS("transition-property", "transform");
-    await expect(icon).toHaveCSS("transition-duration", "0.12s");
-  }
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const icon of chevrons) {
-    await expect(icon).toHaveCSS("transition-duration", "0s");
-  }
+  const name = row.getByRole("button", { name: "pdf-tools" });
+  const resting = await name.evaluate((el) => getComputedStyle(el).color);
+  const bounds = (await row.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width - 40, bounds.y + 6);
+  await expect(name).not.toHaveCSS("color", resting);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(page.getByRole("article", { name: "pdf-tools" })).toBeVisible();
 });
 
-test("reduced motion stops switch and Add Skill disclosure transitions", async ({
+test("repository chevrons animate unless motion is reduced", async ({
   page,
   github,
 }) => {
-  await openSettings(page);
-  const toggle = page.getByRole("switch", { name: "Auto-apply updates" });
-  await expectTargetSize(toggle);
+  github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+  await installSkill(page, "acme/pdf-tools", "pdf-tools");
+  const chevron = page
+    .getByRole("button", { name: "acme/pdf-tools", exact: true })
+    .locator("svg");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(chevron).toHaveCSS("transition-property", "transform");
+  await expect(chevron).toHaveCSS("transition-duration", "0.12s");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(toggle).toHaveCSS("transition-duration", "0s");
-  expect(
-    await toggle.evaluate(
-      (el) => getComputedStyle(el, "::after").transitionDuration
-    )
-  ).toBe("0s");
-  await showScreen(page, "Library");
+  await expect(chevron).toHaveCSS("transition-duration", "0s");
+});
+
+test("switches and Skill choices keep their size and focus with reduced motion", async ({
+  page,
+  github,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openSettings(page);
+  if (process.platform === "win32") {
+    const toggle = page.getByRole("switch", { name: "Close to tray" });
+    await expectTargetSize(toggle);
+    await expect(toggle).toHaveCSS("transition-duration", "0s");
+    expect(
+      await toggle.evaluate(
+        (el) => getComputedStyle(el, "::after").transitionDuration
+      )
+    ).toBe("0s");
+  }
   github.publish("acme/collection", {
     files: {
       "forms/SKILL.md": pdfToolsFiles["SKILL.md"],
       "slides/SKILL.md": slidesFiles["SKILL.md"],
     },
   });
-  await page.getByRole("button", { name: "Add to Library" }).click();
-  await page
-    .getByRole("textbox", { name: "GitHub repository" })
-    .fill("acme/collection");
-  await page.getByRole("button", { name: "Find Skill" }).click();
-  const files = page.locator("summary").first();
-  await expect(files.locator("svg")).toHaveCSS("transition-duration", "0s");
-  await expectTargetSize(files);
-  await page.getByRole("checkbox", { name: "Select all Skills" }).press("Tab");
+  await findSkills(page, "acme/collection");
   const pdf = page.getByRole("checkbox", { name: "pdf-tools" });
+  const files = page.getByRole("button", { name: "1 file in pdf-tools" });
+  await page
+    .getByRole("checkbox", { name: "Select all new Skills" })
+    .press("Tab");
   await expectFocusRing(pdf);
   await page.keyboard.press("Tab");
   await expectFocusRing(files);
+  await expectTargetSize(files);
   const folder = page.getByText("forms", { exact: true });
   await expect(folder).toBeHidden();
   const before = await files.boundingBox();
-  const checkbox = await pdf.boundingBox();
-  expect(before!.y).toBeLessThanOrEqual(checkbox!.y);
-  expect(before!.y + before!.height).toBeGreaterThanOrEqual(
-    checkbox!.y + checkbox!.height
-  );
   await files.press("Enter");
   await expect(folder).toBeVisible();
   await expect(files).toBeFocused();
   expect(await files.boundingBox()).toEqual(before);
   await expect(pdf).not.toBeChecked();
-  await expect(page.getByRole("list", { name: "Files" })).toHaveText(
-    "SKILL.md"
-  );
+  await expect(libraryRow(page, "pdf-tools")).toHaveCount(0);
 });
 
 for (const { panel, method, role, name } of [

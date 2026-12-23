@@ -7,12 +7,14 @@ import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
-import { filesIn, removePath } from "../src/core/testing/folder-files";
+import { removePath } from "../src/core/testing/folder-files";
 import { gate } from "../src/core/testing/gate";
 import {
+  collectionFiles,
   namedSkillFiles,
   pdfToolsFiles,
   pdfToolsSkill,
+  revisedPdfToolsFiles,
   skillMarkdown,
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
@@ -20,12 +22,15 @@ import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
 import { createElectronSandbox } from "./electron";
 import {
   checkForUpdates,
-  expandSkillRow,
+  dismissNotifications,
+  findSkills,
   installSkill,
   libraryRow,
   openLibrary,
   openSettings,
-  openTargets,
+  openSkill,
+  openTool,
+  openUpdates,
   regainFocus,
   setTargetEnabled,
   showScreen,
@@ -33,7 +38,6 @@ import {
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
-  modifyPdfTools,
   seedClaudeAndCodex,
   seedClaudeSkill,
   seedMixedDrift,
@@ -132,536 +136,177 @@ async function scanConfirmation(
   await expect(returnFocus).toBeFocused();
 }
 
-async function submitRepository(input: Locator, repository: string) {
-  await input.fill(repository);
-  await input.press("Enter");
-}
-
-async function expectCopyControlFits(page: Page, layout: "row" | "stack") {
-  await waitForFontsAndFrame(page);
-  const control = page.locator(".github-code");
-  const copy = page.getByRole("button", { name: "Copy code" });
-  const frame = (await control.boundingBox())!;
-  const button = (await copy.boundingBox())!;
-  // The button should fill its edge of the control up to the 1px border.
-  if (layout === "row") {
-    expect(button.y - frame.y).toBeCloseTo(1, 0);
-    expect(frame.height - button.height).toBeCloseTo(2, 0);
-  } else {
-    expect(button.x - frame.x).toBeCloseTo(1, 0);
-    expect(frame.width - button.width).toBeCloseTo(2, 0);
+// Seeds a real profile, then opens it in the chosen theme.
+async function withSeededLibrary(
+  theme: "light" | "dark",
+  run: (session: {
+    page: Page;
+    github: FakeGitHub;
+    homeDir: string;
+  }) => Promise<void>,
+  extraEnv: (homeDir: string) => Record<string, string> = () => ({})
+) {
+  const sandbox = await createElectronSandbox();
+  const github = await startFakeGitHub();
+  try {
+    const engine = await seedLibrary(sandbox, github);
+    await engine.setAppearance(theme);
+    const app = await sandbox.launch({
+      env: {
+        ...environmentWithFakeGitHub(sandbox, github),
+        ...extraEnv(sandbox.homeDir),
+      },
+    });
+    const page = await app.firstWindow();
+    await expect(libraryRow(page, "pdf-tools")).toBeVisible();
+    await expectTheme(page, theme);
+    await run({ page, github, homeDir: sandbox.homeDir });
+  } finally {
+    await Promise.all([sandbox.close(), github.close()]);
   }
-  for (const element of [page.locator(".github-panel"), control]) {
-    expect(
-      await element.evaluate((el) => el.scrollWidth - el.clientWidth)
-    ).toBeLessThanOrEqual(1);
-  }
-}
-
-async function expectAboveNotices(page: Page, button: Locator) {
-  await waitForFontsAndFrame(page);
-  const notices = page.getByRole("region", { name: "Notifications" });
-  const action = (await button.boundingBox())!;
-  expect(action.y).toBeGreaterThanOrEqual(
-    (await page.getByRole("main").boundingBox())!.y - 1
-  );
-  expect(action.y + action.height).toBeLessThanOrEqual(
-    (await notices.boundingBox())!.y + 1
-  );
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`axe (${theme}): compact Library with an available update and cooldown`, async () => {
-    await withCaptureSession(
-      { width: 640, height: 480, zoom: 125, theme, fakeGitHub: true },
-      async ({ page, github }) => {
-        const repository = "acme/" + "presentation-tools-".repeat(5) + "docs";
-        github!.publish(repository, { files: slidesFiles });
-        const row = await installSkill(page, repository, "slides");
-        github!.publish(repository, { files: namedSkillFiles("slides") });
-        await checkForUpdates(page);
-        await expectTheme(page, theme);
-        const notice = page.getByRole("region", { name: "Notifications" });
-        await expect(notice).toContainText("1 update available.");
-        await notice.hover();
-        await expect(
-          page.getByRole("button", { name: /^Check again at / })
-        ).toBeDisabled();
-        const update = row.getByRole("button", { name: "Update slides" });
-        await expect(update).toHaveAccessibleDescription("Update available");
-        await row.getByRole("link", { name: /slides/ }).press("Tab");
-        await expect(update).toBeFocused();
-        await scan(page, "Focused Update with a check result");
-        await update.click({ trial: true });
-        await expect(notice).toBeVisible();
-        const group = page.getByRole("button", {
-          name: new RegExp("^" + repository),
-        });
-        const expandedHeight = (await group.boundingBox())!.height;
-        await group.press("Space");
-        await expect(group).toBeFocused();
-        await expect(group).toHaveAccessibleName(
-          repository + " 1 Skill 1 update"
-        );
-        await expect(row).toBeHidden();
-        expect((await group.boundingBox())!.height).toBeCloseTo(expandedHeight);
-        for (const area of [page.getByRole("main"), group]) {
-          expect(
-            await area.evaluate((el) => el.scrollWidth - el.clientWidth)
-          ).toBeLessThanOrEqual(1);
-        }
-        await scan(page, "Collapsed repository with an update");
-      }
-    );
-  });
-
-  test(`axe (${theme}): GitHub approval actions stay above the Library rate limit notice`, async () => {
-    let approved = false;
-    await withCaptureSession(
-      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
-      async ({ page, github }) => {
-        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
-        await installSkill(page, "acme/pdf-tools", "pdf-tools");
-        github!.simulateRateLimit(3600);
-        await checkForUpdates(page);
-        await page
-          .getByRole("button", { name: "Sign in with GitHub" })
-          .press("Enter");
-        const open = page.getByRole("button", {
-          name: "Open GitHub in browser",
-        });
-        await expect(open).toBeVisible();
-        const notices = page.getByRole("region", { name: "Notifications" });
-        await expectAboveNotices(page, open);
-        // Resume the same code from the notice with Settings scrolled back up.
-        await page.getByRole("main").evaluate((main) => main.scrollTo(0, 0));
-        await openLibrary(page);
-        await notices
-          .getByRole("button", { name: "Sign in with GitHub" })
-          .press("Enter");
-        await expectAboveNotices(page, open);
-        await open.click({ trial: true });
-        await page.keyboard.press("Tab");
-        await expect(
-          page.getByRole("button", { name: "Cancel" })
-        ).toBeFocused();
-        await page.keyboard.press("Tab");
-        await expect(
-          page.getByRole("button", { name: "Copy code" })
-        ).toBeFocused();
-        await page.keyboard.press("Tab");
-        await expect(open).toBeFocused();
-        approved = true;
-        const back = page.getByRole("button", { name: "Return to Library" });
-        await expect(back).toBeFocused();
-        const retry = notices.getByRole("button", {
-          name: "Retry",
-          exact: true,
-        });
-        await expect(retry).toBeEnabled();
-        await expectAboveNotices(page, back);
-        await scan(page, "Return to Library after GitHub sign-in");
-        await back.press("Enter");
-        await expect(
-          page.getByRole("heading", { name: "Library" })
-        ).toBeFocused();
-        await expect(retry).toBeEnabled();
-      }
-    );
-  });
-
-  test(`axe (${theme}): detected AI tools and Skills Folder disclosures`, async () => {
-    await withCaptureSession(
-      { theme, width: 640, height: 480, zoom: 200, fakeGitHub: true },
-      async ({ page, homeDir, github }) => {
-        await openTargets(page);
-        await expectTheme(page, theme);
-        const others = page.getByRole("button", {
-          name: /Other supported AI tools/,
-        });
-        await expect(others).toHaveAttribute("aria-expanded", "true");
-        await expect(others).toHaveAccessibleName(
-          "Other supported AI tools 8 not detected"
-        );
-        await expect(page.getByText(/No supported AI tools/)).toBeVisible();
-        await scan(page, "No detected AI tools");
-
-        await others.press("Space");
-        await mkdir(join(homeDir, ".codex"));
-        await regainFocus(page);
-        const codex = page.getByRole("switch", {
-          name: "Manage Skills for OpenAI Codex",
-        });
-        await expect(codex).toHaveAccessibleDescription(
-          /Shared folder Skills installed for OpenAI Codex are also visible to Cursor/
-        );
-        await expect(others).toHaveAttribute("aria-expanded", "false");
-        await scan(
-          page,
-          "Shared Skills Folder and collapsed supported AI tools"
-        );
-
-        await page
-          .getByRole("button", { name: "Full path for OpenAI Codex" })
-          .press("Enter");
-        await others.press("Enter");
-        await page
-          .getByRole("button", { name: "Full path for Claude Code" })
-          .press("Space");
-        await expect(
-          page.getByRole("button", { name: /^Short path for /, expanded: true })
-        ).toHaveCount(2);
-        await scan(page, "Full paths in both groups");
-
-        await setTargetEnabled(page, "OpenAI Codex", true);
-        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
-        const row = await installSkill(page, "acme/pdf-tools", "pdf-tools");
-        await modifyPdfTools(join(homeDir, ".agents", "skills"));
-        await regainFocus(page);
-        await expandSkillRow(row);
-        await expect(row.getByText(/also visible to Cursor/)).toBeVisible();
-        await expect(
-          row.getByRole("switch", { name: "OpenAI Codex — pdf-tools" })
-        ).toHaveAccessibleDescription(/Modified .*also visible to Cursor/);
-        await scan(page, "Modified copy in a shared Skills Folder");
-      }
-    );
-  });
-}
-
-test("clicking the browser action after scrolling still opens GitHub", async () => {
-  await withCaptureSession(
-    {
-      width: 640,
-      height: 480,
-      githubAccount: "signed-out",
-      isDeviceApproved: () => false,
-    },
-    async ({ page, app }) => {
-      await app.evaluate(({ shell }) => {
-        shell.openExternal = async (url) => {
-          if (url !== "https://github.com/login/device")
-            throw new Error("Unexpected URL");
-        };
-      });
-      await openSettings(page);
-      await page.getByRole("button", { name: "Sign in with GitHub" }).click();
-      const open = page.getByRole("button", { name: "Open GitHub in browser" });
-      await expect(open).toBeVisible();
-      // Leave the button visible but scroll the end of the panel out of view.
-      await page.getByRole("main").evaluate((main) => main.scrollBy(0, -48));
-      await open.click();
-      await expect(
-        page.getByText("Enter the code in your browser.")
-      ).toBeVisible();
-    }
-  );
-});
-
-test("the focused GitHub browser action fits above a notice at maximum zoom", async () => {
-  await withCaptureSession(
-    {
-      width: 640,
-      height: 480,
-      zoom: 500,
-      githubAccount: "signed-out",
-      isDeviceApproved: () => false,
-    },
-    async ({ page, app }) => {
-      await app.evaluate(({ clipboard }) => {
-        clipboard.writeText = () => {
-          throw new Error("Clipboard busy");
-        };
-      });
-      await openSettings(page);
-      await page
-        .getByRole("button", { name: "Sign in with GitHub" })
-        .press("Enter");
-      const copy = page.getByRole("button", { name: "Copy code" });
-      await expect(copy).toBeFocused();
-      await expectCopyControlFits(page, "stack");
-      await page.keyboard.press("Enter");
-      const notices = page.getByRole("region", { name: "Notifications" });
-      await expect(notices).toContainText(
-        "Select the code to copy it manually."
+  test(`axe (${theme}): Library, Skills, confirmations and notifications`, async () => {
+    await withSeededLibrary(theme, async ({ page, github }) => {
+      await expect(libraryRow(page, "pdf-tools")).toContainText(
+        "Edited in Claude Code"
       );
-      await page.keyboard.press("Tab");
-      const open = page.getByRole("button", { name: "Open GitHub in browser" });
-      await expect(open).toBeFocused();
-      await expectAboveNotices(page, open);
-    }
-  );
-});
-
-for (const theme of ["light", "dark"] as const) {
-  test(`axe (${theme}): disable Target file choices, changed count and cleanup report`, async () => {
-    const sandbox = await createElectronSandbox();
-    const github = await startFakeGitHub();
-    try {
-      const engine = await seedLibrary(sandbox, github);
-      await engine.setAppearance(theme);
-      const slides = { skillName: "slides", targetId: "claude-code" } as const;
-      await engine.setSkillActiveInTarget({ ...slides, active: false });
-      const app = await sandbox.launch({
-        env: environmentWithFakeGitHub(sandbox, github),
-      });
-      const page = await app.firstWindow();
-      await expectTheme(page, theme);
-      await openTargets(page);
-      const trigger = page.getByRole("switch", {
-        name: "Manage Skills for Claude Code",
-      });
-      await trigger.press("Space");
-      const dialog = page.getByRole("alertdialog", {
-        name: "Stop managing Skills for Claude Code?",
-      });
-      await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
-      await expect(dialog).toHaveAccessibleDescription(
-        /1 Skill for Claude Code.*Library stays intact/
-      );
-      const choices = dialog.getByRole("radiogroup", {
-        name: "What happens to the files?",
-      });
-      const keep = choices.getByRole("radio", { name: "Keep all files" });
-      const remove = choices.getByRole("radio", {
-        name: "Delete unchanged copies",
-      });
-      await expect(keep).toBeFocused();
-      await expect(keep).toBeChecked();
-      await expect(keep).toHaveAccessibleDescription(
-        /leave the Claude Code Skills Folder/
-      );
-      await expect(
-        dialog.getByRole("button", { name: "Stop and keep files" })
-      ).toBeVisible();
-      await scan(page, "Stop and keep files");
-
-      await page.keyboard.press("ArrowDown");
-      await expect(remove).toBeFocused();
-      await expect(remove).toBeChecked();
-      await expect(keep).not.toBeChecked();
-      await expect(remove).toHaveAccessibleDescription(
-        /Modified copies and Unmanaged Skills stay/
-      );
-      const confirm = dialog.getByRole("button", {
-        name: "Stop and delete unchanged copies",
-      });
-      await expect(confirm).toBeVisible();
-      await scan(page, "Stop and delete unchanged copies");
-
-      // Another installation finishes while the user is deciding.
-      await page.evaluate(
-        (skill) =>
-          window.loadout.setSkillActiveInTarget({ ...skill, active: true }),
-        slides
-      );
-      await confirm.press("Enter");
-      await expect(page.getByRole("alert")).toContainText(
-        "Managed Skills changed"
-      );
-      await expect(trigger).toBeChecked();
-      await expect(trigger).toBeFocused();
-      await scan(page, "Disable rejected after a change to Managed Skills");
-
-      await page.keyboard.press("Space");
-      await expect(dialog).toHaveAccessibleDescription(
-        /2 Skills for Claude Code/
-      );
-      await expect(keep).toBeFocused();
-      await expect(keep).toBeChecked();
-      await page.keyboard.press("ArrowDown");
-      await page.keyboard.press("Shift+Tab");
-      await expect(confirm).toBeFocused();
-      await page.keyboard.press("Enter");
-      await expect(trigger).not.toBeChecked();
-      await expect(trigger).toBeFocused();
-      const notices = page.getByRole("region", { name: "Notifications" });
-      await expect(notices.getByRole("status")).toContainText(
-        "Loadout stopped managing Skills for Claude Code and removed 1 Managed Skill"
-      );
-      await trigger.click({ trial: true });
-      await scan(page, "Stopped managing Skills with a Modified copy retained");
-    } finally {
-      await Promise.all([sandbox.close(), github.close()]);
-    }
-  });
-
-  test(`axe (${theme}): Library, confirmations, notifications and Targets`, async () => {
-    const sandbox = await createElectronSandbox();
-    const github = await startFakeGitHub();
-    try {
-      const engine = await seedLibrary(sandbox, github);
-      await engine.setAppearance(theme);
-      // OpenCode and GitHub Copilot share a Skills Folder, pausing both.
-      const shared = join(sandbox.homeDir, ".copilot");
-      await mkdir(shared);
-      const app = await sandbox.launch({
-        env: {
-          ...environmentWithFakeGitHub(sandbox, github),
-          OPENCODE_CONFIG_DIR: shared,
-        },
-      });
-      const page = await app.firstWindow();
-      const pdf = libraryRow(page, "pdf-tools");
-      const slides = libraryRow(page, "slides");
-      await expect(pdf).toBeVisible();
-      await expect(slides).toBeVisible();
-      await expectTheme(page, theme);
-      const group = page.getByRole("button", { name: /^acme\/pdf-tools/ });
-      await expect(group).toHaveAttribute("aria-expanded", "true");
-      await scan(page, "Populated Library with expanded repositories");
-      await page
-        .getByRole("button", { name: "Collapse groups" })
-        .press("Enter");
+      await scan(page, "Every Skill, with edits and Skills added elsewhere");
+      const group = page.getByRole("button", { name: "acme/pdf-tools" });
+      await group.press("Enter");
       await expect(group).toHaveAttribute("aria-expanded", "false");
-      await expect(group).toHaveAccessibleName(
-        "acme/pdf-tools 1 Skill 1 needs attention"
-      );
-      await expect(pdf).toBeHidden();
-      await expect(slides).toBeHidden();
-      await scan(page, "Collapsed repositories with Drift");
-
-      const unmanaged = page.getByRole("region", { name: "Unmanaged Skills" });
-      await page.getByRole("button", { name: "Updates available 0" }).click();
+      await scan(page, "A closed repository");
+      await group.press("Enter");
+      const search = page.getByRole("searchbox");
+      await search.fill("nothing like it");
       await expect(
-        page.getByRole("heading", {
-          name: "No managed Skills match your filters",
-        })
+        page.getByRole("heading", { name: /^No Skills match/ })
       ).toBeVisible();
-      await expect(unmanaged).toContainText("outside your Library search");
-      await scan(page, "No managed Skills under the selected filters");
+      await scan(page, "A search with no matches");
+      await search.fill("");
 
-      await page.getByRole("button", { name: /Needs attention/ }).click();
-      await expect(slides).toBeHidden();
-      await expect(pdf).toBeVisible();
-      await scan(page, "Filtered Library");
-      await page
-        .getByRole("searchbox", { name: "Search managed Skills" })
-        .fill("slides");
+      const skill = await openSkill(page, "pdf-tools");
+      const claude = skill.getByRole("switch", { name: "Claude Code" });
+      await expect(claude).toHaveAccessibleDescription("Edited");
       await expect(
-        page.getByRole("heading", { name: "No managed Skills match “slides”" })
-      ).toBeVisible();
-      await expect(unmanaged).toContainText("notes");
-      await scan(page, "No matching managed Skills");
-
-      await page.getByRole("button", { name: "Clear filters" }).click();
-      await expandSkillRow(pdf);
-      const copies = pdf.getByRole("group", { name: "Active in" });
-      const modified = copies.getByRole("switch", { name: "Claude Code" });
-      await expect(modified).toHaveAccessibleDescription("Modified");
-      await expect(
-        copies.getByRole("switch", { name: "Cursor" })
-      ).toHaveAccessibleDescription("Missing");
-      await expect(unmanaged).toContainText("notes");
-      await scan(
-        page,
-        "Expanded Managed Skill with Drift and Unmanaged Skills"
-      );
-
+        skill.getByRole("switch", { name: "Cursor" })
+      ).toHaveAccessibleDescription("Deleted");
+      await scan(page, "A Skill with an edited and a deleted copy");
+      await scanConfirmation(claude, "pdf-tools was edited in Claude Code", {
+        key: "Space",
+      });
       await scanConfirmation(
-        modified,
-        "Claude Code's copy of pdf-tools has changes made outside Loadout",
-        { key: "Space" }
-      );
-      await expect(modified).toBeChecked();
-      await scanConfirmation(
-        pdf.getByRole("button", {
-          name: "Discard changes to pdf-tools in Claude Code",
-        }),
-        "Discard the changes to Claude Code's copy of pdf-tools?"
+        skill.getByRole("button", { name: "Replace it" }),
+        "Replace pdf-tools in Claude Code?"
       );
       await scanConfirmation(
-        pdf.getByRole("button", { name: /Remove from Library.*pdf-tools/ }),
+        skill.getByRole("button", { name: /^Remove from Library/ }),
         "Remove pdf-tools from your Library?"
       );
-      await scanConfirmation(
-        unmanaged.getByRole("button", {
-          name: "Remove notes from Claude Code",
-        }),
-        "Remove notes from Claude Code?"
-      );
 
-      github.publish("acme/notes", { files: namedSkillFiles("notes") });
-      await page.getByRole("button", { name: "Add Skill" }).click();
-      await submitRepository(
-        page.getByRole("textbox", { name: "GitHub repository" }),
-        "acme/notes"
-      );
-
-      await expect(
-        page.getByRole("checkbox", { name: "Claude Code", exact: true })
-      ).toBeChecked();
-      await page.getByRole("button", { name: "Review folders" }).click();
-      const replace = page.getByRole("checkbox", {
-        name: "notes, replace in Claude Code",
-      });
-      await expect(replace).not.toBeChecked();
-      await scan(page, "Keep an existing Skill");
-      await replace.check();
-      await expect(
-        page.getByRole("button", { name: "Install and replace 1 folder" })
-      ).toBeVisible();
-      await scan(page, "Replace a single folder");
-      await page.getByRole("button", { name: "Cancel" }).click();
-
-      const drafts = join(sandbox.homeDir, ".claude", "skills", "drafts");
-      await mkdir(drafts);
-      await writeFile(join(drafts, "notes.md"), "not a Skill");
-      github.publish("acme/drafts", { files: namedSkillFiles("drafts") });
-      await page.getByRole("button", { name: "Add Skill" }).click();
-      await submitRepository(
-        page.getByRole("textbox", { name: "GitHub repository" }),
-        "acme/drafts"
-      );
-      await page.getByRole("button", { name: "Review folders" }).click();
-      await expect(
-        page.getByRole("heading", { name: "This copy can't be installed" })
-      ).toBeVisible();
-      await expect(page.getByRole("checkbox")).toHaveCount(0);
-      await scan(page, "A copy that can't be installed");
-      await page.getByRole("button", { name: "Cancel" }).click();
-
-      github.simulateRateLimit(3600);
+      await openLibrary(page);
       await page
-        .getByRole("button", { name: "Check for Updates" })
-        .press("Enter");
-      const notifications = page.getByRole("region", { name: "Notifications" });
-      await expect(
-        notifications.getByRole("button", { name: "Sign in with GitHub" })
-      ).toBeVisible();
-      await scan(page, "GitHub rate limit toast");
-      await notifications
-        .getByRole("button", { name: /^Dismiss notification/ })
+        .getByRole("listitem", { name: /^notes/ })
+        .getByRole("button")
         .click();
-
-      await openTargets(page);
-      await expect(
-        page.getByRole("switch", { name: "Manage Skills for Claude Code" })
-      ).toBeChecked();
-      const detected = page.getByRole("region", {
-        name: "Detected on this computer",
-      });
-      await expect(
-        detected.getByText("Paused", { exact: true }).filter({ visible: true })
-      ).toHaveCount(2);
-      await scan(page, "Detected and paused AI tools");
-      const actions = page.getByRole("button", {
-        name: "More actions for Claude Code",
-      });
-      await actions.press("Enter");
-      const cleanup = page.getByRole("menuitem", {
-        name: "Remove all Managed Skills",
-      });
-      await expect(cleanup).toBeFocused();
-      await scan(page, "AI tool actions menu");
+      const outside = page.getByRole("article", { name: "notes" });
+      await expect(outside).toBeVisible();
+      await scan(page, "A Skill added outside Loadout");
       await scanConfirmation(
-        cleanup,
-        "Remove all Managed Skills from Claude Code?",
-        { returnFocus: actions }
+        outside.getByRole("button", { name: /^Delete… notes/ }),
+        "Delete notes from Claude Code?"
       );
-    } finally {
-      await Promise.all([sandbox.close(), github.close()]);
-    }
+
+      await openUpdates(page);
+      await expect(
+        page.getByRole("heading", { name: "Changed outside Loadout" })
+      ).toBeVisible();
+      await scan(page, "Updates with copies changed outside Loadout");
+      github.simulateRateLimit(3600);
+      await checkForUpdates(page);
+      await expect(
+        page.getByRole("button", { name: "Sign in with GitHub" })
+      ).toBeVisible();
+      await scan(page, "A check GitHub limited");
+    });
+  });
+
+  test(`axe (${theme}): new versions, decisions and Skills it couldn't check`, async () => {
+    await withSeededLibrary(theme, async ({ page, github }) => {
+      github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+      github.publish("acme/slides", { files: slidesFiles, private: true });
+      await checkForUpdates(page);
+      const row = page.getByRole("listitem", {
+        name: "pdf-tools",
+        exact: true,
+      });
+      await expect(
+        row.getByRole("button", { name: "Update pdf-tools" })
+      ).toBeDisabled();
+      await expect(
+        page.getByRole("heading", { name: "Couldn’t check" })
+      ).toBeVisible();
+      await scan(page, "A new version waiting for a decision");
+      await dismissNotifications(page);
+      await row.getByRole("radio", { name: "Replace" }).check();
+      await scan(page, "A new version that replaces edits");
+      await row.getByRole("radio", { name: "Keep edits" }).check();
+      await page.getByRole("button", { name: "Update", exact: true }).click();
+      await expect(
+        page.getByRole("status").filter({ hasText: "Updated pdf-tools." })
+      ).toBeVisible();
+      await scan(page, "A new version just installed");
+    });
+  });
+
+  test(`axe (${theme}): AI tools, their menus and stopping`, async () => {
+    await withSeededLibrary(
+      theme,
+      async ({ page, homeDir }) => {
+        await openTool(page, "Claude Code");
+        await page.getByRole("button", { name: "acme/pdf-tools" }).click();
+        await expect(
+          page.getByRole("switch", { name: "pdf-tools in Claude Code" })
+        ).toHaveAccessibleDescription("Edited outside Loadout");
+        await scan(page, "An AI tool's Skills");
+        const more = page.getByRole("button", { name: "More for Claude Code" });
+        await more.press("Enter");
+        const off = page.getByRole("menuitem", {
+          name: "Turn off every Skill…",
+        });
+        await expect(
+          page.getByRole("menuitem", { name: "Open folder" })
+        ).toBeFocused();
+        await scan(page, "An AI tool's menu");
+        await scanConfirmation(off, "Turn off every Skill in Claude Code?", {
+          returnFocus: more,
+        });
+
+        const drafts = join(homeDir, ".cursor", "skills", "slides");
+        await mkdir(drafts, { recursive: true });
+        await writeFile(join(drafts, "SKILL.md"), "my own Skill");
+        await regainFocus(page);
+        await openTool(page, "Cursor");
+        await page.getByRole("button", { name: "acme/slides" }).click();
+        await scanConfirmation(
+          page.getByRole("switch", { name: "slides in Cursor" }),
+          "Cursor already has its own slides",
+          { key: "Space", initialFocus: "Keep it" }
+        );
+
+        await openSettings(page);
+        await expect(page.getByText("Paused", { exact: true })).toHaveCount(2);
+        await scan(page, "Settings with paused AI tools");
+        await scanConfirmation(
+          page.getByRole("switch", { name: "Manage Skills for Claude Code" }),
+          "Stop managing Claude Code?",
+          { key: "Space" }
+        );
+      },
+      // OpenCode and GitHub Copilot share a Skills Folder, pausing both.
+      (homeDir) => ({ OPENCODE_CONFIG_DIR: join(homeDir, ".copilot") })
+    );
   });
 
   test(`axe (${theme}): choosing which Skills an AI tool gets`, async () => {
@@ -697,150 +342,57 @@ for (const theme of ["light", "dark"] as const) {
       });
       const page = await app.firstWindow();
       await expectTheme(page, theme);
-      await openTargets(page);
+      await openTool(page, "Cursor");
       await expect(
-        page.getByRole("listitem", { name: "Cursor" })
-      ).toContainText("0 of 3 Managed Skills");
-      await scan(page, "AI tool without most of the Library");
-
-      await page
-        .getByRole("button", { name: "Choose Skills for Cursor" })
-        .press("Enter");
-      const question = page.getByRole("alertdialog", {
-        name: "Which Skills should Cursor get?",
-      });
-      await expect(question.and(page.locator("dialog:modal"))).toBeVisible();
+        page.getByRole("heading", { name: "Which Skills should Cursor get?" })
+      ).toBeVisible();
       await expect(
-        question.getByRole("button", { name: "Save" })
+        page.getByRole("button", { name: "Continue" })
       ).toBeDisabled();
       await scan(page, "Which Skills, before an answer");
-      await question
-        .getByRole("radio", { name: "Everything from some repositories" })
+      await page
+        .getByRole("radio", { name: /^Everything from some repositories/ })
         .check();
-      await question
-        .getByRole("checkbox", { name: /^acme\/pdf-tools/ })
-        .check();
+      await page.getByRole("checkbox", { name: /^acme\/pdf-tools/ }).check();
       await scan(page, "Which Skills, with a repository chosen");
-      await question.getByRole("radio", { name: "Every Skill" }).check();
-      await question.getByRole("button", { name: "Turn on 3 Skills" }).click();
+      await page.getByRole("radio", { name: /^Every Skill/ }).check();
+      await page.getByRole("button", { name: "Turn on 3 Skills" }).click();
 
-      const own = page.getByRole("alertdialog", {
-        name: "Cursor already has its own versions of 2 Skills",
+      const own = page.getByRole("region", {
+        name: /its own version of 2 Skills/,
       });
-      await own
-        .getByRole("checkbox", { name: "notes, replace in Cursor" })
-        .check();
+      await expect(own).toBeVisible();
+      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await scan(page, "An AI tool's own versions, with Undo");
+      await own.getByRole("radio", { name: "Replace it" }).first().check();
+      await own.getByRole("radio", { name: "Keep it" }).last().check();
       await expect(
         own.getByRole("button", { name: "Replace 1 folder" })
       ).toBeVisible();
-      await scan(page, "Skills to replace in an AI tool");
-      await own.getByRole("button", { name: "Keep them all" }).click();
-      await expect(
-        page.getByRole("listitem", { name: "Cursor" })
-      ).toContainText("New Skills turn on here too.");
-      await scan(page, "AI tool with a saved answer");
-
-      await openLibrary(page);
+      await scan(page, "An own version to replace");
+      await own.getByRole("radio", { name: "Keep it" }).first().check();
+      await own.getByRole("button", { name: "Done" }).click();
+      await dismissNotifications(page);
       await page
-        .getByRole("combobox", { name: "Filter by AI tool" })
-        .selectOption("cursor");
-      await page.getByRole("button", { name: "Not active 2" }).click();
-      await expect(
-        page.getByRole("button", {
-          name: "Turn on 1 from acme/notes in Cursor",
-        })
-      ).toBeVisible();
-      await scan(page, "Skills that aren't active in an AI tool");
+        .getByRole("button", { name: "Show the 2 that are off" })
+        .click();
+      await scan(page, "What is off in an AI tool");
 
       github.publish("acme/slides", { files: slidesFiles });
-      await page.getByRole("button", { name: "Add Skill" }).click();
-      await submitRepository(
-        page.getByRole("textbox", { name: "GitHub repository" }),
-        "acme/slides"
-      );
+      await findSkills(page, "acme/slides");
       await expect(
-        page.getByText("Cursor gets new Skills from acme/slides.")
-      ).toBeVisible();
-      await scan(page, "Add Skill following a saved answer");
+        page.getByRole("checkbox", { name: "Cursor" })
+      ).toHaveAccessibleDescription("Ticked because it gets every Skill.");
+      await scan(page, "Add Skills following a saved answer");
     } finally {
       await Promise.all([sandbox.close(), github.close()]);
     }
   });
 
-  test(`axe (${theme}): Drift recovery at 200% zoom`, async () => {
-    const sandbox = await createElectronSandbox();
-    const github = await startFakeGitHub();
-    try {
-      const engine = await seedLibrary(sandbox, github);
-      await engine.setAppearance(theme);
-      const app = await sandbox.launch({
-        env: {
-          ...environmentWithFakeGitHub(sandbox, github),
-          LOADOUT_WINDOW_WIDTH: "640",
-          LOADOUT_WINDOW_HEIGHT: "480",
-        },
-        switches: ["--force-device-scale-factor=1"],
-      });
-      const page = await app.firstWindow();
-      const row = libraryRow(page, "pdf-tools");
-      await expect(row).toBeVisible();
-      await expectTheme(page, theme);
-      const native = await app.browserWindow(page);
-      await native.evaluate((win) => win.webContents.setZoomFactor(2));
-      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(320);
-      await row
-        .getByRole("button", { name: "Expand pdf-tools" })
-        .press("Enter");
-      const restore = row.getByRole("button", {
-        name: "Restore pdf-tools in Cursor",
-      });
-      await expect(restore).toBeVisible();
-      await scan(page, "Modified and Missing warnings at high zoom");
-
-      // A local copy reappears after Loadout last checked the folder.
-      const cursor = join(sandbox.homeDir, ".cursor", "skills", "pdf-tools");
-      await mkdir(cursor);
-      await writeFile(join(cursor, "SKILL.md"), "Edited locally");
-      await restore.press("Enter");
-      await expect(page.getByRole("alert")).toContainText(
-        "Loadout couldn't restore pdf-tools in Cursor"
-      );
-      const disclosure = row.getByRole("button", {
-        name: "Collapse pdf-tools",
-      });
-      await expect(disclosure).toBeFocused();
-      const discard = row.getByRole("button", {
-        name: "Discard changes to pdf-tools in Cursor",
-      });
-      await expect(discard).toBeVisible();
-      await scan(page, "Restore protected a new local edit");
-      await scanConfirmation(
-        discard,
-        "Discard the changes to Cursor's copy of pdf-tools?"
-      );
-      await page.keyboard.press("Tab");
-      await expect(
-        row.getByRole("button", {
-          name: "Keep local copy of pdf-tools in Cursor",
-        })
-      ).toBeFocused();
-      await page.keyboard.press("Space");
-      await expect(page.getByRole("status")).toHaveText(
-        "Kept the local copy of pdf-tools in Cursor as an Unmanaged Skill."
-      );
-      await expect(disclosure).toBeFocused();
-      await expectAboveNotices(page, disclosure);
-      await scan(page, "Kept local copy notification and remaining warning");
-    } finally {
-      await Promise.all([sandbox.close(), github.close()]);
-    }
-  });
-
-  test(`axe (${theme}): empty Library and Add Skill`, async () => {
+  test(`axe (${theme}): first launch and Add Skills`, async () => {
     await withCaptureSession(
-      { theme, fakeGitHub: true },
+      { theme, fakeGitHub: true, setupSandbox: seedClaudeAndCodex },
       async ({ app, page, github, homeDir }) => {
-        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
         github!.publish("acme/collection", {
           files: {
             "stable/pdf-tools/SKILL.md": pdfToolsSkill,
@@ -854,255 +406,85 @@ for (const theme of ["light", "dark"] as const) {
             "broken/SKILL.md": skillMarkdown("name: broken"),
           },
         });
-        const add = page.getByRole("button", { name: "Add to Library" });
-        await expect(add).toBeVisible();
         await expect(
-          page.getByRole("button", { name: "Choose AI Tools" })
+          page.getByRole("checkbox", { name: "Claude Code" })
         ).toBeVisible();
         await expectTheme(page, theme);
+        await scan(page, "First launch");
+        await openLibrary(page);
+        await expect(
+          page.getByRole("heading", { name: "Your Library is empty" })
+        ).toBeVisible();
         await scan(page, "Empty Library");
+        await openUpdates(page);
+        await scan(page, "Nothing to check yet");
 
-        await add.click();
-        const input = page.getByRole("textbox", { name: "GitHub repository" });
-        await expect(input).toBeFocused();
-        await scan(page, "Add Skill input");
-        await submitRepository(input, "acme/missing");
+        await findSkills(page, "acme/missing");
         await expect(page.getByRole("alert")).toContainText("acme/missing");
-        await scan(page, "Source error");
-
+        await scan(page, "A repository Loadout can't see");
+        const input = page.getByRole("textbox", { name: "GitHub repository" });
         github!.publish("acme/rejected", {
-          files: {
-            "notes/SKILL.md": skillMarkdown("name: notes"),
-            "slides/SKILL.md": skillMarkdown("name: slides"),
-          },
+          files: { "notes/SKILL.md": skillMarkdown("name: notes") },
         });
-        await submitRepository(input, "acme/rejected");
+        github!.publish("acme/collection-old", { files: slidesFiles });
+        await input.fill("acme/rejected");
+        await input.press("Enter");
         await expect(
-          page.getByRole("region", { name: "Folders Loadout can't install" })
-        ).toContainText("notes");
-        await expect(
-          page.getByRole("heading", { name: "Add Skill" })
-        ).toBeFocused();
-        await expect(page.locator('[aria-current="step"]')).toHaveCount(0);
-        await expect(
-          page.getByText(/Choose which AI tools get a copy/)
-        ).toHaveCount(0);
-        await scan(page, "No Skills available to add");
-        await page.getByRole("button", { name: "Cancel" }).click();
-        await add.click();
-        await submitRepository(input, "acme/pdf-tools");
-        await expect(
-          page.getByRole("region", { name: "pdf-tools" })
+          page
+            .getByRole("alert")
+            .or(page.getByRole("heading", { name: "No Skills found" }))
         ).toBeVisible();
-        await expect(
-          page.getByRole("heading", { name: "Library only" })
-        ).toBeVisible();
-        await expect(
-          page.getByRole("button", { name: "Choose AI Tools" })
-        ).toBeVisible();
-        await scan(page, "Library-only Skill preview");
+        await scan(page, "A repository with nothing usable");
 
-        const review = page.getByRole("button", {
-          name: "Review installation",
+        await input.fill("acme/collection");
+        await input.press("Enter");
+        const all = page.getByRole("checkbox", {
+          name: "Select all new Skills",
         });
-        await review.click();
+        await expect(all).toBeVisible();
         await expect(
-          page.getByRole("heading", { name: "Save to your Library" })
-        ).toBeFocused();
-        await expect(add).toBeEnabled();
-        await scan(page, "Library only");
-        await page.getByRole("button", { name: "Cancel" }).click();
-        await add.click();
-        await submitRepository(input, "acme/collection");
-        const selectAll = page.getByRole("checkbox", {
-          name: "Select all Skills",
+          page.getByText(/isn’t managing any AI tools/)
+        ).toBeVisible();
+        await scan(page, "New Skills without an AI tool");
+        await all.press("Space");
+        const folders = page.getByRole("radiogroup", {
+          name: "Folder for pdf-tools",
         });
-        await expect(selectAll).toBeVisible();
-        const folders = page.getByRole("radiogroup", { name: "pdf-tools" });
-        await expect(folders).toHaveAccessibleDescription(
-          "Choose one folder or skip this Skill"
-        );
-        await expect(
-          page.getByRole("region", { name: "Folders Loadout can't install" })
-        ).toContainText("broken");
         await expect(folders.getByRole("radio", { checked: true })).toHaveCount(
           0
         );
+        await page.getByRole("button", { name: "3 files in slides" }).click();
+        await page.getByText("1 folder Loadout can’t use").click();
         await scan(
           page,
-          "Competing folders with no choice and a rejected folder"
+          "Competing folders, open files and an unusable folder"
         );
-        const stable = folders.getByRole("radio", { name: /^stable\// });
-        await stable.press("Space");
-        await expect(stable).toBeChecked();
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Enter");
-        await expect(
-          folders.getByText("SKILL.md").filter({ visible: true })
-        ).toBeVisible();
-        await scan(page, "Selected folder with expanded files");
-        const skip = folders.getByRole("radio", { name: "Skip pdf-tools" });
-        await skip.check();
-        await selectAll.press("Space");
-        await expect(selectAll).toBeFocused();
-        await expect(selectAll).toBeChecked();
-        await expect(skip).toBeChecked();
-        await expect(
-          page.getByRole("checkbox", { name: "slides" })
-        ).toBeChecked();
-        await expect(
-          page.getByRole("checkbox", { name: "notes" })
-        ).toBeChecked();
-        await expect(review).toBeEnabled();
-        const slides = page.getByRole("listitem", {
-          name: "slides",
-          exact: true,
-        });
-        await slides.getByText("3 files").press("Enter");
-        await expect(slides.getByText("design/slides")).toBeVisible();
-        await scan(page, "Selected Skills with an expanded repository folder");
-        const notes = page.getByRole("listitem", {
-          name: "notes",
-          exact: true,
-        });
-        const scripts = notes.getByRole("list", { name: "Scripts" });
-        const warning = notes
-          .locator("summary")
-          .filter({ hasText: "AI tools may run" });
-        await expect(warning).toHaveAccessibleName(
-          "AI tools may run 2 scripts on your computer (notes)"
-        );
-        await expect(
-          slides.locator("summary").filter({ hasText: "AI tools may run" })
-        ).toHaveAccessibleName(
-          "AI tools may run 2 scripts on your computer (slides)"
-        );
-        await expect(scripts).toBeHidden();
-        await notes.getByRole("checkbox").press("Tab");
-        await expect(notes.getByText("3 files")).toBeFocused();
-        await page.keyboard.press("Tab");
-        await expect(warning).toBeFocused();
-        await warning.press("Enter");
-        await expect(warning).toBeFocused();
-        await expect(scripts.getByRole("listitem")).toHaveText([
-          "scripts/collect.py",
-          "scripts/format.sh",
-        ]);
-        await expect(notes.getByRole("checkbox")).toBeChecked();
-        await scan(page, "Expanded script warning for one Skill");
-        await warning.press("Space");
-        await expect(scripts).toBeHidden();
-        await expect(slides.getByText("design/slides")).toBeVisible();
+        await folders.getByRole("radio", { name: "stable/pdf-tools" }).check();
 
-        await seedClaudeAndCodex({ homeDir });
-        await regainFocus(page);
+        const own = [
+          join(homeDir, ".claude", "skills"),
+          join(homeDir, ".agents", "skills"),
+        ];
+        for (const folder of own) await seedUnmanagedNotes(folder);
+        const slides = join(own[0]!, "slides");
+        await mkdir(slides);
+        await writeFile(join(slides, "SKILL.md"), "local slides");
         await setTargetEnabled(page, "Claude Code", true);
         await setTargetEnabled(page, "OpenAI Codex", true);
         await showScreen(page, "Library");
-        const main = page.getByRole("main");
-        const targets = main.getByRole("group", { name: "Install copies in" });
-        const codex = targets.getByRole("checkbox", { name: "OpenAI Codex" });
-        const claude = targets.getByRole("checkbox", { name: "Claude Code" });
-        await codex.check();
-        await expect(claude).not.toBeChecked();
-        await expect(targets.getByText(/also visible to Cursor/)).toBeVisible();
-        await scan(page, "Selected and unselected AI tools");
-        await review.click();
+        await page.getByRole("checkbox", { name: "Claude Code" }).check();
+        await page.getByRole("checkbox", { name: "OpenAI Codex" }).check();
         await expect(
-          page.getByRole("heading", { name: "Ready to install" })
-        ).toBeFocused();
-        await scan(page, "Ready to install");
-        await page.getByText("View selected Skills").press("Enter");
-        await expect(page.getByText("notes, slides")).toBeVisible();
-        await scan(page, "Ready to install with selected Skills expanded");
-        await page.getByRole("button", { name: "Back" }).press("Enter");
-        await codex.press("Space");
-        await expect(codex).not.toBeChecked();
-        await expect(codex).toBeFocused();
-        await scan(page, "All AI tools cleared");
-        const claudeSkills = join(homeDir, ".claude", "skills");
-        const codexSkills = join(homeDir, ".agents", "skills");
-        for (const folder of [claudeSkills, codexSkills])
-          await seedUnmanagedNotes(folder);
-        const slidesFolder = join(claudeSkills, "slides");
-        await mkdir(slidesFolder);
-        await writeFile(join(slidesFolder, "SKILL.md"), "local slides");
-        await claude.check();
-        await codex.check();
-        const reviewFolders = page.getByRole("button", {
-          name: "Review folders",
+          page.getByText("3 of these folders already exist.")
+        ).toBeVisible();
+        await scan(page, "Existing folders waiting for a decision");
+        await page.getByRole("button", { name: "Replace all" }).click();
+        const replace = page.getByRole("button", {
+          name: "Add 3 Skills and replace 3 folders",
         });
-        await expect(
-          main.getByText("3 existing folders to review")
-        ).toBeVisible();
-        await scan(page, "Skills with existing folders");
-        await reviewFolders.press("Enter");
-        await expect(
-          page.getByRole("heading", {
-            name: "Choose which Skills to overwrite",
-          })
-        ).toBeFocused();
-        await expect(
-          main.getByText("All existing folders will be kept.")
-        ).toBeVisible();
-        await scan(page, "Existing folders kept by default");
-        await page
-          .getByRole("checkbox", { name: "notes, replace in Claude Code" })
-          .press("Space");
-        await expect(
-          page.getByRole("checkbox", { name: "Replace all in Claude Code" })
-        ).toBeChecked({ indeterminate: true });
-        await expect(
-          page.getByRole("button", { name: "Install and replace 1 folder" })
-        ).toBeEnabled();
-        await scan(page, "Mixed replacement choices");
-        await page.emulateMedia({ forcedColors: "active" });
-        const active = page.getByRole("button", {
-          name: /Claude Code/,
-          pressed: true,
-        });
-        await expect(active.locator("small")).toHaveCSS(
-          "color",
-          await active.evaluate((el) => getComputedStyle(el).color)
-        );
-        await page.emulateMedia({ forcedColors: "none" });
-        await page
-          .getByRole("button", { name: /OpenAI Codex/, pressed: false })
-          .press("Enter");
-        await expect(
-          page.getByRole("button", { name: /Claude Code.*1 kept.*1 replaced/ })
-        ).toBeVisible();
-        await page
-          .getByRole("checkbox", { name: "Replace all in OpenAI Codex" })
-          .press("Space");
-        await expect(
-          main.getByText(
-            "All existing files in 2 folders will be permanently overwritten."
-          )
-        ).toBeVisible();
-        await scan(page, "Replacement warning across AI tools");
-        await page
-          .getByRole("button", { name: "Install and replace 2 folders" })
-          .press("Enter");
-        await expect(libraryRow(page, "notes")).toBeVisible();
-        await expect(libraryRow(page, "slides")).toBeVisible();
-        for (const folder of [claudeSkills, codexSkills]) {
-          expect(await filesIn(join(folder, "notes"))).toMatchObject(
-            namedSkillFiles("notes")
-          );
-        }
-        expect(await filesIn(slidesFolder)).toEqual({
-          "SKILL.md": "local slides",
-        });
-        expect(await filesIn(join(codexSkills, "slides"))).toMatchObject(
-          slidesFiles
-        );
+        await expect(replace).toBeEnabled();
+        await scan(page, "Existing folders to replace");
 
-        await page.getByRole("button", { name: "Add Skill" }).click();
-        await submitRepository(input, "acme/pdf-tools");
-        await review.click();
-        const ready = page.getByRole("heading", { name: "Ready to install" });
-        await expect(ready).toBeVisible();
         // Fail just the window's folder check on its next background refresh.
         await app.evaluate(({ BrowserWindow }, channel) => {
           const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
@@ -1113,12 +495,14 @@ for (const theme of ["light", "dark"] as const) {
           }));
         }, loadoutBridgeChannels.findPlacementConflicts);
         await regainFocus(page);
-        await expect(main.getByRole("alert")).toContainText(
+        await expect(page.getByRole("alert")).toContainText(
           "Folder unavailable"
         );
-        await expect(main.getByRole("button", { name: "Retry" })).toBeVisible();
-        await expect(ready).toBeHidden();
-        await scan(page, "Review after a failed folder check");
+        await expect(
+          page.getByRole("button", { name: "Try again" })
+        ).toBeVisible();
+        await expect(replace).toHaveCount(0);
+        await scan(page, "A failed folder check");
       }
     );
   });
@@ -1127,58 +511,46 @@ for (const theme of ["light", "dark"] as const) {
     await withCaptureSession(
       { theme, fakeGitHub: true },
       async ({ page, github }) => {
+        const names = ["notes", "pdf-tools", "slides"];
         const commit = github!.publish("acme/tools", {
-          files: {
-            "notes/SKILL.md": skillMarkdown(
-              "name: notes\ndescription: Write notes."
-            ),
-            "pdf-tools/SKILL.md": pdfToolsSkill,
-            "slides/SKILL.md": slidesFiles["SKILL.md"],
-          },
+          files: collectionFiles(names),
         });
-        const add = page.getByRole("button", { name: "Add to Library" });
-        await add.click();
-        await submitRepository(
-          page.getByRole("textbox", { name: "GitHub repository" }),
-          "acme/tools"
-        );
-        for (const name of ["notes", "pdf-tools", "slides"])
+        await findSkills(page, "acme/tools");
+        for (const name of names)
           await page.getByRole("checkbox", { name }).check();
-        await page.getByRole("button", { name: "Review installation" }).click();
-        const gateForPdf = gate();
+        const pending = gate();
         github!.pauseResponsesUntil(
-          gateForPdf.waiting,
+          pending.waiting,
           commit.treeShaOf("pdf-tools")
         );
         try {
-          await add.click();
+          await page.getByRole("button", { name: "Add 3 Skills" }).click();
           await expect(
             page.getByText("Downloaded", { exact: true })
           ).toBeVisible();
-          await expect(page.getByText("Queued")).toBeVisible();
-          await scan(page, "Downloaded, downloading and queued Skills");
-          await page.getByRole("button", { name: "Add Skill" }).click();
+          await expect(
+            page.getByText("Waiting", { exact: true })
+          ).toBeVisible();
+          await scan(page, "Downloaded, downloading and waiting Skills");
+          await openSettings(page);
           await expect(
             page.getByRole("progressbar", { name: "Installing 3 Skills" })
           ).toBeVisible();
-          await scan(page, "Background progress while adding another Skill");
-          await page.getByRole("button", { name: "Cancel" }).click();
-          await expect(
-            page.getByText("Downloading", { exact: true })
-          ).toBeVisible();
+          await scan(page, "Progress in the top bar");
+          await openLibrary(page);
           github!.simulateRateLimit();
         } finally {
-          gateForPdf.release();
+          pending.release();
         }
         await expect(
-          page.getByRole("button", { name: "Review pdf-tools" })
+          page.getByRole("button", { name: /^Try again: / })
         ).toBeVisible();
-        await scan(page, "Failed install with Review actions");
+        await scan(page, "Skills that couldn't be added");
       }
     );
   });
 
-  test(`axe (${theme}): installing a Skill`, async () => {
+  test(`axe (${theme}): each step of adding a Skill`, async () => {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();
     const pending = gate();
@@ -1196,33 +568,29 @@ for (const theme of ["light", "dark"] as const) {
         theme
       );
       await expectTheme(page, theme);
-      const main = page.getByRole("main");
-      const add = main.getByRole("button", { name: "Add to Library" });
-      await add.click();
-      await submitRepository(main.getByRole("textbox"), "acme/slides");
-      await main.getByRole("button", { name: "Review installation" }).click();
+      await findSkills(page, "acme/slides");
+      await page.getByRole("checkbox", { name: "slides" }).check();
+      const add = page.getByRole("button", { name: "Add 1 Skill" });
+      await expect(add).toHaveAttribute("aria-disabled", "true");
+      await scan(page, "Checking the folders");
+      await resume();
       await expect(add).toBeEnabled();
       github.pauseResponsesUntil(pending.waiting);
       await add.press("Enter");
-      await expect(main.getByText("Preparing installation…")).toBeVisible();
-      const installing = main.getByRole("button", { name: "Installing…" });
-      await expect(installing).toBeFocused();
-      await expect(installing).toBeDisabled();
-      await scan(page, "Preparing installation");
+      await expect(add).toBeDisabled();
+      await expect(add).toBeFocused();
       await resume();
-      const progress = main.getByRole("progressbar", {
-        name: "Files downloaded for slides",
-      });
-      await expect(progress).toBeVisible();
-      await expect(progress).toHaveAttribute("max", "1");
-      await expect(main.getByText("Downloading")).toBeVisible();
+      const row = page.getByRole("listitem", { name: "Adding slides" });
+      await expect(
+        row.getByRole("progressbar", { name: "Files downloaded for slides" })
+      ).toHaveAttribute("max", "1");
       await scan(page, "Downloading a Skill");
       pending.release();
-      await expect(main.getByText("Saving to Library…")).toBeVisible();
-      await scan(page, "Saving to Library");
+      await expect(row).toContainText("Saving to Library…");
+      await scan(page, "Saving a Skill");
       await resume();
-      await expect(main.getByText("Updating Library…")).toBeVisible();
-      await scan(page, "Updating Library after installation");
+      await expect(row).toContainText("Almost done…");
+      await scan(page, "Reading the Library again");
       await resume();
       await expect(libraryRow(page, "slides")).toBeVisible();
     } finally {
@@ -1231,7 +599,48 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 
-  test(`axe (${theme}): saved Skill update behaviour and recovery from a failed save`, async () => {
+  test(`axe (${theme}): narrow pages at 200% zoom`, async () => {
+    await withCaptureSession(
+      {
+        theme,
+        width: 640,
+        height: 480,
+        zoom: 200,
+        fakeGitHub: true,
+        setupSandbox: seedClaudeAndCodex,
+      },
+      async ({ page, github }) => {
+        await expect(
+          page.getByRole("heading", { name: "Set up Loadout" })
+        ).toBeVisible();
+        await expectTheme(page, theme);
+        await scan(page, "First launch at 200%");
+        github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
+        await setTargetEnabled(page, "Claude Code", true);
+        await installSkill(page, "acme/pdf-tools", "pdf-tools");
+        await setTargetEnabled(page, "OpenAI Codex", true);
+        await openLibrary(page);
+        await scan(page, "Library at 200%");
+        await openTool(page, "Claude Code");
+        await scan(page, "AI tool at 200%");
+        await openTool(page, "OpenAI Codex");
+        await scan(page, "Which Skills at 200%");
+        await page.getByRole("button", { name: "Menu" }).click();
+        await scan(page, "Screens menu at 200%");
+        await page.keyboard.press("Escape");
+        github!.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+        await checkForUpdates(page);
+        await expect(
+          page.getByRole("button", { name: "Update pdf-tools" })
+        ).toBeEnabled();
+        await scan(page, "Updates at 200%");
+        await openSkill(page, "pdf-tools");
+        await scan(page, "Skill at 200%");
+      }
+    );
+  });
+
+  test(`axe (${theme}): update preferences and recovery from a failed save`, async () => {
     await withCaptureSession(
       {
         theme,
@@ -1244,20 +653,15 @@ for (const theme of ["light", "dark"] as const) {
         await openSettings(page);
         await expectTheme(page, theme);
         const frequency = page.getByRole("combobox", {
-          name: "Update check frequency",
+          name: "Check for new versions",
         });
-        const toggle = page.getByRole("switch", { name: "Auto-apply updates" });
-        const daily = page.getByText("Check daily and let me apply updates");
-        await expect(daily).toBeVisible();
-        await expect(toggle).toHaveAccessibleDescription(
-          /^If enabled,.*skips Modified copies/
-        );
-        await scan(page, "Daily Skill checks without auto-apply");
+        await expect(frequency).toHaveValue("daily");
+        await scan(page, "Settings at 200%");
 
         // Block the first write after loading the default preferences.
         const blocked = join(userDataDir, "update-settings.json");
         await mkdir(blocked);
-        await frequency.press("Home");
+        await frequency.press("ArrowDown");
         const error = page.getByRole("alert");
         await expect(error).toContainText("Couldn't save update settings", {
           timeout: 10_000,
@@ -1266,22 +670,21 @@ for (const theme of ["light", "dark"] as const) {
         await expect(frequency).toBeInViewport({ ratio: 1 });
         await expect(error).toBeInViewport();
         await expect(frequency).toHaveValue("daily");
-        await expect(daily).toBeVisible();
-        await scan(page, "Skill update preferences failed to save");
+        await scan(page, "Update preferences that failed to save");
 
         await removePath(blocked);
-        await page.keyboard.press("Home");
+        await frequency.press("End");
         await expect(frequency).toHaveValue("manual");
         await expect(error).toBeHidden();
         await page.keyboard.press("Tab");
-        await expect(toggle).toBeFocused();
-        await page.keyboard.press("Space");
-        await expect(toggle).toBeChecked();
-        await expect(toggle).toBeFocused();
         await expect(
-          page.getByText("When I check, apply eligible updates automatically")
-        ).toBeVisible();
-        await scan(page, "Manual Skill checks with auto-apply");
+          page.getByRole("radio", { name: "Let me choose" })
+        ).toBeFocused();
+        await page.keyboard.press("ArrowRight");
+        const install = page.getByRole("radio", { name: "Install it" });
+        await expect(install).toBeChecked();
+        await expect(install).toBeFocused();
+        await scan(page, "Update preferences saved");
       }
     );
   });
@@ -1317,7 +720,7 @@ for (const theme of ["light", "dark"] as const) {
     );
   });
 
-  test(`axe (${theme}): Settings through GitHub sign-in`, async () => {
+  test(`axe (${theme}): Settings and GitHub sign-in`, async () => {
     let approved = false;
     await withCaptureSession(
       { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
@@ -1337,101 +740,58 @@ for (const theme of ["light", "dark"] as const) {
           ])
             await expect(page.getByRole("switch", { name })).toBeVisible();
         }
-        await scan(page, "Signed out");
-        await page.getByText("GitHub request limits").click();
-        await expect(page.getByText(/60 to 5,000/)).toBeVisible();
-        await scan(page, "GitHub request limits");
-
+        await scan(page, "Settings, signed out");
         await signIn.press("Enter");
         await expect
           .poll(() => githubRequests)
           .toContain("https://github.com/login/oauth/access_token");
-        const code = page.getByText("WDJB-MJHT");
-        await expect(code).toBeVisible();
+        const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
+        await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
+        await expect(dialog).toContainText("WDJB-MJHT");
         await expect(
-          page.getByRole("button", { name: "Copy code" })
+          dialog.getByRole("button", { name: "Copy code and open GitHub" })
         ).toBeFocused();
-        await scan(page, "Pending device code");
-        await expectCopyControlFits(page, "row");
-        await expect(code).toBeVisible();
-
+        await scan(page, "A one-time code");
         approved = true;
+        await expect(dialog).toHaveCount(0);
         await expect(page.getByText("Signed in as @octocat")).toBeVisible();
-        await scan(page, "Signed in");
-        await page.getByText("Private repository access").click();
-        await expect(
-          page.getByText(/Both you and the Loadout GitHub App/)
-        ).toBeVisible();
-        await scan(page, "Private repository access");
+        await scan(page, "Settings, signed in");
       }
     );
   });
 
-  test(`axe (${theme}): failed GitHub lookup and explicit retry through Settings`, async () => {
+  test(`axe (${theme}): signing in for a repository Loadout can't see`, async () => {
     let approved = false;
     await withCaptureSession(
       { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
       async ({ page, github, githubRequests }) => {
         github!.publish("acme/tools", { files: pdfToolsFiles, private: true });
-        await page
-          .getByRole("button", {
-            name: /^(Add your first Skill|Add to Library)$/,
-          })
-          .press("Enter");
+        await findSkills(page, "acme/tools");
         const input = page.getByRole("textbox", { name: "GitHub repository" });
-        await submitRepository(input, "acme/tools");
-        const route = page.getByRole("button", {
-          name: /sign in through Settings/i,
-        });
         await expect(input).toHaveAccessibleDescription(
-          /acme\/tools.*owner and repository name.*sign in through Settings/i
+          /can’t see acme\/tools.*sign in to GitHub.*check the spelling/
         );
         await expect(input).toBeFocused();
         await expectTheme(page, theme);
-        await scan(page, "Failed public repository lookup");
+        await scan(page, "A repository that may be private");
         await page.keyboard.press("Tab");
         await page.keyboard.press("Tab");
-        await expect(route).toBeFocused();
+        const signIn = page.getByRole("button", { name: "sign in to GitHub" });
+        await expect(signIn).toBeFocused();
         await page.keyboard.press("Enter");
-        await expect(
-          page.getByRole("heading", { name: "GitHub" })
-        ).toBeFocused();
-        await expect(
-          page.getByRole("button", { name: "Copy code" })
-        ).toBeVisible();
-        await page.keyboard.press("Tab");
-        await expect(
-          page.getByRole("button", { name: "Cancel" })
-        ).toBeFocused();
+        const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
+        await expect(dialog).toContainText("WDJB-MJHT");
+        await scan(page, "Signing in over Add Skills");
         approved = true;
         await expect(
-          page.getByRole("button", { name: "Return to Library" })
-        ).toBeFocused();
-        await page.keyboard.press("Enter");
+          page.getByRole("checkbox", { name: "pdf-tools" })
+        ).toBeVisible();
+        await expect(dialog).toHaveCount(0);
         await expect(input).toBeFocused();
-        await expect(input).toHaveValue("acme/tools");
-        await expect(page.getByRole("alert")).toHaveCount(0);
-        await scan(page, "Source awaiting explicit retry after sign-in");
-        const lookups = () =>
-          githubRequests!.filter((url) => url.endsWith("/repos/acme/tools"));
-        expect(lookups()).toHaveLength(1);
-        await page.keyboard.press("Enter");
-        await expect(
-          page.getByRole("heading", { name: "Choose Skills and AI tools" })
-        ).toBeFocused();
-        expect(lookups()).toHaveLength(2);
-        await page.getByRole("button", { name: "Cancel" }).click();
-        await page
-          .getByRole("button", {
-            name: /^(Add your first Skill|Add to Library)$/,
-          })
-          .click();
-        await submitRepository(input, "acme/missing");
-        await expect(page.getByRole("alert")).toContainText(
-          /acme\/missing.*Loadout GitHub App/
-        );
-        await expect(route).toHaveCount(0);
-        await scan(page, "Signed-in repository access failure");
+        await scan(page, "A private repository after signing in");
+        expect(
+          githubRequests!.filter((url) => url.endsWith("/repos/acme/tools"))
+        ).toHaveLength(2);
       }
     );
   });

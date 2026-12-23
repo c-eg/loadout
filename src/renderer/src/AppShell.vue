@@ -131,6 +131,18 @@ function focusMain() {
     focusScreenHeading(content.value);
 }
 
+// An explanation above the user's place pushes it down, maybe out of view.
+watch(
+  () => library.problemOn(currentScreen.value),
+  async (problem) => {
+    if (!problem) return;
+    await nextTick();
+    content.value
+      ?.querySelector(":focus")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }
+);
+
 const scrollPositions: Partial<Record<ScreenId, number>> = {};
 const attention = computed<Record<ScreenId, string>>(() => {
   const { value: decisions } = library.decisionCount;

@@ -86,7 +86,7 @@ const files = computed(() =>
   >
     <div class="pending-line">
       <span class="skill-words">
-        <b>{{ row.skill.name }}</b>
+        <span class="skill-name">{{ row.skill.name }}</span>
         <span class="skill-about">{{ row.skill.description }}</span>
       </span>
       <span :id="statusId" class="skill-status">

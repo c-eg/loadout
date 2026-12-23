@@ -29,7 +29,11 @@ import type { InstallBatch, InstallJob } from "../library/skill-installs";
 import { namesOf } from "../library/skill-places";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
-import { useExistingFolders } from "./existing-folders";
+import {
+  folderKey,
+  useExistingFolders,
+  type FolderAnswer,
+} from "./existing-folders";
 import SkillPick from "./SkillPick.vue";
 
 type Lookup =
@@ -84,6 +88,7 @@ const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const field = useTemplateRef("field");
 const mainAction = useTemplateRef("mainAction");
+const foot = useTemplateRef("foot");
 const problemNote = useTemplateRef("problemNote");
 const fieldId = useId();
 const lookupProblemId = useId();
@@ -231,6 +236,30 @@ const folders = useExistingFolders(
   ({ skillName, target }) =>
     skillName in chosen.value && ticked.value.some(({ id }) => id === target.id)
 );
+// A press that began before another folder turned up isn't about that one.
+let pressedOn = "";
+function shownFolders() {
+  return JSON.stringify(folders.replaceable.value.map(folderKey));
+}
+function answerAll(answer: FolderAnswer, { detail }: MouseEvent) {
+  const byKeyboard = detail === 0;
+  if (byKeyboard || pressedOn === shownFolders()) folders.answerAll(answer);
+}
+
+// Keep keyboard focus above the pinned footer, however tall its text makes it.
+watch(foot, (footer, _, onCleanup) => {
+  const main = footer?.closest("main");
+  if (!footer || !main || !window.ResizeObserver) return;
+  const observer = new ResizeObserver(() =>
+    main.style.setProperty("--foot-height", `${footer.offsetHeight}px`)
+  );
+  observer.observe(footer);
+  onCleanup(() => {
+    observer.disconnect();
+    main.style.removeProperty("--foot-height");
+  });
+});
+
 // Files can change while the user is in another app.
 watch(library.targets, () => {
   if (preview.value && !adding.value) void folders.lookAgain();
@@ -547,18 +576,21 @@ async function add(event: MouseEvent) {
               {{ folders.replaceable.value.length }} of these folders already
               exist.
             </p>
-            <div class="notice-actions">
+            <div
+              class="notice-actions"
+              @pointerdown="pressedOn = shownFolders()"
+            >
               <button
                 type="button"
                 class="secondary-button small-button"
-                @click="folders.answerAll('keep')"
+                @click="answerAll('keep', $event)"
               >
                 Keep all
               </button>
               <button
                 type="button"
                 class="secondary-button small-button"
-                @click="folders.answerAll('replace')"
+                @click="answerAll('replace', $event)"
               >
                 Replace all
               </button>
@@ -667,7 +699,7 @@ async function add(event: MouseEvent) {
         </section>
       </div>
     </div>
-    <footer v-if="preview && fresh.length" class="add-foot">
+    <footer v-if="preview && fresh.length" ref="foot" class="add-foot">
       <p
         v-if="folders.look.value.kind === 'failed'"
         :id="summaryId"

@@ -13,7 +13,7 @@ import {
   pdfToolsLocalChange,
 } from "../src/core/testing/skill-fixtures";
 import type { createElectronSandbox } from "./electron";
-import { openSettings, openTargets } from "./loadout-ui";
+import { openLibrary, openSettings } from "./loadout-ui";
 
 // Seed a real profile with the app closed. Only the fixture engine sees
 // fake GitHub endpoints, so packaged launches keep production behaviour.
@@ -103,7 +103,9 @@ export async function signInWithFixture(app: ElectronApplication) {
   const window = await app.firstWindow();
   await openSettings(window);
   await window.getByRole("button", { name: "Sign in with GitHub" }).click();
-  await expect(window.getByText("WDJB-MJHT")).toBeVisible();
+  await expect(
+    window.getByRole("dialog", { name: "Sign in to GitHub" })
+  ).toContainText("WDJB-MJHT");
   await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();
 }
 
@@ -119,17 +121,16 @@ export async function expectFreshProfile(
     ])
   ).toEqual([directory, directory]);
   await expect(
-    window.getByRole("button", { name: "Choose AI Tools" })
+    window.getByRole("heading", { name: "Set up Loadout" })
   ).toBeVisible();
   await openSettings(window);
   await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
   await expect(
-    window.getByRole("switch", { name: "Auto-apply updates" })
-  ).not.toBeChecked();
+    window.getByRole("radio", { name: "Let me choose" })
+  ).toBeChecked();
   await expect(lstat(join(directory, "github.enc"))).rejects.toMatchObject({
     code: "ENOENT",
   });
-  await openTargets(window);
   await expect(
     window.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).not.toBeChecked();
@@ -148,11 +149,12 @@ export function environmentWithFakeGitHub(
 }
 
 export async function expectEarlierCopyUnmanaged(page: Page) {
+  await openLibrary(page);
   await expect(
     page
-      .getByRole("region", { name: "Unmanaged Skills" })
-      .getByRole("listitem", { name: "pdf-tools in Claude Code" })
-  ).toBeVisible();
+      .getByRole("region", { name: "Added outside Loadout" })
+      .getByRole("listitem", { name: /^pdf-tools/ })
+  ).toContainText("Claude Code");
 }
 
 export async function seedEarlierProfile(

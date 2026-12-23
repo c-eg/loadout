@@ -33,6 +33,7 @@ import {
   type PlaceStatus,
 } from "./skill-places";
 import { repositorySections } from "./skill-sections";
+import SkillLink from "./SkillLink.vue";
 import SkillQuestion from "./SkillQuestion.vue";
 import ToolMenu from "./ToolMenu.vue";
 
@@ -550,30 +551,14 @@ const idPrefix = useId();
               :aria-label="row.name"
               :data-skill="row.name"
             >
-              <button
-                type="button"
-                class="skill-open"
-                :aria-labelledby="`${idPrefix}-${row.name}`"
-                :aria-describedby="`${idPrefix}-${row.name}-about`"
-                @click="emit('open', { kind: 'skill', name: row.name })"
-              >
-                <span class="skill-words">
-                  <b :id="`${idPrefix}-${row.name}`">{{ row.name }}</b>
-                  <span
-                    :id="`${idPrefix}-${row.name}-about`"
-                    class="skill-about"
-                    >{{ row.description }}</span
-                  >
-                </span>
-                <span
-                  v-if="statusOf(row)"
-                  :id="`${idPrefix}-${row.name}-status`"
-                  class="skill-status"
-                  :data-tone="statusOf(row)?.tone"
-                  >{{ statusOf(row)?.text }}</span
-                >
-                <OutlineIcon v-if="!target" name="chevron-right" />
-              </button>
+              <SkillLink
+                :name="row.name"
+                :description="row.description"
+                :status="statusOf(row)"
+                :status-id="`${idPrefix}-${row.name}`"
+                :chevron="!target"
+                @open="emit('open', { kind: 'skill', name: row.name })"
+              />
               <input
                 v-if="target"
                 type="checkbox"
@@ -581,7 +566,7 @@ const idPrefix = useId();
                 class="switch"
                 :aria-label="`${row.name} in ${target.name}`"
                 :aria-describedby="
-                  statusOf(row) ? `${idPrefix}-${row.name}-status` : undefined
+                  statusOf(row) ? `${idPrefix}-${row.name}` : undefined
                 "
                 :checked="isOn(row, target)"
                 :aria-disabled="busy || undefined"
@@ -621,20 +606,13 @@ const idPrefix = useId();
             :aria-label="`${name}, added outside Loadout`"
             :data-skill="name"
           >
-            <button
-              type="button"
-              class="skill-open"
-              @click="emit('open', { kind: 'outside', name })"
-            >
-              <span class="skill-words">
-                <b>{{ name }}</b>
-                <span v-if="description" class="skill-about">{{
-                  description
-                }}</span>
-              </span>
-              <span v-if="!target" class="skill-status">{{ places }}</span>
-              <OutlineIcon name="chevron-right" />
-            </button>
+            <SkillLink
+              :name="name"
+              :description="description"
+              :status="target ? undefined : { text: places }"
+              chevron
+              @open="emit('open', { kind: 'outside', name })"
+            />
           </li>
         </ul>
       </section>
