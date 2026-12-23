@@ -55,7 +55,7 @@ async function askToStop(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("AI tools in Settings", () => {
-  it("shows each installed AI tool with its logo and names the rest", async () => {
+  it("shows each AI tool with its logo", async () => {
     for (const folder of [
       ".claude",
       ".codex",
@@ -82,10 +82,10 @@ describe("AI tools in Settings", () => {
       expect(within(row).getByText(name)).toBeVisible();
       expect(within(row).getByAltText("")).toHaveAttribute("src", logo);
     }
-    expect(tools.queryByText(/supported tool/)).toBeNull();
+    expect(tools.queryByText("Not installed")).toBeNull();
   });
 
-  it("says what each one has and lists the ones that aren't installed", async () => {
+  it("says what each one has, or that it isn't installed", async () => {
     await sandbox.enableTargets("cursor", "codex");
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
@@ -97,10 +97,7 @@ describe("AI tools in Settings", () => {
       row("Claude Code").getByText("Found on this computer")
     ).toBeVisible();
     expect(tools.getByText("2 of 3 on")).toBeVisible();
-    expect(
-      tools.getByText("5 more supported tools aren’t installed")
-    ).toBeVisible();
-    expect(tools.getByText("Gemini CLI")).not.toBeVisible();
+    expect(row("Gemini CLI").getByText("Not installed")).toBeVisible();
 
     await user.click(tools.getByRole("switch", { name: manageClaude }));
     await waitForSwitch(manageClaude, "on");
@@ -108,36 +105,31 @@ describe("AI tools in Settings", () => {
 
     await sandbox.hideAiTool("cursor");
     await fireEvent.focus(window);
-    await vi.waitFor(() =>
-      expect(tools.queryByRole("listitem", { name: "Cursor" })).toBeNull()
-    );
-    expect(
-      tools.getByText("6 more supported tools aren’t installed")
-    ).toBeVisible();
+    expect(await row("Cursor").findByText("Not installed")).toBeVisible();
+    expect(tools.getByText("2 of 2 on")).toBeVisible();
   });
 
-  it("lists each AI tool that isn't installed with its logo", async () => {
+  it("lists the ones that aren't installed last, with nothing to press", async () => {
     await sandbox.installAiTool("claude-code");
-    await sandbox.installAiTool("codex");
-    const { user, tools } = await openAiTools();
-    await user.click(
-      tools.getByText("6 more supported tools aren’t installed")
-    );
-    const rows = within(tools.getByRole("group")).getAllByRole("listitem");
-    expect(
-      rows.map((row) => [
-        row.textContent?.trim(),
-        within(row).getByAltText("").getAttribute("src"),
-      ])
-    ).toEqual([
-      ["Cursor", cursorLogo],
-      ["GitHub Copilot", copilotLogo],
-      ["Gemini CLI", geminiLogo],
-      ["Google Antigravity", antigravityLogo],
-      ["Devin / Windsurf", devinLogo],
-      ["OpenCode", opencodeLogo],
+    await sandbox.installAiTool("github-copilot");
+    const { tools } = await openAiTools();
+    const rows = tools.getAllByRole("listitem");
+    expect(rows.map((row) => row.getAttribute("aria-label"))).toEqual([
+      "Claude Code",
+      "GitHub Copilot",
+      "OpenAI Codex",
+      "Cursor",
+      "Gemini CLI",
+      "Google Antigravity",
+      "Devin / Windsurf",
+      "OpenCode",
     ]);
-    for (const row of rows) expect(row).toBeVisible();
+    expect(within(rows[1]!).getByRole("switch")).toBeVisible();
+    for (const row of rows.slice(2)) {
+      expect(row).toHaveTextContent("Not installed");
+      expect(within(row).queryByRole("switch")).toBeNull();
+      expect(within(row).queryByRole("button")).toBeNull();
+    }
   });
 
   it("keeps an AI tool on after Loadout restarts", async () => {
@@ -518,9 +510,7 @@ describe("paused AI tools", () => {
     expect(within(row).getByText(middle, { selector: "code" })).toBeVisible();
     expect(within(row).getByText(outer, { selector: "code" })).toBeVisible();
     expect(within(row).queryByRole("button")).toBeNull();
-    expect(
-      tools.getByText("5 more supported tools aren’t installed")
-    ).toBeVisible();
+    expect(tools.getAllByText("Not installed")).toHaveLength(5);
   });
 
   it("says so when no supported AI tool is installed", async () => {
@@ -529,110 +519,5 @@ describe("paused AI tools", () => {
       tools.getByText("No supported AI tools were found on this computer.")
     ).toBeVisible();
     expect(tools.queryByText(/ on$/)).toBeNull();
-  });
-});
-
-async function savedChoice() {
-  const targets = await sandbox.launchEngine().listTargets();
-  return targets.find(({ id }) => id === "cursor")?.skillChoice;
-}
-
-describe("what happens to new Skills", () => {
-  const cursor = "New Skills in Cursor";
-
-  async function openWithTwoRepositories(engine?: CoreEngine) {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-    await sandbox.installSkill("studio/slides", slidesFiles, []);
-    const page = await openAiTools(engine);
-    const region = within(screen.getByRole("region", { name: "New Skills" }));
-    return {
-      ...page,
-      region,
-      select: region.getByRole("combobox", { name: cursor }),
-    };
-  }
-
-  it("is up to the user until they say otherwise, without touching other Skills", async () => {
-    const { user, region, select } = await openWithTwoRepositories();
-    expect(region.getAllByRole("combobox")).toHaveLength(2);
-    expect(select).toHaveDisplayValue("Let me choose");
-    const messages = observeAnnouncements();
-    await user.selectOptions(select, "Turn on");
-    await vi.waitFor(() => expect(select).toHaveDisplayValue("Turn on"));
-    expect(await savedChoice()).toEqual({ kind: "every" });
-    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([
-      "pdf-tools",
-    ]);
-    await vi.waitFor(() =>
-      expect(messages).toEqual(["Saved your choice for Cursor."])
-    );
-    expect(select).toHaveFocus();
-  });
-
-  it("can follow some repositories only", async () => {
-    await sandbox.enableTargets("cursor");
-    await sandbox.launchEngine().saveSkillChoice("cursor", { kind: "every" });
-    const { user, region, select } = await openWithTwoRepositories();
-    expect(region.queryByRole("checkbox")).toBeNull();
-    await user.selectOptions(select, "Turn on from some repositories");
-    const list = within(
-      await region.findByRole("group", { name: "Repositories for Cursor" })
-    );
-    expect(list.queryByRole("checkbox", { checked: true })).toBeNull();
-    expect(region.getByText("Tick at least one repository.")).toBeVisible();
-    // Until one is ticked, nothing turns on by itself.
-    await vi.waitFor(async () =>
-      expect(await savedChoice()).toEqual({ kind: "picked" })
-    );
-
-    const acme = list.getByRole("checkbox", { name: /^acme/ });
-    await user.click(acme);
-    await vi.waitFor(() => expect(acme).toBeChecked());
-    expect(await savedChoice()).toEqual({
-      kind: "repositories",
-      repositories: ["acme/pdf-tools"],
-    });
-    expect(region.queryByText("Tick at least one repository.")).toBeNull();
-
-    await user.click(acme);
-    await vi.waitFor(() => expect(acme).not.toBeChecked());
-    expect(await savedChoice()).toEqual({ kind: "picked" });
-    expect(list.getByRole("checkbox", { name: /^studio/ })).toBeVisible();
-    await user.click(tab("Library"));
-    await user.click(tab("Settings"));
-    expect(select).toHaveDisplayValue("Let me choose");
-    expect(region.queryByRole("checkbox")).toBeNull();
-  });
-
-  it("keeps a repository that has no Skills in the Library now", async () => {
-    await sandbox.enableTargets("cursor");
-    await sandbox.launchEngine().saveSkillChoice("cursor", {
-      kind: "repositories",
-      repositories: ["gone/skills"],
-    });
-    const { region, select } = await openWithTwoRepositories();
-    expect(select).toHaveDisplayValue("Turn on from some repositories");
-    expect(
-      region.getByRole("checkbox", { name: /^gone\/skills/ })
-    ).toBeChecked();
-  });
-
-  it("puts the choice back and explains when it can't be saved", async () => {
-    const { user, select } = await openWithTwoRepositories({
-      ...sandbox.launchEngine(),
-      saveSkillChoice: () => Promise.reject(new Error("the disk is full")),
-    });
-    await user.selectOptions(select, "Turn on");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Loadout couldn't save your choice for Cursor: the disk is full"
-    );
-    expect(select).toHaveDisplayValue("Let me choose");
-  });
-
-  it("isn't there until Loadout manages an AI tool", async () => {
-    await sandbox.installAiTool("cursor");
-    await openAiTools();
-    expect(screen.queryByRole("region", { name: "New Skills" })).toBeNull();
   });
 });

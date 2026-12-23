@@ -1,54 +1,47 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
-import type {
-  LibrarySkill,
-  SkillChoice,
-  Target,
-} from "../../../shared/loadout-bridge";
-import { choiceCovers } from "../../../shared/skill-choice";
+import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
-import RepositoryTicks from "./RepositoryTicks.vue";
-import { isOn } from "./skill-places";
+import { repositoryKey, repositorySections } from "./skill-sections";
 
 const { target, skills, busy } = defineProps<{
   target: Target;
+  // None of them is on yet.
   skills: LibrarySkill[];
   busy: boolean;
 }>();
-const emit = defineEmits<{ choose: [choice: SkillChoice] }>();
+const emit = defineEmits<{ turnOn: [skillNames: string[]]; pick: [] }>();
 
 // Undefined until the user answers. Loadout never guesses.
-const kind = ref<SkillChoice["kind"]>();
+const kind = ref<"every" | "repositories" | "picked">();
 const chosen = ref<string[]>([]);
 const headingId = useId();
 const groupName = useId();
 
-const choice = computed((): SkillChoice | undefined => {
-  if (kind.value !== "repositories") return kind.value && { kind: kind.value };
-  return chosen.value.length
-    ? { kind: "repositories", repositories: [...chosen.value] }
-    : undefined;
+const repositories = computed(() => repositorySections(skills));
+const turningOn = computed(() => {
+  if (kind.value === "every") return skills;
+  if (kind.value !== "repositories") return [];
+  return skills.filter((skill) => chosen.value.includes(repositoryKey(skill)));
 });
-const turningOn = computed(
-  () =>
-    skills.filter(
-      (skill) =>
-        !isOn(skill, target) &&
-        choiceCovers(choice.value, skill.source.repository)
-    ).length
+const answered = computed(
+  () => kind.value === "picked" || turningOn.value.length > 0
 );
-const action = computed(() => {
-  if (turningOn.value) return `Turn on ${countLabel(turningOn.value, "Skill")}`;
-  return "Continue";
-});
 const help = computed(() => {
   if (!kind.value) return "Choose one to continue.";
-  if (!choice.value) return "Tick at least one repository.";
-  return "You can change what happens to new Skills in Settings.";
+  return answered.value
+    ? "You can change this later."
+    : "Tick at least one repository.";
 });
 
 function submit() {
-  if (choice.value && !busy) emit("choose", choice.value);
+  if (!answered.value || busy) return;
+  if (kind.value === "picked") emit("pick");
+  else
+    emit(
+      "turnOn",
+      turningOn.value.map(({ name }) => name)
+    );
 }
 </script>
 
@@ -60,9 +53,7 @@ function submit() {
         <input v-model="kind" type="radio" :name="groupName" value="every" />
         <span>
           <b>Every Skill</b>
-          <span class="muted">
-            All {{ skills.length }} now. New Skills turn on here too.
-          </span>
+          <span class="muted">All {{ skills.length }} in your Library.</span>
         </span>
       </label>
       <label class="answer">
@@ -74,17 +65,27 @@ function submit() {
         />
         <span>
           <b>Everything from some repositories</b>
-          <span class="muted">
-            You choose which. New Skills from them turn on here too.
-          </span>
+          <span class="muted">You choose which.</span>
         </span>
       </label>
-      <RepositoryTicks
+      <div
         v-if="kind === 'repositories'"
-        v-model="chosen"
-        :skills="skills"
-        label="Repositories"
-      />
+        class="answer-list"
+        role="group"
+        aria-label="Repositories"
+      >
+        <label
+          v-for="section in repositories"
+          :key="section.key"
+          class="tick-row"
+        >
+          <input v-model="chosen" type="checkbox" :value="section.key" />
+          <b>{{ section.label }}</b>
+          <span class="small muted">{{
+            countLabel(section.skills.length, "Skill")
+          }}</span>
+        </label>
+      </div>
       <label class="answer">
         <input v-model="kind" type="radio" :name="groupName" value="picked" />
         <span>
@@ -97,10 +98,14 @@ function submit() {
       <button
         type="submit"
         class="primary-button"
-        :disabled="!choice"
+        :disabled="!answered"
         :aria-disabled="busy || undefined"
       >
-        {{ action }}
+        {{
+          turningOn.length
+            ? `Turn on ${countLabel(turningOn.length, "Skill")}`
+            : "Continue"
+        }}
       </button>
       <span class="small muted">{{ help }}</span>
     </div>

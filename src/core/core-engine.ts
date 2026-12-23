@@ -1,7 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { messageOf } from "../shared/error-message";
-import { choiceCovers } from "../shared/skill-choice";
 import { gitHubSourceUrl } from "../shared/source-location";
 import type {
   ActiveTarget,
@@ -571,33 +570,6 @@ export function createCoreEngine({
       });
     },
 
-    chooseTargetSkills(targetId, choice) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const target = await requireEnabledTarget(targetId, snapshot);
-        await library.catchUp(target);
-        await targetSettings.saveSkillChoice(target.id, choice);
-        try {
-          return await turnOn(
-            snapshot.manifest
-              .listSkills()
-              .filter(({ source }) => choiceCovers(choice, source.repository)),
-            target,
-            library
-          );
-        } catch (error) {
-          await targetSettings.saveSkillChoice(target.id, target.skillChoice);
-          throw error;
-        }
-      });
-    },
-
-    saveSkillChoice(targetId, choice) {
-      return turns.changeLibrary(async (snapshot) => {
-        const target = await requireEnabledTarget(targetId, snapshot);
-        await targetSettings.saveSkillChoice(target.id, choice);
-      });
-    },
-
     turnOnSkills({ targetId, skillNames, replacing }) {
       return turns.changeLibrary(async (snapshot, library) => {
         const target = await requireEnabledTarget(targetId, snapshot);
@@ -613,7 +585,7 @@ export function createCoreEngine({
       });
     },
 
-    turnOffSkills({ targetId, skillNames, previousChoice }) {
+    turnOffSkills({ targetId, skillNames }) {
       return turns.changeLibrary(async (snapshot, library) => {
         const target = await requireEnabledTarget(targetId, snapshot);
         const { keptModifiedCopies } = await turnOff(
@@ -623,11 +595,6 @@ export function createCoreEngine({
           target,
           library
         );
-        if (previousChoice !== undefined)
-          await targetSettings.saveSkillChoice(
-            target.id,
-            previousChoice ?? undefined
-          );
         return { keptModifiedCopies };
       });
     },

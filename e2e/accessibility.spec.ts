@@ -294,12 +294,6 @@ for (const theme of ["light", "dark"] as const) {
 
         await openSettings(page);
         await expect(page.getByText("Paused", { exact: true })).toHaveCount(2);
-        await page
-          .getByRole("combobox", { name: "New Skills in Claude Code" })
-          .selectOption("repositories");
-        await expect(
-          page.getByText("Tick at least one repository.")
-        ).toBeVisible();
         await scan(page, "Settings with paused AI tools");
         await scanConfirmation(
           page.getByRole("switch", { name: "Manage Skills for Claude Code" }),
@@ -378,13 +372,6 @@ for (const theme of ["light", "dark"] as const) {
       await dismissNotifications(page);
       await page.getByRole("radio", { name: "Off 2" }).check();
       await scan(page, "What is off in an AI tool");
-
-      github.publish("acme/slides", { files: slidesFiles });
-      await findSkills(page, "acme/slides");
-      await expect(
-        page.getByRole("checkbox", { name: "Cursor" })
-      ).toHaveAccessibleDescription("Ticked because it gets every new Skill.");
-      await scan(page, "Add Skills following a saved answer");
     } finally {
       await Promise.all([sandbox.close(), github.close()]);
     }
@@ -467,7 +454,6 @@ for (const theme of ["light", "dark"] as const) {
           0
         );
         await page.getByRole("button", { name: "3 files in slides" }).click();
-        await page.getByText("1 folder Loadout can’t use").click();
         await scan(
           page,
           "Competing folders, open files and an unusable folder"

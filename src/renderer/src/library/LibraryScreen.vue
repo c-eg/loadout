@@ -179,8 +179,8 @@ defineExpose({
   settingUp: computed(() => place.value.kind === "setup"),
   focusHeading,
   async showTarget(targetId: TargetId) {
+    library.askWhichSkills(targetId);
     await showList(targetId);
-    shelf.value?.askAgain();
     focusHeading();
   },
   // Chosen again while already here, such as from a Skill's page.

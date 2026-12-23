@@ -15,7 +15,6 @@ import type {
   LibrarySkill,
   PlacementConflict,
   ScreenId,
-  SkillChoice,
   SkillUpdateRequest,
   Target,
   TargetCleanup,
@@ -127,6 +126,17 @@ function createLibrary(shell: Shell) {
   const questions = shallowRef<Partial<Record<ScreenId, PendingChoice>>>({});
   // Skills left alone because the AI tool already has its own version.
   const leftAlone = shallowRef<Partial<Record<Target["id"], OwnVersion[]>>>({});
+  // AI tools whose page lists the Skills even while none is on, because the user
+  // is picking them. The rest ask which ones they should get.
+  const pickedByHand = shallowRef<ReadonlySet<Target["id"]>>(new Set());
+  function pickByHand(targetId: Target["id"]) {
+    pickedByHand.value = new Set([...pickedByHand.value, targetId]);
+  }
+  function askWhichSkills(targetId: Target["id"]) {
+    pickedByHand.value = new Set(
+      [...pickedByHand.value].filter((id) => id !== targetId)
+    );
+  }
   // What each AI tool's Undo would still turn off.
   const undoable = new Map<Target["id"], Set<string>>();
 
@@ -575,7 +585,7 @@ function createLibrary(shell: Shell) {
       });
   }
 
-  function undoTurningOn(target: Target, previousChoice?: SkillChoice | null) {
+  function undoTurningOn(target: Target) {
     const skillNames = [...(undoable.get(target.id) ?? [])];
     undoable.delete(target.id);
     leaveAlone(target, []);
@@ -584,8 +594,8 @@ function createLibrary(shell: Shell) {
         const { keptModifiedCopies: kept } = await bridge.turnOffSkills({
           targetId: target.id,
           skillNames,
-          previousChoice,
         });
+        askWhichSkills(target.id);
         announceChange(describeTurnedOff(target, skillNames, kept));
       },
       (message) =>
@@ -595,43 +605,19 @@ function createLibrary(shell: Shell) {
 
   // A newer change to the AI tool leaves an earlier Undo nothing to go back to.
   function changeMany(target: Target, change: () => Promise<void>) {
-    void runChange(() => {
+    return runChange(() => {
       forgetUndo(target.id);
       return change();
     }, describeBulkFailure(target));
   }
 
-  function chooseSkills(target: Target, choice: SkillChoice) {
-    changeMany(target, async () => {
-      const outcome = await bridge.chooseTargetSkills(target.id, choice);
-      if (!outcome.turnedOn.length)
-        announceChange(`Saved your choice for ${target.name}.`);
-      const { skillChoice = null } = target;
-      finishTurningOn(target, outcome, () =>
-        undoTurningOn(target, skillChoice)
-      );
-    });
-  }
-
-  // Only for Skills added later, unlike the answer above.
-  function saveSkillChoice(target: Target, choice: SkillChoice) {
-    void runChange(
-      async () => {
-        forgetUndo(target.id);
-        await bridge.saveSkillChoice(target.id, choice);
-        announceChange(`Saved your choice for ${target.name}.`);
-      },
-      (message) =>
-        `Loadout couldn't save your choice for ${target.name}: ${message}`
-    );
-  }
-
-  function turnOnSkills(
+  async function turnOnSkills(
     target: Target,
     skillNames: string[],
     replacing?: OwnVersion[]
   ) {
-    changeMany(target, async () => {
+    let answered = false;
+    await changeMany(target, async () => {
       const outcome = await bridge.turnOnSkills({
         targetId: target.id,
         skillNames,
@@ -655,7 +641,10 @@ function createLibrary(shell: Shell) {
           kind: "info",
           message: `${target.name}’s own ${joinNames(changed)} changed since you chose, so Loadout left ${changed.length === 1 ? "it" : "them"} alone. Choose again.`,
         });
+      answered = true;
     });
+    // Even if every one was left alone, the list is where that is settled.
+    if (answered) pickByHand(target.id);
   }
 
   function turnOffSkills(target: Target, skillNames: string[]) {
@@ -828,8 +817,9 @@ function createLibrary(shell: Shell) {
     removeFromLibrary,
     deleteUnmanagedSkill,
     updateSkills,
-    chooseSkills,
-    saveSkillChoice,
+    pickedByHand,
+    pickByHand,
+    askWhichSkills,
     turnOnSkills,
     turnOffSkills,
     setTargetEnabled,

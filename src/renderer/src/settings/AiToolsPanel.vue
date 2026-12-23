@@ -17,15 +17,16 @@ const emit = defineEmits<{ chooseSkills: [target: Target] }>();
 const library = useLibrary();
 const { state, skills, targets, busy } = library;
 // A paused AI tool needs explaining even if it isn't installed.
-const listed = computed(() =>
-  targets.value.filter((target) => target.detected || target.pause)
-);
-const others = computed(() =>
-  targets.value.filter((target) => !target.detected && !target.pause)
-);
+const isHere = (target: Target) => target.detected || !!target.pause;
+const here = computed(() => targets.value.filter(isHere));
+const listed = computed(() => [
+  ...here.value,
+  ...targets.value.filter((target) => !isHere(target)),
+]);
 
 function about(target: Target) {
   if (target.pause) return "";
+  if (!target.detected) return "Not installed";
   if (!target.enabled) return "Found on this computer";
   const count = countOn(skills.value, target);
   return count ? countLabel(count, "Skill") : "No Skills yet";
@@ -44,7 +45,7 @@ function toggle(target: Target, event: Event) {
     :visible="visible"
   />
   <div v-else-if="state.view === 'loaded'" class="card">
-    <p v-if="!listed.length" class="set-row muted">
+    <p v-if="!here.length" class="set-row muted">
       No supported AI tools were found on this computer.
     </p>
     <ul>
@@ -52,6 +53,7 @@ function toggle(target: Target, event: Event) {
         v-for="target in listed"
         :key="target.id"
         class="set-row"
+        :class="{ absent: !isHere(target) }"
         :aria-label="target.name"
       >
         <TargetIcon :id="target.id" />
@@ -62,7 +64,12 @@ function toggle(target: Target, event: Event) {
           }}</span>
         </div>
         <button
-          v-if="target.enabled && !target.managedSkillCount && skills.length"
+          v-if="
+            target.detected &&
+            target.enabled &&
+            !target.managedSkillCount &&
+            skills.length
+          "
           type="button"
           class="primary-button small-button"
           :aria-label="`Choose Skills for ${target.name}`"
@@ -83,7 +90,7 @@ function toggle(target: Target, event: Event) {
         </button>
         <PausedTag v-if="target.pause" />
         <input
-          v-else
+          v-else-if="target.detected"
           type="checkbox"
           role="switch"
           class="switch"
@@ -95,22 +102,5 @@ function toggle(target: Target, event: Event) {
         <PauseNote v-if="target.pause" :pause="target.pause" />
       </li>
     </ul>
-    <details v-if="others.length" class="more-tools">
-      <summary class="small muted">
-        {{
-          others.length === 1
-            ? "1 more supported tool isn’t installed"
-            : `${others.length} more supported tools aren’t installed`
-        }}
-      </summary>
-      <ul>
-        <li v-for="{ id, name } in others" :key="id" class="set-row">
-          <TargetIcon :id="id" />
-          <div class="set-label">
-            <b>{{ name }}</b>
-          </div>
-        </li>
-      </ul>
-    </details>
   </div>
 </template>

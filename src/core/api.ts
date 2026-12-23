@@ -21,20 +21,12 @@ export interface TargetPause {
   explanationParts: Array<string | { path: string }>;
 }
 
-// Which Skills the user wants in a Target, including ones added later.
-export type SkillChoice =
-  | { kind: "every" }
-  | { kind: "repositories"; repositories: string[] }
-  | { kind: "picked" };
-
 interface TargetDetails extends TargetReference {
   skillsFolder: string;
   detected: boolean;
   // Managed Skills Loadout records as placed in this Target, whatever their
   // copies look like now.
   managedSkillCount: number;
-  // Absent until the user makes one.
-  skillChoice?: SkillChoice;
   // Other AI tools that read this Skills Folder as well as their own.
   alsoReadBy?: TargetReference[];
 }
@@ -263,8 +255,6 @@ export interface TurnOnSkillsRequest {
 export interface TurnOffSkillsRequest {
   targetId: BuiltInTargetId;
   skillNames: string[];
-  // Also puts an earlier Skill Choice back. Null means there was none.
-  previousChoice?: SkillChoice | null;
 }
 
 // The user decides about any Skill whose folder is already taken in the Target.
@@ -354,16 +344,6 @@ export interface CoreEngine extends GitHubAccount {
   removeManagedSkillsFromTarget(
     request: TargetCleanupRequest
   ): Promise<TargetCleanup>;
-  // Turns on the Skills the choice covers. Never turns one off.
-  chooseTargetSkills(
-    targetId: BuiltInTargetId,
-    choice: SkillChoice
-  ): Promise<TurnedOnSkills>;
-  // Only for Skills added later. The ones already here stay as they are.
-  saveSkillChoice(
-    targetId: BuiltInTargetId,
-    choice: SkillChoice
-  ): Promise<void>;
   turnOnSkills(request: TurnOnSkillsRequest): Promise<TurnedOnSkills>;
   turnOffSkills(
     request: TurnOffSkillsRequest

@@ -904,13 +904,14 @@ ul {
   overflow-wrap: anywhere;
 }
 
-.card-more summary {
-  min-height: 24px;
-  cursor: pointer;
+.card-more h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
 }
 
 .card-more p {
-  padding-top: 6px;
+  padding-top: 4px;
 }
 
 /* Something outside Loadout needs an answer. */
@@ -1966,16 +1967,6 @@ li.set-row .set-label {
   font-weight: 600;
 }
 
-.set-row > .answer-list {
-  flex-basis: 100%;
-  margin: 2px 0 6px 34px;
-}
-
-.set-row > .answer-list + p {
-  flex-basis: 100%;
-  margin-left: 34px;
-}
-
 /* One sentence with paths in it, not a row of parts. */
 .set-row > .pause-note {
   display: block;
@@ -1986,14 +1977,12 @@ li.set-row .set-label {
   font-size: 0.9em;
 }
 
-.more-tools,
-.more-tools .set-row {
-  border-top: 1px solid var(--border);
+.set-row.absent {
+  color: var(--text-muted);
 }
 
-.more-tools summary {
-  padding: 11px 16px;
-  cursor: pointer;
+.set-row.absent .tool-icon {
+  opacity: 0.6;
 }
 
 .zoom-controls {
@@ -2339,11 +2328,6 @@ li.set-row .set-label {
     margin-left: 16px;
   }
 
-  .set-row > .answer-list,
-  .set-row > .answer-list + p {
-    margin-left: 0;
-  }
-
   .unmanaged-place .place-words {
     flex-basis: calc(100% - 40px);
   }
@@ -2431,7 +2415,6 @@ li.set-row .set-label {
   .tick-row,
   .card-head,
   .card-more,
-  .more-tools summary,
   .tool-ticks {
     padding-inline: 8px;
   }

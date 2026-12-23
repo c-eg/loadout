@@ -59,18 +59,11 @@ const heading = useTemplateRef("heading");
 const search = useTemplateRef("search");
 const query = ref("");
 const filter = ref<SkillFilterChoice>("all");
-// An AI tool opens on its question until it has an answer or any Skills. From
-// then on its list stays, even if the user turns off the last Skill.
-const settled = shallowRef(false);
-function askAgain() {
-  settled.value = false;
-  filter.value = "all";
-}
-watch(() => target?.id, askAgain);
-// Undoing an answer brings its question back.
 watch(
-  () => target?.skillChoice,
-  (choice) => !choice && askAgain()
+  () => target?.id,
+  () => {
+    filter.value = "all";
+  }
 );
 
 // Installing rows stand in for their Skills until the whole batch is done.
@@ -80,16 +73,19 @@ const incomingNames = computed(
 const shownSkills = computed(() =>
   skills.value.filter(({ name }) => !incomingNames.value.has(name))
 );
-const unanswered = computed(
-  () => target && !target.skillChoice && !target.managedSkillCount
-);
 const asking = computed(
   () =>
-    target && shownSkills.value.length > 0 && unanswered.value && !settled.value
+    target &&
+    shownSkills.value.length > 0 &&
+    !target.managedSkillCount &&
+    !library.pickedByHand.value.has(target.id)
 );
-watchEffect(() => {
-  if (target && !unanswered.value) settled.value = true;
-});
+// Its list stays, even if the user goes on to turn off the last one.
+watch(
+  () => target,
+  (shown) => shown?.managedSkillCount && library.pickByHand(shown.id),
+  { immediate: true }
+);
 
 // Uppercasing treats both forms of Greek sigma alike, even mid-query.
 const words = computed(() => query.value.trim().toUpperCase());
@@ -271,13 +267,10 @@ const sharing = computed(() => {
     ? `${target.name} can also use the Skills you turn on for ${lender.name}.`
     : "";
 });
-// Several repositories have something to change, so offer them together,
-// unless the user chose between repositories.
+// Several repositories have something to change, so offer them together.
 const everything = computed(() => {
   const ready = changeable(listed.value);
   if (new Set(ready.map(repositoryKey)).size < 2) return undefined;
-  if (!turningOff.value && target?.skillChoice?.kind === "repositories")
-    return undefined;
   const what = `${describeMany(listed.value, ready.length)} Skills`;
   return {
     label: turningOff.value ? `Turn off ${what}…` : `Turn on ${what}`,
@@ -362,7 +355,7 @@ function focusSkill(name: string) {
   if (button) button.focus();
   else focusHeading();
 }
-defineExpose({ focusHeading, focusSkill, askAgain });
+defineExpose({ focusHeading, focusSkill });
 
 const idPrefix = useId();
 </script>
@@ -426,7 +419,8 @@ const idPrefix = useId();
       :target="target"
       :skills="shownSkills"
       :busy="busy"
-      @choose="(choice) => library.chooseSkills(target!, choice)"
+      @turn-on="(skillNames) => library.turnOnSkills(target!, skillNames)"
+      @pick="library.pickByHand(target.id)"
     />
     <template v-else>
       <div v-if="shownSkills.length" class="list-tools">

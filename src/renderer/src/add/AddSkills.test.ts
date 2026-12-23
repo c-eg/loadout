@@ -436,10 +436,10 @@ describe("choosing what to add", () => {
         skills.map(({ source }) => ({ source, targetIds: [] }))
       );
     }
-    const user = await find("acme/skills");
+    await find("acme/skills");
     await screen.findByRole("heading", { name: "1 new Skill" });
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
-    await user.click(screen.getByText("1 already in your Library"));
+    expect(screen.getByText("1 already in your Library")).toBeVisible();
     expect(screen.getByText("pdf-tools", { selector: "p" })).toBeVisible();
     expect(screen.getByText("1 Skill you can’t add")).toBeVisible();
     expect(
@@ -447,7 +447,7 @@ describe("choosing what to add", () => {
         /already has a Skill named release-notes from someone-else\/release-notes\. Remove that Skill/
       )
     ).toBeVisible();
-    await user.click(screen.getByText("1 folder Loadout can’t use"));
+    expect(screen.getByText("1 folder Loadout can’t use")).toBeVisible();
     expect(
       screen.getByText(/SKILL.md frontmatter needs a description/)
     ).toHaveTextContent("skills/broken");
@@ -542,63 +542,24 @@ describe("choosing what to add", () => {
   });
 });
 
-describe("AI tools the user has already answered for", () => {
-  it("ticks the ones that get everything from here and says why", async () => {
-    await sandbox.enableTargets("claude-code", "cursor", "codex");
-    const engine = sandbox.launchEngine();
-    await engine.chooseTargetSkills("claude-code", { kind: "every" });
-    await engine.chooseTargetSkills("cursor", { kind: "picked" });
-    await engine.chooseTargetSkills("codex", {
-      kind: "repositories",
-      repositories: ["acme/pdf-tools"],
-    });
-    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
-    sandbox.github.publish("acme/slides", { files: slidesFiles });
-    const user = await find("acme/pdf-tools", engine);
-    const claude = await screen.findByRole("checkbox", { name: "Claude Code" });
-    expect(claude).toBeChecked();
-    expect(claude).toHaveAccessibleDescription(
-      "Ticked because it gets every new Skill."
-    );
-    expect(checkbox("OpenAI Codex")).toBeChecked();
-    expect(checkbox("OpenAI Codex")).toHaveAccessibleDescription(
-      "Ticked because it gets new Skills from here. Cursor can already use OpenAI Codex’s copy."
-    );
-    expect(checkbox("Cursor")).not.toBeChecked();
-    expect(checkbox("Cursor")).not.toHaveAccessibleDescription();
-    await user.click(claude);
-    expect(claude).toHaveAccessibleDescription("Left out this time.");
-
-    await user.clear(repositoryField());
-    await user.type(repositoryField(), "acme/slides{Enter}");
-    await screen.findByRole("checkbox", { name: "slides" });
-    expect(checkbox("Claude Code")).toBeChecked();
-    expect(checkbox("OpenAI Codex")).not.toBeChecked();
-  });
-
-  it("follows an answer changed meanwhile, but keeps ticks made by hand under the old one", async () => {
-    await sandbox.enableTargets("claude-code", "cursor", "codex");
+describe("the AI tools to turn them on in", () => {
+  it("keeps the user's ticks, and leaves an AI tool that arrives meanwhile to them", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installAiTool("github-copilot");
     const engine = sandbox.launchEngine();
-    await engine.chooseTargetSkills("claude-code", { kind: "every" });
-    await engine.chooseTargetSkills("codex", { kind: "every" });
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const user = await find("acme/pdf-tools", engine);
-    await user.click(
-      await screen.findByRole("checkbox", { name: "Claude Code" })
-    );
-    expect(checkbox("OpenAI Codex")).toBeChecked();
+    const claude = await screen.findByRole("checkbox", { name: "Claude Code" });
+    expect(claude).not.toBeChecked();
+    await user.click(claude);
 
-    await engine.chooseTargetSkills("cursor", { kind: "every" });
-    await engine.chooseTargetSkills("codex", { kind: "picked" });
     await engine.setTargetEnabled("github-copilot", true);
     await fireEvent.focus(window);
     expect(
       await screen.findByRole("checkbox", { name: "GitHub Copilot" })
     ).not.toBeChecked();
-    expect(checkbox("Cursor")).toBeChecked();
-    expect(checkbox("OpenAI Codex")).not.toBeChecked();
-    expect(checkbox("Claude Code")).not.toBeChecked();
+    expect(checkbox("Cursor")).not.toBeChecked();
+    expect(checkbox("Claude Code")).toBeChecked();
   });
 
   it("says who else can use a copy, even AI tools Loadout doesn't manage", async () => {

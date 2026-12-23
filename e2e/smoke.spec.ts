@@ -1071,12 +1071,6 @@ test("fits every page from the smallest window up to 500% zoom", async () => {
     await openUpdates(window);
     await expectFits(window, `Updates ${at}`);
     await openSettings(window);
-    await window
-      .getByRole("combobox", { name: "New Skills in Claude Code" })
-      .selectOption("repositories");
-    await expect(
-      window.getByRole("group", { name: "Repositories for Claude Code" })
-    ).toBeVisible();
     await expectFits(window, `Settings ${at}`);
     await findSkills(window, repository);
     await window.getByRole("checkbox", { name: "slides" }).check();
@@ -1376,7 +1370,8 @@ test("@smoke opens the main window and lists Targets detected by the Core Engine
   }
 
   const tools = window.getByRole("region", { name: "AI tools" });
-  await expect(tools.getByRole("listitem")).toHaveCount(1);
+  await expect(tools.getByRole("switch")).toHaveCount(1);
+  await expect(tools.getByText("Not installed")).toHaveCount(7);
   await expect(
     tools.getByRole("listitem", { name: "Claude Code" })
   ).toContainText("Found on this computer");

@@ -24,7 +24,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 - **Add one Skill or several.** Paste a GitHub link, look through the files and any script warnings, then tick the Skills you want and the AI tools that should get them. Public repositories work without Git, a terminal or a GitHub account.
 - **See each AI tool on its own page.** The **Library** lists your AI tools down the side with how many Skills each has. Choose one to turn its Skills on or off. **All Skills** shows everything, wherever it's on.
-- **Set up another AI tool in one step.** A new AI tool asks which Skills it should get: every Skill, everything from some repositories or only the ones you pick. **Undo** takes it back. Loadout remembers your answer the next time you add Skills.
+- **Set up another AI tool in one step.** A new AI tool asks which Skills it should get: every Skill, everything from some repositories or only the ones you pick. **Undo** takes it back.
 - **Decide about updates in one place.** **Updates** lists new versions, copies you edited or deleted outside Loadout and anything Loadout couldn't check. Loadout checks every day by default. In **Settings → Skill updates** you can check every 6 hours or only when you ask, and choose whether Loadout installs new versions by itself.
 - **Keep your own edits.** Loadout never overwrites a copy you've edited without asking, even when it installs new versions by itself.
 - **Keep checking in the background on Windows.** In **Settings → Windows**, choose whether to start silently at sign-in, minimise to the tray or close to the tray. Each switch starts off. Double-click the tray icon or launch Loadout again to reopen it where you left off. Right-click the icon to open **Library**, **Updates** or **Settings**, check for Skill updates or exit.
@@ -53,7 +53,7 @@ Open an AI tool in **Library**. If it has no Skills yet, it asks which ones it s
 - **Everything from some repositories** turns on all Skills from the repositories you tick.
 - **Only the Skills I pick** leaves everything off until you turn it on.
 
-When you add Skills later, Loadout ticks the AI tools whose answer covers that repository and says why. Untick one to leave it out that time. To change what happens to new Skills, open **Settings → New Skills**. That leaves the Skills you already have as they are.
+This only covers the Skills you have now. When you add more, choose which AI tools get them on **Add Skills**. Nothing is ticked for you.
 
 **Catch up with what's missing.** The page says how many of your Skills are on and off. Select **Off** to list just the missing ones. The button beside a repository turns on the rest of its Skills at once, and **Undo** takes that back. Select **On** to turn off many at once. These buttons only change the Skills in the list, so a search narrows them too.
 

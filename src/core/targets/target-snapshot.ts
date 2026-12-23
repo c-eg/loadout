@@ -103,14 +103,12 @@ export async function describeTarget(
   const managedSkillCount = manifest
     .listSkills()
     .filter((skill) => isPlacedIn(skill, preset.id)).length;
-  const skillChoice = settings.skillChoiceFor(preset.id);
   const base = {
     id: preset.id,
     name: preset.name,
     skillsFolder: paths.skillsFolder,
     detected,
     managedSkillCount,
-    ...(skillChoice && { skillChoice }),
     ...(preset.alsoReadBy && !paths.realSkillsFolder
       ? { alsoReadBy: preset.alsoReadBy.map(referTo) }
       : {}),

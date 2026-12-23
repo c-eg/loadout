@@ -17,7 +17,6 @@ import type {
   SourcePreview,
   Target,
 } from "../../../shared/loadout-bridge";
-import { choiceCovers } from "../../../shared/skill-choice";
 import { useAnnouncement } from "../announcements";
 import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
@@ -75,18 +74,9 @@ const elsewhere = computed(() => input.value.trim() !== searched.value.trim());
 const chosen = shallowRef<ReadonlyMap<string, string | undefined>>(
   new Map(draft?.chosen)
 );
-type Tick = { on: boolean; under: string };
-const choiceOf = ({ skillChoice }: Target) =>
-  JSON.stringify(skillChoice ?? null);
-// What the user ticked by hand, and the Skill Choice it was made under. A newer
-// choice for the AI tool is the user's latest answer, so it decides again.
-const ticks = ref<Partial<Record<Target["id"], Tick>>>({});
-if (review)
-  for (const target of enabledTargets.value)
-    ticks.value[target.id] = {
-      on: review.batch.targets.some(({ id }) => id === target.id),
-      under: choiceOf(target),
-    };
+const ticks = ref(
+  new Set<Target["id"]>(review?.batch.targets.map(({ id }) => id))
+);
 const problem = ref(
   review?.stage.kind === "failed" ? review.stage.message : ""
 );
@@ -207,21 +197,11 @@ function pickAll() {
   );
 }
 
-function isTicked(target: Target) {
-  const made = ticks.value[target.id];
-  return made?.under === choiceOf(target)
-    ? made.on
-    : covers(target.skillChoice);
-}
-function covers(skillChoice: Target["skillChoice"]) {
-  return !!preview.value && choiceCovers(skillChoice, preview.value.repository);
-}
-function tick(target: Target, on: boolean) {
+const isTicked = ({ id }: Target) => ticks.value.has(id);
+function tick({ id }: Target, on: boolean) {
   problem.value = "";
-  ticks.value = {
-    ...ticks.value,
-    [target.id]: { on, under: choiceOf(target) },
-  };
+  if (on) ticks.value.add(id);
+  else ticks.value.delete(id);
 }
 const ticked = computed(() => enabledTargets.value.filter(isTicked));
 const unticked = computed(() =>
@@ -232,26 +212,13 @@ function tickAll() {
   for (const target of enabledTargets.value) tick(target, on);
 }
 
-function whyTicked(target: Target) {
-  if (!covers(target.skillChoice)) return "";
-  if (!isTicked(target)) return "Left out this time.";
-  return target.skillChoice?.kind === "every"
-    ? "Ticked because it gets every new Skill."
-    : "Ticked because it gets new Skills from here.";
-}
 const sharing = computed(() =>
   describeSharing(ticked.value, library.targets.value)
 );
 function describedBy(target: Target) {
-  return (
-    [
-      whyTicked(target) && `${toolsId}-${target.id}`,
-      sharing.value.some(({ lender }) => lender.id === target.id) &&
-        `${toolsId}-${target.id}-shared`,
-    ]
-      .filter(Boolean)
-      .join(" ") || undefined
-  );
+  return sharing.value.some(({ lender }) => lender.id === target.id)
+    ? `${toolsId}-${target.id}-shared`
+    : undefined;
 }
 
 const folders = useExistingFolders(
@@ -321,7 +288,7 @@ async function find() {
   searched.value = input.value;
   problem.value = "";
   chosen.value = new Map();
-  ticks.value = {};
+  ticks.value.clear();
   const finding: Lookup = { kind: "finding" };
   lookup.value = finding;
   announceLookup("Looking for Skills…");
@@ -706,37 +673,34 @@ async function add(event: MouseEvent) {
               @answer="folders.answer"
             />
           </ul>
-          <details
+          <div
             v-for="{ names, what, help } in others"
             :key="what"
             class="card-more small muted"
           >
-            <summary>{{ names.length }} {{ what }}</summary>
+            <h3>{{ names.length }} {{ what }}</h3>
             <p>{{ names.join(", ") }}</p>
             <p v-if="help">{{ help }}</p>
-          </details>
-          <details v-if="conflicting.length" class="card-more small muted" open>
-            <summary>
-              {{ countLabel(conflicting.length, "Skill") }} you can’t add
-            </summary>
+          </div>
+          <div v-if="conflicting.length" class="card-more small muted">
+            <h3>{{ countLabel(conflicting.length, "Skill") }} you can’t add</h3>
             <p v-for="explanation in conflicting" :key="explanation">
               {{ explanation }}
             </p>
-          </details>
-          <details
+          </div>
+          <div
             v-if="preview.rejectedFolders.length"
             class="card-more small muted"
-            :open="!fresh.length"
           >
-            <summary>
+            <h3>
               {{ countLabel(preview.rejectedFolders.length, "folder") }} Loadout
               can’t use
-            </summary>
+            </h3>
             <p v-for="folder in preview.rejectedFolders" :key="folder.path">
               <code>{{ folder.path || "Repository root" }}</code>
               {{ folder.problem }}
             </p>
-          </details>
+          </div>
         </section>
 
         <section v-if="fresh.length" class="card" :aria-labelledby="toolsId">
@@ -763,15 +727,7 @@ async function add(event: MouseEvent) {
                 "
               />
               <TargetIcon :id="target.id" />
-              <span>
-                {{ target.name }}
-                <span
-                  v-if="whyTicked(target)"
-                  :id="`${toolsId}-${target.id}`"
-                  class="small muted"
-                  >{{ whyTicked(target) }}</span
-                >
-              </span>
+              {{ target.name }}
             </label>
             <p
               v-for="{ lender, text } in sharing"

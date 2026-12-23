@@ -254,7 +254,10 @@ describe("restoring a Target copy from the Library", () => {
       },
     });
     expect(
-      await engine.chooseTargetSkills("cursor", { kind: "every" })
+      await engine.turnOnSkills({
+        targetId: "cursor",
+        skillNames: ["pdf-tools"],
+      })
     ).toEqual({ turnedOn: ["pdf-tools"], leftAlone: [] });
     for (const target of ["claude-code", "cursor"] as const)
       expect(await filesIn(sandbox.skillFolderIn(target, "pdf-tools"))).toEqual(
