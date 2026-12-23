@@ -87,17 +87,28 @@ function describeCleanup({
   keptModifiedCopies: kept,
 }: TargetCleanup) {
   const { length } = removedSkills;
-  const count = countLabel(length, "Skill");
-  const sentences = [];
-  if (!target.enabled)
-    sentences.push(
-      `Loadout stopped managing Skills for ${target.name}${length ? ` and deleted ${count} there` : ""}.`
-    );
-  else if (length || !kept.length)
-    sentences.push(`Turned off ${count} in ${target.name}.`);
+  const sentences = [
+    `Loadout stopped managing Skills for ${target.name}${length ? ` and deleted ${countLabel(length, "Skill")} there` : ""}.`,
+  ];
   if (kept.length)
     sentences.push(
       `${joinNames(kept)} ${kept.length === 1 ? "was" : "were"} edited there, so Loadout left ${kept.length === 1 ? "it" : "them"} in place.`
+    );
+  return sentences.join(" ");
+}
+
+function describeTurnedOff(
+  target: Target,
+  skillNames: string[],
+  kept: string[]
+) {
+  const off = skillNames.filter((name) => !kept.includes(name));
+  const sentences = [];
+  if (off.length)
+    sentences.push(`Turned off ${skillSummary(off)} in ${target.name}.`);
+  if (kept.length)
+    sentences.push(
+      `${joinNames(kept)} ${kept.length === 1 ? "is still on because it was" : "are still on because they were"} edited there.`
     );
   return sentences.join(" ");
 }
@@ -575,15 +586,7 @@ function createLibrary(shell: Shell) {
           skillNames,
           previousChoice,
         });
-        const off = skillNames.filter((name) => !kept.includes(name));
-        const sentences = [];
-        if (off.length)
-          sentences.push(`Turned off ${skillSummary(off)} in ${target.name}.`);
-        if (kept.length)
-          sentences.push(
-            `${joinNames(kept)} ${kept.length === 1 ? "is still on because it was" : "are still on because they were"} edited there.`
-          );
-        announceChange(sentences.join(" "));
+        announceChange(describeTurnedOff(target, skillNames, kept));
       },
       (message) =>
         `Loadout couldn't turn off Skills in ${target.name}: ${message}`
@@ -655,6 +658,25 @@ function createLibrary(shell: Shell) {
     });
   }
 
+  function turnOffSkills(target: Target, skillNames: string[]) {
+    void runChange(
+      async () => {
+        forgetUndo(target.id);
+        const { keptModifiedCopies: kept } = await bridge.turnOffSkills({
+          targetId: target.id,
+          skillNames,
+        });
+        notify({
+          id: `turned-off:${target.id}`,
+          kind: kept.length ? "info" : "success",
+          message: describeTurnedOff(target, skillNames, kept),
+        });
+      },
+      (message) =>
+        `Loadout couldn't turn off Skills in ${target.name}: ${message}`
+    );
+  }
+
   function setTargetEnabled(target: Target, enabled: boolean) {
     if (!enabled && countOn(skills.value, target))
       return ask({ kind: "stop-managing", target });
@@ -708,13 +730,13 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  function clearTarget(target: Target, stopManaging: boolean) {
+  function removeCopiesAndStop(target: Target) {
     void runChange(
       async () => {
         forgetUndo(target.id);
         const cleanup = await bridge.removeManagedSkillsFromTarget({
           targetId: target.id,
-          disableTarget: stopManaging,
+          disableTarget: true,
           expectedManagedSkillCount: target.managedSkillCount,
         });
         notify({
@@ -724,9 +746,7 @@ function createLibrary(shell: Shell) {
         });
       },
       (message) =>
-        stopManaging
-          ? `Loadout couldn't stop managing Skills for ${target.name}: ${message}`
-          : `Loadout couldn't turn off the Skills in ${target.name}: ${message}`
+        `Loadout couldn't stop managing Skills for ${target.name}: ${message}`
     );
   }
 
@@ -811,11 +831,12 @@ function createLibrary(shell: Shell) {
     chooseSkills,
     saveSkillChoice,
     turnOnSkills,
+    turnOffSkills,
     setTargetEnabled,
     setTargetsEnabled,
     keepCopiesAndStop: (target: Target) =>
       saveTargetEnabled(target, false, true),
-    clearTarget,
+    removeCopiesAndStop,
     openTargetFolder,
     openUnmanagedSkill,
     openSource,

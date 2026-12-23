@@ -55,7 +55,7 @@ Open an AI tool in **Library**. If it has no Skills yet, it asks which ones it s
 
 When you add Skills later, Loadout ticks the AI tools whose answer covers that repository and says why. Untick one to leave it out that time. To change what happens to new Skills, open **Settings → New Skills**. That leaves the Skills you already have as they are.
 
-**Catch up with what's missing.** The page says how many of your Skills are on and off. Select **Off** to list just the missing ones. The button beside a repository turns on the rest of its Skills at once, and **Undo** takes that back. Select **On** to find **Turn off every Skill**.
+**Catch up with what's missing.** The page says how many of your Skills are on and off. Select **Off** to list just the missing ones. The button beside a repository turns on the rest of its Skills at once, and **Undo** takes that back. Select **On** to turn off many at once. These buttons only change the Skills in the list, so a search narrows them too.
 
 If the AI tool already has its own Skill with the same name, Loadout leaves it alone and asks whether to keep or replace it.
 
@@ -126,7 +126,7 @@ Keep the suggested folder or choose another empty, writable folder. Your Library
 
 **Back up Skills stored only in your Library first.** To permanently remove your default profile, check **Also delete my Loadout data** and confirm deletion. This removes `%APPDATA%\Loadout Desktop`, including Source details, tracking records, settings and local GitHub sign-in. Custom, development and earlier source-run profiles stay in place. You can [revoke authorization separately on GitHub](https://github.com/settings/apps/authorizations).
 
-All Skills in AI tools stay in place, including modified copies. When you turn the switches back on in a new profile, those copies appear under **Added outside Loadout**. To delete them, open each AI tool in **Library** and select **On**, then **Turn off every Skill** before uninstalling, while Loadout can still track them.
+All Skills in AI tools stay in place, including modified copies. When you turn the switches back on in a new profile, those copies appear under **Added outside Loadout**. To delete them, open each AI tool in **Library** and select **On**, then **Turn off all** before uninstalling, while Loadout can still track them.
 
 If cleanup is incomplete, use **Open folder** to see what remains. Close programs using those files and select **Retry**. You don't need to uninstall again.
 

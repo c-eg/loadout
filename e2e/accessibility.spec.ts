@@ -260,10 +260,14 @@ for (const theme of ["light", "dark"] as const) {
     });
   });
 
-  test(`axe (${theme}): AI tools, turning off every Skill and stopping`, async () => {
+  test(`axe (${theme}): AI tools, turning off many Skills and stopping`, async () => {
     await withSeededLibrary(
       theme,
-      async ({ page, homeDir }) => {
+      async ({ page, github, homeDir }) => {
+        // An edited copy stays on, so it takes two more to turn off together.
+        github.publish("acme/writing", { files: namedSkillFiles("writing") });
+        await installSkill(page, "acme/writing", "writing");
+        await dismissNotifications(page);
         await openTool(page, "Claude Code");
         await page.getByRole("button", { name: "acme/pdf-tools" }).click();
         await expect(
@@ -271,10 +275,10 @@ for (const theme of ["light", "dark"] as const) {
         ).toHaveAccessibleDescription("Edited outside Loadout");
         await scan(page, "An AI tool's Skills");
         await page.getByRole("radio", { name: /^On / }).check();
-        const off = page.getByRole("button", { name: "Turn off every Skill…" });
+        const off = page.getByRole("button", { name: "Turn off 2 Skills…" });
         await expect(off).toBeVisible();
         await scan(page, "What is on in an AI tool");
-        await scanConfirmation(off, "Turn off every Skill in Claude Code?");
+        await scanConfirmation(off, "Turn off 2 Skills in Claude Code?");
 
         const drafts = join(homeDir, ".cursor", "skills", "slides");
         await mkdir(drafts, { recursive: true });

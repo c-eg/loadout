@@ -121,18 +121,15 @@ function explainRemoval(skill: LibrarySkill) {
     </p>
   </ConfirmationDialog>
   <ConfirmationDialog
-    v-else-if="choice?.kind === 'turn-off-every-skill'"
-    :title="`Turn off every Skill in ${choice.target.name}?`"
-    confirm-label="Turn off every Skill"
-    @confirm="library.clearTarget(choice.target, false)"
+    v-else-if="choice?.kind === 'turn-off-skills'"
+    :title="`Turn off ${countLabel(choice.skillNames.length, 'Skill')} in ${choice.target.name}?`"
+    :confirm-label="`Turn off ${countLabel(choice.skillNames.length, 'Skill')}`"
+    @confirm="library.turnOffSkills(choice.target, choice.skillNames)"
     @cancel="library.settle"
   >
     <p>
-      Loadout deletes the
-      {{ countLabel(countOn(library.skills.value, choice.target), "Skill") }}
-      it put in
-      {{ choice.target.name }}. Edited copies stay, and so does everything in
-      your Library.
+      Loadout deletes the copies it put in {{ choice.target.name }}. Edited
+      copies stay, and so does everything in your Library.
     </p>
   </ConfirmationDialog>
   <StopManagingDialog
@@ -140,7 +137,7 @@ function explainRemoval(skill: LibrarySkill) {
     :target="choice.target"
     :count="countOn(library.skills.value, choice.target)"
     @leave="library.keepCopiesAndStop(choice.target)"
-    @remove="library.clearTarget(choice.target, true)"
+    @remove="library.removeCopiesAndStop(choice.target)"
     @cancel="library.settle"
   />
 </template>

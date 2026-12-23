@@ -28,6 +28,7 @@ import PendingSkillRow from "./PendingSkillRow.vue";
 import SkillFilter, { type SkillFilterChoice } from "./SkillFilter.vue";
 import type { InstallJob, PendingSkill } from "./skill-installs";
 import {
+  copyIn,
   isInUse,
   isOn,
   namesOf,
@@ -152,43 +153,57 @@ const firstIncoming = computed(() => {
   return first;
 });
 
-// Those with their own version need a separate answer.
-function readyToTurnOn(some: LibrarySkill[]) {
-  return target
-    ? some.filter(
-        (skill) =>
-          !isOn(skill, target) && !library.hasOwnVersion(skill.name, target)
-      )
-    : [];
+// The buttons for many Skills act on what the list shows, so a filter or a
+// search narrows them too. Looking at what's on, there's only turning it off.
+const turningOff = computed(() => filter.value === "on");
+function changeable(some: LibrarySkill[]) {
+  if (!target) return [];
+  // Edited copies stay, and those with their own version need an answer each.
+  return some.filter((skill) =>
+    turningOff.value
+      ? copyIn(skill, target) === "synced"
+      : !isOn(skill, target) && !library.hasOwnVersion(skill.name, target)
+  );
+}
+function describeMany(shown: LibrarySkill[], count: number) {
+  if (words.value) return `these ${count}`;
+  if (count === shown.length) return `all ${count}`;
+  const rest = target && shown.some((skill) => isOn(skill, target));
+  return rest && !turningOff.value ? `the other ${count}` : `${count}`;
+}
+function changeMany(some: LibrarySkill[]) {
+  if (!target || busy.value) return;
+  const skillNames = some.map(({ name }) => name);
+  if (turningOff.value)
+    library.ask({ kind: "turn-off-skills", target, skillNames });
+  else library.turnOnSkills(target, skillNames);
 }
 
 const sections = computed(() =>
   repositorySections([...listed.value, ...incoming.value]).map((section) => {
-    const total = shownSkills.value.filter(
-      (skill) => repositoryKey(skill) === section.key
-    );
+    const inRepository = (skill: LibrarySkill) =>
+      repositoryKey(skill) === section.key;
+    const total = shownSkills.value.filter(inRepository);
     const inUse = total.filter((skill) => on.value.includes(skill)).length;
-    // The list has to show everything the button would turn on.
-    const ready =
-      words.value || filter.value === "on" ? [] : readyToTurnOn(total);
+    const shown = listed.value.filter(inRepository);
+    const ready = changeable(shown);
     return {
       ...section,
       tally: target
         ? describeTally(total.length, inUse, ready.length)
         : countShown(section.skills.length, total.length),
-      action: describeAction(inUse, ready.length),
-      turnOn: () =>
-        target &&
-        library.turnOnSkills(
-          target,
-          ready.map(({ name }) => name)
-        ),
+      action: describeAction(shown, ready.length),
+      act: () => changeMany(ready),
     };
   })
 );
-function describeAction(inUse: number, ready: number) {
-  if (ready === 1) return inUse ? "Turn on the other one" : "Turn it on";
-  return ready ? `Turn on ${inUse ? "the other" : "all"} ${ready}` : "";
+function describeAction(shown: LibrarySkill[], ready: number) {
+  // One Skill has its switch to turn it off.
+  if (turningOff.value)
+    return ready > 1 ? `Turn off ${describeMany(shown, ready)}…` : "";
+  if (ready === 1)
+    return shown.length === 1 ? "Turn it on" : "Turn on the other one";
+  return ready ? `Turn on ${describeMany(shown, ready)}` : "";
 }
 function describeTally(total: number, inUse: number, ready: number) {
   if (!total) return "";
@@ -256,27 +271,19 @@ const sharing = computed(() => {
     ? `${target.name} can also use the Skills you turn on for ${lender.name}.`
     : "";
 });
-// Several repositories have something to turn on, so offer them together,
+// Several repositories have something to change, so offer them together,
 // unless the user chose between repositories.
 const everything = computed(() => {
-  const ready = readyToTurnOn(shownSkills.value);
-  if (new Set(ready.map(repositoryKey)).size < 2 || words.value) return "";
-  if (filter.value === "on") return "";
-  if (target?.skillChoice?.kind === "repositories") return "";
-  const all = ready.length === shownSkills.value.length;
-  return `Turn on ${all ? "all" : "the other"} ${ready.length} Skills`;
+  const ready = changeable(listed.value);
+  if (new Set(ready.map(repositoryKey)).size < 2) return undefined;
+  if (!turningOff.value && target?.skillChoice?.kind === "repositories")
+    return undefined;
+  const what = `${describeMany(listed.value, ready.length)} Skills`;
+  return {
+    label: turningOff.value ? `Turn off ${what}…` : `Turn on ${what}`,
+    act: () => changeMany(ready),
+  };
 });
-function turnOnEverything() {
-  if (target && !busy.value)
-    library.turnOnSkills(
-      target,
-      readyToTurnOn(shownSkills.value).map(({ name }) => name)
-    );
-}
-// One Skill has its switch, and a search can hide the rest.
-const canTurnOffEvery = computed(
-  () => filter.value === "on" && on.value.length > 1 && !words.value
-);
 const ownVersions = computed(() =>
   target ? library.ownVersionsIn(target) : []
 );
@@ -332,21 +339,18 @@ function searchEverySkill() {
 }
 
 // A switch, a button or a whole row can go away once its change lands.
-watch(
-  [listed, sections, asking, ownVersions, everything, canTurnOffEvery],
-  () => {
-    const focused = document.activeElement;
-    const row = focused?.closest(".skill-row");
-    const next = row?.nextElementSibling;
-    void handOffLostFocus(root.value, () => {
-      if (!visible) return;
-      const nextRow = next?.isConnected ? next : undefined;
-      const control = nextRow?.querySelector<HTMLElement>("button, input");
-      if (control) control.focus();
-      else focusHeading();
-    });
-  }
-);
+watch([listed, sections, asking, ownVersions, everything], () => {
+  const focused = document.activeElement;
+  const row = focused?.closest(".skill-row");
+  const next = row?.nextElementSibling;
+  void handOffLostFocus(root.value, () => {
+    if (!visible) return;
+    const nextRow = next?.isConnected ? next : undefined;
+    const control = nextRow?.querySelector<HTMLElement>("button, input");
+    if (control) control.focus();
+    else focusHeading();
+  });
+});
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
@@ -432,20 +436,9 @@ const idPrefix = useId();
           type="button"
           class="secondary-button"
           :aria-disabled="busy || undefined"
-          @click="turnOnEverything"
+          @click="everything.act"
         >
-          {{ everything }}
-        </button>
-        <button
-          v-if="target && canTurnOffEvery"
-          type="button"
-          class="secondary-button"
-          :aria-disabled="busy || undefined"
-          @click="
-            !busy && library.ask({ kind: 'turn-off-every-skill', target })
-          "
-        >
-          Turn off every Skill…
+          {{ everything.label }}
         </button>
       </div>
       <p v-if="sharing && shownSkills.length" class="list-note muted">
@@ -495,7 +488,7 @@ const idPrefix = useId();
             class="secondary-button small-button"
             :aria-label="`${section.action} from ${section.label}`"
             :aria-disabled="busy || undefined"
-            @click="!busy && section.turnOn()"
+            @click="section.act"
           >
             {{ section.action }}
           </button>

@@ -23,7 +23,7 @@ export type PendingChoice =
     }
   | { kind: "remove-from-library"; skill: LibrarySkill }
   | { kind: "delete-unmanaged-skill"; skill: UnmanagedSkill }
-  | { kind: "turn-off-every-skill"; target: Target }
+  | { kind: "turn-off-skills"; target: Target; skillNames: string[] }
   | { kind: "stop-managing"; target: Target };
 
 // A question can wait on another screen while things change. This is the same
@@ -36,10 +36,18 @@ export function reviseChoice(
     "target" in choice
       ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
       : undefined;
-  if (choice.kind === "turn-off-every-skill" || choice.kind === "stop-managing")
+  if (choice.kind === "stop-managing")
     return target && countOn(skills, target)
       ? { ...choice, target }
       : undefined;
+  if (choice.kind === "turn-off-skills") {
+    if (!target) return undefined;
+    const skillNames = skills
+      .filter((skill) => copyIn(skill, target) === "synced")
+      .map(({ name }) => name)
+      .filter((name) => choice.skillNames.includes(name));
+    return skillNames.length ? { ...choice, target, skillNames } : undefined;
+  }
   if (choice.kind === "delete-unmanaged-skill") {
     const skill = unmanagedSkills.find(
       (other) =>

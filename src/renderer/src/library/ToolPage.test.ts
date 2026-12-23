@@ -1,5 +1,5 @@
 import { readdir } from "node:fs/promises";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import type { CoreEngine } from "../../../core/api";
@@ -330,6 +330,9 @@ describe("turning on many Skills in one AI tool", () => {
     expect(filter.getByRole("radio", { name: "All 4" })).toBeChecked();
     const messages = observeAnnouncements();
     await user.click(filter.getByRole("radio", { name: "Off 3" }));
+    expect(
+      screen.getByRole("button", { name: "Turn on all 3 Skills" })
+    ).toBeVisible();
     expect(shownSwitches()).toEqual([
       "alpha in Cursor",
       "beta in Cursor",
@@ -453,12 +456,23 @@ describe("turning on many Skills in one AI tool", () => {
     expect(await findSkillRow("alpha")).toBeVisible();
   });
 
-  it("doesn't offer to turn on what a search is hiding", async () => {
+  it("only turns on what a search leaves in the list", async () => {
     await installUnevenly();
-    const { user } = await openCursor();
-    await user.type(screen.getByRole("searchbox"), "alpha");
-    expect(await findSkillRow("alpha")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
+    const { user, click } = await openCursor();
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "acme");
+    // One repository has its own button.
+    expect(
+      screen.queryByRole("button", { name: /^Turn on .* Skills$/ })
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Turn on these 2 from acme/tools" })
+    ).toBeVisible();
+    await user.clear(search);
+    await user.type(search, "alpha");
+    await click("Turn it on from acme/tools");
+    await expectToast("Turned on alpha in Cursor.");
+    expect(await skillsInCursor()).toEqual(["alpha", "notes"]);
   });
 
   it("explains a failure and keeps the button", async () => {
@@ -729,49 +743,80 @@ describe("when the AI tool already has its own version of a Skill", () => {
   });
 });
 
-describe("turning off every Skill in one AI tool", () => {
-  it("asks first, then leaves edited copies", async () => {
+async function agreeToTurnOff(user: UserEvent, count: string, name: string) {
+  const dialog = await screen.findByRole("alertdialog", {
+    name: `Turn off ${count} in ${name}?`,
+  });
+  expect(dialog).toHaveTextContent("Edited copies stay");
+  await user.click(
+    within(dialog).getByRole("button", { name: `Turn off ${count}` })
+  );
+}
+
+describe("turning off many Skills in one AI tool", () => {
+  it("counts only the ones it will turn off, which leaves out edited copies", async () => {
     await sandbox.enableTargets("cursor");
-    for (const name of ["slides", "notes"])
+    for (const name of ["slides", "notes", "forms"])
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
         "cursor",
       ]);
     await sandbox.seedTargetFolder("cursor", "notes", { "local.md": "mine" });
     await sandbox.seedTargetFolder("cursor", "own", ownFiles);
     const { user, click } = await openCursor();
-    const turnOff = { name: "Turn off every Skill…" };
-    expect(screen.queryByRole("button", turnOff)).toBeNull();
-    await user.click(await findFilter("On 2"));
-    await click(turnOff.name);
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "Turn off every Skill in Cursor?",
-    });
-    expect(dialog).toHaveTextContent("Loadout deletes the 2 Skills it put in");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Turn off every Skill" })
-    );
-    await expectToast(
-      "Turned off 1 Skill in Cursor. notes was edited there, so Loadout left it in place."
-    );
+    expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
+    await user.click(await findFilter("On 3"));
+    await click("Turn off 2 Skills…");
+    await agreeToTurnOff(user, "2 Skills", "Cursor");
+    await expectToast("Turned off 2 Skills in Cursor.");
     expect(await skillsInCursor()).toEqual(["notes", "own"]);
-    const cursor = await findPlace("Cursor");
-    await vi.waitFor(() => expect(cursor).toHaveTextContent("1"));
-    // One switch does the same for a single Skill.
-    expect(screen.queryByRole("button", turnOff)).toBeNull();
+    // Nothing is left that a switch can't do.
+    expect(await findFilter("On 1")).toBeChecked();
+    expect(await findPlace("Cursor")).toHaveTextContent("1");
+    expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
   });
 
-  it("isn't offered while a search hides some of them", async () => {
+  it("turns off one repository, or everything", async () => {
     await installUnevenly();
-    const { user } = await openCursor();
+    const { user, click } = await openCursor();
     await openTool(user, "Claude Code");
     await user.click(await findFilter("On 4"));
     expect(
-      screen.getByRole("button", { name: "Turn off every Skill…" })
+      screen.getByRole("button", { name: "Turn off all 4 Skills…" })
     ).toBeVisible();
-    await user.type(screen.getByRole("searchbox"), "alpha");
+    await click("Turn off all 2… from acme/tools");
+    await agreeToTurnOff(user, "2 Skills", "Claude Code");
+    await expectToast("Turned off 2 Skills in Claude Code.");
     expect(
-      screen.queryByRole("button", { name: "Turn off every Skill…" })
-    ).toBeNull();
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["notes", "slides"]);
+  });
+
+  it("only turns off what a search leaves in the list", async () => {
+    await installUnevenly();
+    const { user, click } = await openCursor();
+    await openTool(user, "Claude Code");
+    await user.click(await findFilter("On 4"));
+    await user.type(screen.getByRole("searchbox"), "studio");
+    await click("Turn off these 2 Skills…");
+    await agreeToTurnOff(user, "2 Skills", "Claude Code");
+    await expectToast("Turned off 2 Skills in Claude Code.");
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["alpha", "beta"]);
+  });
+
+  it("says which copy stayed because it was edited after the question", async () => {
+    await installUnevenly();
+    const { user, click } = await openCursor();
+    await openTool(user, "Claude Code");
+    await user.click(await findFilter("On 4"));
+    await click("Turn off all 2… from acme/tools");
+    await sandbox.seedTargetFolder("claude-code", "beta", { "a.md": "mine" });
+    await agreeToTurnOff(user, "2 Skills", "Claude Code");
+    await expectToast(
+      "Turned off alpha in Claude Code. beta is still on because it was edited there."
+    );
+    expect(await findFilter("On 3")).toBeVisible();
   });
 });
 
