@@ -225,3 +225,34 @@ for (const { panel, method, role, name } of [
     await expect(control).toBeInViewport({ ratio: 1 });
     await expect(control).toBeFocused();
   });
+
+test("folders read as part of the sentence that explains a paused AI tool", async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const { getLibraryOverview } = window.loadout;
+    Object.assign(window.loadout, {
+      async getLibraryOverview() {
+        const overview = await getLibraryOverview();
+        Object.assign(overview.targets[0]!, {
+          pause: {
+            explanationParts: ["Both use ", { path: "~/skills" }, ", so wait."],
+          },
+        });
+        return overview;
+      },
+    });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await openSettings(page);
+  const folder = page.getByText("~/skills", { exact: true });
+  await expect(folder).toBeVisible();
+  const [end, start] = await folder.evaluate((element) => {
+    const rest = document.createRange();
+    rest.selectNodeContents(element.parentElement!);
+    rest.setStartAfter(element);
+    return [element.getBoundingClientRect(), rest.getBoundingClientRect()];
+  });
+  expect(start!.left).toBeCloseTo(end!.right, 0);
+  expect(start!.top).toBeLessThan(end!.bottom);
+});

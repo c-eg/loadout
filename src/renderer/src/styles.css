@@ -23,8 +23,6 @@
   --modified-surface: #fff7e0;
   --modified-border: #f5cb78;
   --modified-text: #864900;
-  --missing-surface: #fff1f4;
-  --missing-border: #f9b9c8;
   --missing-text: #a32148;
   --badge-surface: #e6e6ec;
   --band-surface: #e9ebf1;
@@ -67,8 +65,6 @@
     --modified-surface: #392a13;
     --modified-border: #81591c;
     --modified-text: #ffcf7b;
-    --missing-surface: #3b202b;
-    --missing-border: #80384e;
     --missing-text: #ffb4c6;
     --badge-surface: #3a3a45;
     --band-surface: #353540;
@@ -1666,7 +1662,7 @@ label.place {
   margin-left: auto;
 }
 
-.outside-place {
+.unmanaged-place {
   flex-wrap: wrap;
   padding-block: 6px;
 }
@@ -1912,6 +1908,20 @@ label.place {
   padding-inline: 16px;
 }
 
+.setup-tools .pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+}
+
+.setup-tools .pairs .tick-row:nth-child(2) {
+  border-top: 0;
+}
+
+.setup-tools .pairs .tick-row:nth-child(even) {
+  border-left: 1px solid var(--border);
+}
+
 /* Updates */
 .update-row + .update-row {
   border-top: 1px solid var(--border);
@@ -2025,7 +2035,9 @@ li.set-row .set-label {
   font-weight: 600;
 }
 
+/* One sentence with paths in it, not a row of parts. */
 .set-row > .pause-note {
+  display: block;
   flex-basis: 100%;
 }
 
@@ -2384,12 +2396,24 @@ li.set-row .set-label {
     margin-left: 16px;
   }
 
-  .outside-place .place-words {
+  .unmanaged-place .place-words {
     flex-basis: calc(100% - 40px);
   }
 
   .add-foot > button {
     flex: 1;
+  }
+
+  .setup-tools .pairs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup-tools .pairs .tick-row:nth-child(2) {
+    border-top: 1px solid var(--border);
+  }
+
+  .setup-tools .pairs .tick-row:nth-child(even) {
+    border-left: 0;
   }
 }
 

@@ -51,11 +51,14 @@ type SavedInterruption = Pick<
 
 export type LastCheck = {
   at: number;
+  // When a check last reached the end. Later ones may have failed.
+  finishedAt?: number;
   interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
+  finishedAt?: number;
   retry?: boolean;
   cooldownUntil?: number;
   interruption?: SavedInterruption;
@@ -133,10 +136,22 @@ export function openUpdateHistoryFile(path: string) {
               ? saved.cooldownUntil
               : undefined;
           const interruption = readInterruption(saved.interruption);
+          // Older histories only say so through the cooldown it left.
+          const finishedAt = Number.isFinite(saved.finishedAt)
+            ? saved.finishedAt
+            : saved.retry === true || cooldownUntil === undefined
+              ? undefined
+              : at;
           const lastCheck: LastCheck =
             saved.retry === true
-              ? { at, outcome: "retry", interruption }
-              : { at, outcome: "completed", cooldownUntil, interruption };
+              ? { at, finishedAt, outcome: "retry", interruption }
+              : {
+                  at,
+                  finishedAt,
+                  outcome: "completed",
+                  cooldownUntil,
+                  interruption,
+                };
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -156,6 +171,7 @@ export function openUpdateHistoryFile(path: string) {
     ) {
       await writeJsonFileAtomically(path, {
         lastCheckedAt: lastCheck.at,
+        finishedAt: lastCheck.finishedAt,
         retry: lastCheck.outcome === "retry",
         cooldownUntil:
           lastCheck.outcome === "completed"

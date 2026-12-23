@@ -1,6 +1,5 @@
 import { computed, shallowReactive, watch } from "vue";
 import type {
-  BuiltInTargetId,
   InstallProgress,
   InstallSkillRequest,
   LibrarySkill,
@@ -10,6 +9,7 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useAnnouncement } from "../announcements";
+import { joinNames } from "../join-names";
 import { useToasts } from "../toasts";
 import { useLoadoutBridge } from "../loadout-bridge";
 
@@ -19,7 +19,6 @@ export interface AddDraft {
   preview: SourcePreview;
   // The chosen Skills, each with the folder to take it from.
   chosen: Record<string, string>;
-  ticks: Partial<Record<BuiltInTargetId, boolean>>;
 }
 
 export interface InstallBatch {
@@ -45,9 +44,8 @@ export interface PendingSkill {
   index: number;
   offset: number;
 }
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 export function installFailure(skills: SkillPreview[], error: unknown) {
-  const names = conjunction.format(skills.map((skill) => skill.name));
+  const names = joinNames(skills.map((skill) => skill.name));
   return "Loadout couldn't install " + names + ": " + messageOf(error);
 }
 export function savingLabel({ targets, requests }: InstallBatch) {
@@ -56,7 +54,7 @@ export function savingLabel({ targets, requests }: InstallBatch) {
   );
   return (
     "Saving to " +
-    conjunction.format(["Library", ...saving.map(({ name }) => name)]) +
+    joinNames(["Library", ...saving.map(({ name }) => name)]) +
     "…"
   );
 }

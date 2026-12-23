@@ -78,6 +78,16 @@ describe("every Skill in the Library", () => {
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
+  it("doesn't call a Skill unused while an AI tool it's in isn't checked", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
+    await sandbox.hideAiTool("cursor");
+    openLibrary();
+    expect(await findSkillRow("slides")).toHaveTextContent(
+      "Not checked in Cursor"
+    );
+  });
+
   it("replaces where a Skill is on with what needs attention", async () => {
     await installWithMixedDrift(sandbox);
     await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);

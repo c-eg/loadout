@@ -84,7 +84,7 @@ Var deleteBox
 !insertmacro MUI_PAGE_FINISH
 
 !define MUI_WELCOMEPAGE_TITLE "Uninstall Loadout"
-!define MUI_WELCOMEPAGE_TEXT "By default, your Library, settings and local GitHub sign-in stay on this computer.$\r$\n$\r$\nSkills in AI tools always stay in place. Deleting your data removes tracking. These copies appear as Unmanaged Skills when you turn the switches back on.$\r$\n$\r$\nGitHub authorization stays active until you revoke it on GitHub."
+!define MUI_WELCOMEPAGE_TEXT "By default, your Library, settings and local GitHub sign-in stay on this computer.$\r$\n$\r$\nSkills in AI tools always stay in place. Deleting your data removes tracking. These copies appear under Added outside Loadout when you turn the switches back on.$\r$\n$\r$\nGitHub authorization stays active until you revoke it on GitHub."
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.showOptions
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.confirmRemoval
 !insertmacro MUI_UNPAGE_WELCOME
@@ -274,7 +274,7 @@ Function un.confirmRemoval
     ${NSD_GetState} $deleteBox $deleteData
     ${If} $deleteData == 1
       MessageBox MB_YESNO|MB_DEFBUTTON2|MB_ICONEXCLAMATION \
-        "Permanently delete your default Loadout data? Skills stored only in your Library will be lost.$\r$\n$\r$\nThis deletes settings, tracking records and your local GitHub sign-in. Skills in AI Tools and GitHub authorization will remain." IDYES confirmed
+        "Permanently delete your default Loadout data? Skills stored only in your Library will be lost.$\r$\n$\r$\nThis deletes settings, tracking records and your local GitHub sign-in. Skills in AI tools and GitHub authorization will remain." IDYES confirmed
       ${NSD_Uncheck} $deleteBox
       StrCpy $deleteData 0
       Abort
@@ -330,9 +330,9 @@ Section "Uninstall"
   ${EndIf}
   DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"
   DeleteRegKey HKCU "${INSTALL_REGISTRY_KEY}"
-  StrCpy $cleanupResult "Your Loadout profile and Skills in AI Tools were kept."
+  StrCpy $cleanupResult "Your Loadout profile and Skills in AI tools were kept."
   ${If} $deleteData == 1
-    StrCpy $cleanupResult "Your default Loadout profile was deleted. Skills in AI Tools were kept."
+    StrCpy $cleanupResult "Your default Loadout profile was deleted. Skills in AI tools were kept."
     !insertmacro cleanup profile "$APPDATA\Loadout Desktop"
   ${EndIf}
   !insertmacro cleanup cache "$LOCALAPPDATA\loadout-updater"

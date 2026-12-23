@@ -309,6 +309,41 @@ it.each([
   }
 );
 
+it("still knows when a check last finished after a later one fails, across a restart", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 0;
+  let offline = false;
+  const { request } = sandbox.account;
+  sandbox.account.request = (url, init) =>
+    offline ? Promise.reject(new Error("Offline")) : request(url, init);
+  const engine = sandbox.launchEngine(undefined, () => now);
+  expect(await engine.getUpdateCheckState()).not.toHaveProperty(
+    "lastCheckedAt"
+  );
+  now = 5_000;
+  await engine.checkForUpdates();
+  offline = true;
+  now += 24 * hour;
+  await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(
+    /internet connection/
+  );
+  expect(await engine.getUpdateCheckState()).toMatchObject({
+    lastCheckedAt: 5_000,
+  });
+  now += hour;
+  await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
+  const reopened = sandbox.launchEngine(undefined, () => now);
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    lastCheckedAt: 5_000,
+  });
+  offline = false;
+  now += hour;
+  await reopened.checkForUpdates();
+  expect(await reopened.getUpdateCheckState()).toMatchObject({
+    lastCheckedAt: now,
+  });
+});
+
 it.each(triggers)(
   "waits a minute from %s completion across a restart without repeating requests",
   async (first) => {

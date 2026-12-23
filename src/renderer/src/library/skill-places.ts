@@ -4,16 +4,15 @@ import type {
   Target,
   TargetReference,
 } from "../../../shared/loadout-bridge";
+import { joinNames } from "../join-names";
 
 export interface PlaceStatus {
   text: string;
   tone?: "edited" | "missing";
 }
 
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
-
 export function namesOf(targets: readonly TargetReference[]) {
-  return conjunction.format(targets.map(({ name }) => name));
+  return joinNames(targets.map(({ name }) => name));
 }
 
 export function copyIn(
@@ -41,7 +40,19 @@ export function placesWith(
   return targets.filter((target) => copyIn(skill, target) === copy);
 }
 
-function shortly(targets: Target[]) {
+// Which of the readers can use a lender's copy, from a folder they share.
+export function describeSharing(lenders: Target[], readers: Target[]) {
+  return lenders.flatMap((lender) => {
+    const able = readers.filter((target) =>
+      lender.alsoReadBy?.some(({ id }) => id === target.id)
+    );
+    return able.length
+      ? [`${namesOf(able)} can already use ${lender.name}’s copy.`]
+      : [];
+  });
+}
+
+function shortly(targets: TargetReference[]) {
   return targets.length > 2 ? `${targets.length} tools` : namesOf(targets);
 }
 
@@ -57,7 +68,16 @@ export function statusEverywhere(
   if (missing.length)
     return { text: `Deleted from ${shortly(missing)}`, tone: "missing" };
   const on = placesWith(skill, targets, "synced");
-  if (!on.length) return { text: "Not in use" };
+  if (!on.length) {
+    const unchecked = skill.activeTargets.filter(
+      ({ copy }) => copy === "not-checked"
+    );
+    return {
+      text: unchecked.length
+        ? `Not checked in ${shortly(unchecked)}`
+        : "Not in use",
+    };
+  }
   const everywhere = on.length === targets.length && targets.length > 1;
   return { text: everywhere ? "All tools" : shortly(on) };
 }

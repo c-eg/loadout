@@ -104,7 +104,10 @@ describe("signing in while adding Skills", () => {
       "WDJB-MJHT"
     );
     expect(dialog.getByRole("button", { name: copyAndOpen })).toHaveFocus();
-    expect(dialog.getByText("Waiting for approval…")).toBeVisible();
+    expect(await dialog.findByText("Waiting for approval…")).toBeVisible();
+    expect(
+      dialog.getByText("Your search will run again by itself.")
+    ).toBeVisible();
     await click(copyAndOpen);
     expect(copyGitHubCode).toHaveBeenCalledWith();
     expect(openGitHubVerification).toHaveBeenCalledWith();
@@ -167,7 +170,10 @@ describe("the sign-in dialog", () => {
     const dialog = within(await findDialog());
     const cancel = dialog.getByRole("button", { name: "Cancel" });
     expect(cancel).toHaveFocus();
-    expect(dialog.getByText("Getting a code from GitHub…")).toBeVisible();
+    expect(
+      await dialog.findByText("Getting a code from GitHub…")
+    ).toBeVisible();
+    expect(dialog.queryByText(/Your search will run again/)).toBeNull();
     starting.release();
     const action = await dialog.findByRole("button", { name: copyAndOpen });
     await waitFor(() => expect(action).toHaveFocus());
@@ -227,6 +233,49 @@ describe("the sign-in dialog", () => {
     );
     await user.keyboard("{Enter}");
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: copyAndOpen })).toHaveFocus()
+    );
+  });
+
+  it("fills its live region only once it is open, so it is heard", async () => {
+    const starting = gate();
+    const { user, click } = openLoadout((engine) => ({
+      startGitHubSignIn: () => starting.waiting.then(engine.startGitHubSignIn),
+    }));
+    await user.click(tab("Settings"));
+    await screen.findByRole("button", { name: "Sign in with GitHub" });
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    });
+    await click("Sign in with GitHub");
+    const region = (await findDialog()).querySelector('[aria-live="polite"]');
+    expect(region).toBeEmptyDOMElement();
+    vi.advanceTimersToNextFrame();
+    vi.advanceTimersToNextFrame();
+    await vi.waitFor(() =>
+      expect(region).toHaveTextContent("Getting a code from GitHub…")
+    );
+  });
+
+  it("keeps the keyboard in the dialog while it gets another code", async () => {
+    const starting = gate();
+    let first = true;
+    const { click } = await openFromSettings((engine) => ({
+      async startGitHubSignIn() {
+        if (first) {
+          first = false;
+          throw new Error("GitHub is away.");
+        }
+        await starting.waiting;
+        return engine.startGitHubSignIn();
+      },
+    }));
+    await click("Try again");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus()
+    );
+    starting.release();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: copyAndOpen })).toHaveFocus()
     );

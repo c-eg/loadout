@@ -271,6 +271,19 @@ describe("switching screens", () => {
     }
   );
 
+  it("doesn't let a question on another screen hold up this one", async () => {
+    const { user } = await receiveConfirmationWhileAway();
+    const cursor = screen.getByRole("switch", {
+      name: "Manage Skills for Cursor",
+    });
+    await user.click(cursor);
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Stop managing Cursor?",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await vi.waitFor(() => expect(cursor).toHaveFocus());
+  });
+
   it("goes back to every Skill from the Loadout brand", async () => {
     await installWithEditedCursorCopy();
     const { user, show } = openLoadout();
@@ -651,6 +664,7 @@ describe("menu for a narrow top bar", () => {
     );
     const updates = menu.getByRole("button", { name: "Updates" });
     expect(updates).toHaveAccessibleDescription("1 Skill needs a decision");
+    expect(updates).toHaveTextContent("Updates1");
     expect(
       menu.getByRole("button", { name: "Settings" })
     ).not.toHaveAccessibleDescription();

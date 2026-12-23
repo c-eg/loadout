@@ -4,6 +4,7 @@ import {
   onUnmounted,
   reactive,
   ref,
+  shallowRef,
   useId,
   useTemplateRef,
   watch,
@@ -19,20 +20,21 @@ import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
+import { joinNames } from "../join-names";
+import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
 import { useLibrary } from "./library-store";
 import OwnVersions from "./OwnVersions.vue";
 import PendingSkillRow from "./PendingSkillRow.vue";
 import type { InstallJob, PendingSkill } from "./skill-installs";
 import {
-  copyIn,
   isOn,
   namesOf,
   statusEverywhere,
   statusIn,
   type PlaceStatus,
 } from "./skill-places";
-import { repositorySections } from "./skill-sections";
+import { repositoryKey, repositorySections } from "./skill-sections";
 import SkillLink from "./SkillLink.vue";
 import SkillQuestion from "./SkillQuestion.vue";
 import ToolMenu from "./ToolMenu.vue";
@@ -43,38 +45,37 @@ const { target, visible } = defineProps<{
   visible: boolean;
 }>();
 const emit = defineEmits<{
-  open: [skill: { kind: "skill" | "outside"; name: string }];
+  open: [skill: { kind: "skill" | "unmanaged"; name: string }];
   show: [targetId: Target["id"] | undefined];
   add: [];
   review: [job: InstallJob];
 }>();
 
 const library = useLibrary();
-const { skills, enabledTargets, outsideSkills, installs, busy } = library;
+const { skills, enabledTargets, unmanagedSkills, installs, busy } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const search = useTemplateRef("search");
 const query = ref("");
-const onlyOff = ref(false);
-const changingChoice = ref(false);
-// Turning off the last Skill mustn't swap the user's list for the question.
-const listing = ref(false);
-watch(
-  () => target?.id,
-  () => {
-    onlyOff.value = false;
-    changingChoice.value = false;
-    listing.value = false;
-  }
-);
+// An AI tool opens on its question until it has an answer or any Skills. From
+// then on its list stays, even if the user turns off the last Skill.
+type Mode =
+  | { kind: "opening" }
+  | { kind: "list"; onlyOff: boolean }
+  | { kind: "changing-choice" };
+const mode = shallowRef<Mode>({ kind: "opening" });
+function askAgain() {
+  mode.value = { kind: "opening" };
+}
+function showList(onlyOff = false) {
+  mode.value = { kind: "list", onlyOff };
+}
+watch(() => target?.id, askAgain);
 // Undoing an answer brings its question back.
 watch(
   () => target?.skillChoice,
   (choice) => !choice && askAgain()
 );
-function askAgain() {
-  listing.value = false;
-}
 
 // Installing rows stand in for their Skills until the whole batch is done.
 const incomingNames = computed(
@@ -86,14 +87,16 @@ const shownSkills = computed(() =>
 const unanswered = computed(
   () => target && !target.skillChoice && !target.managedSkillCount
 );
+const changingChoice = computed(() => mode.value.kind === "changing-choice");
 const asking = computed(
   () =>
     target &&
     shownSkills.value.length > 0 &&
-    (changingChoice.value || (unanswered.value && !listing.value))
+    (changingChoice.value ||
+      (unanswered.value && mode.value.kind === "opening"))
 );
 watchEffect(() => {
-  if (target && !unanswered.value) listing.value = true;
+  if (target && !unanswered.value && mode.value.kind === "opening") showList();
 });
 
 // Uppercasing treats both forms of Greek sigma alike, even mid-query.
@@ -108,7 +111,12 @@ function matches(...fields: (string | undefined)[]) {
 const off = computed(() =>
   target ? shownSkills.value.filter((skill) => !isOn(skill, target)) : []
 );
-const narrowed = computed(() => onlyOff.value && off.value.length > 0);
+const narrowed = computed(
+  () => mode.value.kind === "list" && mode.value.onlyOff
+);
+watch(off, (some) => {
+  if (narrowed.value && !some.length) showList();
+});
 const listed = computed(() =>
   (narrowed.value ? off.value : shownSkills.value).filter((skill) =>
     matches(skill.name, skill.description, skill.source.repository)
@@ -130,25 +138,20 @@ const firstIncoming = computed(() => {
   return first;
 });
 
-function hasOwnVersion(skill: LibrarySkill, { id }: Target) {
-  return outsideSkills.value.some(
-    (other) => other.target.id === id && other.name === skill.name
-  );
-}
 // Those with their own version need a separate answer.
 function readyToTurnOn(some: LibrarySkill[]) {
   return target
     ? some.filter(
-        (skill) => !copyIn(skill, target) && !hasOwnVersion(skill, target)
+        (skill) =>
+          !isOn(skill, target) && !library.hasOwnVersion(skill.name, target)
       )
     : [];
 }
 
 const sections = computed(() =>
   repositorySections([...listed.value, ...incoming.value]).map((section) => {
-    const { label } = section;
     const total = shownSkills.value.filter(
-      (skill) => skill.source.repository.toLowerCase() === section.key
+      (skill) => repositoryKey(skill) === section.key
     );
     const on = target ? total.filter((skill) => isOn(skill, target)).length : 0;
     // A search can hide some of what the button would turn on.
@@ -163,7 +166,6 @@ const sections = computed(() =>
           target,
           ready.map(({ name }) => name)
         ),
-      label,
     };
   })
 );
@@ -179,9 +181,9 @@ function describeTally(total: number, on: number, ready: number) {
   return `${on} of ${total} on`;
 }
 
-const outsideRows = computed(() => {
+const unmanagedRows = computed(() => {
   const byName = new Map<string, UnmanagedSkill[]>();
-  for (const skill of narrowed.value ? [] : outsideSkills.value) {
+  for (const skill of narrowed.value ? [] : unmanagedSkills.value) {
     if (target && skill.target.id !== target.id) continue;
     if (!matches(skill.name, skill.description, skill.target.name)) continue;
     byName.set(skill.name, [...(byName.get(skill.name) ?? []), skill]);
@@ -212,9 +214,8 @@ watch(incomingNames, (_, previous) => {
   );
   if (!added.length) return;
   query.value = "";
-  onlyOff.value = false;
-  for (const { skill } of added)
-    toggled.set(placeKey(skill.source.repository.toLowerCase()), true);
+  if (narrowed.value) showList();
+  for (const row of added) toggled.set(placeKey(repositoryKey(row)), true);
 });
 
 const summary = computed(() => {
@@ -245,7 +246,7 @@ const rule = computed(() => {
   const sources =
     repositories.length > 3
       ? `${repositories.length} repositories`
-      : new Intl.ListFormat("en", { type: "conjunction" }).format(repositories);
+      : joinNames(repositories);
   return `New Skills from ${sources} turn on here too.`;
 });
 const sharing = computed(() => {
@@ -261,15 +262,12 @@ const sharing = computed(() => {
     ? `${target.name} can also use the Skills you turn on for ${lender.name}.`
     : "";
 });
-// Several repositories have something to turn on, so offer them together.
+// Several repositories have something to turn on, so offer them together,
+// unless the user chose between repositories.
 const everything = computed(() => {
   const ready = readyToTurnOn(shownSkills.value);
-  const repositories = new Set(
-    ready.map((skill) => skill.source.repository.toLowerCase())
-  );
-  if (repositories.size < 2 || words.value) return "";
-  const kind = target?.skillChoice?.kind;
-  if (kind === "every" || kind === "repositories") return "";
+  if (new Set(ready.map(repositoryKey)).size < 2 || words.value) return "";
+  if (target?.skillChoice?.kind === "repositories") return "";
   const all = ready.length === shownSkills.value.length;
   return `Turn on ${all ? "all" : "the other"} ${ready.length} Skills`;
 });
@@ -280,15 +278,9 @@ function turnOnEverything() {
       readyToTurnOn(shownSkills.value).map(({ name }) => name)
     );
 }
-const ownVersions = computed(() => {
-  const waiting = library.ownVersions.value;
-  if (!target || waiting?.targetId !== target.id) return [];
-  return waiting.skillNames.filter((name) =>
-    outsideSkills.value.some(
-      (skill) => skill.name === name && skill.target.id === target.id
-    )
-  );
-});
+const ownVersions = computed(() =>
+  target ? library.ownVersionsIn(target) : []
+);
 
 function statusOf(skill: LibrarySkill): PlaceStatus | undefined {
   return target
@@ -296,27 +288,22 @@ function statusOf(skill: LibrarySkill): PlaceStatus | undefined {
         skill,
         target,
         enabledTargets.value,
-        hasOwnVersion(skill, target)
+        library.hasOwnVersion(skill.name, target)
       )
     : statusEverywhere(skill, enabledTargets.value);
 }
 
 function toggleSkill(skill: LibrarySkill, event: Event) {
   if (!target) return;
-  const toggle = event.target as HTMLInputElement;
-  const active = toggle.checked;
-  toggle.checked = isOn(skill, target);
-  if (busy.value) return;
-  if (active && copyIn(skill, target) === "missing")
-    library.restoreCopies(skill, [target], false);
-  else library.setSkillActive(skill, target, { active });
+  const active = requestedState(event, isOn(skill, target));
+  if (!busy.value) library.setSkillActive(skill, target, { active });
 }
 
 const announceResults = useAnnouncement();
 let searchTimer: number | undefined;
 function resultCount() {
   const count =
-    listed.value.length + incoming.value.length + outsideRows.value.length;
+    listed.value.length + incoming.value.length + unmanagedRows.value.length;
   if (!count) return "No matching Skills.";
   return `${countLabel(count, "Skill")} shown.`;
 }
@@ -404,9 +391,7 @@ const idPrefix = useId();
         @turn-on-every="
           library.turnOnSkills(
             target,
-            off
-              .filter((skill) => !copyIn(skill, target!))
-              .map(({ name }) => name)
+            off.map(({ name }) => name)
           )
         "
         @turn-off-every="library.ask({ kind: 'turn-off-every-skill', target })"
@@ -449,11 +434,11 @@ const idPrefix = useId();
       :changing="changingChoice"
       @choose="
         (choice) => {
-          changingChoice = false;
+          if (changingChoice) showList();
           library.chooseSkills(target!, choice);
         }
       "
-      @cancel="changingChoice = false"
+      @cancel="showList()"
     />
     <template v-else>
       <div v-if="target && shownSkills.length" class="view-summary muted">
@@ -463,7 +448,7 @@ const idPrefix = useId();
             v-if="showOffLabel"
             type="button"
             class="link-button"
-            @click="onlyOff = !narrowed"
+            @click="showList(!narrowed)"
           >
             {{ showOffLabel }}
           </button>
@@ -474,7 +459,7 @@ const idPrefix = useId();
             type="button"
             class="link-button"
             aria-label="Change which Skills this AI tool gets"
-            @click="changingChoice = true"
+            @click="mode = { kind: 'changing-choice' }"
           >
             Change
           </button>
@@ -497,7 +482,7 @@ const idPrefix = useId();
         :skill-names="ownVersions"
         :busy="busy"
         @replace="(names) => library.turnOnSkills(target!, names, true)"
-        @done="library.ownVersions.value = undefined"
+        @done="library.keepOwnVersions(target)"
       />
 
       <section
@@ -578,7 +563,7 @@ const idPrefix = useId();
       </section>
 
       <section
-        v-if="outsideRows.length"
+        v-if="unmanagedRows.length"
         class="band-group"
         aria-label="Added outside Loadout"
       >
@@ -587,20 +572,20 @@ const idPrefix = useId();
             <button
               type="button"
               class="band-name"
-              :aria-expanded="isExpanded('outside')"
-              @click="toggleSection('outside')"
+              :aria-expanded="isExpanded('unmanaged')"
+              @click="toggleSection('unmanaged')"
             >
               <OutlineIcon name="chevron-right" class="disclosure-icon" />
               <span>Added outside Loadout</span>
             </button>
           </h2>
           <span class="band-tally">{{
-            countLabel(outsideRows.length, "Skill")
+            countLabel(unmanagedRows.length, "Skill")
           }}</span>
         </div>
-        <ul v-if="isExpanded('outside')" aria-label="Added outside Loadout">
+        <ul v-if="isExpanded('unmanaged')" aria-label="Added outside Loadout">
           <li
-            v-for="{ name, description, places } in outsideRows"
+            v-for="{ name, description, places } in unmanagedRows"
             :key="name"
             class="skill-row"
             :aria-label="`${name}, added outside Loadout`"
@@ -611,14 +596,14 @@ const idPrefix = useId();
               :description="description"
               :status="target ? undefined : { text: places }"
               chevron
-              @open="emit('open', { kind: 'outside', name })"
+              @open="emit('open', { kind: 'unmanaged', name })"
             />
           </li>
         </ul>
       </section>
 
       <div
-        v-if="!sections.length && !outsideRows.length && query.trim()"
+        v-if="!sections.length && !unmanagedRows.length && query.trim()"
         class="nothing"
       >
         <h2>No Skills match “{{ query.trim() }}”</h2>

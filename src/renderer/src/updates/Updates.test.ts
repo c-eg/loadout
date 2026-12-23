@@ -249,7 +249,7 @@ describe("copies changed outside Loadout", () => {
       "Kept the edits to pdf-tools in Cursor. Loadout no longer updates that copy."
     );
     expect(
-      await screen.findByRole("heading", { name: "Everything is up to date" })
+      await screen.findByRole("heading", { name: "Nothing needs a decision" })
     ).toBeVisible();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
@@ -329,6 +329,10 @@ describe("when there is nothing to decide", () => {
       )
     ).toBeVisible();
     expect(screen.getByText("Not checked yet")).toBeVisible();
+    // Nothing is known about new versions until a check has finished.
+    expect(
+      screen.getByRole("heading", { name: "Nothing needs a decision" })
+    ).toBeVisible();
     await user.click(tab("Settings"));
     const frequency = await screen.findByRole("combobox", {
       name: "Check for new versions",

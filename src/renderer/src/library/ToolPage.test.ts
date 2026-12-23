@@ -7,7 +7,7 @@ import {
   useCoreSandbox,
   type SandboxTargetId,
 } from "../../../core/testing/core-sandbox";
-import { filesIn } from "../../../core/testing/folder-files";
+import { filesIn, removePath } from "../../../core/testing/folder-files";
 import { gate } from "../../../core/testing/gate";
 import {
   collectionFiles,
@@ -234,6 +234,32 @@ describe("asking which Skills an AI tool should get", () => {
     expect(cursor!.skillChoice).toBeUndefined();
   });
 
+  it("offers no way back to before a newer answer", async () => {
+    await installInClaude();
+    const { click, choose } = await turnOnEverything();
+    await expectToast("Turned on 3 Skills in Cursor.");
+    await click("Change which Skills this AI tool gets");
+    await choose(/^Only the Skills I pick/);
+    await click("Save");
+    await screen.findByText("New Skills stay off until you turn them on.");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("says which edited copies Undo leaves on", async () => {
+    await installInClaude();
+    const { click } = await turnOnEverything();
+    await screen.findByText("All 3 Skills on.");
+    await sandbox.seedTargetFolder("cursor", "alpha", { "local.md": "mine" });
+    const messages = observeAnnouncements();
+    await click("Undo");
+    await screen.findByText(/^1 of 3 Skills on\./);
+    await vi.waitFor(() =>
+      expect(messages).toContain(
+        "Turned off 2 Skills in Cursor. alpha is still on because it was edited there."
+      )
+    );
+  });
+
   it("doesn't take the list away when the user turns off the last Skill", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("studio/slides", slidesFiles, ["cursor"]);
@@ -315,6 +341,22 @@ describe("turning on many Skills in one AI tool", () => {
     );
   });
 
+  it("shows every Skill again once none are off, and keeps showing them", async () => {
+    await installInClaude();
+    await sandbox
+      .launchEngine()
+      .chooseTargetSkills("cursor", { kind: "every" });
+    await sandbox.installSkill("studio/notes", namedSkillFiles("notes"), []);
+    const { user, click } = await openCursor();
+    await click("Show the one that’s off");
+    await user.click(screen.getByRole("switch", { name: "notes in Cursor" }));
+    expect(await screen.findByText("All 4 Skills on.")).toBeVisible();
+    await click("studio/notes");
+    await user.click(screen.getByRole("switch", { name: "notes in Cursor" }));
+    await screen.findByText(/^3 of 4 Skills on\./);
+    expect(screen.getByRole("region", { name: "acme/tools" })).toBeVisible();
+  });
+
   it("offers one button for everything when several repositories are off", async () => {
     await installUnevenly();
     const { click } = await openCursor();
@@ -322,6 +364,34 @@ describe("turning on many Skills in one AI tool", () => {
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await screen.findByText("All 4 Skills on.")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
+  });
+
+  it("offers it for whatever a saved answer doesn't have on yet", async () => {
+    await installInClaude();
+    await sandbox
+      .launchEngine()
+      .chooseTargetSkills("cursor", { kind: "every" });
+    for (const name of ["notes", "forms"])
+      await sandbox.installSkill(`studio/${name}`, namedSkillFiles(name), []);
+    const { click } = await openCursor();
+    await click("Turn on the other 2 Skills");
+    await expectToast("Turned on 2 Skills in Cursor.");
+    expect(await screen.findByText("All 5 Skills on.")).toBeVisible();
+  });
+
+  it("puts back copies deleted outside Loadout along with the rest", async () => {
+    await installUnevenly();
+    await removePath(sandbox.skillFolderIn("cursor", "notes"));
+    const { click } = await openCursor();
+    await click("Turn on all 4 Skills");
+    await expectToast("Turned on 4 Skills in Cursor.");
+    expect(await screen.findByText("All 4 Skills on.")).toBeVisible();
+    expect(await skillsInCursor()).toEqual([
+      "alpha",
+      "beta",
+      "notes",
+      "slides",
+    ]);
   });
 
   it("doesn't offer to turn on what a search is hiding", async () => {
@@ -458,6 +528,28 @@ describe("when the AI tool already has its own version of a Skill", () => {
       expect(await filesIn(sandbox.skillFolderIn("cursor", name))).toEqual(
         ownFiles
       );
+  });
+
+  it("keeps the question while the user turns Skills on elsewhere", async () => {
+    await installInClaude();
+    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.installSkill("studio/notes", namedSkillFiles("notes"), [
+      "cursor",
+    ]);
+    const { user, click } = await openCursor();
+    await click("More for Cursor");
+    await user.click(
+      screen.getByRole("menuitem", { name: "Turn on every Skill" })
+    );
+    const notice = { name: /its own version of 1 Skill/ };
+    expect(await screen.findByRole("region", notice)).toBeVisible();
+    await screen.findByText(/^3 of 4 Skills on\./);
+    await openTool(user, "Claude Code");
+    expect(screen.queryByRole("region", notice)).toBeNull();
+    await click("Turn it on from studio/notes");
+    await expectToast("Turned on notes in Claude Code.");
+    await openTool(user, "Cursor");
+    expect(screen.getByRole("region", notice)).toBeVisible();
   });
 
   it("explains a folder that isn't a Skill, without offering to replace it", async () => {

@@ -39,7 +39,7 @@ const description = computed(
         <li
           v-for="skill in found"
           :key="skill.target.id"
-          class="place outside-place"
+          class="place unmanaged-place"
           :aria-label="skill.target.name"
         >
           <TargetIcon :id="skill.target.id" />
@@ -51,7 +51,7 @@ const description = computed(
             type="button"
             class="quiet-button"
             :aria-label="`Open folder for ${skill.name} in ${skill.target.name}`"
-            @click="library.openOutsideSkill(skill)"
+            @click="library.openUnmanagedSkill(skill)"
           >
             Open folder
           </button>
@@ -61,7 +61,7 @@ const description = computed(
             :aria-label="`Delete… ${skill.name} from ${skill.target.name}`"
             :aria-disabled="busy || undefined"
             @click="
-              !busy && library.ask({ kind: 'delete-outside-skill', skill })
+              !busy && library.ask({ kind: 'delete-unmanaged-skill', skill })
             "
           >
             Delete…

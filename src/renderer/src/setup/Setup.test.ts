@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { expect, it, vi } from "vitest";
@@ -18,8 +20,10 @@ import { renderLoadout } from "../testing/render-loadout";
 const sandbox = useCoreSandbox();
 const setupHeading = { name: "Set up Loadout" };
 
+let navigate: ReturnType<typeof renderLoadout>["navigate"];
+
 function openLoadout(engine = sandbox.launchEngine()) {
-  renderLoadout(engine);
+  ({ navigate } = renderLoadout(engine));
   return userEvent.setup();
 }
 
@@ -93,6 +97,84 @@ it("notices an AI tool installed while it is open", async () => {
   expect(
     await screen.findByRole("checkbox", { name: "Cursor" })
   ).not.toBeChecked();
+});
+
+it("offers every AI tool at once when it finds more than five", async () => {
+  for (const id of [
+    "claude-code",
+    "cursor",
+    "codex",
+    "github-copilot",
+  ] as const)
+    await sandbox.installAiTool(id);
+  const engine = sandbox.launchEngine();
+  const user = openLoadout();
+  await screen.findByRole("checkbox", { name: "Cursor" });
+  expect(screen.queryByRole("checkbox", { name: /^All/ })).toBeNull();
+
+  for (const folder of [".gemini/config", ".config/opencode"])
+    await mkdir(join(sandbox.homeDir, folder), { recursive: true });
+  await fireEvent.focus(window);
+  const every = await screen.findByRole("checkbox", { name: "All 6 tools" });
+  expect(every).not.toBeChecked();
+  await user.click(screen.getByRole("checkbox", { name: "Cursor" }));
+  await vi.waitFor(() => expect(every).toBePartiallyChecked());
+  await user.click(every);
+  await vi.waitFor(() => expect(every).toBeChecked());
+  const managed = async () =>
+    (await engine.listTargets()).filter(({ enabled }) => enabled).length;
+  expect(await managed()).toBe(6);
+  await user.click(every);
+  await vi.waitFor(() => expect(every).not.toBeChecked());
+  expect(await managed()).toBe(0);
+});
+
+it("explains why it can't manage a paused AI tool", async () => {
+  await sandbox.installAiTool("claude-code");
+  openLoadout(sandbox.launchEngineWithOpenCodeClash("claude-code"));
+  const paused = await screen.findByRole("listitem", { name: "Claude Code" });
+  expect(paused).toHaveTextContent("Paused");
+  expect(paused).toHaveTextContent(/so Loadout won't add Skills to either/);
+  expect(screen.queryByRole("checkbox", { name: "Claude Code" })).toBeNull();
+});
+
+it("moves focus on when the AI tool under it goes away", async () => {
+  await sandbox.installAiTool("claude-code");
+  await sandbox.installAiTool("cursor");
+  openLoadout();
+  const cursor = await screen.findByRole("checkbox", { name: "Cursor" });
+  cursor.focus();
+  await sandbox.hideAiTool("cursor");
+  await fireEvent.focus(window);
+  await vi.waitFor(() => expect(cursor).not.toBeInTheDocument());
+  expect(screen.getByRole("heading", setupHeading)).toHaveFocus();
+});
+
+it("keeps focus when the user returns to it from Settings", async () => {
+  const user = openLoadout();
+  await screen.findByRole("heading", setupHeading);
+  navigate("settings");
+  await user.click(await screen.findByRole("button", { name: "Library" }));
+  expect(screen.getByRole("heading", setupHeading)).toHaveFocus();
+});
+
+it("explains once that the Library can't be read again", async () => {
+  await sandbox.installAiTool("cursor");
+  const engine = sandbox.launchEngine();
+  let failing = false;
+  const user = openLoadout({
+    ...engine,
+    async getLibraryOverview() {
+      if (failing) throw new Error("the disk is full");
+      return engine.getLibraryOverview();
+    },
+  });
+  const cursor = await screen.findByRole("checkbox", { name: "Cursor" });
+  failing = true;
+  await user.click(cursor);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Loadout couldn't open your Library: the disk is full"
+  );
 });
 
 it("explains an AI tool it couldn't turn on", async () => {

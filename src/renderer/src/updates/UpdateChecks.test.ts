@@ -33,6 +33,7 @@ import {
   findSkillRow,
   findSkills,
   openSkill,
+  openTool,
   tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
@@ -1283,6 +1284,29 @@ describe("checks Loadout runs by itself", () => {
     await screen.findByRole("button", { name: "Update pdf-tools" });
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.queryByText(allClear)).toBeNull();
+  });
+
+  it("leave a problem on another screen alone when they fail", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
+    const user = userEvent.setup();
+    const { finishScheduledCheck } = renderLoadout({
+      ...sandbox.launchEngine(),
+      setSkillActiveInTarget: () =>
+        Promise.reject(new Error("the disk is full")),
+    });
+    await openTool(user, "Cursor");
+    await user.click(
+      screen.getByRole("switch", { name: "pdf-tools in Cursor" })
+    );
+    const problem = await screen.findByText(/the disk is full/);
+    finishScheduledCheck({ kind: "error", message: "GitHub is away." });
+    await user.click(tab("Updates"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Automatic update check failed: GitHub is away."
+    );
+    await user.click(tab("Library"));
+    expect(problem).toBeVisible();
   });
 
   it("explain a Library they couldn't read again until a later one can", async () => {

@@ -14,7 +14,10 @@ const { screen, focusFallback } = defineProps<{
 }>();
 
 const library = useLibrary();
-useDialogFocusRestoration(library.phase, () => focusFallback());
+useDialogFocusRestoration(
+  () => library.activity.value,
+  () => focusFallback()
+);
 const choice = computed(() => library.choiceOn(screen));
 
 function explainRemoval(skill: LibrarySkill) {
@@ -100,10 +103,10 @@ function explainRemoval(skill: LibrarySkill) {
     <p>{{ explainRemoval(choice.skill) }}</p>
   </ConfirmationDialog>
   <ConfirmationDialog
-    v-else-if="choice?.kind === 'delete-outside-skill'"
+    v-else-if="choice?.kind === 'delete-unmanaged-skill'"
     :title="`Delete ${choice.skill.name} from ${choice.skill.target.name}?`"
     confirm-label="Delete"
-    @confirm="library.deleteOutsideSkill(choice.skill)"
+    @confirm="library.deleteUnmanagedSkill(choice.skill)"
     @cancel="library.settle"
   >
     <p>

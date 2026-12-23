@@ -114,7 +114,9 @@ async function findUnmanagedSkill(
   const skills = await findUnmanagedSkills(target, snapshot.manifest);
   const skill = skills.find((candidate) => candidate.name === name);
   if (!skill) {
-    throw new Error(`${target.name} has no Unmanaged Skill named ${name}.`);
+    throw new Error(
+      `${target.name} has no Skill named ${name} from outside Loadout.`
+    );
   }
   return skill;
 }
@@ -179,6 +181,14 @@ async function choosePlacementMode(
     throw new Error(obstacle.explanation);
   }
   return overwriteUnmanagedSkill ? "replace" : undefined;
+}
+
+// A Missing copy counts as off, so turning the Skill on puts it back.
+async function isOnIn(skill: ManagedSkill, target: Target): Promise<boolean> {
+  return (
+    isPlacedIn(skill, target.id) &&
+    (await checkPlacedCopy(skill, target)) !== "missing"
+  );
 }
 
 async function turnOff(
@@ -308,7 +318,7 @@ export function createCoreEngine({
     const placedSkills: ManagedSkill[] = [];
     const leftAlone: PlacementConflict[] = [];
     for (const skill of skills) {
-      if (isPlacedIn(skill, target.id)) continue;
+      if (await isOnIn(skill, target)) continue;
       const conflict = await findConflict(target, skill.name);
       const replacing =
         overwriteUnmanagedSkills && conflict?.kind === "unmanaged-skill";
@@ -533,7 +543,7 @@ export function createCoreEngine({
           target.managedSkillCount !== expectedManagedSkillCount
         ) {
           throw new Error(
-            `${target.name}'s Managed Skills changed while this dialog was open. Review the updated list and try again.`
+            `The Skills in ${target.name} changed while you were deciding. Check them and try again.`
           );
         }
         const removal = await turnOff(
@@ -674,7 +684,7 @@ export function createCoreEngine({
             const mode = await choosePlacementMode(target, name, replacing);
             if (!mode) {
               throw new Error(
-                `${target.name} already has an Unmanaged Skill named ${name}, and Loadout won't overwrite it unless you choose to.`
+                `${target.name} already has its own Skill named ${name}, and Loadout won't overwrite it unless you choose to.`
               );
             }
             if (replacing && mode === "create") {
@@ -763,15 +773,12 @@ export function createCoreEngine({
           snapshot,
           library
         );
-        const changed = async (
-          copyWasMissing = false
-        ): Promise<SkillTargetOutcome> => ({
+        const changed = async (): Promise<SkillTargetOutcome> => ({
           kind: "changed",
           skill: await describeChangedSkill(skill.name, snapshot),
-          copyWasMissing,
         });
-        if (isPlacedIn(skill, target.id) === change.active) return changed();
         if (change.active) {
+          if (await isOnIn(skill, target)) return changed();
           const mode = await choosePlacementMode(
             target,
             skill.name,
@@ -781,6 +788,7 @@ export function createCoreEngine({
           await placeLibraryCopy(skill, target, mode, library);
           return changed();
         }
+        if (!isPlacedIn(skill, target.id)) return changed();
         if (change.deleteModifiedCopy) {
           await removeSkillFolder(join(target.skillsFolder, skill.name));
           await library.removePlacement(skill.name, target.id);
@@ -793,7 +801,7 @@ export function createCoreEngine({
         );
         if (outcome === "modified") return { kind: "modified-copy" };
         await library.removePlacement(skill.name, target.id);
-        return changed(outcome === "missing");
+        return changed();
       });
     },
 

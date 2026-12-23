@@ -411,6 +411,18 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeVisible();
         await expectTheme(page, theme);
         await scan(page, "First launch");
+        for (const folder of [
+          [".cursor"],
+          [".copilot"],
+          [".gemini", "config"],
+          [".config", "opencode"],
+        ])
+          await mkdir(join(homeDir, ...folder), { recursive: true });
+        await regainFocus(page);
+        await expect(
+          page.getByRole("checkbox", { name: "All 6 tools" })
+        ).toBeVisible();
+        await scan(page, "First launch with many AI tools");
         await openLibrary(page);
         await expect(
           page.getByRole("heading", { name: "Your Library is empty" })

@@ -1,3 +1,7 @@
+<script lang="ts">
+export type KeepOrReplaceAnswer = "keep" | "replace";
+</script>
+
 <script setup lang="ts">
 import { useId } from "vue";
 
@@ -7,7 +11,7 @@ const { keepLabel = "Keep it", replaceLabel = "Replace it" } = defineProps<{
   replaceLabel?: string;
 }>();
 // Undefined until the user decides, with neither answer suggested.
-const answer = defineModel<"keep" | "replace">();
+const answer = defineModel<KeepOrReplaceAnswer>();
 const name = useId();
 </script>
 

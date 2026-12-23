@@ -72,7 +72,7 @@ _Avoid_: Untracked skill, external skill, orphan skill, local skill
 ### AI Tools and Targets
 
 **AI Tool**:
-An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**. Loadout manages **Skills** for the **AI Tools** the user chooses.
+An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**. Loadout manages **Skills** for the **AI Tools** the user chooses. Loadout's interface may shorten this to "tools" where AI tools are the only thing it could mean, such as "All tools" beside a **Skill**.
 _Avoid_: Tool, provider, agent, client, harness, Target (in user-facing language)
 
 **Target**:

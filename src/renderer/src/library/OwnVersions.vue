@@ -2,7 +2,8 @@
 import { computed, ref, useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
-import KeepOrReplace from "../KeepOrReplace.vue";
+import { joinNames } from "../join-names";
+import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
 
 const { target, skillNames, busy } = defineProps<{
   target: Target;
@@ -11,15 +12,14 @@ const { target, skillNames, busy } = defineProps<{
 }>();
 const emit = defineEmits<{ replace: [skillNames: string[]]; done: [] }>();
 
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
-const answers = ref<Record<string, "keep" | "replace">>({});
+const answers = ref<Record<string, KeepOrReplaceAnswer>>({});
 const introId = useId();
 const replacing = computed(() =>
   skillNames.filter((name) => answers.value[name] === "replace")
 );
 const decided = computed(() => skillNames.every((name) => answers.value[name]));
 
-function answerAll(answer: "keep" | "replace") {
+function answerAll(answer: KeepOrReplaceAnswer) {
   answers.value = Object.fromEntries(skillNames.map((name) => [name, answer]));
 }
 
@@ -67,7 +67,7 @@ function finish() {
       <p>
         {{
           replacing.length
-            ? `${target.name}’s own ${conjunction.format(replacing)} will be deleted for good.`
+            ? `${target.name}’s own ${joinNames(replacing)} will be deleted for good.`
             : "Nothing will change."
         }}
       </p>

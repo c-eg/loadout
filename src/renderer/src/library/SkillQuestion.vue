@@ -9,7 +9,7 @@ import { choiceCovers } from "../../../shared/skill-choice";
 import { isSameRepository } from "../../../shared/source-location";
 import { countLabel } from "../count-label";
 import { focusScreenHeading } from "../screen-heading";
-import { copyIn } from "./skill-places";
+import { isOn } from "./skill-places";
 import { repositorySections } from "./skill-sections";
 
 const { target, skills, busy, changing } = defineProps<{
@@ -66,7 +66,7 @@ const turningOn = computed(
   () =>
     skills.filter(
       (skill) =>
-        !copyIn(skill, target) &&
+        !isOn(skill, target) &&
         choiceCovers(choice.value, skill.source.repository)
     ).length
 );

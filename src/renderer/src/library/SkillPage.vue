@@ -5,9 +5,16 @@ import { gitHubSourceUrl } from "../../../shared/source-location";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
+import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
 import { useLibrary } from "./library-store";
-import { copyIn, isOn, namesOf, placesWith } from "./skill-places";
+import {
+  copyIn,
+  describeSharing,
+  isOn,
+  namesOf,
+  placesWith,
+} from "./skill-places";
 import { hasAvailableUpdate } from "./skill-status";
 
 const { skill, from } = defineProps<{
@@ -18,7 +25,7 @@ const { skill, from } = defineProps<{
 const emit = defineEmits<{ back: []; showUpdates: [] }>();
 
 const library = useLibrary();
-const { enabledTargets, outsideSkills, busy, checks } = library;
+const { enabledTargets, busy, checks } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const headingId = useId();
@@ -87,11 +94,7 @@ function fix() {
 const places = computed(() =>
   enabledTargets.value.map((target) => {
     const copy = copyIn(skill, target);
-    const own =
-      !copy &&
-      outsideSkills.value.some(
-        (other) => other.name === skill.name && other.target.id === target.id
-      );
+    const own = !copy && library.hasOwnVersion(skill.name, target);
     return {
       target,
       on: isOn(skill, target),
@@ -122,26 +125,16 @@ const syncedTargets = computed(() =>
 const unchecked = computed(() =>
   skill.activeTargets.filter(({ copy }) => copy === "not-checked")
 );
-const borrowers = computed(() =>
-  enabledTargets.value.flatMap((lender) => {
-    if (!isOn(skill, lender)) return [];
-    const readers = offTargets.value.filter((target) =>
-      lender.alsoReadBy?.some(({ id }) => id === target.id)
-    );
-    return readers.length
-      ? [`${namesOf(readers)} can already use ${lender.name}’s copy.`]
-      : [];
-  })
+const sharing = computed(() =>
+  describeSharing(
+    enabledTargets.value.filter((target) => isOn(skill, target)),
+    offTargets.value
+  )
 );
 
 function toggle(target: Target, event: Event) {
-  const control = event.target as HTMLInputElement;
-  const active = control.checked;
-  control.checked = isOn(skill, target);
-  if (busy.value) return;
-  if (active && copyIn(skill, target) === "missing")
-    library.restoreCopies(skill, [target], false);
-  else library.setSkillActive(skill, target, { active });
+  const active = requestedState(event, isOn(skill, target));
+  if (!busy.value) library.setSkillActive(skill, target, { active });
 }
 
 function update() {
@@ -287,7 +280,7 @@ function update() {
           </label>
         </li>
       </ul>
-      <p v-for="line in borrowers" :key="line" class="small muted">
+      <p v-for="line in sharing" :key="line" class="small muted">
         {{ line }}
       </p>
     </section>

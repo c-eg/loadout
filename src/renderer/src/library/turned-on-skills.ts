@@ -3,9 +3,8 @@ import type {
   TurnedOnSkills,
 } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
+import { joinNames } from "../join-names";
 import type { Toast } from "../toasts";
-
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 
 // Undefined when nothing was turned on and nothing needs explaining.
 export function describeTurnedOnSkills(
@@ -25,7 +24,7 @@ export function describeTurnedOnSkills(
   }
   if (blocked.length === 1) sentences.push(blocked[0]!.explanation);
   else if (blocked.length) {
-    const names = conjunction.format(blocked.map((skill) => skill.skillName));
+    const names = joinNames(blocked.map((skill) => skill.skillName));
     sentences.push(
       `Loadout couldn't turn on ${names} because something else in the ${target.name} Skills Folder already uses those names.`
     );

@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from "vue";
 import { useModalDialog, wrapTab } from "../dialogs/modal-state";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { useGitHubAccount } from "./github-account";
 
 const bridge = useLoadoutBridge();
-const { state, start, closeSignIn } = useGitHubAccount();
+const { state, signingIn, start, closeSignIn } = useGitHubAccount();
 const titleId = useId();
 const helpId = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
@@ -26,9 +34,18 @@ const failure = computed(() => {
   }
 });
 
-// The rest of the page is inert while this dialog is open, so it speaks for itself.
+// The rest of the page is inert while this dialog is open, so it speaks for
+// itself. A live region is only heard if it is on the page before its words.
+const listening = ref(false);
+let frame = requestAnimationFrame(() => {
+  frame = requestAnimationFrame(() => {
+    listening.value = true;
+  });
+});
+onBeforeUnmount(() => cancelAnimationFrame(frame));
 const copied = ref("");
 const status = computed(() => {
+  if (!listening.value) return "";
   if (state.value.kind === "starting") return "Getting a code from GitHub…";
   if (state.value.kind === "pending")
     return copied.value || "Waiting for approval…";
@@ -53,14 +70,15 @@ async function copyAndOpen() {
     : "Code copied. Waiting for approval…";
 }
 
-// Each step has one main button. Keep the keyboard on it.
+// Keep the keyboard on each step's main button, or on Cancel without one.
 const action = useTemplateRef("action");
+const cancel = useTemplateRef("cancel");
 watch(
   () => state.value.kind,
   async () => {
     copied.value = "";
     await nextTick();
-    action.value?.focus();
+    (action.value ?? cancel.value)?.focus();
   }
 );
 </script>
@@ -109,9 +127,11 @@ watch(
       Only enter it at <strong>github.com/login/device</strong>, and check the
       app name before you approve.
     </p>
+    <p v-if="signingIn?.note" class="small muted">{{ signingIn.note }}</p>
     <div class="sign-in-foot">
       <p class="small muted" aria-live="polite">{{ status }}</p>
       <button
+        ref="cancel"
         type="button"
         class="secondary-button"
         autofocus

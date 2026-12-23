@@ -23,8 +23,9 @@ function createGitHubAccount(changed: () => void) {
   const { notify } = useToasts();
   const announce = useAnnouncement();
   const state = shallowRef<AccountState>({ kind: "loading" });
-  // Sign-in opens over whatever the user was doing, so they never lose it.
-  const signingIn = shallowRef(false);
+  // Sign-in opens over whatever the user was doing, so they never lose it. The
+  // note says what happens there afterwards.
+  const signingIn = shallowRef<{ note: string }>();
 
   const access = computed(() => {
     switch (state.value.kind) {
@@ -94,14 +95,14 @@ function createGitHubAccount(changed: () => void) {
     void update(bridge.startGitHubSignIn);
   }
 
-  function signIn() {
-    signingIn.value = true;
+  function signIn(note = "") {
+    signingIn.value = { note };
     if (state.value.kind !== "pending" && state.value.kind !== "starting")
       start();
   }
 
   function closeSignIn() {
-    signingIn.value = false;
+    signingIn.value = undefined;
     if (state.value.kind !== "pending" && state.value.kind !== "starting")
       return;
     state.value = { kind: "cancelling" };
@@ -121,7 +122,7 @@ function createGitHubAccount(changed: () => void) {
 
   watch(state, (current, previous) => {
     if (current.kind === "signed-in" && signingIn.value) {
-      signingIn.value = false;
+      signingIn.value = undefined;
       notify({
         id: "github-account",
         kind: "success",

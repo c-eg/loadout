@@ -13,7 +13,7 @@ import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { focusScreenHeading } from "../screen-heading";
 import SetupPage from "../setup/SetupPage.vue";
 import { useLibrary } from "./library-store";
-import OutsideSkillPage from "./OutsideSkillPage.vue";
+import UnmanagedSkillPage from "./UnmanagedSkillPage.vue";
 import SideList from "./SideList.vue";
 import type { InstallBatch, InstallJob } from "./skill-installs";
 import SkillPage from "./SkillPage.vue";
@@ -24,24 +24,24 @@ type Place =
   | { kind: "opening" }
   | { kind: "setup" }
   | { kind: "list"; targetId?: TargetId }
-  | { kind: "skill" | "outside"; name: string; targetId?: TargetId }
-  | {
-      kind: "adding";
-      targetId?: TargetId;
-      repository?: string;
-      review?: InstallJob;
-    };
+  | { kind: "skill" | "unmanaged"; name: string; targetId?: TargetId }
+  | { kind: "adding"; targetId?: TargetId };
 
 const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ showSettings: []; showUpdates: [] }>();
 
 const library = useLibrary();
-const { state, skills, enabledTargets, outsideSkills, installs } = library;
+const { state, skills, enabledTargets, unmanagedSkills, installs } = library;
 const place = shallowRef<Place>({ kind: "opening" });
+// What Add Skills starts from. It stays open, even if the user goes elsewhere,
+// until they add something or go back.
+const adding = shallowRef<{ repository?: string; review?: InstallJob }>();
+const addPageKey = shallowRef(0);
 const root = useTemplateRef("root");
 const failure = useTemplateRef("failure");
 const shelf = useTemplateRef("shelf");
 const page = useTemplateRef("page");
+const addPage = useTemplateRef("addPage");
 
 // A first launch starts with setup. The user leaves it by finishing or
 // skipping, not because their first choice made it look finished.
@@ -70,12 +70,12 @@ const skill = computed(() => {
 });
 const found = computed(() => {
   const { value } = place;
-  return value.kind === "outside"
-    ? outsideSkills.value.filter(({ name }) => name === value.name)
+  return value.kind === "unmanaged"
+    ? unmanagedSkills.value.filter(({ name }) => name === value.name)
     : [];
 });
 const browsing = computed(() =>
-  ["list", "skill", "outside"].includes(place.value.kind)
+  ["list", "skill", "unmanaged"].includes(place.value.kind)
 );
 watchEffect(() => {
   library.listShown.value = place.value.kind === "list";
@@ -99,14 +99,14 @@ function showList(targetId?: TargetId) {
   return go({ kind: "list", targetId });
 }
 
-async function open(chosen: { kind: "skill" | "outside"; name: string }) {
+async function open(chosen: { kind: "skill" | "unmanaged"; name: string }) {
   await go({ ...chosen, targetId: shownTargetId.value });
   page.value?.focusHeading();
 }
 
 async function back() {
   const { value } = place;
-  if (value.kind !== "skill" && value.kind !== "outside") return;
+  if (value.kind !== "skill" && value.kind !== "unmanaged") return;
   await go({ kind: "list", targetId: value.targetId }, listPosition);
   if (visible) shelf.value?.focusSkill(value.name);
 }
@@ -117,19 +117,25 @@ watch([state, skill, found, target], () => {
   const { value } = place;
   if (
     (value.kind === "skill" && !skill.value) ||
-    (value.kind === "outside" && !found.value.length)
+    (value.kind === "unmanaged" && !found.value.length)
   )
     void back();
   else if (value.kind === "list" && value.targetId && !target.value)
     void showList();
 });
 
-function add(repository?: string, review?: InstallJob) {
-  const targetId = shownTargetId.value;
-  void go({ kind: "adding", targetId, repository, review });
+async function add(repository?: string, review?: InstallJob) {
+  const resuming = adding.value && !repository && !review;
+  if (!resuming) {
+    adding.value = { repository, review };
+    addPageKey.value++;
+  }
+  await go({ kind: "adding", targetId: shownTargetId.value });
+  if (resuming) addPage.value?.focusHeading();
 }
 
 async function leaveAdding(targetId?: TargetId) {
+  adding.value = undefined;
   await showList(targetId);
   if (visible) shelf.value?.focusHeading();
 }
@@ -143,19 +149,20 @@ async function install(batch: InstallBatch, review?: InstallJob) {
 
 function reviewInstall(job: InstallJob) {
   installs.acknowledge(job);
-  add(undefined, job);
+  void add(undefined, job);
 }
 
 const title = computed(() => {
   const { value } = place;
   if (value.kind === "setup") return "Set up Loadout";
   if (value.kind === "adding") return "Add Skills";
-  if (value.kind === "skill" || value.kind === "outside") return value.name;
+  if (value.kind === "skill" || value.kind === "unmanaged") return value.name;
   return target.value?.name ?? "Library";
 });
 
 function focusHeading() {
   if (failure.value) focusScreenHeading(failure.value);
+  else if (place.value.kind === "adding") addPage.value?.focusHeading();
   else if (page.value) page.value.focusHeading();
   else shelf.value?.focusHeading();
 }
@@ -172,7 +179,8 @@ defineExpose({
   // Chosen again while already here, such as from a Skill's page.
   leavePage: back,
   showAllSkills() {
-    if (browsing.value || place.value.kind === "adding") void showList();
+    if (place.value.kind === "adding") void leaveAdding();
+    else if (browsing.value) void showList();
   },
 });
 </script>
@@ -207,14 +215,16 @@ defineExpose({
     />
     <!-- Keep a draft through anything that happens to the Library meanwhile. -->
     <AddSkillsPage
-      v-else-if="place.kind === 'adding'"
-      ref="page"
-      :visible="visible"
+      v-if="adding"
+      v-show="place.kind === 'adding'"
+      ref="addPage"
+      :key="addPageKey"
+      :visible="visible && place.kind === 'adding'"
       :from="from"
-      :repository="place.repository"
-      :review="place.review"
+      :repository="adding.repository"
+      :review="adding.review"
       @install="install"
-      @leave="leaveAdding(place.targetId)"
+      @leave="leaveAdding(shownTargetId)"
       @show-settings="emit('showSettings')"
     />
     <!-- Hidden rather than removed, so search and open groups survive. -->
@@ -252,7 +262,7 @@ defineExpose({
           @back="back"
           @show-updates="emit('showUpdates')"
         />
-        <OutsideSkillPage
+        <UnmanagedSkillPage
           v-else-if="found.length"
           ref="page"
           :found="found"

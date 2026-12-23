@@ -11,7 +11,6 @@ import {
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
-  BuiltInTargetId,
   MissingPublicRepository,
   SkillPreview,
   SourcePreview,
@@ -24,16 +23,14 @@ import { handOffLostFocus } from "../focus-handoff";
 import { useGitHubAccount } from "../github/github-account";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
+import { joinNames } from "../join-names";
+import type { KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
 import { useLibrary } from "../library/library-store";
 import type { InstallBatch, InstallJob } from "../library/skill-installs";
-import { namesOf } from "../library/skill-places";
+import { describeSharing, namesOf } from "../library/skill-places";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
-import {
-  folderKey,
-  useExistingFolders,
-  type FolderAnswer,
-} from "./existing-folders";
+import { folderKey, useExistingFolders } from "./existing-folders";
 import SkillPick from "./SkillPick.vue";
 
 type Lookup =
@@ -74,11 +71,18 @@ const lookup = shallowRef<Lookup>(
 );
 // Each chosen Skill, with its folder once the user has picked one.
 const chosen = ref<Record<string, string | undefined>>({ ...draft?.chosen });
+type Tick = { on: boolean; under: string };
+const choiceOf = ({ skillChoice }: Target) =>
+  JSON.stringify(skillChoice ?? null);
 // What the user ticked by hand, and the Skill Choice it was made under. A newer
-// choice in AI tools is the user's latest answer, so it decides again.
-const ticks = ref<
-  Partial<Record<BuiltInTargetId, { on: boolean; under: string }>>
->({});
+// choice for the AI tool is the user's latest answer, so it decides again.
+const ticks = ref<Partial<Record<Target["id"], Tick>>>({});
+if (review)
+  for (const target of enabledTargets.value)
+    ticks.value[target.id] = {
+      on: review.batch.targets.some(({ id }) => id === target.id),
+      under: choiceOf(target),
+    };
 const problem = ref(
   review?.stage.kind === "failed" ? review.stage.message : ""
 );
@@ -184,11 +188,11 @@ function pickAll() {
       );
 }
 
-function isTicked({ id, skillChoice }: Target) {
-  const made = ticks.value[id];
-  return made?.under === JSON.stringify(skillChoice ?? null)
+function isTicked(target: Target) {
+  const made = ticks.value[target.id];
+  return made?.under === choiceOf(target)
     ? made.on
-    : covers(skillChoice);
+    : covers(target.skillChoice);
 }
 function covers(skillChoice: Target["skillChoice"]) {
   return !!preview.value && choiceCovers(skillChoice, preview.value.repository);
@@ -197,7 +201,7 @@ function tick(target: Target, on: boolean) {
   problem.value = "";
   ticks.value = {
     ...ticks.value,
-    [target.id]: { on, under: JSON.stringify(target.skillChoice ?? null) },
+    [target.id]: { on, under: choiceOf(target) },
   };
 }
 const ticked = computed(() => enabledTargets.value.filter(isTicked));
@@ -208,9 +212,6 @@ function tickAll() {
   const on = unticked.value.length > 0;
   for (const target of enabledTargets.value) tick(target, on);
 }
-if (draft)
-  for (const target of enabledTargets.value)
-    tick(target, !!draft.ticks[target.id]);
 
 function whyTicked(target: Target) {
   if (!covers(target.skillChoice)) return "";
@@ -219,16 +220,7 @@ function whyTicked(target: Target) {
     ? "Ticked because it gets every Skill."
     : "Ticked because it gets everything from here.";
 }
-const sharing = computed(() =>
-  ticked.value.flatMap((lender) => {
-    const readers = unticked.value.filter((target) =>
-      lender.alsoReadBy?.some(({ id }) => id === target.id)
-    );
-    return readers.length
-      ? [`${namesOf(readers)} can already use ${lender.name}’s copy.`]
-      : [];
-  })
-);
+const sharing = computed(() => describeSharing(ticked.value, unticked.value));
 
 const folders = useExistingFolders(
   computed(() => fresh.value.map(([name]) => name)),
@@ -241,7 +233,7 @@ let pressedOn = "";
 function shownFolders() {
   return JSON.stringify(folders.replaceable.value.map(folderKey));
 }
-function answerAll(answer: FolderAnswer, { detail }: MouseEvent) {
+function answerAll(answer: KeepOrReplaceAnswer, { detail }: MouseEvent) {
   const byKeyboard = detail === 0;
   if (byKeyboard || pressedOn === shownFolders()) folders.answerAll(answer);
 }
@@ -323,6 +315,9 @@ onMounted(() => {
     if (repository) void find();
   }
 });
+function signIn() {
+  account.signIn("Your search will run again by itself.");
+}
 // Signing in answers why the repository couldn't be found.
 watch(account.access, async (access, previous) => {
   if (
@@ -342,15 +337,14 @@ const needsFolder = computed(() =>
     .filter(([name]) => chosen.value[name] === undefined)
     .map(([name]) => name)
 );
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 function describeFolders(
   some: { skillName: string; target: { name: string } }[]
 ) {
   if (some.length > 2) return `${some.length} existing folders`;
   const names = new Set(some.map(({ skillName }) => skillName));
   return names.size === 1
-    ? `the existing ${some[0]!.skillName} in ${conjunction.format(some.map(({ target }) => target.name))}`
-    : conjunction.format(
+    ? `the existing ${some[0]!.skillName} in ${joinNames(some.map(({ target }) => target.name))}`
+    : joinNames(
         some.map(
           ({ skillName, target }) =>
             `the existing ${skillName} in ${target.name}`
@@ -370,7 +364,7 @@ const summary = computed(() => {
       ? "Tick the Skills you want and the tools that should get them."
       : "Tick the Skills you want.";
   if (needsFolder.value.length)
-    return `First choose which folder to use for ${conjunction.format(needsFolder.value)}.`;
+    return `First choose which folder to use for ${joinNames(needsFolder.value)}.`;
   const { undecided, replacing } = folders;
   if (undecided.value.length)
     return `First choose what happens to ${describeFolders(undecided.value)}.`;
@@ -379,13 +373,35 @@ const summary = computed(() => {
     return `${what[0]!.toUpperCase()}${what.slice(1)} will be deleted for good.`;
   }
   const one = picked.value.length === 1;
+  const [getting, them] = one ? ["It’ll", "it"] : ["They’ll", "them"];
+  const inLibrary = `${one ? "It goes" : "They go"} in your Library only`;
   if (!ticked.value.length)
-    return `${one ? "It goes" : "They go"} in your Library only. You can turn ${one ? "it" : "them"} on later.`;
+    return `${inLibrary}. You can turn ${them} on later.`;
+  // A folder that stays keeps its Skill out of that AI tool.
+  const without = new Map(
+    ticked.value.map((target) => [
+      target,
+      folders.relevant.value
+        .filter((folder) => folder.target.id === target.id)
+        .map(({ skillName }) => skillName),
+    ])
+  );
+  const on = ticked.value.filter(
+    (target) => without.get(target)!.length < picked.value.length
+  );
+  if (!on.length)
+    return `${inLibrary}, because ${namesOf(ticked.value)} ${ticked.value.length === 1 ? "keeps what it has" : "keep what they have"}.`;
+  const some = on.filter((target) => without.get(target)!.length);
+  const exceptions =
+    some.length > 2
+      ? ", except where an existing folder stays"
+      : some.length
+        ? `, except ${joinNames(some.map((target) => `${joinNames(without.get(target)!)} in ${target.name}`))}`
+        : "";
+  const others = enabledTargets.value.filter((target) => !on.includes(target));
   return (
-    `${one ? "It’ll" : "They’ll"} be on in ${namesOf(ticked.value)}.` +
-    (unticked.value.length
-      ? ` ${namesOf(unticked.value)} won’t get ${one ? "it" : "them"}.`
-      : "")
+    `${getting} be on in ${namesOf(on)}${exceptions}.` +
+    (others.length ? ` ${namesOf(others)} won’t get ${them}.` : "")
   );
 });
 const action = computed(() => {
@@ -450,7 +466,6 @@ async function add(event: MouseEvent) {
           chosen: Object.fromEntries(
             chosenSkills.map(({ name, source }) => [name, source.path])
           ),
-          ticks: Object.fromEntries(targets.map(({ id }) => [id, true])),
         },
       },
       review
@@ -531,7 +546,7 @@ async function add(event: MouseEvent) {
           </template>
           <template v-else>
             If it’s private,
-            <button type="button" class="link-button" @click="account.signIn">
+            <button type="button" class="link-button" @click="signIn">
               sign in to GitHub</button
             >. If not, check the spelling.
           </template>

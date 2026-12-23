@@ -6,8 +6,7 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import OutlineIcon from "../icons/OutlineIcon.vue";
-import KeepOrReplace from "../KeepOrReplace.vue";
-import type { FolderAnswer } from "./existing-folders";
+import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
 
 const { name, folders, picked, folder, conflicts, answerOf } = defineProps<{
   name: string;
@@ -16,12 +15,12 @@ const { name, folders, picked, folder, conflicts, answerOf } = defineProps<{
   picked: boolean;
   folder?: string;
   conflicts: PlacementConflict[];
-  answerOf: (conflict: PlacementConflict) => FolderAnswer | undefined;
+  answerOf: (conflict: PlacementConflict) => KeepOrReplaceAnswer | undefined;
 }>();
 const emit = defineEmits<{
   pick: [picked: boolean];
   useFolder: [path: string];
-  answer: [conflict: PlacementConflict, answer: FolderAnswer];
+  answer: [conflict: PlacementConflict, answer: KeepOrReplaceAnswer];
 }>();
 
 const id = useId();

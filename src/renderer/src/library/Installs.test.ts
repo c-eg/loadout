@@ -333,6 +333,7 @@ describe("when Skills can't be added", () => {
       await screen.findByRole("button", { name: "Try again: pdf-tools" })
     );
     expect(repositoryField()).toHaveValue("acme/skills");
+    expect(screen.getByRole("alert")).toHaveTextContent("Folder unavailable");
     expect(screen.getByRole("radio", { name: /^stable/ })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "slides" })).not.toBeChecked();
     const cursor = screen.getByRole("checkbox", { name: "Cursor" });

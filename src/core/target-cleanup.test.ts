@@ -387,7 +387,7 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
         disableTarget: true,
         expectedManagedSkillCount: 1,
       })
-    ).rejects.toThrow("Claude Code's Managed Skills changed");
+    ).rejects.toThrow("The Skills in Claude Code changed");
     expect(await findClaudeCode(engine)).toMatchObject({
       enabled: true,
       managedSkillCount: 2,

@@ -102,7 +102,7 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 3. Tick the Skills you want. Select the file count beside a Skill to see its files, and read any script warning. If several folders share a Skill's name, choose which one to use.
 4. Under **Turn on in**, tick the AI tools that should get copies. Some AI tools can also use another one's copy. For example, Cursor reads Skills added for OpenAI Codex. Loadout says so when it applies.
 5. If an AI tool already has its own Skill with that name, choose **Keep it** or **Replace it**. Replacing deletes everything in that folder for good. Loadout never replaces a folder that isn't a Skill. It explains why and skips that copy.
-6. Read the line beside the button, then select **Add**. It says where the Skills will be on, and how many folders will be deleted if you chose to replace any.
+6. Read the line beside the button, then select **Add**. It says where the Skills will be on, or which folders will be deleted for good if you chose to replace any.
 
 Select **Skip for now** to look around first. You can do the rest later from **Settings → AI tools** and **Add Skills**.
 

@@ -11,7 +11,7 @@ import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
-import KeepOrReplace from "../KeepOrReplace.vue";
+import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
 import { useLibrary } from "../library/library-store";
 import { namesOf, placesWith } from "../library/skill-places";
 import { hasAvailableUpdate } from "../library/skill-status";
@@ -20,8 +20,6 @@ import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { timeAgo } from "./time-ago";
 import { reserveMessage } from "./update-check-feedback";
-
-type EditAnswer = "keep" | "replace";
 
 const { visible } = defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
@@ -44,7 +42,7 @@ const newVersions = computed(() =>
   }))
 );
 // What to do with each edited copy when its Skill updates.
-const answers = ref<Record<string, EditAnswer | undefined>>({});
+const answers = ref<Record<string, KeepOrReplaceAnswer | undefined>>({});
 const answerKey = (skill: LibrarySkill, { id }: TargetReference) =>
   `${skill.name}/${id}`;
 // An answer lasts as long as its question.
@@ -107,7 +105,7 @@ function editNote(skill: LibrarySkill, edited: Target[]) {
         : "Choose what happens to them first."
   }`;
 }
-function afterAnswer(answer?: EditAnswer) {
+function afterAnswer(answer?: KeepOrReplaceAnswer) {
   if (answer === "keep") return "stays as it is";
   return answer === "replace" ? "loses its edits for good" : "has edits";
 }
@@ -185,6 +183,14 @@ const allClear = computed(
     !unavailable.value.length
 );
 
+const allClearTitle = computed(() => {
+  if (!skills.value.length) return "No Skills to check yet";
+  // Only a finished check can say there is nothing newer.
+  return lastCheckedAt.value === undefined
+    ? "Nothing needs a decision"
+    : "Everything is up to date";
+});
+
 const now = shallowRef(Date.now());
 const frequency = shallowRef<UpdateSettings["frequency"]>();
 watch(
@@ -201,14 +207,15 @@ watch(
   { immediate: true }
 );
 const schedule = computed(() => {
+  if (!frequency.value) return "";
   if (frequency.value === "manual") return "Loadout only checks when you ask.";
   return `Loadout checks ${frequency.value === "6h" ? "every 6 hours" : "every day"} and lists anything new here.`;
 });
 const checkLine = computed(() => {
   if (wait.value.kind === "waiting") return wait.value.announcement;
-  return lastCheckedAt.value
-    ? `Last checked ${timeAgo(lastCheckedAt.value, now.value)}`
-    : "Not checked yet";
+  return lastCheckedAt.value === undefined
+    ? "Not checked yet"
+    : `Last checked ${timeAgo(lastCheckedAt.value, now.value)}`;
 });
 const waitReason = computed(() => {
   const github = wait.value.kind === "waiting" ? wait.value.github : undefined;
@@ -268,13 +275,7 @@ watch([newVersions, changes], () => {
         <span class="all-clear-icon">
           <OutlineIcon :name="skills.length ? 'check' : 'library'" />
         </span>
-        <h2>
-          {{
-            skills.length
-              ? "Everything is up to date"
-              : "No Skills to check yet"
-          }}
-        </h2>
+        <h2>{{ allClearTitle }}</h2>
         <p class="muted">{{ schedule }}</p>
       </div>
 
@@ -446,12 +447,8 @@ watch([newVersions, changes], () => {
           </li>
         </ul>
       </section>
-      <p v-if="skills.length" class="small muted">
-        {{
-          allClear
-            ? ""
-            : `${countLabel(skills.length, "Skill")} in your Library. ${schedule}`
-        }}
+      <p v-if="!allClear" class="small muted">
+        {{ countLabel(skills.length, "Skill") }} in your Library. {{ schedule }}
       </p>
     </template>
   </div>

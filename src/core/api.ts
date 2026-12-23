@@ -301,7 +301,7 @@ export type SkillTargetChange =
 // Anything but "changed" left the files in the way alone. The user has to choose
 // what happens to them before the change can go ahead.
 export type SkillTargetOutcome =
-  | { kind: "changed"; skill: LibrarySkill; copyWasMissing: boolean }
+  | { kind: "changed"; skill: LibrarySkill }
   | { kind: "modified-copy" }
   | { kind: "unmanaged-skill" };
 

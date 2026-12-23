@@ -98,7 +98,7 @@ it("asks about a folder only once its Skill and AI tool are both ticked", async 
   await decide("beta", "cursor", "Keep it");
   expect(add).toBeEnabled();
   expect(add).toHaveAccessibleDescription(
-    "They’ll be on in Claude Code and Cursor."
+    "They’ll be on in Claude Code and Cursor, except beta in Cursor."
   );
   await user.click(add);
   await expectToast("Added 2 Skills to your Library.");
@@ -145,12 +145,30 @@ it("explains a folder it will skip and adds the Skill everywhere else", async ()
     )
   ).toBeVisible();
   expect(screen.queryByRole("radio")).toBeNull();
-  await user.click(await findAddButton("Add 1 Skill"));
+  const add = await findAddButton("Add 1 Skill");
+  expect(add).toHaveAccessibleDescription(
+    "It’ll be on in Claude Code. Cursor won’t get it."
+  );
+  await user.click(add);
   await expectToast("Added alpha to your Library.");
   expect(await filesOf("alpha", "claude-code")).toEqual(
     namedSkillFiles("alpha")
   );
   expect(await filesOf("alpha", "cursor")).toEqual(notes);
+});
+
+it("doesn't promise a Skill will be on where its folder is kept", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.seedTargetFolder("cursor", "alpha", own);
+  const { user, decide } = await chooseAll(["alpha"], ["cursor"]);
+  await decide("alpha", "cursor", "Keep it");
+  const add = await findAddButton("Add 1 Skill");
+  expect(add).toHaveAccessibleDescription(
+    "It goes in your Library only, because Cursor keeps what it has."
+  );
+  await user.click(add);
+  await expectToast("Added alpha to your Library.");
+  expect(await filesOf("alpha", "cursor")).toEqual(own);
 });
 
 it("answers for many folders at once, then replaces exactly those left chosen", async () => {

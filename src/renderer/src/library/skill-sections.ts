@@ -7,6 +7,11 @@ export function skillOf(row: Row) {
   return "job" in row ? row.skill : row;
 }
 
+// However it is spelled, it is one repository.
+export function repositoryKey(row: Row) {
+  return skillOf(row).source.repository.toLowerCase();
+}
+
 interface RepositorySection<Entry extends Row> {
   key: string;
   label: string;
@@ -22,7 +27,7 @@ export function repositorySections<Entry extends Row>(
     skillOf(a).name < skillOf(b).name ? -1 : 1
   )) {
     const label = skillOf(skill).source.repository;
-    const key = label.toLowerCase();
+    const key = repositoryKey(skill);
     const section = sections.get(key) ?? { key, label, skills: [] };
     section.skills.push(skill);
     sections.set(key, section);

@@ -329,6 +329,7 @@ export async function createLibraryUpdates(
           await allowance.checkSucceeded();
           lastCheck = {
             at,
+            finishedAt: at,
             outcome: "completed",
             cooldownUntil: at + checkCooldownMs,
           };
@@ -336,7 +337,11 @@ export async function createLibraryUpdates(
           // A manual failure leaves an existing schedule intact. Without a
           // previous check, start the normal interval instead of retrying on focus.
           const schedule = due
-            ? { at, outcome: "retry" as const }
+            ? {
+                at,
+                finishedAt: lastCheck?.finishedAt,
+                outcome: "retry" as const,
+              }
             : (lastCheck ?? { at, outcome: "completed" as const });
           lastCheck = {
             ...schedule,
@@ -413,10 +418,9 @@ export async function createLibraryUpdates(
         current.kind !== "waiting" && state.kind === "running"
           ? { kind: "running", interruption: current.interruption }
           : current;
-      // Only a check that finished sets a cooldown.
-      return lastCheck?.outcome === "completed" && lastCheck.cooldownUntil
-        ? { ...progress, lastCheckedAt: lastCheck.at }
-        : progress;
+      return lastCheck?.finishedAt === undefined
+        ? progress
+        : { ...progress, lastCheckedAt: lastCheck.finishedAt };
     },
     async check(
       trigger: CheckTrigger,

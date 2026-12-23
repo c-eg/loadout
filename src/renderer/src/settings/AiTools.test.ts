@@ -382,7 +382,7 @@ describe("stopping Loadout from managing an AI tool", () => {
       within(dialog).getByRole("button", { name: /^Delete it/ })
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Claude Code's Managed Skills changed while this dialog was open."
+      "The Skills in Claude Code changed while you were deciding."
     );
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()

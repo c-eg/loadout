@@ -16,6 +16,7 @@ async function listFolderEntryNames(folder: string): Promise<string[]> {
   }
 }
 
+// Follows a linked folder, as the AI tool does. Reading can't change it.
 async function readDescription(folder: string): Promise<string | undefined> {
   try {
     return findDescription(await readFile(join(folder, "SKILL.md"), "utf8"));

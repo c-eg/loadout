@@ -226,6 +226,42 @@ describe("restoring a Target copy from the Library", () => {
     ).toEqual(pdfToolsFiles);
   });
 
+  it("re-copies a Missing copy when the Skill is turned on, alone or with others", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    for (const target of ["claude-code", "cursor"] as const)
+      await sandbox.installAiTool(target);
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    const engine = sandbox.launchEngine();
+    await removePath(sandbox.skillsFolderOf("claude-code"));
+    await removePath(sandbox.skillsFolderOf("cursor"));
+
+    expect(
+      await engine.setSkillActiveInTarget({
+        skillName: "pdf-tools",
+        targetId: "claude-code",
+        active: true,
+      })
+    ).toMatchObject({
+      kind: "changed",
+      skill: {
+        activeTargets: [
+          { ...claudeCode, copy: "synced" },
+          { ...cursor, copy: "missing" },
+        ],
+      },
+    });
+    expect(
+      await engine.chooseTargetSkills("cursor", { kind: "every" })
+    ).toEqual({ turnedOn: ["pdf-tools"], leftAlone: [] });
+    for (const target of ["claude-code", "cursor"] as const)
+      expect(await filesIn(sandbox.skillFolderIn(target, "pdf-tools"))).toEqual(
+        pdfToolsFiles
+      );
+  });
+
   it("restores a Modified copy that no longer has a SKILL.md", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
@@ -336,7 +372,6 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
     expect(updated).toMatchObject({
       kind: "changed",
       skill: { activeTargets: [] },
-      copyWasMissing: false,
     });
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
   });
@@ -358,7 +393,6 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
     expect(updated).toMatchObject({
       kind: "changed",
       skill: { activeTargets: [{ ...claudeCode, copy: "synced" }] },
-      copyWasMissing: true,
     });
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(

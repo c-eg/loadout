@@ -491,6 +491,30 @@ describe("a copy deleted outside Loadout", () => {
     expect(await cursorFiles()).toEqual(pdfToolsFiles);
   });
 
+  it("puts every copy back when it is turned on everywhere", async () => {
+    await installInClaudeAndCursor();
+    for (const id of ["claude-code", "cursor"] as const)
+      await removePath(sandbox.skillFolderIn(id, "pdf-tools"));
+    const { user, within: page } = await openPdfTools();
+    await user.click(page.getByRole("button", { name: "All on" }));
+    await waitForSwitch("Claude Code", "on");
+    expect(page.getByRole("switch", { name: "Cursor" })).toBeChecked();
+    expect(await cursorFiles()).toEqual(pdfToolsFiles);
+  });
+
+  it("leaves it on if it turns out to have been edited", async () => {
+    await installInClaudeAndCursor();
+    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
+    const { user, within: page } = await openPdfTools();
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", ownFiles);
+    await user.click(page.getByRole("button", { name: "Leave it off" }));
+    await expectToast(
+      "pdf-tools is still on in Cursor because it was edited there."
+    );
+    await waitForSwitch("Cursor", "on");
+    expect(await cursorFiles()).toEqual(ownFiles);
+  });
+
   it("leaves it off when the user meant it", async () => {
     await installInClaudeAndCursor();
     await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));

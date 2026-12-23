@@ -4,9 +4,9 @@ import type {
   PlacementConflict,
   TargetReference,
 } from "../../../shared/loadout-bridge";
+import type { KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 
-export type FolderAnswer = "keep" | "replace";
 type Look =
   { kind: "looking" } | { kind: "failed"; message: string } | { kind: "ready" };
 
@@ -25,7 +25,7 @@ export function useExistingFolders(
   const bridge = useLoadoutBridge();
   const look = shallowRef<Look>({ kind: "looking" });
   const conflicts = shallowRef<PlacementConflict[]>([]);
-  const answers = ref<Record<string, FolderAnswer>>({});
+  const answers = ref<Record<string, KeepOrReplaceAnswer>>({});
   const relevant = computed(() => conflicts.value.filter(isRelevant));
   const replaceable = computed(() =>
     relevant.value.filter(({ kind }) => kind === "unmanaged-skill")
@@ -75,10 +75,10 @@ export function useExistingFolders(
   function answerOf(conflict: PlacementConflict) {
     return answers.value[folderKey(conflict)];
   }
-  function answer(conflict: PlacementConflict, value: FolderAnswer) {
+  function answer(conflict: PlacementConflict, value: KeepOrReplaceAnswer) {
     answers.value = { ...answers.value, [folderKey(conflict)]: value };
   }
-  function answerAll(value: FolderAnswer) {
+  function answerAll(value: KeepOrReplaceAnswer) {
     answers.value = Object.fromEntries(
       replaceable.value.map((conflict) => [folderKey(conflict), value])
     );

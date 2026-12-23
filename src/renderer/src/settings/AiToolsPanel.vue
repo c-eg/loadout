@@ -7,6 +7,9 @@ import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "../library/library-store";
 import { countOn, namesOf } from "../library/skill-places";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
+import { requestedState } from "../requested-state";
+import PausedTag from "./PausedTag.vue";
+import PauseNote from "./PauseNote.vue";
 
 const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ chooseSkills: [target: Target] }>();
@@ -29,9 +32,7 @@ function about(target: Target) {
 }
 
 function toggle(target: Target, event: Event) {
-  const control = event.target as HTMLInputElement;
-  const enabled = control.checked;
-  control.checked = target.enabled;
+  const enabled = requestedState(event, target.enabled);
   if (!busy.value) library.setTargetEnabled(target, enabled);
 }
 </script>
@@ -79,10 +80,7 @@ function toggle(target: Target, event: Event) {
           <OutlineIcon name="folder" />
           Open folder
         </button>
-        <span v-if="target.pause" class="paused-tag">
-          <OutlineIcon name="paused" />
-          Paused
-        </span>
+        <PausedTag v-if="target.pause" />
         <input
           v-else
           type="checkbox"
@@ -93,15 +91,7 @@ function toggle(target: Target, event: Event) {
           :aria-disabled="busy || undefined"
           @change="toggle(target, $event)"
         />
-        <p v-if="target.pause" class="notice compact pause-note">
-          <template
-            v-for="(part, index) in target.pause.explanationParts"
-            :key="index"
-          >
-            <template v-if="typeof part === 'string'">{{ part }}</template>
-            <code v-else>{{ part.path }}</code>
-          </template>
-        </p>
+        <PauseNote v-if="target.pause" :pause="target.pause" />
       </li>
     </ul>
     <details v-if="others.length" class="card-more small muted">

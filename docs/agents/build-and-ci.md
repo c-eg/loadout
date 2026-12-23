@@ -133,15 +133,15 @@ For unattended operation use `/S` on setup or the registered uninstaller. Wait f
 
 Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The version comes from `package.json`. Neither command publishes anything. The test uses the same application output to build a local 0.0.0 installer under `dist/baseline`. It silently installs that version in a custom folder with spaces, upgrades without specifying a path and verifies that Loadout stayed in the chosen folder. It opens the Start shortcut, runs the shared packaged smoke, uninstalls, reinstalls in the default folder and uninstalls again. It checks for a single per-user Settings entry, the shortcut target, desktop and startup entries, and removal of the install directory.
 
-The test redirects the home and profile root. A Modified copy from the earlier source-run Library should appear as an Unmanaged Skill on first launch. With Loadout closed, the Core Engine installs another Skill from a local GitHub fixture into the packaged profile. The test edits that copy and checks the installed app's Source metadata, Appearance, Target and Modified and Unmanaged states, plus the files on disk. No live account is needed.
+The test redirects the home and profile root. A Modified copy from the earlier source-run Library should appear under **Added outside Loadout** on first launch. With Loadout closed, the Core Engine installs another Skill from a local GitHub fixture into the packaged profile. The test edits that copy and checks the installed app's Source metadata, Appearance, Target and Modified and Unmanaged states, plus the files on disk. No live account is needed.
 
 #### Windows tray and sign-in checks
 
 Use the installed app on a disposable standard-user desktop with a temporary Library. The installer test checks the login command, including the custom profile, preserves a Task Manager disablement across an upgrade and folder move, and verifies uninstall removes the entry. Reinstall leaves startup off until the user opts in again. Exit Loadout from the tray before upgrading or removing it. These steps cover Windows sign-in, Explorer and notification delivery.
 
-1. After a fresh install, confirm Loadout is absent from Startup apps and all three General switches are off. Enable only **Start Loadout with Windows**. Sign out and back in. Expect one tray icon and no window or taskbar button.
+1. After a fresh install, confirm Loadout is absent from Startup apps and all three switches under **Settings → Windows** are off. Enable only **Start Loadout with Windows**. Sign out and back in. Expect one tray icon and no window or taskbar button.
 2. Double-click the icon. Minimise to the taskbar, then close and confirm the icon disappears. Open Loadout from Start. Enable both tray actions and check that minimise and close each remove the taskbar button. Restore the same screen by launching from Start and by double-clicking the icon.
-3. With a pending Skill revision and Auto-apply updates off, hide Loadout. Select **Check for Skill Updates** from the tray. Expect one Windows notification without a window opening. Click it and verify the Library shows **Updates available**.
+3. With a pending Skill revision and **Let me choose** selected for new versions, hide Loadout. Select **Check for Skill Updates** from the tray. Expect one Windows notification without a window opening. Click it and verify **Updates** opens and lists the new version.
 4. Select **Exit Loadout**. Verify that the process exits and the next sign-in still starts silently. Disable startup, exit and sign in again. Expect no Loadout process. Disable both remaining switches before continuing installer checks.
 
 #### Manual checks for the installation guide

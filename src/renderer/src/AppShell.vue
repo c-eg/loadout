@@ -212,6 +212,8 @@ async function show(id: ScreenId) {
 function chooseTab(id: ScreenId) {
   if (id === "library" && id === currentScreen.value)
     void views.library.value?.leavePage();
+  // Setup has no tabs to leave focus on.
+  else if (id === "library" && settingUp.value) void showAndFocus(id);
   else void show(id);
 }
 
@@ -347,7 +349,16 @@ watch(
                 :name="screen.id === 'updates' ? 'update' : screen.id"
               />
               <span class="app-menu-label">{{ screen.label }}</span>
-              <span v-if="attention[screen.id]" class="nav-attention-dot" />
+              <span
+                v-if="screen.id === 'updates' && library.decisionCount.value"
+                class="nav-count"
+                aria-hidden="true"
+                >{{ library.decisionCount.value }}</span
+              >
+              <span
+                v-else-if="attention[screen.id]"
+                class="nav-attention-dot"
+              />
             </button>
           </li>
         </ul>
