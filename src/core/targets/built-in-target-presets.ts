@@ -23,7 +23,7 @@ export interface ResolvedTargetPaths {
 export interface BuiltInTargetPreset {
   id: BuiltInTargetId;
   name: string;
-  sharedSkillsNote?: string;
+  alsoReadBy?: readonly BuiltInTargetId[];
   toolOwnedFolders?: readonly string[];
   resolvePaths(host: HostEnvironment): ResolvedTargetPaths;
 }
@@ -124,8 +124,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
   {
     id: "codex",
     name: "OpenAI Codex",
-    sharedSkillsNote:
-      "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even without separate copies.",
+    alsoReadBy: ["cursor", "github-copilot", "gemini-cli", "devin", "opencode"],
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
       return buildTargetPaths(home(".agents", "skills"), [

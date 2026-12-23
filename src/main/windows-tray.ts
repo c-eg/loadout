@@ -1,11 +1,7 @@
 import { join } from "node:path";
 import { app, Menu, Tray, type BrowserWindow } from "electron";
 import type { CoreEngine, WindowSettings } from "../core";
-import {
-  navigate,
-  screens,
-  type NavigationDestination,
-} from "../shared/loadout-bridge";
+import { navigate, screens, type ScreenId } from "../shared/loadout-bridge";
 
 export const signInSwitch = "loadout-sign-in";
 
@@ -50,22 +46,21 @@ export function registerWindowsTray(
   }
 
   // The tray can be used at sign-in before the renderer is listening.
-  let pendingDestination: NavigationDestination | undefined;
-  function openDestination(destination: NavigationDestination) {
+  let pendingScreen: ScreenId | undefined;
+  function openScreen(screen: ScreenId) {
     if (phase !== "running" || contents.isDestroyed()) return;
     contents.off("did-finish-load", openPending);
-    pendingDestination = destination;
+    pendingScreen = screen;
     if (contents.isLoadingMainFrame())
       contents.once("did-finish-load", openPending);
     else openPending();
   }
 
   function openPending() {
-    if (phase !== "running" || !pendingDestination || contents.isDestroyed())
-      return;
+    if (phase !== "running" || !pendingScreen || contents.isDestroyed()) return;
     restore();
-    contents.send(navigate, pendingDestination);
-    pendingDestination = undefined;
+    contents.send(navigate, pendingScreen);
+    pendingScreen = undefined;
   }
 
   let unavailable = false;
@@ -89,7 +84,7 @@ export function registerWindowsTray(
         Menu.buildFromTemplate([
           ...screens.map(({ id, label }) => ({
             label,
-            click: () => openDestination(id),
+            click: () => openScreen(id),
           })),
           { type: "separator" },
           { label: "Check for Skill Updates", click: check },
@@ -128,7 +123,7 @@ export function registerWindowsTray(
 
   return {
     restore,
-    openDestination,
+    openScreen,
     get exiting() {
       return phase !== "running";
     },

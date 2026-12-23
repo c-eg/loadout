@@ -5,14 +5,13 @@ import {
   checkFinished,
   type CheckEvent,
   type CheckOutcome,
-  type LibraryDestination,
   type LoadoutOperations,
 } from "../shared/loadout-bridge";
 import { coverage, outcomeMessages } from "../shared/update-messages";
 
 interface WindowsFeedback {
   background(): boolean;
-  notify(body: string, destination: LibraryDestination): void;
+  notify(body: string): void;
 }
 
 async function outcome(
@@ -82,15 +81,7 @@ export function registerWindowUpdateChecks(
       await engine.recordCheckAlerts("manual", progress.skills);
       if (finished()) return;
     }
-    const failed = progress?.skills.filter((skill) => skill.unavailableReason);
-    windows.notify(
-      messages.join(" "),
-      progress?.available
-        ? { kind: "updates" }
-        : failed?.length
-          ? { kind: "affected", skills: failed }
-          : { kind: "all" }
-    );
+    windows.notify(messages.join(" "));
   }
 
   // A Library request owns the IPC reply. Otherwise the tray publishes the
@@ -133,23 +124,17 @@ export function registerWindowUpdateChecks(
     if (finished()) return;
     if (!background) return send(result);
 
-    if (thirdFailure) {
-      const failed = progress?.skills.filter(
-        (skill) => skill.unavailableReason
-      );
+    if (thirdFailure)
       windows.notify(
-        "Three scheduled Skill Update Checks failed. Open Loadout to check again.",
-        failed?.length ? { kind: "affected", skills: failed } : { kind: "all" }
+        "Three scheduled Skill Update Checks failed. Open Loadout to check again."
       );
-    }
     if (newlyAvailable)
       windows.notify(
         outcomeMessages({
           available: newlyAvailable,
           applied: 0,
           unavailable: 0,
-        }).join(" "),
-        { kind: "updates" }
+        }).join(" ")
       );
     send({ kind: "background" });
   }

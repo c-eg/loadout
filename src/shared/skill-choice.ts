@@ -11,11 +11,3 @@ export function choiceCovers(
     isSameRepository(chosen, repository)
   );
 }
-
-// Until the user makes a choice, no repository is left out.
-export function choiceAllows(
-  choice: SkillChoice | undefined,
-  repository: string
-): boolean {
-  return !choice || choiceCovers(choice, repository);
-}

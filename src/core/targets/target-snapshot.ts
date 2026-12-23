@@ -1,6 +1,10 @@
 import { stat } from "node:fs/promises";
-import { choiceAllows } from "../../shared/skill-choice";
-import type { BuiltInTargetId, Target, TargetPause } from "../api";
+import type {
+  BuiltInTargetId,
+  Target,
+  TargetPause,
+  TargetReference,
+} from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 import {
   isPlacedIn,
@@ -83,16 +87,22 @@ export function findDataFolderClash({
   );
 }
 
+function referTo(targetId: BuiltInTargetId): TargetReference {
+  const { id, name } = builtInTargetPresets.find(
+    (preset) => preset.id === targetId
+  )!;
+  return { id, name };
+}
+
 export async function describeTarget(
   entry: ResolvedBuiltInTarget,
   { settings, manifest, clashes }: TargetSnapshot
 ): Promise<Target> {
   const { preset, paths } = entry;
   const detected = await isDetected(entry);
-  const skills = manifest.listSkills();
-  const managedSkillCount = skills.filter((skill) =>
-    isPlacedIn(skill, preset.id)
-  ).length;
+  const managedSkillCount = manifest
+    .listSkills()
+    .filter((skill) => isPlacedIn(skill, preset.id)).length;
   const skillChoice = settings.skillChoiceFor(preset.id);
   const base = {
     id: preset.id,
@@ -100,14 +110,9 @@ export async function describeTarget(
     skillsFolder: paths.skillsFolder,
     detected,
     managedSkillCount,
-    outstandingSkillCount: skills.filter(
-      (skill) =>
-        !isPlacedIn(skill, preset.id) &&
-        choiceAllows(skillChoice, skill.source.repository)
-    ).length,
     ...(skillChoice && { skillChoice }),
-    ...(preset.sharedSkillsNote && !paths.realSkillsFolder
-      ? { sharedSkillsNote: preset.sharedSkillsNote }
+    ...(preset.alsoReadBy && !paths.realSkillsFolder
+      ? { alsoReadBy: preset.alsoReadBy.map(referTo) }
       : {}),
   };
   const pause = clashes.get(preset.id);

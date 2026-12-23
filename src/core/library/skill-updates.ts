@@ -3,6 +3,7 @@ import type {
   LibrarySkill,
   SkillUpdateRequest,
   UpdateCheckResult,
+  UpdateCheckProgress,
   UpdateCheckState,
   UpdateSettings,
 } from "../api";
@@ -408,10 +409,14 @@ export async function createLibraryUpdates(
   return {
     async getCheckState(): Promise<UpdateCheckState> {
       const current = await eligibility();
-      if (current.kind === "waiting") return current;
-      if (state.kind === "running")
-        return { kind: "running", interruption: current.interruption };
-      return current;
+      const progress: UpdateCheckProgress =
+        current.kind !== "waiting" && state.kind === "running"
+          ? { kind: "running", interruption: current.interruption }
+          : current;
+      // Only a check that finished sets a cooldown.
+      return lastCheck?.outcome === "completed" && lastCheck.cooldownUntil
+        ? { ...progress, lastCheckedAt: lastCheck.at }
+        : progress;
     },
     async check(
       trigger: CheckTrigger,

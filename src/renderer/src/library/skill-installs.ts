@@ -6,21 +6,27 @@ import type {
   LibrarySkill,
   SkillPreview,
   SourcePreview,
-  Target,
+  TargetReference,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useAnnouncement } from "../announcements";
 import { useToasts } from "../toasts";
 import { useLoadoutBridge } from "../loadout-bridge";
 
+// Everything Add Skills needs to pick up where the user left off.
+export interface AddDraft {
+  repository: string;
+  preview: SourcePreview;
+  // The chosen Skills, each with the folder to take it from.
+  chosen: Record<string, string>;
+  ticks: Partial<Record<BuiltInTargetId, boolean>>;
+}
+
 export interface InstallBatch {
   skills: SkillPreview[];
   requests: InstallSkillRequest[];
-  preview: SourcePreview;
-  enabledTargets: Target[];
-  sourceInput: string;
-  folderChoices: Map<string, string | null>;
-  targetIds: BuiltInTargetId[];
+  targets: TargetReference[];
+  draft: AddDraft;
 }
 type Stage =
   | { kind: "refreshing" }
@@ -44,13 +50,13 @@ export function installFailure(skills: SkillPreview[], error: unknown) {
   const names = conjunction.format(skills.map((skill) => skill.name));
   return "Loadout couldn't install " + names + ": " + messageOf(error);
 }
-export function savingLabel({ enabledTargets, requests }: InstallBatch) {
-  const targets = enabledTargets.filter((t) =>
-    requests.some((r) => r.targetIds.includes(t.id))
+export function savingLabel({ targets, requests }: InstallBatch) {
+  const saving = targets.filter((target) =>
+    requests.some((request) => request.targetIds.includes(target.id))
   );
   return (
     "Saving to " +
-    conjunction.format(["Library", ...targets.map((t) => t.name)]) +
+    conjunction.format(["Library", ...saving.map(({ name }) => name)]) +
     "…"
   );
 }

@@ -29,7 +29,6 @@ describe("choosing which Skills a Target gets", () => {
     await sandbox.github.close();
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 0,
-      outstandingSkillCount: 3,
     });
     expect(await cursorTarget()).not.toHaveProperty("skillChoice");
 
@@ -51,7 +50,6 @@ describe("choosing which Skills a Target gets", () => {
     ]);
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 3,
-      outstandingSkillCount: 0,
       skillChoice: { kind: "every" },
     });
   });
@@ -81,7 +79,6 @@ describe("choosing which Skills a Target gets", () => {
     ]);
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 2,
-      outstandingSkillCount: 0,
       skillChoice: choice,
     });
   });
@@ -130,7 +127,6 @@ describe("choosing which Skills a Target gets", () => {
     );
     expect(await cursorTarget()).toMatchObject({
       managedSkillCount: 1,
-      outstandingSkillCount: 2,
       skillChoice: { kind: "every" },
     });
   });
@@ -194,6 +190,62 @@ describe("choosing which Skills a Target gets", () => {
 
     expect(target).toMatchObject({ enabled: true });
     expect(target).not.toHaveProperty("skillChoice");
+  });
+});
+
+describe("undoing several Skills turned on together", () => {
+  it("turns off exactly those Skills and puts the earlier choice back", async () => {
+    await installThreeSkills();
+    const engine = sandbox.launchEngine();
+    await engine.chooseTargetSkills("cursor", {
+      kind: "repositories",
+      repositories: ["studio/charts"],
+    });
+    const { turnedOn } = await engine.chooseTargetSkills("cursor", {
+      kind: "every",
+    });
+
+    expect(
+      await engine.turnOffSkills({
+        targetId: "cursor",
+        skillNames: turnedOn,
+        previousChoice: {
+          kind: "repositories",
+          repositories: ["studio/charts"],
+        },
+      })
+    ).toEqual({ keptModifiedCopies: [] });
+
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["charts"]);
+    expect(await cursorTarget()).toMatchObject({
+      managedSkillCount: 1,
+      skillChoice: { kind: "repositories" },
+    });
+    await engine.turnOffSkills({
+      targetId: "cursor",
+      skillNames: ["charts"],
+      previousChoice: null,
+    });
+    expect(await cursorTarget()).not.toHaveProperty("skillChoice");
+  });
+
+  it("keeps a copy edited since and leaves the choice alone unless asked", async () => {
+    await installThreeSkills();
+    const engine = sandbox.launchEngine();
+    const { turnedOn } = await engine.chooseTargetSkills("cursor", {
+      kind: "every",
+    });
+    await sandbox.seedTargetFolder("cursor", "slides", { "notes.md": "mine" });
+
+    expect(
+      await engine.turnOffSkills({ targetId: "cursor", skillNames: turnedOn })
+    ).toEqual({ keptModifiedCopies: ["slides"] });
+
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["slides"]);
+    expect(await cursorTarget()).toMatchObject({
+      managedSkillCount: 1,
+      skillChoice: { kind: "every" },
+    });
   });
 });
 

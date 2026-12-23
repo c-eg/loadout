@@ -46,7 +46,7 @@ it("shows a returning Target's new placements alongside Modified, Missing and Un
   await cursor.restore();
 
   const overview = await engine.getLibraryOverview();
-  expect(overview.enabledTargets).toMatchObject([
+  expect(overview.targets.filter(({ enabled }) => enabled)).toMatchObject([
     { id: "cursor", enabled: true, managedSkillCount: 3 },
   ]);
   expect(overview.skills).toMatchObject([
@@ -55,7 +55,12 @@ it("shows a returning Target's new placements alongside Modified, Missing and Un
     { name: "slides", activeTargets: [{ id: "cursor", copy: "missing" }] },
   ]);
   expect(overview.unmanagedSkills).toEqual([
-    { name: "local", folder: local, target: { id: "cursor", name: "Cursor" } },
+    {
+      name: "local",
+      description: "Test Skill.",
+      folder: local,
+      target: { id: "cursor", name: "Cursor" },
+    },
   ]);
   for (const name of names) {
     expect(await filesIn(join(sandbox.dataDir, "library", name))).toEqual(
@@ -85,8 +90,12 @@ it("skips Paused Targets and defers catch-up during a data folder clash", async 
   await paused.checkForUpdates();
   await paused.updateSkills([{ skillName: "pdf-tools", commitSha }]);
   const copy = sandbox.skillFolderIn("cursor", "pdf-tools");
-  expect(await paused.getLibraryOverview()).toMatchObject({
-    enabledTargets: [],
+  const whilePaused = await paused.getLibraryOverview();
+  expect(whilePaused.targets.find(({ id }) => id === "cursor")).toMatchObject({
+    enabled: false,
+    pause: { kind: "skills-folder-clash" },
+  });
+  expect(whilePaused).toMatchObject({
     skills: [{ activeTargets: [{ id: "cursor", copy: "not-checked" }] }],
     unmanagedSkills: [],
   });
@@ -96,7 +105,6 @@ it("skips Paused Targets and defers catch-up during a data folder clash", async 
     CLAUDE_CONFIG_DIR: sandbox.dataDir,
   });
   expect(await clash.getLibraryOverview()).toMatchObject({
-    enabledTargets: [{ id: "cursor" }],
     skills: [{ activeTargets: [{ id: "cursor", copy: "synced" }] }],
     unmanagedSkills: [{ name: "local" }],
   });

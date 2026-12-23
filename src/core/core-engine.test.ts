@@ -137,7 +137,6 @@ describe("built-in Target auto-detection", () => {
       skillsFolder: join(sandbox.homeDir, ".claude", "skills"),
       detected: true,
       managedSkillCount: 0,
-      outstandingSkillCount: 0,
       enabled: false,
     });
   });
@@ -151,12 +150,17 @@ describe("built-in Target auto-detection", () => {
     });
   });
 
-  it("includes a shared-folder note on OpenAI Codex explaining that other AI tools also read ~/.agents/skills", async () => {
+  it("names the other AI tools that also read OpenAI Codex's ~/.agents/skills", async () => {
     const engine = sandbox.launchEngine();
 
     expect(findTarget(await engine.listTargets(), "codex")).toMatchObject({
-      sharedSkillsNote:
-        "Skills installed for OpenAI Codex are also visible to Cursor, GitHub Copilot, Gemini CLI, Devin / Windsurf, and OpenCode, even without separate copies.",
+      alsoReadBy: [
+        { id: "cursor", name: "Cursor" },
+        { id: "github-copilot", name: "GitHub Copilot" },
+        { id: "gemini-cli", name: "Gemini CLI" },
+        { id: "devin", name: "Devin / Windsurf" },
+        { id: "opencode", name: "OpenCode" },
+      ],
     });
   });
 

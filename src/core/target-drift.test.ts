@@ -287,7 +287,12 @@ describe("keeping a local copy", () => {
       "reference/forms.md": "# My own form notes",
     });
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
-      { name: "pdf-tools", folder: edited, target: cursor },
+      {
+        name: "pdf-tools",
+        description: "Fill in and merge PDF forms.",
+        folder: edited,
+        target: cursor,
+      },
     ]);
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       { name: "pdf-tools", activeTargets: [{ ...claudeCode, copy: "synced" }] },
@@ -384,7 +389,12 @@ describe("removing a Skill whose copies drifted from the Library", () => {
       "reference/forms.md": "# My own form notes",
     });
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
-      { name: "pdf-tools", folder: edited, target: cursor },
+      {
+        name: "pdf-tools",
+        description: "Fill in and merge PDF forms.",
+        folder: edited,
+        target: cursor,
+      },
     ]);
   });
 });

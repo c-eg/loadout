@@ -219,7 +219,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
     windows
       ? {
           background: () => !window.isVisible() || window.isMinimized(),
-          notify(body, destination) {
+          notify(body) {
             if (contents.isDestroyed() || !Notification.isSupported()) return;
             const notification = new Notification({
               title: "Loadout Skill updates",
@@ -234,7 +234,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
             );
             notification.once("click", () => {
               notifications.delete(notification);
-              tray?.openDestination(destination);
+              tray?.openScreen("updates");
             });
             notification.show();
           },

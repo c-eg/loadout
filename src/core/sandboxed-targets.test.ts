@@ -75,7 +75,7 @@ it("does not advertise a private sandbox folder as shared and pauses it if a rea
   });
   const target = (await engine.listTargets()).find(({ id }) => id === "codex");
   expect(target?.pause?.kind).toBe("sandbox-folder-clash");
-  expect(target?.sharedSkillsNote).toBeUndefined();
+  expect(target?.alsoReadBy).toBeUndefined();
 });
 
 it("pauses sandbox writes when a real Skills Folder links in, then catches up after restart", async () => {

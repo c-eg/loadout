@@ -1,10 +1,11 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Target, UnmanagedSkill } from "../api";
 import {
   isPlacedIn,
   type LibraryManifest,
 } from "../library/library-manifest-file";
+import { findDescription } from "../skills/skill-inspector";
 import { findEntry, findObstacle } from "./placement-check";
 
 async function listFolderEntryNames(folder: string): Promise<string[]> {
@@ -12,6 +13,14 @@ async function listFolderEntryNames(folder: string): Promise<string[]> {
     return await readdir(folder);
   } catch {
     return [];
+  }
+}
+
+async function readDescription(folder: string): Promise<string | undefined> {
+  try {
+    return findDescription(await readFile(join(folder, "SKILL.md"), "utf8"));
+  } catch {
+    return undefined;
   }
 }
 
@@ -59,7 +68,15 @@ export async function findUnmanagedSkills(
       const obstacle = await findObstacle(target, placementName);
       if (obstacle?.kind !== "unmanaged-skill") return [];
       const folder = join(target.skillsFolder, name);
-      return [{ name, folder, target: { id: target.id, name: target.name } }];
+      const description = await readDescription(folder);
+      return [
+        {
+          name,
+          ...(description && { description }),
+          folder,
+          target: { id: target.id, name: target.name },
+        },
+      ];
     })
   );
   return found.flat();

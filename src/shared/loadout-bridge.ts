@@ -13,7 +13,7 @@ export type ZoomAction = "in" | "out" | "reset";
 
 export const screens = [
   { id: "library", label: "Library" },
-  { id: "targets", label: "AI Tools" },
+  { id: "updates", label: "Updates" },
   { id: "settings", label: "Settings" },
 ] as const;
 export type ScreenId = (typeof screens)[number]["id"];
@@ -32,10 +32,6 @@ export type CheckEvent =
   | ScheduledCheckResult
   | BackgroundCheck
   | { kind: "manual"; result: CheckOutcome };
-export type LibraryDestination =
-  | { kind: "all" | "updates" }
-  | { kind: "affected"; skills: CompletedUpdateCheck["skills"] };
-export type NavigationDestination = ScreenId | LibraryDestination;
 
 export interface MissingPublicRepository {
   kind: "missing-public-repository";
@@ -82,9 +78,7 @@ export interface LoadoutOperations extends Omit<
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
   getZoomFactor(): number;
-  onNavigate(
-    listener: (destination: NavigationDestination) => void
-  ): () => void;
+  onNavigate(listener: (screen: ScreenId) => void): () => void;
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
 }
 
@@ -105,6 +99,7 @@ export const loadoutBridgeChannels = {
   removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",
   chooseTargetSkills: "loadout:choose-target-skills",
   turnOnSkills: "loadout:turn-on-skills",
+  turnOffSkills: "loadout:turn-off-skills",
   previewSource: "loadout:preview-source",
   installSkills: "loadout:install-skills",
   getAppearance: "loadout:get-appearance",

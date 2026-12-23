@@ -104,6 +104,7 @@ describe("finding Unmanaged Skills", () => {
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
       {
         name: "pdf-tools",
+        description: "Fill in and merge PDF forms.",
         folder: join(sandbox.skillsFolderOf("cursor"), "pdf-tools"),
         target: cursor,
       },

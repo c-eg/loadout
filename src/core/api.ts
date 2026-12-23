@@ -33,12 +33,10 @@ interface TargetDetails extends TargetReference {
   // Managed Skills Loadout records as placed in this Target, whatever their
   // copies look like now.
   managedSkillCount: number;
-  // Managed Skills that aren't placed here although the Skill Choice covers
-  // them. Until there is a choice, every other Managed Skill in the Library.
-  outstandingSkillCount: number;
   // Absent until the user makes one.
   skillChoice?: SkillChoice;
-  sharedSkillsNote?: string;
+  // Other AI tools that read this Skills Folder as well as their own.
+  alsoReadBy?: TargetReference[];
 }
 
 export type Target =
@@ -148,7 +146,12 @@ export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
   manual: boolean;
 }
 
-export type UpdateCheckState =
+export type UpdateCheckState = {
+  // When a check last covered the whole Library.
+  lastCheckedAt?: number;
+} & UpdateCheckProgress;
+
+export type UpdateCheckProgress =
   | { kind: "idle" | "running"; interruption?: UpdateCheckInterruption }
   | {
       kind: "waiting";
@@ -246,6 +249,13 @@ export interface TurnOnSkillsRequest {
   overwriteUnmanagedSkills?: boolean;
 }
 
+export interface TurnOffSkillsRequest {
+  targetId: BuiltInTargetId;
+  skillNames: string[];
+  // Also puts an earlier Skill Choice back. Null means there was none.
+  previousChoice?: SkillChoice | null;
+}
+
 // The user decides about any Skill whose folder is already taken in the Target.
 // The rest are turned on together or not at all.
 export interface TurnedOnSkills {
@@ -255,13 +265,15 @@ export interface TurnedOnSkills {
 
 export interface UnmanagedSkill {
   name: string;
+  // Absent when its SKILL.md doesn't say.
+  description?: string;
   folder: string;
   target: TargetReference;
 }
 
 export interface LibraryOverview {
   skills: LibrarySkill[];
-  enabledTargets: Target[];
+  targets: Target[];
   unmanagedSkills: UnmanagedSkill[];
 }
 
@@ -333,6 +345,9 @@ export interface CoreEngine extends GitHubAccount {
     choice: SkillChoice
   ): Promise<TurnedOnSkills>;
   turnOnSkills(request: TurnOnSkillsRequest): Promise<TurnedOnSkills>;
+  turnOffSkills(
+    request: TurnOffSkillsRequest
+  ): Promise<Pick<TargetCleanup, "keptModifiedCopies">>;
   previewSource(sourceInput: string): Promise<SourcePreview>;
   installSkills(
     requests: InstallSkillRequest[],

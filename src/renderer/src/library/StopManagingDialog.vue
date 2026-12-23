@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import { useId, useTemplateRef } from "vue";
+import type { Target } from "../../../shared/loadout-bridge";
+import { countLabel } from "../count-label";
+import { useModalDialog, wrapTab } from "../dialogs/modal-state";
+
+const { target } = defineProps<{ target: Target }>();
+const emit = defineEmits<{ leave: []; remove: []; cancel: [] }>();
+
+const titleId = useId();
+const helpId = useId();
+const dialog = useTemplateRef<HTMLDialogElement>("dialog");
+useModalDialog(dialog);
+const them = target.managedSkillCount === 1 ? "it" : "them";
+</script>
+
+<template>
+  <dialog
+    ref="dialog"
+    class="dialog"
+    role="alertdialog"
+    aria-modal="true"
+    :aria-labelledby="titleId"
+    :aria-describedby="helpId"
+    @cancel.prevent="emit('cancel')"
+    @keydown.tab="wrapTab"
+  >
+    <h2 :id="titleId" class="dialog-title">Stop managing {{ target.name }}?</h2>
+    <p :id="helpId">
+      Loadout put {{ countLabel(target.managedSkillCount, "Skill") }} in
+      {{ target.name }}. What should happen to {{ them }}?
+    </p>
+    <button type="button" class="big-choice" @click="emit('leave')">
+      <b>Leave {{ them }} in {{ target.name }}</b>
+      <span class="small muted">
+        {{ target.managedSkillCount === 1 ? "It keeps" : "They keep" }} working,
+        but Loadout won’t update {{ them }}.
+      </span>
+    </button>
+    <button
+      type="button"
+      class="big-choice destructive"
+      @click="emit('remove')"
+    >
+      <b>Delete {{ them }} from {{ target.name }}</b>
+      <span class="small muted">
+        Edited copies stay, and so does everything in your Library.
+      </span>
+    </button>
+    <div class="dialog-actions">
+      <button
+        type="button"
+        class="secondary-button"
+        autofocus
+        @click="emit('cancel')"
+      >
+        Cancel
+      </button>
+    </div>
+  </dialog>
+</template>

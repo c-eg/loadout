@@ -1,0 +1,135 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import type { LibrarySkill, ScreenId } from "../../../shared/loadout-bridge";
+import { countLabel } from "../count-label";
+import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
+import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
+import { useLibrary } from "./library-store";
+import { namesOf } from "./skill-places";
+import StopManagingDialog from "./StopManagingDialog.vue";
+
+const { screen, focusFallback } = defineProps<{
+  screen: ScreenId;
+  focusFallback: () => void;
+}>();
+
+const library = useLibrary();
+useDialogFocusRestoration(library.phase, () => focusFallback());
+const choice = computed(() => library.choiceOn(screen));
+
+function explainRemoval(skill: LibrarySkill) {
+  const withCopy = (copy: "synced" | "modified" | "not-checked") =>
+    skill.activeTargets.filter((target) => target.copy === copy);
+  const removed = withCopy("synced");
+  const edited = withCopy("modified");
+  const unchecked = withCopy("not-checked");
+  const sentences = [
+    removed.length
+      ? `Loadout also deletes its ${removed.length === 1 ? "copy" : "copies"} in ${namesOf(removed)}.`
+      : "No AI tool is using a copy Loadout would delete.",
+  ];
+  if (edited.length)
+    sentences.push(
+      `The edited ${edited.length === 1 ? "copy" : "copies"} in ${namesOf(edited)} ${edited.length === 1 ? "stays" : "stay"} where ${edited.length === 1 ? "it is" : "they are"}.`
+    );
+  if (unchecked.length)
+    sentences.push(
+      `Loadout isn’t checking ${namesOf(unchecked)}, so any files there stay too.`
+    );
+  return sentences.join(" ");
+}
+</script>
+
+<template>
+  <ConfirmationDialog
+    v-if="choice?.kind === 'replace-own-version'"
+    :title="`${choice.target.name} already has its own ${choice.skill.name}`"
+    confirm-label="Replace it"
+    cancel-label="Keep it"
+    @confirm="
+      library.setSkillActive(choice.skill, choice.target, {
+        active: true,
+        overwriteUnmanagedSkill: true,
+      })
+    "
+    @cancel="library.settle"
+  >
+    <p>
+      Loadout didn’t add that one. Replacing it deletes everything in its folder
+      for good and puts the version from your Library there.
+    </p>
+  </ConfirmationDialog>
+  <ConfirmationDialog
+    v-else-if="choice?.kind === 'turn-off-edited'"
+    :title="`${choice.skill.name} was edited in ${choice.target.name}`"
+    confirm-label="Delete and turn off"
+    alternative-label="Keep the edits"
+    @confirm="
+      library.setSkillActive(choice.skill, choice.target, {
+        active: false,
+        deleteModifiedCopy: true,
+      })
+    "
+    @alternative="library.keepEdits(choice.skill, [choice.target])"
+    @cancel="library.settle"
+  >
+    <p>
+      Turning it off deletes that copy and its edits for good. If you keep the
+      edits, the files stay and Loadout stops updating them.
+    </p>
+  </ConfirmationDialog>
+  <ConfirmationDialog
+    v-else-if="choice?.kind === 'discard-edits'"
+    :title="`Replace ${choice.skill.name} in ${namesOf(choice.targets)}?`"
+    confirm-label="Replace"
+    @confirm="library.restoreCopies(choice.skill, choice.targets, true)"
+    @cancel="library.settle"
+  >
+    <p>
+      The version in your Library takes its place. The edits made there are
+      deleted for good.
+    </p>
+  </ConfirmationDialog>
+  <ConfirmationDialog
+    v-else-if="choice?.kind === 'remove-from-library'"
+    :title="`Remove ${choice.skill.name} from your Library?`"
+    confirm-label="Remove from Library"
+    @confirm="library.removeFromLibrary(choice.skill)"
+    @cancel="library.settle"
+  >
+    <p>{{ explainRemoval(choice.skill) }}</p>
+  </ConfirmationDialog>
+  <ConfirmationDialog
+    v-else-if="choice?.kind === 'delete-outside-skill'"
+    :title="`Delete ${choice.skill.name} from ${choice.skill.target.name}?`"
+    confirm-label="Delete"
+    @confirm="library.deleteOutsideSkill(choice.skill)"
+    @cancel="library.settle"
+  >
+    <p>
+      This deletes <code>{{ choice.skill.folder }}</code> from your computer for
+      good. Loadout didn’t add this Skill, so it can’t put it back.
+    </p>
+  </ConfirmationDialog>
+  <ConfirmationDialog
+    v-else-if="choice?.kind === 'turn-off-every-skill'"
+    :title="`Turn off every Skill in ${choice.target.name}?`"
+    confirm-label="Turn off every Skill"
+    @confirm="library.clearTarget(choice.target, false)"
+    @cancel="library.settle"
+  >
+    <p>
+      Loadout deletes the
+      {{ countLabel(choice.target.managedSkillCount, "Skill") }} it put in
+      {{ choice.target.name }}. Edited copies stay, and so does everything in
+      your Library.
+    </p>
+  </ConfirmationDialog>
+  <StopManagingDialog
+    v-else-if="choice?.kind === 'stop-managing'"
+    :target="choice.target"
+    @leave="library.keepCopiesAndStop(choice.target)"
+    @remove="library.clearTarget(choice.target, true)"
+    @cancel="library.settle"
+  />
+</template>

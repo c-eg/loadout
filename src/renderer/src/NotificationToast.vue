@@ -86,7 +86,8 @@ watch(
     // Repeat even identical messages without replacing the focused controls.
     announcement.value++;
     if (current.kind === "warning" || current.kind === "error") return;
-    let remaining = 4000;
+    // An action takes longer to read and reach than a confirmation.
+    let remaining = current.action ? 10_000 : 4000;
     const stop = watchEffect((pause) => {
       if (
         modalOpen.value ||

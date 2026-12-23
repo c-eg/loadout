@@ -274,6 +274,7 @@ it("waits ten seconds after a manual network interruption and only retries expli
     kind: "waiting",
     reason: "cooldown",
     retryAt: 75_000,
+    lastCheckedAt: 15_000,
   });
 });
 
@@ -321,7 +322,13 @@ it.each(triggers)(
     branch.release();
     await checking;
     const requests = sandbox.github.branchRequests.length;
-    const wait = { kind: "waiting", reason: "cooldown", retryAt: 65_000 };
+    const lastCheckedAt = 5_000;
+    const wait = {
+      kind: "waiting",
+      reason: "cooldown",
+      retryAt: 65_000,
+      lastCheckedAt,
+    };
     expect(await engine.getUpdateCheckState()).toEqual(wait);
 
     now = 35_000;
@@ -333,7 +340,10 @@ it.each(triggers)(
     expect(await reopened.getUpdateCheckState()).toEqual(wait);
     expect(sandbox.github.branchRequests).toHaveLength(requests);
     now = 65_000;
-    expect(await reopened.getUpdateCheckState()).toEqual({ kind: "idle" });
+    expect(await reopened.getUpdateCheckState()).toEqual({
+      kind: "idle",
+      lastCheckedAt,
+    });
     expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     expect(await reopened.checkForUpdates()).toMatchObject({
       kind: "completed",

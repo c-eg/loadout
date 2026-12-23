@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import type { UpdateSettings } from "../../../shared/loadout-bridge";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useAnnouncement } from "../announcements";
@@ -10,7 +10,12 @@ const { visible } = defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
 const announceFrequency = useAnnouncement();
 const announceAutoApply = useAnnouncement();
-const frequencies = { manual: "Manual", "6h": "Every 6 hours", daily: "Daily" };
+const id = useId();
+const frequencies = {
+  daily: "Every day",
+  "6h": "Every 6 hours",
+  manual: "Only when I ask",
+} satisfies Record<UpdateSettings["frequency"], string>;
 const { state, save } = useSavedPreference<UpdateSettings>(
   () => visible,
   useTemplateRef("saveError"),
@@ -20,11 +25,13 @@ const { state, save } = useSavedPreference<UpdateSettings>(
     saved(settings, previous) {
       if (settings.frequency !== previous.frequency)
         announceFrequency(
-          `Update check frequency saved. ${frequencies[settings.frequency]}.`
+          `Saved. Checks for new versions: ${frequencies[settings.frequency]}.`
         );
       if (settings.autoApplyUpdates !== previous.autoApplyUpdates)
         announceAutoApply(
-          `Auto-apply updates ${settings.autoApplyUpdates ? "enabled" : "disabled"}.`
+          settings.autoApplyUpdates
+            ? "Saved. Loadout installs new versions."
+            : "Saved. You choose which new versions to install."
         );
     },
     describeLoadFailure: (message) =>
@@ -33,18 +40,11 @@ const { state, save } = useSavedPreference<UpdateSettings>(
       `Couldn't save update settings: ${message}`,
   }
 );
-
-function currentBehaviour({ frequency, autoApplyUpdates }: UpdateSettings) {
-  if (frequency === "manual") {
-    return autoApplyUpdates
-      ? "When I check, apply eligible updates automatically"
-      : "Check only when I ask and let me apply updates";
-  }
-  const check = frequency === "6h" ? "Check every 6 hours" : "Check daily";
-  return autoApplyUpdates
-    ? `${check} and apply eligible updates automatically`
-    : `${check} and let me apply updates`;
-}
+// A radio group shows the new choice at once.
+const autoApply = computed(() => {
+  if (state.value.kind === "saving") return state.value.next.autoApplyUpdates;
+  return "value" in state.value && state.value.value.autoApplyUpdates;
+});
 
 function changeFrequency(settings: UpdateSettings, event: Event) {
   const select = event.target as HTMLSelectElement;
@@ -52,21 +52,17 @@ function changeFrequency(settings: UpdateSettings, event: Event) {
   select.value = settings.frequency;
   void save({ ...settings, frequency }, event);
 }
-
-function toggleAutoApply(settings: UpdateSettings, event: Event) {
-  const toggle = event.target as HTMLInputElement;
-  toggle.checked = settings.autoApplyUpdates;
-  void save({ ...settings, autoApplyUpdates: !toggle.checked }, event);
-}
 </script>
 
 <template>
-  <section class="settings-panel" aria-labelledby="updates-heading">
-    <h2 id="updates-heading">Skill updates</h2>
+  <div class="card">
     <template v-if="'value' in state">
-      <label class="update-setting update-frequency">
-        Update check frequency
+      <div class="set-row">
+        <label class="set-label" :for="`${id}-often`">
+          <b>Check for new versions</b>
+        </label>
         <select
+          :id="`${id}-often`"
           :value="state.value.frequency"
           :aria-disabled="state.kind === 'saving' || undefined"
           @change="changeFrequency(state.value, $event)"
@@ -79,38 +75,53 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
             {{ label }}
           </option>
         </select>
-      </label>
-      <div class="auto-apply-setting">
-        <label class="update-setting">
-          Auto-apply updates
-          <input
-            type="checkbox"
-            class="target-switch"
-            role="switch"
-            :checked="state.value.autoApplyUpdates"
-            :aria-disabled="state.kind === 'saving' || undefined"
-            aria-describedby="auto-apply-help"
-            @change="toggleAutoApply(state.value, $event)"
-          />
-        </label>
-        <p
-          v-if="state.kind === 'save-failed'"
-          ref="saveError"
-          role="alert"
-          class="error-message"
-        >
-          {{ state.error }}
-        </p>
-        <p id="auto-apply-help" class="screen-intro">
-          {{ state.value.autoApplyUpdates ? "Loadout" : "If enabled, Loadout" }}
-          automatically updates your Library and the copies it manages for your
-          AI tools. It skips Modified copies so you can review your edits.
-        </p>
       </div>
-      <dl class="update-behaviour">
-        <dt>Current behaviour</dt>
-        <dd>{{ currentBehaviour(state.value) }}</dd>
-      </dl>
+      <div class="set-row">
+        <div class="set-label">
+          <b :id="`${id}-new`">When there’s a new version</b>
+          <p :id="`${id}-help`" class="small muted">
+            Copies you’ve edited are never overwritten without asking.
+          </p>
+        </div>
+        <div
+          class="segments"
+          role="radiogroup"
+          :aria-labelledby="`${id}-new`"
+          :aria-describedby="`${id}-help`"
+        >
+          <label
+            v-for="(label, choice) in {
+              ask: 'Let me choose',
+              install: 'Install it',
+            }"
+            :key="choice"
+          >
+            <input
+              type="radio"
+              :name="`${id}-apply`"
+              :checked="autoApply === (choice === 'install')"
+              :disabled="
+                state.kind === 'saving' && autoApply !== (choice === 'install')
+              "
+              @change="
+                save(
+                  { ...state.value, autoApplyUpdates: choice === 'install' },
+                  $event
+                )
+              "
+            />
+            <span>{{ label }}</span>
+          </label>
+        </div>
+      </div>
+      <p
+        v-if="state.kind === 'save-failed'"
+        ref="saveError"
+        role="alert"
+        class="error-message"
+      >
+        {{ state.error }}
+      </p>
     </template>
     <LoadingSkeleton
       v-else-if="state.kind === 'loading'"
@@ -120,5 +131,5 @@ function toggleAutoApply(settings: UpdateSettings, event: Event) {
     <p v-else role="alert" class="error-message">
       {{ state.error }}
     </p>
-  </section>
+  </div>
 </template>

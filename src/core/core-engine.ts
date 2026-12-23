@@ -13,6 +13,7 @@ import type {
   SkillTargetOutcome,
   SkillUpdateRequest,
   Target,
+  TargetCleanup,
   TargetCopyReference,
   TurnedOnSkills,
   UnmanagedSkill,
@@ -178,6 +179,31 @@ async function choosePlacementMode(
     throw new Error(obstacle.explanation);
   }
   return overwriteUnmanagedSkill ? "replace" : undefined;
+}
+
+async function turnOff(
+  skills: ManagedSkill[],
+  target: Target,
+  library: LibraryWriter
+): Promise<Pick<TargetCleanup, "removedSkills" | "keptModifiedCopies">> {
+  const removedSkills: string[] = [];
+  const keptModifiedCopies: string[] = [];
+  for (const skill of skills) {
+    const placement = placementIn(skill, target.id);
+    if (!placement) continue;
+    const outcome = await removeSyncedSkillFolder(
+      target.skillsFolder,
+      skill.name,
+      placement.contentHash
+    );
+    if (outcome === "modified") {
+      keptModifiedCopies.push(skill.name);
+      continue;
+    }
+    await library.removePlacement(skill.name, target.id);
+    removedSkills.push(skill.name);
+  }
+  return { removedSkills, keptModifiedCopies };
 }
 
 export function createCoreEngine({
@@ -510,23 +536,11 @@ export function createCoreEngine({
             `${target.name}'s Managed Skills changed while this dialog was open. Review the updated list and try again.`
           );
         }
-        const removedSkills: string[] = [];
-        const keptModifiedCopies: string[] = [];
-        for (const skill of snapshot.manifest.listSkills()) {
-          const placement = placementIn(skill, target.id);
-          if (!placement) continue;
-          const outcome = await removeSyncedSkillFolder(
-            target.skillsFolder,
-            skill.name,
-            placement.contentHash
-          );
-          if (outcome === "modified") {
-            keptModifiedCopies.push(skill.name);
-            continue;
-          }
-          await library.removePlacement(skill.name, target.id);
-          removedSkills.push(skill.name);
-        }
+        const removal = await turnOff(
+          snapshot.manifest.listSkills(),
+          target,
+          library
+        );
         // Modified copies keep their placements, so they stay protected if
         // the Target is enabled again.
         const settings = disableTarget
@@ -537,8 +551,7 @@ export function createCoreEngine({
             resolveTargetById(snapshot.resolvedTargets, target.id),
             { ...snapshot, settings, manifest: await turns.readManifest() }
           ),
-          removedSkills,
-          keptModifiedCopies,
+          ...removal,
         };
       });
     },
@@ -575,6 +588,25 @@ export function createCoreEngine({
           library,
           overwriteUnmanagedSkills
         );
+      });
+    },
+
+    turnOffSkills({ targetId, skillNames, previousChoice }) {
+      return turns.changeLibrary(async (snapshot, library) => {
+        const target = await requireEnabledTarget(targetId, snapshot);
+        const { keptModifiedCopies } = await turnOff(
+          snapshot.manifest
+            .listSkills()
+            .filter(({ name }) => skillNames.includes(name)),
+          target,
+          library
+        );
+        if (previousChoice !== undefined)
+          await targetSettings.saveSkillChoice(
+            target.id,
+            previousChoice ?? undefined
+          );
+        return { keptModifiedCopies };
       });
     },
 
@@ -708,12 +740,14 @@ export function createCoreEngine({
     },
 
     getLibraryOverview() {
-      return turns.look(async ({ manifest }, enabledTargets) => {
-        const [skills, unmanagedSkills] = await Promise.all([
+      return turns.look(async (snapshot, enabledTargets) => {
+        const { manifest } = snapshot;
+        const [skills, targets, unmanagedSkills] = await Promise.all([
           describeLibrarySkills(manifest.listSkills(), enabledTargets),
+          describeTargets(snapshot),
           scanUnmanagedSkills(enabledTargets, manifest),
         ]);
-        return { skills, enabledTargets, unmanagedSkills };
+        return { skills, targets, unmanagedSkills };
       });
     },
     listLibrarySkills() {

@@ -4,7 +4,7 @@ import { nextTick } from "vue";
 import { afterEach, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../core/testing/skill-fixtures";
-import { expandManagedSkillRow } from "./testing/loadout-queries";
+import { openSkill } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -20,7 +20,7 @@ function notificationRegion() {
 
 it("keeps the empty stack mounted without a landmark and distinguishes each severity by shape", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Get started with Skills");
+  await screen.findByRole("heading", { name: "Set up Loadout" });
   expect(notificationRegion()).toBeNull();
   let stack: HTMLElement | undefined;
   const icons = new Set<string>();
@@ -48,10 +48,10 @@ it("keeps the empty stack mounted without a landmark and distinguishes each seve
 it("offers keyboard actions without taking focus and restarts the timer for a replacement", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   const user = userEvent.setup();
-  const add = await screen.findByRole("button", {
-    name: "Add to Library",
+  const skip = await screen.findByRole("button", {
+    name: "Skip for now",
   });
-  add.focus();
+  skip.focus();
   const run = vi.fn<() => void>();
   const notice = {
     id: "sync",
@@ -61,12 +61,12 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
   } as const;
   notify(notice);
   await nextTick();
-  expect(add).toHaveFocus();
+  expect(skip).toHaveFocus();
   const retry = screen.getByRole("button", { name: "Retry" });
   retry.focus();
   await user.keyboard("{Enter}");
   expect(run).toHaveBeenCalledOnce();
-  expect(add).toHaveFocus();
+  expect(skip).toHaveFocus();
   vi.useFakeTimers();
   notify({ id: "sync", kind: "info", message: "Connected" });
   await nextTick();
@@ -81,11 +81,11 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
 
 it("keeps focus in a replacement without an action and expires it after focus leaves", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  const add = await screen.findByRole("button", {
-    name: "Add to Library",
+  const skip = await screen.findByRole("button", {
+    name: "Skip for now",
   });
   vi.useFakeTimers();
-  add.focus();
+  skip.focus();
   notify({
     id: "sync",
     kind: "error",
@@ -99,15 +99,15 @@ it("keeps focus in a replacement without an action and expires it after focus le
   expect(
     screen.getByRole("button", { name: "Dismiss notification: Synced" })
   ).toHaveFocus();
-  add.focus();
+  skip.focus();
   await vi.advanceTimersByTimeAsync(4000);
   expect(screen.queryByText("Synced")).toBeNull();
-  expect(add).toHaveFocus();
+  expect(skip).toHaveFocus();
 });
 
 it("announces an identical repeat without moving focus or adding another toast", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Get started with Skills");
+  await screen.findByRole("heading", { name: "Set up Loadout" });
   const notice = { id: "sync", kind: "success", message: "Synced" } as const;
   notify(notice);
   const region = within(
@@ -133,7 +133,7 @@ it("announces an identical repeat without moving focus or adding another toast",
 
 it("only counts displayed time, pausing while hovered, focused or hidden", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByText("Get started with Skills");
+  await screen.findByRole("heading", { name: "Set up Loadout" });
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   for (const kind of ["warning", "error", "success", "info"] as const) {
@@ -172,12 +172,28 @@ it("only counts displayed time, pausing while hovered, focused or hidden", async
 async function openLibraryWithSkill() {
   await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
   const { notify } = renderLoadout(sandbox.launchEngine());
-  const row = await expandManagedSkillRow("pdf-tools");
-  const remove = within(row).getByRole("button", {
+  const page = await openSkill(userEvent.setup(), "pdf-tools");
+  const remove = within(page).getByRole("button", {
     name: /^Remove from Library/,
   });
   return { notify, remove };
 }
+
+it("leaves longer to use an action before it goes", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  await screen.findByRole("heading", { name: "Set up Loadout" });
+  vi.useFakeTimers();
+  notify({
+    id: "turned-on",
+    kind: "success",
+    message: "Turned on 40 Skills.",
+    action: { label: "Undo", run: vi.fn<() => void>() },
+  });
+  await vi.advanceTimersByTimeAsync(9999);
+  expect(screen.getByRole("button", { name: "Undo" })).toBeVisible();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+});
 
 it("preserves remaining toast time across a modal confirmation", async () => {
   const { notify, remove } = await openLibraryWithSkill();
@@ -233,8 +249,8 @@ it("presents and announces only the latest deferred status and error once after 
 
 it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  const add = await screen.findByRole("button", {
-    name: "Add to Library",
+  const skip = await screen.findByRole("button", {
+    name: "Skip for now",
   });
   for (const id of ["A", "B", "C", "D"])
     notify({ id, kind: "warning", message: id });
@@ -249,7 +265,7 @@ it("limits visible notifications, replaces duplicates in place and promotes queu
     name: /^Dismiss notification: /,
   });
   expect(dismiss).toHaveLength(3);
-  add.focus();
+  skip.focus();
   dismiss[0]!.focus();
   await fireEvent.keyDown(dismiss[0]!, { key: "Escape" });
   expect(region.queryByText("A")).toBeNull();
@@ -262,5 +278,5 @@ it("limits visible notifications, replaces duplicates in place and promotes queu
   const user = userEvent.setup();
   await user.keyboard("{Enter}{Escape}");
   expect(region.queryByRole("button")).toBeNull();
-  expect(add).toHaveFocus();
+  expect(skip).toHaveFocus();
 });

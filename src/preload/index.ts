@@ -6,11 +6,11 @@ import {
   type InstallProgress,
   type LibrarySkill,
   navigate,
-  type NavigationDestination,
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
   type LoadoutBridgeResponse,
+  type ScreenId,
 } from "../shared/loadout-bridge";
 import { desktopPlatform } from "../shared/window-chrome";
 
@@ -54,8 +54,7 @@ const loadoutBridge: LoadoutBridge = {
     }
   },
   onNavigate(listener) {
-    const open = (_event: unknown, destination: NavigationDestination) =>
-      listener(destination);
+    const open = (_event: unknown, screen: ScreenId) => listener(screen);
     ipcRenderer.on(navigate, open);
     return () => {
       ipcRenderer.off(navigate, open);
