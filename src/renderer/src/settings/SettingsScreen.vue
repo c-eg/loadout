@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef, watch } from "vue";
 import { version } from "../../../../package.json";
-import type { Target } from "../../../shared/loadout-bridge";
 import { handOffLostFocus } from "../focus-handoff";
 import GitHubPanel from "../github/GitHubPanel.vue";
 import { useLibrary } from "../library/library-store";
@@ -13,7 +12,6 @@ import UpdateSettingsPanel from "./UpdateSettingsPanel.vue";
 import WindowsPanel from "./WindowsPanel.vue";
 
 defineProps<{ visible: boolean }>();
-const emit = defineEmits<{ chooseSkills: [target: Target] }>();
 
 const { platform } = useLoadoutBridge();
 const library = useLibrary();
@@ -55,10 +53,7 @@ defineExpose({
           {{ enabledTargets.length }} of {{ detectedCount }} on
         </p>
       </div>
-      <AiToolsPanel
-        :visible="visible"
-        @choose-skills="emit('chooseSkills', $event)"
-      />
+      <AiToolsPanel :visible="visible" />
     </section>
     <section class="settings-group" aria-labelledby="updates-heading">
       <h2 id="updates-heading">Skill updates</h2>

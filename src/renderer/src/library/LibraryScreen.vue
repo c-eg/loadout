@@ -199,11 +199,6 @@ defineExpose({
   title,
   settingUp: computed(() => place.value.kind === "setup"),
   focusHeading,
-  async showTarget(targetId: TargetId) {
-    library.askWhichSkills(targetId);
-    await showList(targetId);
-    focusHeading();
-  },
   showUpdates,
   // Chosen again while already here, such as from a Skill's page.
   leavePage: back,

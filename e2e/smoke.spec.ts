@@ -1363,9 +1363,6 @@ test("@smoke opens the main window and lists Targets detected by the Core Engine
   const tools = window.getByRole("region", { name: "AI tools" });
   await expect(tools.getByRole("switch")).toHaveCount(1);
   await expect(tools.getByText("Not installed")).toHaveCount(7);
-  await expect(
-    tools.getByRole("listitem", { name: "Claude Code" })
-  ).toContainText("Found on this computer");
   const opened = await app.evaluateHandle(({ shell }) => {
     const folders: string[] = [];
     shell.openPath = async (path) => {
@@ -2221,9 +2218,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
   await setTargetEnabled(window, "Claude Code", true);
   await installSkills(window, "acme/tools", ["alpha", "notes"]);
   await setTargetEnabled(window, "Cursor", true);
-  await window
-    .getByRole("button", { name: "Choose Skills for Cursor" })
-    .press("Enter");
+  await openTool(window, "Cursor");
   const question = window.getByRole("heading", {
     name: "Which Skills should Cursor get?",
   });

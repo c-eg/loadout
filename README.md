@@ -32,7 +32,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 ## Supported AI tools
 
-In **Settings → AI tools**, turn on the switch next to an AI tool to let Loadout manage Skills in its **Skills Folder**. **Open folder** shows the folder in your file manager, even when the switch is off. To see exactly where copies go, open the AI tool in **Library** and select **…**.
+In **Settings → AI tools**, turn on the switch next to an AI tool to let Loadout manage Skills in its **Skills Folder**. **Open folder** shows the folder in your file manager, even when the switch is off. Hover over the button to see exactly where copies go.
 
 | AI tool            | Default Skills Folder                                        | Notes                                                                           |
 | ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -201,7 +201,7 @@ Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` fo
 
 `pnpm dev` and `pnpm start` share the **Loadout Development** profile. The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
 
-Source builds detect your AI tools but put copies in `Loadout Development Targets` alongside the profiles, one Skills Folder per AI tool. Loadout pauses management if a sandbox folder overlaps a real Skills Folder or a link points outside the sandbox. Open an AI tool in **Library** and select **…** to see its exact path.
+Source builds detect your AI tools but put copies in `Loadout Development Targets` alongside the profiles, one Skills Folder per AI tool. Loadout pauses management if a sandbox folder overlaps a real Skills Folder or a link points outside the sandbox. In **Settings → AI tools**, hover over **Open folder** to see an AI tool's exact path.
 
 To test with real Skills Folders, set `LOADOUT_REAL_TARGETS=1` for that launch. You can substitute `pnpm start` to preview a build.
 

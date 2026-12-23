@@ -21,7 +21,6 @@ import {
   findPlace,
   findSkillRow,
   openTool,
-  tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
@@ -249,17 +248,17 @@ describe("asking which Skills an AI tool should get", () => {
   it("doesn't take the list away when the user turns off the last Skill", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("studio/slides", slidesFiles, ["cursor"]);
-    const { user, click } = await openCursor();
+    const { user } = await openCursor();
     const toggle = screen.getByRole("switch", { name: "slides in Cursor" });
     await user.click(toggle);
     await waitForSwitch("slides in Cursor", "off");
     expect(question()).toBeNull();
     expect(toggle).toHaveFocus();
 
-    await user.click(tab("Settings"));
-    await click("Choose Skills for Cursor");
-    expect(question()).toBeVisible();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    // Nor when they come back to it later.
+    await openTool(user, "All Skills");
+    await openTool(user, "Cursor");
+    expect(question()).toBeNull();
   });
 
   it("doesn't ask while the Library is empty", async () => {

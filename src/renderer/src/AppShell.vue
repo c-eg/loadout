@@ -15,7 +15,6 @@ import {
   screens,
   type Destination,
   type ScreenId,
-  type Target,
 } from "../../shared/loadout-bridge";
 import { topBarHeight } from "../../shared/window-chrome";
 import type { Announcement } from "./announcements";
@@ -243,11 +242,6 @@ async function showTools() {
   views.settings.value?.focusTools();
 }
 
-async function chooseSkills({ id }: Target) {
-  await show("library");
-  await views.library.value?.showTarget(id);
-}
-
 // Switching screens unmounts the current dialog. Keep the latest request
 // until the user finishes the decision, unless they navigate away first.
 const pending = shallowRef<Destination>();
@@ -395,7 +389,6 @@ watch(
       <SettingsScreen
         ref="settingsScreen"
         :visible="currentScreen === 'settings'"
-        @choose-skills="chooseSkills"
       />
     </main>
     <LibraryDialogs

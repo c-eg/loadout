@@ -21,12 +21,7 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "../testing/announcements";
-import {
-  expectToast,
-  findPlace,
-  tab,
-  waitForSwitch,
-} from "../testing/loadout-queries";
+import { expectToast, tab, waitForSwitch } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -85,17 +80,16 @@ describe("AI tools in Settings", () => {
     expect(tools.queryByText("Not installed")).toBeNull();
   });
 
-  it("says what each one has, or that it isn't installed", async () => {
+  it("says which are on or not installed, and nothing about their Skills", async () => {
     await sandbox.enableTargets("cursor", "codex");
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     const { user, tools } = await openAiTools();
     const row = (name: string) => within(tools.getByRole("listitem", { name }));
-    expect(row("Cursor").getByText("1 Skill")).toBeVisible();
-    expect(row("OpenAI Codex").getByText("No Skills yet")).toBeVisible();
-    expect(
-      row("Claude Code").getByText("Found on this computer")
-    ).toBeVisible();
+    for (const name of ["Cursor", "OpenAI Codex", "Claude Code"])
+      expect(tools.getByRole("listitem", { name })).toHaveTextContent(
+        new RegExp(`^${name}\\s*Open folder$`)
+      );
     expect(tools.getByText("2 of 3 on")).toBeVisible();
     expect(row("Gemini CLI").getByText("Not installed")).toBeVisible();
 
@@ -142,26 +136,6 @@ describe("AI tools in Settings", () => {
     unmount();
     await openAiTools();
     expect(screen.getByRole("switch", { name: manageClaude })).toBeChecked();
-  });
-
-  it("offers to choose Skills for an AI tool that has none", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installAiTool("codex");
-    await sandbox.installSkill("acme/tools", pdfToolsFiles, ["cursor"]);
-    const { user } = await openAiTools();
-    const choose = screen.getAllByRole("button", { name: /^Choose Skills/ });
-    expect(choose).toHaveLength(1);
-    await user.click(choose[0]!);
-    expect(tab("Library")).toHaveAttribute("aria-current", "page");
-    expect(await findPlace("Claude Code")).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
-    expect(
-      screen.getByRole("heading", {
-        name: "Which Skills should Claude Code get?",
-      })
-    ).toBeVisible();
   });
 
   it("opens an AI tool's folder even while it is off, without creating it", async () => {

@@ -387,29 +387,25 @@ describe("choosing what to add", () => {
     expect(await toolsWith("pdf-tools")).toEqual(["cursor"]);
   });
 
-  it("keeps an unfinished page while the user chooses Skills for an AI tool", async () => {
+  it("keeps an unfinished page while a notification leads elsewhere", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/slides", slidesFiles, []);
     sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
-    const user = await find("acme/skills");
+    const user = userEvent.setup();
+    const { navigate } = renderLoadout(sandbox.launchEngine());
+    await findSkills(user, "acme/skills");
     await user.click(
       await screen.findByRole("checkbox", { name: "pdf-tools" })
     );
-    await user.click(tab("Settings"));
-    await user.click(
-      screen.getByRole("button", { name: "Choose Skills for Cursor" })
-    );
-    await user.click(
-      screen.getByRole("radio", { name: /^Only the Skills I pick/ })
-    );
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-    await user.click(await screen.findByRole("button", { name: "Add Skills" }));
+    navigate("updates");
+    await openTool(user, "All Skills");
+    await user.click(screen.getByRole("button", { name: "Add Skills" }));
     expect(repositoryField()).toHaveValue("acme/skills");
     expect(checkbox("pdf-tools")).toBeChecked();
     expect(document.title).toBe("Add Skills — Loadout");
 
     // Going back is how the user drops it.
-    await user.click(screen.getByRole("button", { name: "Cursor" }));
+    await user.click(screen.getByRole("button", { name: "All Skills" }));
     await user.click(screen.getByRole("button", { name: "Add Skills" }));
     expect(repositoryField()).toHaveValue("");
     expect(repositoryField()).toHaveFocus();

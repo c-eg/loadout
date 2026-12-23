@@ -829,7 +829,6 @@ function createLibrary(shell: Shell) {
     updateSkills,
     pickedByHand,
     pickByHand,
-    askWhichSkills,
     turnOnSkills,
     turnOffSkills,
     setTargetEnabled,
