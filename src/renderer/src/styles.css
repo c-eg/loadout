@@ -2048,6 +2048,16 @@ li.set-row .set-label {
   font-size: 0.9em;
 }
 
+.more-tools,
+.more-tools .set-row {
+  border-top: 1px solid var(--border);
+}
+
+.more-tools summary {
+  padding: 11px 16px;
+  cursor: pointer;
+}
+
 .zoom-controls {
   display: flex;
   flex-wrap: wrap;
@@ -2486,6 +2496,7 @@ li.set-row .set-label {
   .tick-row,
   .card-head,
   .card-more,
+  .more-tools summary,
   .tool-ticks {
     padding-inline: 8px;
   }

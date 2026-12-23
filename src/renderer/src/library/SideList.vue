@@ -43,7 +43,7 @@ const headingId = useId();
         </li>
       </ul>
       <button type="button" class="side-item side-more" @click="emit('manage')">
-        Add or remove tools
+        Add or remove AI tools
       </button>
     </div>
   </nav>

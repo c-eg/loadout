@@ -100,7 +100,7 @@ describe("AI tools in Settings", () => {
     expect(
       tools.getByText("5 more supported tools aren’t installed")
     ).toBeVisible();
-    expect(tools.getByText(/^GitHub Copilot, Gemini CLI,/)).not.toBeVisible();
+    expect(tools.getByText("Gemini CLI")).not.toBeVisible();
 
     await user.click(tools.getByRole("switch", { name: manageClaude }));
     await waitForSwitch(manageClaude, "on");
@@ -114,6 +114,30 @@ describe("AI tools in Settings", () => {
     expect(
       tools.getByText("6 more supported tools aren’t installed")
     ).toBeVisible();
+  });
+
+  it("lists each AI tool that isn't installed with its logo", async () => {
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installAiTool("codex");
+    const { user, tools } = await openAiTools();
+    await user.click(
+      tools.getByText("6 more supported tools aren’t installed")
+    );
+    const rows = within(tools.getByRole("group")).getAllByRole("listitem");
+    expect(
+      rows.map((row) => [
+        row.textContent?.trim(),
+        within(row).getByAltText("").getAttribute("src"),
+      ])
+    ).toEqual([
+      ["Cursor", cursorLogo],
+      ["GitHub Copilot", copilotLogo],
+      ["Gemini CLI", geminiLogo],
+      ["Google Antigravity", antigravityLogo],
+      ["Devin / Windsurf", devinLogo],
+      ["OpenCode", opencodeLogo],
+    ]);
+    for (const row of rows) expect(row).toBeVisible();
   });
 
   it("keeps an AI tool on after Loadout restarts", async () => {

@@ -5,7 +5,7 @@ import { countLabel } from "../count-label";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "../library/library-store";
-import { countOn, namesOf } from "../library/skill-places";
+import { countOn } from "../library/skill-places";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { requestedState } from "../requested-state";
 import PausedTag from "./PausedTag.vue";
@@ -94,15 +94,22 @@ function toggle(target: Target, event: Event) {
         <PauseNote v-if="target.pause" :pause="target.pause" />
       </li>
     </ul>
-    <details v-if="others.length" class="card-more small muted">
-      <summary>
+    <details v-if="others.length" class="more-tools">
+      <summary class="small muted">
         {{
           others.length === 1
             ? "1 more supported tool isn’t installed"
             : `${others.length} more supported tools aren’t installed`
         }}
       </summary>
-      <p>{{ namesOf(others) }}</p>
+      <ul>
+        <li v-for="{ id, name } in others" :key="id" class="set-row">
+          <TargetIcon :id="id" />
+          <div class="set-label">
+            <b>{{ name }}</b>
+          </div>
+        </li>
+      </ul>
     </details>
   </div>
 </template>

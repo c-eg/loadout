@@ -172,7 +172,7 @@ describe("every Skill in the Library", () => {
     await installLibraryPair(sandbox);
     const user = openLibrary();
     await findSkillRow("slides");
-    await user.click(button("Add or remove tools"));
+    await user.click(button("Add or remove AI tools"));
     expect(tab("Settings")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { name: "AI tools" })).toHaveFocus();
   });
