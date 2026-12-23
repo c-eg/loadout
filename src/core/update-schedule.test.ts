@@ -275,6 +275,7 @@ it("waits ten seconds after a manual network interruption and only retries expli
     reason: "cooldown",
     retryAt: 75_000,
     lastCheckedAt: 15_000,
+    upToDate: true,
   });
 });
 
@@ -363,6 +364,7 @@ it.each(triggers)(
       reason: "cooldown",
       retryAt: 65_000,
       lastCheckedAt,
+      upToDate: true,
     };
     expect(await engine.getUpdateCheckState()).toEqual(wait);
 
@@ -378,6 +380,7 @@ it.each(triggers)(
     expect(await reopened.getUpdateCheckState()).toEqual({
       kind: "idle",
       lastCheckedAt,
+      upToDate: true,
     });
     expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     expect(await reopened.checkForUpdates()).toMatchObject({
@@ -614,6 +617,41 @@ it("honours a simultaneous manual request when a scheduled trigger is disabled",
   });
   expect(await scheduled).toEqual({ kind: "skipped" });
   expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
+});
+
+it("only calls the Library up to date while a check covers every Skill in it", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  let now = 0;
+  const launch = () => sandbox.launchEngine(undefined, () => now);
+  const upToDate = async (engine = launch()) =>
+    !!(await engine.getUpdateCheckState()).upToDate;
+  expect(await upToDate()).toBe(false);
+  const engine = launch();
+  await engine.checkForUpdates();
+  expect(await upToDate(engine)).toBe(true);
+  expect(await upToDate()).toBe(true);
+
+  // Nobody has checked the new one yet.
+  await sandbox.installSkill(
+    "acme/slides",
+    { "SKILL.md": skillMarkdown("name: slides\ndescription: Make slides.") },
+    []
+  );
+  expect(await upToDate(engine)).toBe(false);
+  expect(await upToDate()).toBe(false);
+  now += minute;
+  const reopened = launch();
+  await reopened.checkForUpdates();
+  expect(await upToDate(reopened)).toBe(true);
+
+  // Installing exactly what a check found keeps that true, even later.
+  const { commitSha } = sandbox.github.publish(repository, { files: revised });
+  now += minute;
+  await reopened.checkForUpdates();
+  expect(await upToDate(reopened)).toBe(false);
+  await reopened.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  expect(await upToDate(reopened)).toBe(true);
+  expect(await upToDate()).toBe(true);
 });
 
 it("keeps warnings across restart but retries when every Source was unavailable", async () => {

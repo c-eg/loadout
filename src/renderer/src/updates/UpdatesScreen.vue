@@ -25,8 +25,14 @@ const { visible } = defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
 const library = useLibrary();
 const { state, skills, enabledTargets, busy, checks } = library;
-const { wait, lastCheckedAt, showProgress, checkUnavailable, checking } =
-  checks;
+const {
+  wait,
+  lastCheckedAt,
+  upToDate,
+  showProgress,
+  checkUnavailable,
+  checking,
+} = checks;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const idPrefix = useId();
@@ -41,10 +47,11 @@ const newVersions = computed(() =>
     edited: placesWith(skill, enabledTargets.value, "modified"),
   }))
 );
-// What to do with each edited copy when its Skill updates.
+// What to do with each edited copy when its Skill updates to that version. A
+// newer one asks again.
 const answers = ref<Record<string, KeepOrReplaceAnswer | undefined>>({});
 const answerKey = (skill: LibrarySkill, { id }: TargetReference) =>
-  `${skill.name}/${id}`;
+  `${skill.name}/${id}/${hasAvailableUpdate(skill) ? skill.update.commitSha : ""}`;
 // An answer lasts as long as its question.
 watch(newVersions, (current) => {
   const open = new Set(
@@ -185,10 +192,10 @@ const allClear = computed(
 
 const allClearTitle = computed(() => {
   if (!skills.value.length) return "No Skills to check yet";
-  // Only a finished check can say there is nothing newer.
-  return lastCheckedAt.value === undefined
-    ? "Nothing needs a decision"
-    : "Everything is up to date";
+  // Only a check that covered every Skill can say there is nothing newer.
+  return upToDate.value
+    ? "Everything is up to date"
+    : "Nothing needs a decision";
 });
 
 const now = shallowRef(Date.now());

@@ -10,9 +10,15 @@ import { useLoadoutBridge } from "../loadout-bridge";
 type Look =
   { kind: "looking" } | { kind: "failed"; message: string } | { kind: "ready" };
 
-// A folder that stops being a Skill needs another look, like a new folder.
-export function folderKey({ skillName, target, kind }: PlacementConflict) {
-  return JSON.stringify([skillName, target.id, kind]);
+// A folder that changes in any way needs another look, like a new folder.
+export function folderKey(conflict: PlacementConflict) {
+  const { skillName, target, kind } = conflict;
+  return JSON.stringify([
+    skillName,
+    target.id,
+    kind,
+    kind === "unmanaged-skill" && conflict.version,
+  ]);
 }
 
 // What is already where the chosen Skills would go, and what the user wants
@@ -78,6 +84,16 @@ export function useExistingFolders(
   function answer(conflict: PlacementConflict, value: KeepOrReplaceAnswer) {
     answers.value = { ...answers.value, [folderKey(conflict)]: value };
   }
+  function forgetAnswers(skillName: string) {
+    const about = new Set(
+      relevant.value
+        .filter((conflict) => conflict.skillName === skillName)
+        .map(folderKey)
+    );
+    answers.value = Object.fromEntries(
+      Object.entries(answers.value).filter(([key]) => !about.has(key))
+    );
+  }
   function answerAll(value: KeepOrReplaceAnswer) {
     answers.value = Object.fromEntries(
       replaceable.value.map((conflict) => [folderKey(conflict), value])
@@ -97,6 +113,7 @@ export function useExistingFolders(
     answerOf,
     answer,
     answerAll,
+    forgetAnswers,
     lookAgain,
   };
 }

@@ -78,6 +78,14 @@ async function turnOnEverything(engine?: CoreEngine) {
   return page;
 }
 
+async function turnOnEvery(engine: CoreEngine) {
+  const page = await openCursor(engine);
+  await page.choose(/^Every Skill/);
+  await page.click("Turn on 2 Skills");
+  await screen.findByRole("region", { name: /^Cursor already had/ });
+  return page;
+}
+
 function shownSwitches() {
   return screen
     .getAllByRole("switch")
@@ -245,6 +253,21 @@ describe("asking which Skills an AI tool should get", () => {
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
+  it("leaves alone what the user has turned on themselves since", async () => {
+    await installInClaude();
+    const { user, click } = await turnOnEverything();
+    await screen.findByText("All 3 Skills on.");
+    await click("acme/tools");
+    const alpha = screen.getByRole("switch", { name: "alpha in Cursor" });
+    for (const state of ["off", "on"] as const) {
+      await user.click(alpha);
+      await waitForSwitch("alpha in Cursor", state);
+    }
+    await click("Undo");
+    await screen.findByText(/^1 of 3 Skills on\./);
+    expect(await skillsInCursor()).toEqual(["alpha"]);
+  });
+
   it("says which edited copies Undo leaves on", async () => {
     await installInClaude();
     const { click } = await turnOnEverything();
@@ -394,6 +417,20 @@ describe("turning on many Skills in one AI tool", () => {
     ]);
   });
 
+  it("lets the user close a repository while searching, without closing it for good", async () => {
+    await installUnevenly();
+    const { user, click } = await openCursor();
+    await click("acme/tools");
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "alpha");
+    const heading = screen.getByRole("button", { name: "acme/tools" });
+    await user.click(heading);
+    expect(heading).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("listitem", { name: "alpha" })).toBeNull();
+    await user.clear(search);
+    expect(await findSkillRow("alpha")).toBeVisible();
+  });
+
   it("doesn't offer to turn on what a search is hiding", async () => {
     await installUnevenly();
     const { user } = await openCursor();
@@ -529,6 +566,63 @@ describe("when the AI tool already has its own version of a Skill", () => {
         ownFiles
       );
   });
+
+  it("never carries an answer over to another AI tool", async () => {
+    await sandbox.enableTargets("cursor", "codex");
+    await installCollection("acme/tools", ["alpha", "beta"], []);
+    const engine = sandbox.launchEngine();
+    for (const id of ["cursor", "codex"] as const)
+      await sandbox.seedTargetFolder(id, "alpha", ownFiles);
+    const { user, click, choose } = await turnOnEvery(engine);
+    await openTool(user, "OpenAI Codex");
+    await choose(/^Every Skill/);
+    await click("Turn on 2 Skills");
+    await screen.findByRole("region", { name: /^OpenAI Codex already had/ });
+    await openTool(user, "Cursor");
+    await user.click(screen.getByRole("radio", { name: "Replace it" }));
+    await openTool(user, "OpenAI Codex");
+    const notice = within(
+      screen.getByRole("region", { name: /^OpenAI Codex already had/ })
+    );
+    expect(notice.queryByRole("radio", { checked: true })).toBeNull();
+    expect(notice.queryByRole("button")).toBeNull();
+  });
+
+  it("asks again about a folder that changed after the user chose to replace it", async () => {
+    await installInClaude();
+    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    const { user, click } = await turnOnEverything();
+    await user.click(await screen.findByRole("radio", { name: "Replace it" }));
+    const edited = { ...ownFiles, "notes.md": "written since" };
+    await sandbox.seedTargetFolder("cursor", "beta", edited);
+    await click("Replace 1 folder");
+    await expectToast(
+      "Cursor’s own beta changed since you chose, so Loadout left it alone. Choose again."
+    );
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("radio", { checked: true })).toBeNull()
+    );
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "beta"))).toEqual(
+      edited
+    );
+  });
+
+  it.skipIf(process.platform === "linux")(
+    "asks about a folder whose name differs only in letter case",
+    async () => {
+      await installInClaude();
+      await sandbox.seedTargetFolder("cursor", "BETA", ownFiles);
+      const { user, click } = await turnOnEverything();
+      await user.click(
+        within(
+          await screen.findByRole("radiogroup", { name: "Cursor’s own beta" })
+        ).getByRole("radio", { name: "Replace it" })
+      );
+      await click("Replace 1 folder");
+      await expectToast("Turned on beta in Cursor.");
+      expect(await skillsInCursor()).toEqual(["alpha", "beta", "slides"]);
+    }
+  );
 
   it("keeps the question while the user turns Skills on elsewhere", async () => {
     await installInClaude();

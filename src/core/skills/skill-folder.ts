@@ -1,23 +1,28 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { createHash, randomUUID } from "node:crypto";
+import {
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  readlink,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { messageOf } from "../../shared/error-message";
+import type { FolderVersion, TargetCopyState } from "../api";
 import type { SkillFile } from "../sources/source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
+import { isMissingPathError } from "../storage/missing-path";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
+import { hashSkillFiles, isOsMetadataFile } from "./skill-content-hash";
 
 export const skillEntryPoint = "SKILL.md";
 
-// "replace" swaps out an Unmanaged Skill, which must still be a Skill, while
-// "restore" swaps out a managed copy, whatever it holds now.
+// "restore" swaps out a managed copy, whatever it holds now. Anything else that
+// is swapped out is checked first, in the state it was moved in.
 export type SkillFolderPlacementMode =
-  | "create"
-  | "replace"
-  | "restore"
-  | {
-      verifyDisplaced(folder: string): Promise<void>;
-      canDiscardReplacement(folder: string): Promise<boolean>;
-    };
+  "create" | "restore" | { verifyDisplaced(folder: string): Promise<void> };
 
 export interface SkillFolderPlacement {
   folder: string;
@@ -111,6 +116,67 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
   );
 }
 
+// Loadout only ever places real files and folders, so anything else (such as a
+// folder link) means the copy was changed outside Loadout.
+async function holdsOnlyFilesAndFolders(folder: string): Promise<boolean> {
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  return entries.every((entry) => entry.isFile() || entry.isDirectory());
+}
+
+export async function checkCopyFolder(
+  folder: string,
+  placedContentHash: string
+): Promise<TargetCopyState> {
+  // A copy Loadout can't read, or one replaced by a file or link, can't be shown
+  // to match the Library, so it counts as modified and is never deleted unasked.
+  try {
+    if (!(await lstat(folder)).isDirectory()) {
+      return "modified";
+    }
+  } catch (error) {
+    return isMissingPathError(error) ? "missing" : "modified";
+  }
+  try {
+    if (!(await holdsOnlyFilesAndFolders(folder))) {
+      return "modified";
+    }
+    const files = await readSkillFolder(folder);
+    return hashSkillFiles(files) === placedContentHash ? "synced" : "modified";
+  } catch {
+    return "modified";
+  }
+}
+
+// Undefined unless the folder is a Skill. Goes by size and time, so a large
+// folder isn't read in full each time. Moving it changes neither. Replacing a
+// link leaves the linked files alone, so only where it leads counts.
+export async function skillFolderVersion(
+  folder: string
+): Promise<FolderVersion | undefined> {
+  if (!(await isSkillFolder(folder))) return undefined;
+  if ((await lstat(folder)).isSymbolicLink())
+    return `link:${await readlink(folder)}`;
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const described = await Promise.all(
+    entries
+      .filter((entry) => !entry.isDirectory() && !isOsMetadataFile(entry.name))
+      .map(async (entry) => {
+        const path = join(entry.parentPath, entry.name);
+        const { size, mtimeMs } = await lstat(path);
+        return JSON.stringify([relative(folder, path), size, mtimeMs]);
+      })
+  );
+  return createHash("sha256")
+    .update(described.toSorted().join("\n"))
+    .digest("hex");
+}
+
 export async function removeSkillFolder(folder: string): Promise<void> {
   await removeWithTransientLockRetry(folder, { recursive: true, force: true });
 }
@@ -136,6 +202,28 @@ export async function placeSkillFolder(
   await mkdir(parentFolder, { recursive: true });
   const skillFolder = join(parentFolder, skillName);
   const stagingFolder = workingFolderFor(parentFolder, skillName, "staging");
+  // Someone may have edited the new folder while later ones were being placed.
+  // Move it out of the live path before checking, so nothing changes after.
+  async function takeBack() {
+    try {
+      await moveFolder(skillFolder, stagingFolder);
+    } catch (error) {
+      if (isMissingPathError(error)) return;
+      throw error;
+    }
+    if (
+      (await checkCopyFolder(stagingFolder, hashSkillFiles(files))) === "synced"
+    )
+      return removeSkillFolder(stagingFolder);
+    try {
+      await moveFolder(stagingFolder, skillFolder);
+    } catch (error) {
+      throw new Error(`Edits to the new copy preserved at ${stagingFolder}.`, {
+        cause: error,
+      });
+    }
+    throw new Error("The new copy was edited, so it was kept.");
+  }
   try {
     await writeFilesInto(stagingFolder, files);
     if (mode === "create") {
@@ -143,7 +231,7 @@ export async function placeSkillFolder(
       return {
         folder: skillFolder,
         commit: () => Promise.resolve(),
-        rollBack: () => removeSkillFolder(skillFolder),
+        rollBack: takeBack,
       };
     }
     const displacedFolder = workingFolderFor(
@@ -158,18 +246,9 @@ export async function placeSkillFolder(
       ? skillName
       : (names.find((name) => name.toLowerCase() === skillName) ?? skillName);
     const originalFolder = join(parentFolder, originalName);
-    const assertStillSkill = async (folder: string) => {
-      if (mode === "replace" && !(await isSkillFolder(folder))) {
-        throw new Error(
-          `${skillFolder} is no longer a Skill. Check that folder and try again.`
-        );
-      }
-    };
-    await assertStillSkill(skillFolder);
     await moveFolder(skillFolder, displacedFolder);
     try {
       // Verify the folder we actually moved, including changes during rename retries.
-      await assertStillSkill(displacedFolder);
       if (typeof mode === "object") await mode.verifyDisplaced(displacedFolder);
       await moveFolder(stagingFolder, skillFolder);
     } catch (error) {
@@ -188,24 +267,7 @@ export async function placeSkillFolder(
       displacedFolder,
       commit: () => removeSkillFolder(displacedFolder),
       async rollBack() {
-        if (typeof mode === "object") {
-          // Move the replacement out of the live path before checking it.
-          // Someone may have edited it while later copies were being placed.
-          await moveFolder(skillFolder, stagingFolder);
-          if (!(await mode.canDiscardReplacement(stagingFolder))) {
-            try {
-              await moveFolder(stagingFolder, skillFolder);
-            } catch (error) {
-              throw new Error(`Local edits preserved at ${stagingFolder}.`, {
-                cause: error,
-              });
-            }
-            throw new Error("The updated copy has local edits and was kept.");
-          }
-          await removeSkillFolder(stagingFolder);
-        } else {
-          await removeSkillFolder(skillFolder);
-        }
+        await takeBack();
         await moveFolder(displacedFolder, originalFolder);
       },
     };

@@ -16,7 +16,8 @@ Pages use the words people would use themselves, such as **Edited outside Loadou
 
 ## Consequences
 
-- One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question stays on the screen where the change began. A problem does too. A question waiting on another screen never holds up the one the user is on.
+- One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question stays on the screen where the change began. A problem does too. A question waiting on another screen never holds up the one the user is on. It stays there until they answer it, or until a change elsewhere settles it.
+- An answer counts only for what the user was looking at. Leaving out a **Skill** or **AI Tool**, choosing another folder to add, or a newer version arriving asks again.
 - A **Missing** copy counts as off everywhere, because the **AI Tool** can't use it. Turning the **Skill** on there copies it again, alone or with others.
 - An empty profile opens a setup page. It ends when the user finishes or skips it, not when their first choice makes it look finished.
 - There are no filters to combine. A search looks in every repository, and an **AI Tool**'s page can list just what's off.

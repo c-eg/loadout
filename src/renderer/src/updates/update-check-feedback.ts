@@ -127,6 +127,7 @@ export function useUpdateCheckFeedback<
   const {
     wait,
     lastCheckedAt,
+    upToDate,
     refreshWait: readWait,
     afterCheck,
   } = useUpdateCheckWait();
@@ -563,6 +564,7 @@ export function useUpdateCheckFeedback<
   return {
     wait,
     lastCheckedAt,
+    upToDate,
     refreshWait,
     checking,
     refreshingCheck,

@@ -1,4 +1,3 @@
-import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { messageOf } from "../../shared/error-message";
 import type { Target, TargetCopyState } from "../api";
@@ -8,48 +7,13 @@ import {
   type SkillPlacement,
 } from "../library/library-manifest-file";
 import { isMissingPathError } from "../storage/missing-path";
-import { hashSkillFiles } from "../skills/skill-content-hash";
 import {
+  checkCopyFolder,
   moveFolder,
-  readSkillFolder,
   removeSkillFolder,
   workingFolderFor,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
-
-// Loadout only ever places real files and folders, so anything else (such as a
-// folder link) means the copy was changed outside Loadout.
-async function holdsOnlyFilesAndFolders(folder: string): Promise<boolean> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  return entries.every((entry) => entry.isFile() || entry.isDirectory());
-}
-
-export async function checkCopyFolder(
-  folder: string,
-  placedContentHash: string
-): Promise<TargetCopyState> {
-  // A copy Loadout can't read, or one replaced by a file or link, can't be shown
-  // to match the Library, so it counts as modified and is never deleted unasked.
-  try {
-    if (!(await lstat(folder)).isDirectory()) {
-      return "modified";
-    }
-  } catch (error) {
-    return isMissingPathError(error) ? "missing" : "modified";
-  }
-  try {
-    if (!(await holdsOnlyFilesAndFolders(folder))) {
-      return "modified";
-    }
-    const files = await readSkillFolder(folder);
-    return hashSkillFiles(files) === placedContentHash ? "synced" : "modified";
-  } catch {
-    return "modified";
-  }
-}
 
 export function requirePlacement(
   skill: ManagedSkill,
@@ -72,24 +36,18 @@ export async function checkPlacedCopy(
   );
 }
 
+// Without a hash, the user has agreed to lose whatever the copy holds.
 export function updateTargetCopy(
   skillName: string,
-  incomingHash: string,
   expectedHash?: string
 ): SkillFolderPlacementMode {
+  if (!expectedHash) return "restore";
   return {
     async verifyDisplaced(folder) {
-      if (
-        expectedHash &&
-        (await checkCopyFolder(folder, expectedHash)) !== "synced"
-      ) {
+      if ((await checkCopyFolder(folder, expectedHash)) !== "synced")
         throw new Error(
           `${skillName} changed during the update. Review its copies and try again.`
         );
-      }
-    },
-    async canDiscardReplacement(folder) {
-      return (await checkCopyFolder(folder, incomingHash)) === "synced";
     },
   };
 }

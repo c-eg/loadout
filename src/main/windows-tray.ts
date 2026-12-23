@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { app, Menu, Tray, type BrowserWindow } from "electron";
 import type { CoreEngine, WindowSettings } from "../core";
 import { navigate, screens, type ScreenId } from "../shared/loadout-bridge";
+import { bringToFront } from "./window-chrome";
 
 export const signInSwitch = "loadout-sign-in";
 
@@ -39,10 +40,7 @@ export function registerWindowsTray(
   let phase: "running" | "draining" | "quitting" = "running";
 
   function restore() {
-    if (phase !== "running") return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+    if (phase === "running") bringToFront(window);
   }
 
   // The tray can be used at sign-in before the renderer is listening.

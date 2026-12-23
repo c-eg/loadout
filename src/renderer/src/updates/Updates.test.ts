@@ -184,6 +184,29 @@ describe("new versions", () => {
     ).toBeVisible();
   });
 
+  it("asks again about edits when a newer version arrives", async () => {
+    let now = Date.now();
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+    sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+    const engine = sandbox.launchEngine(undefined, () => now);
+    await engine.checkForUpdates();
+    const { user, finishScheduledCheck } = await openUpdates(engine);
+    await decide(user, "Edits to pdf-tools in Cursor", "Replace");
+    const update = screen.getByRole("button", { name: "Update pdf-tools" });
+    expect(update).toBeEnabled();
+    sandbox.github.publish("acme/pdf-tools", {
+      files: { ...revisedPdfToolsFiles, guide: "newer still" },
+    });
+    now += 24 * 3_600_000;
+    const result = await engine.checkForUpdatesIfDue();
+    if (result.kind !== "completed") throw new Error("Expected a check.");
+    finishScheduledCheck(result);
+    await waitFor(() => expect(update).toBeDisabled());
+    expect(screen.queryByRole("radio", { checked: true })).toBeNull();
+  });
+
   it("refuses to overwrite edits made since the page was read, then asks", async () => {
     await sandbox.enableTargets("cursor");
     const engine = await installOutdated(["alpha"], ["cursor"]);

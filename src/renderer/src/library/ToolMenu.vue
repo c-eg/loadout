@@ -4,9 +4,11 @@ import type { Target } from "../../../shared/loadout-bridge";
 import { useDismissibleMenu } from "../dismissible-menu";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 
-const { target, busy, hasMore } = defineProps<{
+const { target, busy, hasAny, hasMore } = defineProps<{
   target: Target;
   busy: boolean;
+  // Whether any is on here.
+  hasAny: boolean;
   // Whether any Skill in the Library is off here.
   hasMore: boolean;
 }>();
@@ -120,7 +122,7 @@ function choose(action: () => void) {
           Turn on every Skill
         </button>
         <button
-          v-if="target.managedSkillCount"
+          v-if="hasAny"
           type="button"
           class="menu-item"
           role="menuitem"
@@ -137,8 +139,7 @@ function choose(action: () => void) {
           tabindex="-1"
           @click="choose(() => emit('stopManaging'))"
         >
-          Stop managing {{ target.name
-          }}{{ target.managedSkillCount ? "…" : "" }}
+          Stop managing {{ target.name }}{{ hasAny ? "…" : "" }}
         </button>
       </div>
     </div>

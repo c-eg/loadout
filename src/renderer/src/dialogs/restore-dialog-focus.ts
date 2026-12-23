@@ -1,10 +1,12 @@
 import { nextTick, watch } from "vue";
 
-// A check can disable and blur the trigger before the dialog mounts.
-// Remember it through consecutive questions and any queued refresh.
+// For the questions on one screen. A check can disable and blur the trigger
+// before the dialog mounts. Remember it through consecutive questions and any
+// queued refresh.
 export function useDialogFocusRestoration(
-  activity: () => { kind: "idle" | "working" | "choosing" },
-  focusFallback?: () => void
+  phase: () => "idle" | "working" | "choosing",
+  shown: () => boolean,
+  focusFallback: () => void
 ) {
   let pending:
     | {
@@ -13,14 +15,11 @@ export function useDialogFocusRestoration(
         focusAfterClose?: Element | null;
       }
     | undefined;
-  watch(activity, async ({ kind: current }, { kind: previous }) => {
+  watch(phase, async (current, previous) => {
     if (current !== "idle") {
-      // One question directly after another replaced it from another screen.
-      if (current === "choosing" && previous === "choosing")
-        pending = undefined;
       pending ??= { trigger: document.activeElement, asked: false };
       if (current === "choosing") pending.asked = true;
-      if (current === "working" && previous === "choosing") {
+      if (previous === "choosing") {
         // Native close() can return focus to the navigation button that
         // revealed a delayed question. Only a subsequent move is the user's.
         const request = pending;
@@ -33,10 +32,11 @@ export function useDialogFocusRestoration(
     // Dismissing the dialog can immediately start another read. Only
     // restore focus once the controls are enabled and the user hasn't moved on.
     await nextTick();
-    if (activity().kind !== "idle") return;
+    if (phase() !== "idle") return;
     const restore = pending;
     pending = undefined;
     if (
+      shown() &&
       restore?.asked &&
       restore.trigger instanceof HTMLElement &&
       (previous === "choosing" ||
@@ -44,7 +44,7 @@ export function useDialogFocusRestoration(
         document.activeElement === restore.focusAfterClose)
     ) {
       if (restore.trigger.isConnected) restore.trigger.focus();
-      else focusFallback?.();
+      else focusFallback();
     }
   });
 }

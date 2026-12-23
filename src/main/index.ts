@@ -35,6 +35,7 @@ import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
 import {
   applicationMenuTemplate,
+  bringToFront,
   changeZoom,
   createLoadoutWindow,
 } from "./window-chrome";
@@ -272,8 +273,8 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
   }
   if (!headless) {
     window.once("ready-to-show", () => {
+      restoreWindow = tray?.restore ?? (() => bringToFront(window));
       if (!tray) return window.show();
-      restoreWindow = tray.restore;
       if (explicitLaunch) tray.restore();
       else tray.open(signIn);
     });
@@ -298,6 +299,7 @@ async function createMainWindow(engine: CoreEngine, headless: boolean) {
   });
 
   window.once("closed", () => {
+    restoreWindow = undefined;
     notifications.clear();
     void engine.cancelGitHubSignIn();
   });
@@ -341,25 +343,27 @@ async function start() {
   const engine = await withWindowAppearance(core);
   await createMainWindow(engine, headless);
 
-  app.on("activate", () => {
+  // On macOS, Loadout keeps running without a window.
+  const reopen = () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       void createMainWindow(engine, headless);
     }
-  });
+  };
+  app.on("activate", reopen);
+  app.on("second-instance", reopen);
 }
 
-// Electron scopes the Windows lock to userData. Select the profile first,
-// and remember a relaunch even while the first window is still loading.
-if (platform === "win32" && !app.requestSingleInstanceLock()) {
+// Two running copies would each save the Library from their own view of it and
+// lose what the other did. Electron scopes the lock to userData, so select the
+// profile first, and remember a relaunch even while the first window is loading.
+if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  if (platform === "win32") {
-    app.on("second-instance", (_event, argv) => {
-      if (argv.includes(`--${signInSwitch}`)) return;
-      explicitLaunch = true;
-      restoreWindow?.();
-    });
-  }
+  app.on("second-instance", (_event, argv) => {
+    if (argv.includes(`--${signInSwitch}`)) return;
+    explicitLaunch = true;
+    restoreWindow?.();
+  });
   void app.whenReady().then(start);
 }
 

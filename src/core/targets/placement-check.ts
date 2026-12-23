@@ -1,7 +1,16 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
-import type { PlacementConflict, PlacementObstacle, Target } from "../api";
-import { isSkillFolder } from "../skills/skill-folder";
+import type {
+  FolderVersion,
+  PlacementConflict,
+  PlacementObstacle,
+  Target,
+} from "../api";
+import {
+  isSkillFolder,
+  skillFolderVersion,
+  type SkillFolderPlacementMode,
+} from "../skills/skill-folder";
 import { isToolOwnedFolder } from "./built-in-target-presets";
 
 // Looks at a link itself rather than what it leads to.
@@ -52,11 +61,39 @@ export async function findConflict(
   skillName: string
 ): Promise<PlacementConflict | undefined> {
   const obstacle = await findObstacle(target, skillName);
-  return (
-    obstacle && {
-      ...obstacle,
-      skillName,
-      target: { id: target.id, name: target.name },
-    }
+  if (!obstacle) return undefined;
+  const conflict = { skillName, target: { id: target.id, name: target.name } };
+  if (obstacle.kind === "blocked") return { ...obstacle, ...conflict };
+  const folder = join(target.skillsFolder, skillName);
+  // Without one, nobody could tell later whether it is still what they saw.
+  const version = await skillFolderVersion(folder).catch(() => undefined);
+  if (version === undefined)
+    return {
+      kind: "blocked",
+      explanation: `${target.name} already has a folder named ${skillName}, and Loadout can't read everything in it, so it won't overwrite it. Move or rename that folder, then try again.`,
+      ...conflict,
+    };
+  return { kind: "unmanaged-skill", version, ...conflict };
+}
+
+// Replaces an Unmanaged Skill only as the user saw it when they agreed.
+export function replaceAgreedFolder(
+  { target, skillName }: Pick<PlacementConflict, "target" | "skillName">,
+  version: FolderVersion
+): SkillFolderPlacementMode {
+  return {
+    async verifyDisplaced(folder) {
+      if ((await skillFolderVersion(folder).catch(() => "")) !== version)
+        throw changedSinceAgreed(target, skillName);
+    },
+  };
+}
+
+export function changedSinceAgreed(
+  { name }: Pick<Target, "name">,
+  skillName: string
+): Error {
+  return new Error(
+    `${name}'s folder named ${skillName} changed after you chose to replace it. Check that folder and try again.`
   );
 }

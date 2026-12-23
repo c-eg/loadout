@@ -218,6 +218,7 @@ describe("Loadout bridge over IPC", () => {
       reason: "cooldown",
       retryAt: 61_000,
       lastCheckedAt: 1_000,
+      upToDate: true,
     });
     expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
   });

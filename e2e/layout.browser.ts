@@ -256,3 +256,52 @@ test("folders read as part of the sentence that explains a paused AI tool", asyn
   expect(start!.left).toBeCloseTo(end!.right, 0);
   expect(start!.top).toBeLessThan(end!.bottom);
 });
+
+test("the Add footer never covers what it asks about in a short window", async ({
+  page,
+  github,
+}) => {
+  await page.setViewportSize({ width: 320, height: 276 });
+  const names = Array.from(
+    { length: 20 },
+    (_, index) => `a-moderately-long-skill-name-${index + 10}`
+  );
+  github.publish("acme/tools", { files: collectionFiles(names) });
+  await page.evaluate((existing) => {
+    const { getLibraryOverview } = window.loadout;
+    Object.assign(window.loadout, {
+      async getLibraryOverview() {
+        const overview = await getLibraryOverview();
+        Object.assign(overview.targets[0]!, { enabled: true, detected: true });
+        return overview;
+      },
+      async findPlacementConflicts() {
+        return existing.map((skillName) => ({
+          kind: "unmanaged-skill",
+          version: "1",
+          skillName,
+          target: { id: "claude-code", name: "Claude Code" },
+        }));
+      },
+    });
+    window.dispatchEvent(new Event("focus"));
+  }, names.slice(1));
+  await findSkills(page, "acme/tools");
+  await page.getByRole("checkbox", { name: "Select all new Skills" }).check();
+  await page.getByRole("checkbox", { name: "Claude Code" }).check();
+  await page.getByRole("button", { name: "Keep all" }).press("Enter");
+  await expect(page.locator(".add-foot")).toContainText(
+    "They’ll be on in Claude Code, except 19 Skills."
+  );
+  const replaceAll = page.getByRole("button", { name: "Replace all" });
+  await replaceAll.focus();
+  await replaceAll.click({ trial: true });
+  for (const name of [names[1]!, names[10]!, names[19]!])
+    await page
+      .getByRole("radiogroup", { name: `Claude Code’s own ${name}` })
+      .getByRole("radio", { name: "Replace it" })
+      .click({ trial: true, timeout: 2000 });
+  await page
+    .getByRole("button", { name: "Add 20 Skills" })
+    .click({ trial: true });
+});

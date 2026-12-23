@@ -18,7 +18,7 @@ export interface AddDraft {
   repository: string;
   preview: SourcePreview;
   // The chosen Skills, each with the folder to take it from.
-  chosen: Record<string, string>;
+  chosen: ReadonlyMap<string, string>;
 }
 
 export interface InstallBatch {

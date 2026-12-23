@@ -353,6 +353,46 @@ describe("when Skills can't be added", () => {
     ]);
   });
 
+  it("doesn't mistake a failed Skill for one in the Library, or lose it to another install", async () => {
+    sandbox.github.publish("acme/skills", {
+      files: collectionFiles(["alpha", "gamma"]),
+    });
+    publishOne("studio/slides", slidesFiles);
+    const engine = sandbox.launchEngine();
+    let failing = true;
+    const user = openLoadout({
+      ...engine,
+      async installSkills(requests, onProgress) {
+        if (failing) throw new Error("Folder unavailable");
+        return engine.installSkills(requests, onProgress);
+      },
+    });
+    await findSkills(user, "acme/skills");
+    await user.click(await screen.findByRole("checkbox", { name: "alpha" }));
+    await user.click(await findAddButton());
+    await pendingRow("Failed to add alpha");
+    failing = false;
+
+    await findSkills(user, "acme/skills");
+    expect(
+      await screen.findByText("1 couldn’t be added earlier")
+    ).toBeVisible();
+    expect(screen.queryByText(/already in your Library/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "All Skills" }));
+
+    // Using its page for something else leaves it to be tried again.
+    await user.click(screen.getByRole("button", { name: "Try again: alpha" }));
+    await user.clear(repositoryField());
+    await user.type(repositoryField(), "studio/slides{Enter}");
+    await user.click(await screen.findByRole("checkbox", { name: "slides" }));
+    await user.click(await findAddButton());
+    await expectToast("Added slides to your Library.");
+    expect(await pendingRow("Failed to add alpha")).toBeVisible();
+    expect(await engine.listLibrarySkills()).toMatchObject([
+      { name: "slides" },
+    ]);
+  });
+
   it("leaves a folder that arrived during the download alone and retries the same version", async () => {
     await sandbox.enableTargets("cursor");
     publishOne("acme/pdf-tools", pdfToolsFiles);

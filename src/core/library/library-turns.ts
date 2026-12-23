@@ -168,11 +168,7 @@ export function createLibraryTurns({
         parentFolder: target.skillsFolder,
         skillName: skill.name,
         files,
-        mode: updateTargetCopy(
-          skill.name,
-          skill.contentHash,
-          placement.contentHash
-        ),
+        mode: updateTargetCopy(skill.name, placement.contentHash),
       });
       placement.contentHash = skill.contentHash;
       refreshed.push(skill);

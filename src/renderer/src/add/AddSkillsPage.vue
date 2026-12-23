@@ -11,6 +11,7 @@ import {
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
+  InstallSkillRequest,
   MissingPublicRepository,
   SkillPreview,
   SourcePreview,
@@ -65,12 +66,15 @@ const announceSelection = useAnnouncement();
 const draft = review?.batch.draft;
 const input = ref(draft?.repository ?? repository ?? "");
 // What the results came from, even once the user types something else.
-let searched = input.value;
+const searched = ref(input.value);
 const lookup = shallowRef<Lookup>(
   draft ? { kind: "found", preview: draft.preview } : { kind: "waiting" }
 );
+const elsewhere = computed(() => input.value.trim() !== searched.value.trim());
 // Each chosen Skill, with its folder once the user has picked one.
-const chosen = ref<Record<string, string | undefined>>({ ...draft?.chosen });
+const chosen = shallowRef<ReadonlyMap<string, string | undefined>>(
+  new Map(draft?.chosen)
+);
 type Tick = { on: boolean; under: string };
 const choiceOf = ({ skillChoice }: Target) =>
   JSON.stringify(skillChoice ?? null);
@@ -109,11 +113,13 @@ defineExpose({
 const preview = computed(() =>
   lookup.value.kind === "found" ? lookup.value.preview : undefined
 );
+// Where the ones the user can't add again are.
 const taken = computed(() => {
-  const names = new Map<string, string>();
+  const names = new Map<string, "library" | "adding" | "failed">();
   for (const { name } of skills.value) names.set(name, "library");
-  for (const row of installs.rows.value)
-    if (row.job !== review) names.set(row.skill.name, "installing");
+  for (const { job, skill } of installs.rows.value)
+    if (job !== review)
+      names.set(skill.name, job.stage.kind === "failed" ? "failed" : "adding");
   return names;
 });
 const byName = computed(() => {
@@ -138,7 +144,7 @@ const conflicting = computed(() =>
     )
   )
 );
-const already = computed(() => {
+const others = computed(() => {
   const explained = new Set(
     byName.value
       .filter(([, folders]) =>
@@ -148,44 +154,57 @@ const already = computed(() => {
       )
       .map(([name]) => name)
   );
-  return byName.value
+  const names = byName.value
     .map(([name]) => name)
     .filter(
       (name) =>
         !explained.has(name) && !fresh.value.some(([other]) => other === name)
     );
+  const those = (where: "library" | "adding" | "failed") =>
+    names.filter((name) => (taken.value.get(name) ?? "library") === where);
+  return [
+    { names: those("library"), what: "already in your Library", help: "" },
+    { names: those("adding"), what: "being added now", help: "" },
+    {
+      names: those("failed"),
+      what: "couldn’t be added earlier",
+      help: "Select Try again beside them in All Skills.",
+    },
+  ].filter((group) => group.names.length);
 });
 
 function setPicked(name: string, folders: SkillPreview[], picked: boolean) {
   problem.value = "";
-  const { [name]: _, ...others } = chosen.value;
-  chosen.value = picked
-    ? {
-        ...others,
-        [name]: folders.length === 1 ? folders[0]!.source.path : undefined,
-      }
-    : others;
+  const next = new Map(chosen.value);
+  if (picked) next.set(name, onlyFolder(folders));
+  else next.delete(name);
+  chosen.value = next;
+}
+function onlyFolder(options: SkillPreview[]) {
+  return options.length === 1 ? options[0]!.source.path : undefined;
+}
+// Replacing a folder with this version isn't replacing it with that one.
+function useFolder(name: string, path: string) {
+  problem.value = "";
+  chosen.value = new Map(chosen.value).set(name, path);
+  folders.forgetAnswers(name);
 }
 const picked = computed(() =>
-  fresh.value.filter(([name]) => name in chosen.value)
+  fresh.value.filter(([name]) => chosen.value.has(name))
 );
 const allPicked = computed(
   () => fresh.value.length > 0 && picked.value.length === fresh.value.length
 );
 function pickAll() {
   problem.value = "";
-  chosen.value = allPicked.value
-    ? {}
-    : Object.fromEntries(
-        fresh.value.map(([name, folders]) => [
+  chosen.value = new Map(
+    allPicked.value
+      ? []
+      : fresh.value.map(([name, options]) => [
           name,
-          name in chosen.value
-            ? chosen.value[name]
-            : folders.length === 1
-              ? folders[0]!.source.path
-              : undefined,
+          chosen.value.get(name) ?? onlyFolder(options),
         ])
-      );
+  );
 }
 
 function isTicked(target: Target) {
@@ -220,13 +239,27 @@ function whyTicked(target: Target) {
     ? "Ticked because it gets every Skill."
     : "Ticked because it gets everything from here.";
 }
-const sharing = computed(() => describeSharing(ticked.value, unticked.value));
+const sharing = computed(() =>
+  describeSharing(ticked.value, library.targets.value)
+);
+function describedBy(target: Target) {
+  return (
+    [
+      whyTicked(target) && `${toolsId}-${target.id}`,
+      sharing.value.some(({ lender }) => lender.id === target.id) &&
+        `${toolsId}-${target.id}-shared`,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
 
 const folders = useExistingFolders(
   computed(() => fresh.value.map(([name]) => name)),
   enabledTargets,
   ({ skillName, target }) =>
-    skillName in chosen.value && ticked.value.some(({ id }) => id === target.id)
+    chosen.value.has(skillName) &&
+    ticked.value.some(({ id }) => id === target.id)
 );
 // A press that began before another folder turned up isn't about that one.
 let pressedOn = "";
@@ -239,13 +272,21 @@ function answerAll(answer: KeepOrReplaceAnswer, { detail }: MouseEvent) {
 }
 
 // Keep keyboard focus above the pinned footer, however tall its text makes it.
+// One that would hide much of the page goes below it instead.
+const footPinned = ref(true);
 watch(foot, (footer, _, onCleanup) => {
   const main = footer?.closest("main");
   if (!footer || !main || !window.ResizeObserver) return;
-  const observer = new ResizeObserver(() =>
-    main.style.setProperty("--foot-height", `${footer.offsetHeight}px`)
-  );
+  const observer = new ResizeObserver(() => {
+    const height = footer.offsetHeight;
+    footPinned.value = height * 2 <= main.clientHeight;
+    main.style.setProperty(
+      "--foot-height",
+      footPinned.value ? `${height}px` : "0px"
+    );
+  });
   observer.observe(footer);
+  observer.observe(main);
   onCleanup(() => {
     observer.disconnect();
     main.style.removeProperty("--foot-height");
@@ -266,27 +307,27 @@ watch([folders.relevant, folders.look, fresh, enabledTargets], () =>
   })
 );
 
-// Correcting the repository answers what was wrong with it.
+// Another repository answers what was wrong with the last one, and nobody is
+// waiting for that one's Skills any more. Ones already found stay, labelled, so
+// a stray key doesn't cost the user their choices.
 watch(input, () => {
-  if (
-    lookup.value.kind === "failed" ||
-    lookup.value.kind === "missing-public-repository"
-  )
-    lookup.value = { kind: "waiting" };
+  if (lookup.value.kind === "found" || !elsewhere.value) return;
+  if (lookup.value.kind === "finding") announceLookup();
+  lookup.value = { kind: "waiting" };
 });
 
 async function find() {
   if (lookup.value.kind === "finding" || !input.value.trim()) return;
-  searched = input.value;
+  searched.value = input.value;
   problem.value = "";
-  chosen.value = {};
+  chosen.value = new Map();
   ticks.value = {};
   const finding: Lookup = { kind: "finding" };
   lookup.value = finding;
   announceLookup("Looking for Skills…");
   let next: Lookup;
   try {
-    const result = await bridge.previewSource(searched);
+    const result = await bridge.previewSource(searched.value);
     next = "kind" in result ? result : { kind: "found", preview: result };
   } catch (error) {
     next = {
@@ -334,9 +375,15 @@ watch(account.access, async (access, previous) => {
 
 const needsFolder = computed(() =>
   picked.value
-    .filter(([name]) => chosen.value[name] === undefined)
+    .filter(([name]) => chosen.value.get(name) === undefined)
     .map(([name]) => name)
 );
+// Long lists would make the footer cover what they're about.
+function nameSkills(names: string[]) {
+  return names.length > 2
+    ? countLabel(names.length, "Skill")
+    : joinNames(names);
+}
 function describeFolders(
   some: { skillName: string; target: { name: string } }[]
 ) {
@@ -364,7 +411,7 @@ const summary = computed(() => {
       ? "Tick the Skills you want and the tools that should get them."
       : "Tick the Skills you want.";
   if (needsFolder.value.length)
-    return `First choose which folder to use for ${joinNames(needsFolder.value)}.`;
+    return `First choose which folder to use for ${nameSkills(needsFolder.value)}.`;
   const { undecided, replacing } = folders;
   if (undecided.value.length)
     return `First choose what happens to ${describeFolders(undecided.value)}.`;
@@ -396,12 +443,12 @@ const summary = computed(() => {
     some.length > 2
       ? ", except where an existing folder stays"
       : some.length
-        ? `, except ${joinNames(some.map((target) => `${joinNames(without.get(target)!)} in ${target.name}`))}`
+        ? `, except ${joinNames(some.map((target) => nameSkills(without.get(target)!) + (on.length > 1 ? ` in ${target.name}` : "")))}`
         : "";
-  const others = enabledTargets.value.filter((target) => !on.includes(target));
+  const rest = enabledTargets.value.filter((target) => !on.includes(target));
   return (
     `${getting} be on in ${namesOf(on)}${exceptions}.` +
-    (others.length ? ` ${namesOf(others)} won’t get ${them}.` : "")
+    (rest.length ? ` ${namesOf(rest)} won’t get ${them}.` : "")
   );
 });
 const action = computed(() => {
@@ -418,53 +465,71 @@ watch(
   }
 );
 
+// Everything Add would do, exactly as the page describes it.
+const plan = computed(() => {
+  if (blocked.value) return undefined;
+  const chosenSkills = picked.value.map(([name, options]) =>
+    options.find(({ source }) => source.path === chosen.value.get(name))!
+  );
+  const targets = ticked.value.map(({ id, name }) => ({ id, name }));
+  return {
+    skills: chosenSkills,
+    targets,
+    requests: chosenSkills.map(({ name, source }): InstallSkillRequest => {
+      const here = folders.relevant.value.filter(
+        ({ skillName }) => skillName === name
+      );
+      const replacing = here.flatMap((folder) =>
+        folder.kind === "unmanaged-skill" &&
+        folders.answerOf(folder) === "replace"
+          ? [[folder.target.id, folder.version] as const]
+          : []
+      );
+      const kept = here
+        .map(({ target }) => target.id)
+        .filter((id) => !replacing.some(([replaced]) => replaced === id));
+      return {
+        source,
+        targetIds: targets
+          .map(({ id }) => id)
+          .filter((id) => !kept.includes(id)),
+        replacing: Object.fromEntries(replacing),
+      };
+    }),
+  };
+});
+
 async function add(event: MouseEvent) {
   const current = preview.value;
+  const confirmed = plan.value;
   // The button moves as the page changes. Never take a second click as consent.
-  if (!current || blocked.value || adding.value || event.detail > 1) return;
+  if (!current || !confirmed || adding.value || event.detail > 1) return;
   problem.value = "";
   adding.value = true;
   try {
-    if (!(await folders.lookAgain()) || blocked.value) {
+    const sameFolders = await folders.lookAgain();
+    const samePlan =
+      preview.value === current &&
+      JSON.stringify(plan.value?.requests) ===
+        JSON.stringify(confirmed.requests);
+    if (!sameFolders || !samePlan) {
       if (folders.look.value.kind !== "failed")
-        problem.value =
-          "The folders in your AI tools changed. Check your answers and try again.";
+        problem.value = sameFolders
+          ? "Your choices changed before Loadout added anything. Check them and try again."
+          : "The folders in your AI tools changed. Check your answers and try again.";
       await nextTick();
       problemNote.value?.scrollIntoView?.({ block: "nearest" });
       return;
     }
-    const chosenSkills = picked.value.map(([name, options]) =>
-      options.find(({ source }) => source.path === chosen.value[name])!
-    );
-    const targets = ticked.value.map(({ id, name }) => ({ id, name }));
     emit(
       "install",
       {
-        skills: chosenSkills,
-        requests: chosenSkills.map(({ name, source }) => {
-          const here = folders.relevant.value.filter(
-            ({ skillName }) => skillName === name
-          );
-          const replaced = here
-            .filter((folder) => folders.answerOf(folder) === "replace")
-            .map(({ target }) => target.id);
-          const kept = here
-            .map(({ target }) => target.id)
-            .filter((id) => !replaced.includes(id));
-          return {
-            source,
-            targetIds: targets
-              .map(({ id }) => id)
-              .filter((id) => !kept.includes(id)),
-            overwriteUnmanagedSkillIn: replaced,
-          };
-        }),
-        targets,
+        ...confirmed,
         draft: {
-          repository: searched,
+          repository: searched.value,
           preview: current,
-          chosen: Object.fromEntries(
-            chosenSkills.map(({ name, source }) => [name, source.path])
+          chosen: new Map(
+            confirmed.skills.map(({ name, source }) => [name, source.path])
           ),
         },
       },
@@ -577,7 +642,7 @@ async function add(event: MouseEvent) {
                   : preview.skills.length
                     ? "No new Skills"
                     : "No Skills found"
-              }}
+              }}{{ elsewhere ? ` in ${preview.repository}` : "" }}
             </h2>
             <span v-if="fresh.length" class="small muted"
               >{{ picked.length }} selected</span
@@ -617,8 +682,8 @@ async function add(event: MouseEvent) {
               :key="name"
               :name="name"
               :folders="options"
-              :picked="name in chosen"
-              :folder="chosen[name]"
+              :picked="chosen.has(name)"
+              :folder="chosen.get(name)"
               :conflicts="
                 folders.relevant.value.filter(
                   ({ skillName }) => skillName === name
@@ -626,13 +691,18 @@ async function add(event: MouseEvent) {
               "
               :answer-of="folders.answerOf"
               @pick="(on) => setPicked(name, options, on)"
-              @use-folder="(path) => (chosen = { ...chosen, [name]: path })"
+              @use-folder="(path) => useFolder(name, path)"
               @answer="folders.answer"
             />
           </ul>
-          <details v-if="already.length" class="card-more small muted">
-            <summary>{{ already.length }} already in your Library</summary>
-            <p>{{ already.join(", ") }}</p>
+          <details
+            v-for="{ names, what, help } in others"
+            :key="what"
+            class="card-more small muted"
+          >
+            <summary>{{ names.length }} {{ what }}</summary>
+            <p>{{ names.join(", ") }}</p>
+            <p v-if="help">{{ help }}</p>
           </details>
           <details v-if="conflicting.length" class="card-more small muted" open>
             <summary>
@@ -676,9 +746,7 @@ async function add(event: MouseEvent) {
                 type="checkbox"
                 :checked="isTicked(target)"
                 :aria-label="target.name"
-                :aria-describedby="
-                  whyTicked(target) ? `${toolsId}-${target.id}` : undefined
-                "
+                :aria-describedby="describedBy(target)"
                 @change="
                   tick(target, ($event.target as HTMLInputElement).checked)
                 "
@@ -694,8 +762,13 @@ async function add(event: MouseEvent) {
                 >
               </span>
             </label>
-            <p v-for="line in sharing" :key="line" class="small muted">
-              {{ line }}
+            <p
+              v-for="{ lender, text } in sharing"
+              :id="`${toolsId}-${lender.id}-shared`"
+              :key="lender.id"
+              class="small muted"
+            >
+              {{ text }}
             </p>
           </div>
           <div v-else class="no-tools small muted">
@@ -714,7 +787,12 @@ async function add(event: MouseEvent) {
         </section>
       </div>
     </div>
-    <footer v-if="preview && fresh.length" ref="foot" class="add-foot">
+    <footer
+      v-if="preview && fresh.length"
+      ref="foot"
+      class="add-foot"
+      :class="{ pinned: footPinned }"
+    >
       <p
         v-if="folders.look.value.kind === 'failed'"
         :id="summaryId"

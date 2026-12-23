@@ -4,23 +4,26 @@ import type { Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import { joinNames } from "../join-names";
 import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
+import type { OwnVersion } from "./library-store";
 
-const { target, skillNames, busy } = defineProps<{
+const { target, versions, busy } = defineProps<{
   target: Target;
-  skillNames: string[];
+  versions: OwnVersion[];
   busy: boolean;
 }>();
-const emit = defineEmits<{ replace: [skillNames: string[]]; done: [] }>();
+const emit = defineEmits<{ replace: [versions: OwnVersion[]]; done: [] }>();
 
-const answers = ref<Record<string, KeepOrReplaceAnswer>>({});
+const answers = ref(new Map<string, KeepOrReplaceAnswer | undefined>());
 const introId = useId();
 const replacing = computed(() =>
-  skillNames.filter((name) => answers.value[name] === "replace")
+  versions.filter(({ skillName }) => answers.value.get(skillName) === "replace")
 );
-const decided = computed(() => skillNames.every((name) => answers.value[name]));
+const decided = computed(() =>
+  versions.every(({ skillName }) => answers.value.get(skillName))
+);
 
 function answerAll(answer: KeepOrReplaceAnswer) {
-  answers.value = Object.fromEntries(skillNames.map((name) => [name, answer]));
+  for (const { skillName } of versions) answers.value.set(skillName, answer);
 }
 
 function finish() {
@@ -34,11 +37,11 @@ function finish() {
   <section class="notice" :aria-labelledby="introId">
     <p :id="introId">
       {{ target.name }} already had its own version of
-      {{ countLabel(skillNames.length, "Skill") }}, so Loadout left
-      {{ skillNames.length === 1 ? "it" : "them" }} alone.
+      {{ countLabel(versions.length, "Skill") }}, so Loadout left
+      {{ versions.length === 1 ? "it" : "them" }} alone.
     </p>
-    <div v-if="skillNames.length > 2" class="notice-row">
-      <b>All {{ skillNames.length }}</b>
+    <div v-if="versions.length > 2" class="notice-row">
+      <b>All {{ versions.length }}</b>
       <div class="notice-actions">
         <button
           type="button"
@@ -56,18 +59,19 @@ function finish() {
         </button>
       </div>
     </div>
-    <div v-for="name in skillNames" :key="name" class="notice-row">
-      <b>{{ name }}</b>
+    <div v-for="{ skillName } in versions" :key="skillName" class="notice-row">
+      <b>{{ skillName }}</b>
       <KeepOrReplace
-        v-model="answers[name]"
-        :label="`${target.name}’s own ${name}`"
+        :model-value="answers.get(skillName)"
+        :label="`${target.name}’s own ${skillName}`"
+        @update:model-value="answers.set(skillName, $event)"
       />
     </div>
     <div v-if="decided" class="notice-row">
       <p>
         {{
           replacing.length
-            ? `${target.name}’s own ${joinNames(replacing)} will be deleted for good.`
+            ? `${target.name}’s own ${joinNames(replacing.map(({ skillName }) => skillName))} will be deleted for good.`
             : "Nothing will change."
         }}
       </p>

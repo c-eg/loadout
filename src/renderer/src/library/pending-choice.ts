@@ -1,0 +1,71 @@
+import type {
+  FolderVersion,
+  LibraryOverview,
+  LibrarySkill,
+  Target,
+  TargetReference,
+  UnmanagedSkill,
+} from "../../../shared/loadout-bridge";
+import { copyIn, countOn, isOn } from "./skill-places";
+
+export type PendingChoice =
+  | {
+      kind: "replace-own-version";
+      skill: LibrarySkill;
+      target: Target;
+      version: FolderVersion;
+    }
+  | { kind: "turn-off-edited"; skill: LibrarySkill; target: Target }
+  | {
+      kind: "discard-edits";
+      skill: LibrarySkill;
+      targets: TargetReference[];
+    }
+  | { kind: "remove-from-library"; skill: LibrarySkill }
+  | { kind: "delete-unmanaged-skill"; skill: UnmanagedSkill }
+  | { kind: "turn-off-every-skill"; target: Target }
+  | { kind: "stop-managing"; target: Target };
+
+// A question can wait on another screen while things change. This is the same
+// question about how they are now, or nothing once it no longer applies.
+export function reviseChoice(
+  choice: PendingChoice,
+  { skills, targets, unmanagedSkills }: LibraryOverview
+): PendingChoice | undefined {
+  const target =
+    "target" in choice
+      ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
+      : undefined;
+  if (choice.kind === "turn-off-every-skill" || choice.kind === "stop-managing")
+    return target && countOn(skills, target)
+      ? { ...choice, target }
+      : undefined;
+  if (choice.kind === "delete-unmanaged-skill") {
+    const skill = unmanagedSkills.find(
+      (other) =>
+        other.name === choice.skill.name &&
+        other.target.id === choice.skill.target.id
+    );
+    return skill && { ...choice, skill };
+  }
+  const skill = skills.find(({ name }) => name === choice.skill.name);
+  if (!skill) return undefined;
+  switch (choice.kind) {
+    case "remove-from-library":
+      return { ...choice, skill };
+    case "discard-edits": {
+      const edited = choice.targets.filter(
+        (place) => copyIn(skill, place) === "modified"
+      );
+      return edited.length ? { ...choice, skill, targets: edited } : undefined;
+    }
+    case "turn-off-edited":
+      return target && copyIn(skill, target) === "modified"
+        ? { ...choice, skill, target }
+        : undefined;
+    case "replace-own-version":
+      return target && !isOn(skill, target)
+        ? { ...choice, skill, target }
+        : undefined;
+  }
+}

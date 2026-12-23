@@ -6,6 +6,7 @@ import { gitHubSourceUrl } from "../shared/source-location";
 import type {
   ActiveTarget,
   CoreEngine,
+  FolderVersion,
   GitHubAccount,
   InstallSkillRequest,
   LibrarySkill,
@@ -16,6 +17,7 @@ import type {
   TargetCleanup,
   TargetCopyReference,
   TurnedOnSkills,
+  TurnOnSkillsRequest,
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "./api";
@@ -55,7 +57,11 @@ import type { SkillFile, SourceAdapter } from "./sources/source-adapter";
 import { previewDiscoveredSkills } from "./sources/source-preview";
 import { isMissingPathError } from "./storage/missing-path";
 import { builtInTargetPresets } from "./targets/built-in-target-presets";
-import { findConflict, findObstacle } from "./targets/placement-check";
+import {
+  changedSinceAgreed,
+  findConflict,
+  replaceAgreedFolder,
+} from "./targets/placement-check";
 import { openTargetSettingsFile } from "./targets/target-settings-file";
 import {
   checkPlacedCopy,
@@ -167,20 +173,22 @@ async function scanUnmanagedSkills(
   return found.flat();
 }
 
-// Undefined leaves an Unmanaged Skill alone until the user chooses to replace it.
-async function choosePlacementMode(
+// A conflict leaves what is in the way alone until the user agrees to replace it
+// as it is now.
+async function planPlacement(
   target: Target,
   skillName: string,
-  overwriteUnmanagedSkill = false
-): Promise<SkillFolderPlacementMode | undefined> {
-  const obstacle = await findObstacle(target, skillName);
-  if (!obstacle) {
-    return "create";
-  }
-  if (obstacle.kind === "blocked") {
-    throw new Error(obstacle.explanation);
-  }
-  return overwriteUnmanagedSkill ? "replace" : undefined;
+  agreedVersion: FolderVersion | undefined
+): Promise<
+  | { mode: SkillFolderPlacementMode; conflict?: undefined }
+  | { mode?: undefined; conflict: PlacementConflict }
+> {
+  const conflict = await findConflict(target, skillName);
+  if (!conflict) return { mode: "create" };
+  return conflict.kind === "unmanaged-skill" &&
+    conflict.version === agreedVersion
+    ? { mode: replaceAgreedFolder(conflict, agreedVersion) }
+    : { conflict };
 }
 
 // A Missing copy counts as off, so turning the Skill on puts it back.
@@ -196,6 +204,7 @@ async function turnOff(
   target: Target,
   library: LibraryWriter
 ): Promise<Pick<TargetCleanup, "removedSkills" | "keptModifiedCopies">> {
+  // A Missing copy is only taken off the record. There is nothing to remove.
   const removedSkills: string[] = [];
   const keptModifiedCopies: string[] = [];
   for (const skill of skills) {
@@ -211,7 +220,7 @@ async function turnOff(
       continue;
     }
     await library.removePlacement(skill.name, target.id);
-    removedSkills.push(skill.name);
+    if (outcome === "removed") removedSkills.push(skill.name);
   }
   return { removedSkills, keptModifiedCopies };
 }
@@ -312,25 +321,23 @@ export function createCoreEngine({
     skills: ManagedSkill[],
     target: Target,
     library: LibraryWriter,
-    overwriteUnmanagedSkills = false
+    replacing: TurnOnSkillsRequest["replacing"] = []
   ): Promise<TurnedOnSkills> {
     const copies: PlannedCopy[] = [];
     const placedSkills: ManagedSkill[] = [];
     const leftAlone: PlacementConflict[] = [];
     for (const skill of skills) {
       if (await isOnIn(skill, target)) continue;
-      const conflict = await findConflict(target, skill.name);
-      const replacing =
-        overwriteUnmanagedSkills && conflict?.kind === "unmanaged-skill";
-      if (conflict && !replacing) {
-        leftAlone.push(conflict);
+      const plan = await planPlacement(
+        target,
+        skill.name,
+        replacing.find(({ skillName }) => skillName === skill.name)?.version
+      );
+      if (plan.conflict) {
+        leftAlone.push(plan.conflict);
         continue;
       }
-      const { copy, placed } = await planLibraryCopy(
-        skill,
-        target,
-        replacing ? "replace" : "create"
-      );
+      const { copy, placed } = await planLibraryCopy(skill, target, plan.mode);
       copies.push(copy);
       placedSkills.push(placed);
     }
@@ -429,7 +436,6 @@ export function createCoreEngine({
             files,
             mode: updateTargetCopy(
               skillName,
-              contentHash,
               copy === "synced" ? placement.contentHash : undefined
             ),
           });
@@ -510,9 +516,8 @@ export function createCoreEngine({
           }
         } else if (options?.onlyIfEmpty) {
           const current = await describeTarget(entry, snapshot);
-          if (current.managedSkillCount > 0) {
-            return current;
-          }
+          for (const skill of snapshot.manifest.listSkills())
+            if (await isOnIn(skill, current)) return current;
         }
         const settings = await targetSettings.saveEnabledChoice(
           entry.preset.id,
@@ -586,7 +591,7 @@ export function createCoreEngine({
       });
     },
 
-    turnOnSkills({ targetId, skillNames, overwriteUnmanagedSkills }) {
+    turnOnSkills({ targetId, skillNames, replacing }) {
       return turns.changeLibrary(async (snapshot, library) => {
         const target = await requireEnabledTarget(targetId, snapshot);
         await library.catchUp(target);
@@ -596,7 +601,7 @@ export function createCoreEngine({
           ),
           target,
           library,
-          overwriteUnmanagedSkills
+          replacing
         );
       });
     },
@@ -659,7 +664,7 @@ export function createCoreEngine({
           description,
           contentHash,
           targetIds,
-          overwriteUnmanagedSkillIn = [],
+          replacing = {},
         } of downloads) {
           const uniqueTargetIds = [...new Set(targetIds)];
           const targets = await Promise.all(
@@ -680,14 +685,21 @@ export function createCoreEngine({
             mode: "create",
           });
           for (const target of targets) {
-            const replacing = overwriteUnmanagedSkillIn.includes(target.id);
-            const mode = await choosePlacementMode(target, name, replacing);
-            if (!mode) {
-              throw new Error(
-                `${target.name} already has its own Skill named ${name}, and Loadout won't overwrite it unless you choose to.`
-              );
-            }
-            if (replacing && mode === "create") {
+            const agreedVersion = replacing[target.id];
+            const { conflict, mode } = await planPlacement(
+              target,
+              name,
+              agreedVersion
+            );
+            if (conflict?.kind === "blocked")
+              throw new Error(conflict.explanation);
+            if (!mode)
+              throw agreedVersion === undefined
+                ? new Error(
+                    `${target.name} already has its own Skill named ${name}, and Loadout won't overwrite it unless you choose to.`
+                  )
+                : changedSinceAgreed(target, name);
+            if (agreedVersion !== undefined && mode === "create") {
               throw new Error(
                 `${target.name} no longer has a folder named ${name}. Review the installation and try again.`
               );
@@ -779,13 +791,16 @@ export function createCoreEngine({
         });
         if (change.active) {
           if (await isOnIn(skill, target)) return changed();
-          const mode = await choosePlacementMode(
+          const plan = await planPlacement(
             target,
             skill.name,
-            change.overwriteUnmanagedSkill
+            change.replacing
           );
-          if (!mode) return { kind: "unmanaged-skill" };
-          await placeLibraryCopy(skill, target, mode, library);
+          if (plan.conflict?.kind === "blocked")
+            throw new Error(plan.conflict.explanation);
+          if (plan.conflict)
+            return { kind: "unmanaged-skill", version: plan.conflict.version };
+          await placeLibraryCopy(skill, target, plan.mode, library);
           return changed();
         }
         if (!isPlacedIn(skill, target.id)) return changed();

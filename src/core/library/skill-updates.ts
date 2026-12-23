@@ -22,6 +22,7 @@ import type { LibraryManifest, ManagedSkill } from "./library-manifest-file";
 import { sameRevision } from "../../shared/source-location";
 import type {
   LastCheck,
+  NewestRevision,
   SkillProgress,
   UpdateHistoryFile,
 } from "./update-history-file";
@@ -75,6 +76,18 @@ function outcomes(
     applied,
     skills: attempts,
   };
+}
+
+function newestRevisions(
+  progress: ReadonlyMap<string, SkillProgress>
+): NewestRevision[] {
+  return [...progress.values()].flatMap((entry) => {
+    const { name, source } = entry;
+    if (entry.kind === "unavailable") return [];
+    // An update nobody has applied yet is newer than what is installed.
+    const { commitSha, treeSha } = "commitSha" in entry ? entry : source;
+    return [{ name, source: { ...source, commitSha, treeSha } }];
+  });
 }
 
 function checkIsDue(
@@ -179,7 +192,7 @@ export async function createLibraryUpdates(
     const check = checkAdapter.createUpdateCheck();
     const skills = (await readManifest()).listSkills();
     if (!skills.length) return;
-    let completed = false;
+    let newest: NewestRevision[] | undefined;
     const previous = lastCheck?.interruption;
     // An independently due schedule must not start a pending manual download.
     // Keep its own coverage so a failed schedule can't erase manual progress.
@@ -284,7 +297,7 @@ export async function createLibraryUpdates(
         ...(carried.size > 0 && { resumed: true }),
         ...outcomes(skills, progress),
       };
-      completed = result.checked > 0;
+      if (result.checked > 0) newest = newestRevisions(progress);
       return { trigger: due ? "scheduled" : "manual", result };
     } catch (error) {
       // Other failures (for example HTTP 503) don't impose a new delay,
@@ -325,11 +338,12 @@ export async function createLibraryUpdates(
       // in the manifest, so a due check can finish the rest on relaunch.
       if (!isQuitting()) {
         const at = now();
-        if (completed) {
+        if (newest) {
           await allowance.checkSucceeded();
           lastCheck = {
             at,
             finishedAt: at,
+            newest,
             outcome: "completed",
             cooldownUntil: at + checkCooldownMs,
           };
@@ -340,6 +354,7 @@ export async function createLibraryUpdates(
             ? {
                 at,
                 finishedAt: lastCheck?.finishedAt,
+                newest: lastCheck?.newest,
                 outcome: "retry" as const,
               }
             : (lastCheck ?? { at, outcome: "completed" as const });
@@ -353,7 +368,7 @@ export async function createLibraryUpdates(
     }
   }
 
-  async function eligibility(): Promise<UpdateCheckState> {
+  async function eligibility(): Promise<UpdateCheckProgress> {
     const {
       retryAt: limitedUntil,
       reserveUntil,
@@ -418,9 +433,24 @@ export async function createLibraryUpdates(
         current.kind !== "waiting" && state.kind === "running"
           ? { kind: "running", interruption: current.interruption }
           : current;
-      return lastCheck?.finishedAt === undefined
-        ? progress
-        : { ...progress, lastCheckedAt: lastCheck.finishedAt };
+      const newest = new Map(
+        (lastCheck?.newest ?? []).map(({ name, source }) => [name, source])
+      );
+      // A Skill added since, or one the check couldn't reach, isn't covered.
+      const skills = newest.size ? (await readManifest()).listSkills() : [];
+      const upToDate =
+        skills.length > 0 &&
+        skills.every(({ name, source }) => {
+          const found = newest.get(name);
+          return !!found && sameRevision(found, source);
+        });
+      return {
+        ...progress,
+        ...(lastCheck?.finishedAt !== undefined && {
+          lastCheckedAt: lastCheck.finishedAt,
+        }),
+        ...(upToDate && { upToDate }),
+      };
     },
     async check(
       trigger: CheckTrigger,

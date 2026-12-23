@@ -143,6 +143,41 @@ describe("finding Skills in a repository", () => {
     );
   });
 
+  it("never shows one repository's Skills as another's", async () => {
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const engine = sandbox.launchEngine();
+    const slow = gate();
+    let hold = true;
+    const user = await find("acme/skills", {
+      ...engine,
+      async previewSource(source) {
+        if (hold) await slow.waiting;
+        return engine.previewSource(source);
+      },
+    });
+    // The user moved on before it was found.
+    await user.clear(repositoryField());
+    await user.type(repositoryField(), "studio/other");
+    slow.release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("list", { name: "New Skills" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Find Skills" })).toBeEnabled();
+
+    hold = false;
+    await user.clear(repositoryField());
+    await user.type(repositoryField(), "acme/skills{Enter}");
+    expect(
+      await screen.findByRole("heading", { name: "2 new Skills" })
+    ).toBeVisible();
+    // Typing something else keeps the user's place, and says whose they are.
+    await user.click(checkbox("pdf-tools"));
+    await user.type(repositoryField(), "-more");
+    expect(
+      screen.getByRole("heading", { name: "2 new Skills in acme/skills" })
+    ).toBeVisible();
+    expect(checkbox("pdf-tools")).toBeChecked();
+  });
+
   it("explains a repository whose only Skill can't be used", async () => {
     sandbox.github.publish("acme/notes", {
       files: { "SKILL.md": skillMarkdown("name: notes") },
@@ -211,6 +246,33 @@ describe("choosing what to add", () => {
       "Drafts release notes from merged pull requests. AI tools may run its 1 script. Only add Skills you trust."
     );
     expect(screen.queryByRole("checkbox", { checked: true })).toBeNull();
+  });
+
+  it("treats a Skill named after something in JavaScript like any other", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.seedTargetFolder("cursor", "constructor", {
+      "SKILL.md": "my own Skill",
+    });
+    sandbox.github.publish("acme/skills", {
+      files: collectionFiles(["alpha", "constructor"]),
+    });
+    const user = await find("acme/skills");
+    const skill = await screen.findByRole("checkbox", { name: "constructor" });
+    expect(skill).not.toBeChecked();
+    expect(screen.getByText("0 selected")).toBeVisible();
+    await user.click(skill);
+    await user.click(checkbox("Cursor"));
+    await user.click(await screen.findByRole("radio", { name: "Keep it" }));
+    await user.click(await findAddButton("Add 1 Skill"));
+    await findSkillRow("constructor");
+    // The AI tool's own version still waits for a real answer.
+    await openTool(user, "Cursor");
+    await user.click(screen.getByRole("radio", { name: /^Every Skill/ }));
+    await user.click(screen.getByRole("button", { name: "Turn on 1 Skill" }));
+    const notice = within(
+      await screen.findByRole("region", { name: /its own version of 1 Skill/ })
+    );
+    expect(notice.queryByRole("button")).toBeNull();
   });
 
   it("adds only the ticked Skills to only the ticked AI tools", async () => {
@@ -500,7 +562,7 @@ describe("AI tools the user has already answered for", () => {
     );
     expect(checkbox("OpenAI Codex")).toBeChecked();
     expect(checkbox("OpenAI Codex")).toHaveAccessibleDescription(
-      "Ticked because it gets everything from here."
+      "Ticked because it gets everything from here. Cursor can already use OpenAI Codex’s copy."
     );
     expect(checkbox("Cursor")).not.toBeChecked();
     expect(checkbox("Cursor")).not.toHaveAccessibleDescription();
@@ -537,6 +599,19 @@ describe("AI tools the user has already answered for", () => {
     expect(checkbox("Cursor")).toBeChecked();
     expect(checkbox("OpenAI Codex")).not.toBeChecked();
     expect(checkbox("Claude Code")).not.toBeChecked();
+  });
+
+  it("says who else can use a copy, even AI tools Loadout doesn't manage", async () => {
+    await sandbox.enableTargets("codex");
+    await sandbox.installAiTool("cursor");
+    sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+    const user = await find("acme/pdf-tools");
+    const codex = await screen.findByRole("checkbox", { name: "OpenAI Codex" });
+    expect(codex).not.toHaveAccessibleDescription();
+    await user.click(codex);
+    const note = "Cursor can already use OpenAI Codex’s copy.";
+    expect(screen.getByText(note)).toBeVisible();
+    expect(codex).toHaveAccessibleDescription(note);
   });
 
   it("doesn't offer an AI tool that is paused", async () => {

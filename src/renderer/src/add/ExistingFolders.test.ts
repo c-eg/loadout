@@ -256,6 +256,78 @@ it("keeps an answer through a refresh and never extends it to a new folder", asy
   expect(await filesOf("alpha", "claude-code")).toEqual(own);
 });
 
+it("never acts on an answer given after Add was pressed", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.seedTargetFolder("cursor", "alpha", own);
+  const engine = sandbox.launchEngine();
+  const last = gate();
+  let hold = false;
+  const { user, decide } = await chooseAll(["alpha"], ["cursor"], {
+    ...engine,
+    async findPlacementConflicts(names, targets) {
+      if (hold) await last.waiting;
+      return engine.findPlacementConflicts(names, targets);
+    },
+  });
+  await decide("alpha", "cursor", "Keep it");
+  const add = await findAddButton("Add 1 Skill");
+  hold = true;
+  await user.click(add);
+  await decide("alpha", "cursor", "Replace it");
+  last.release();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Your choices changed before Loadout added anything. Check them and try again."
+  );
+  expect(await filesOf("alpha", "cursor")).toEqual(own);
+  expect(await engine.listLibrarySkills()).toEqual([]);
+  // Now that it's what they see, they can go ahead.
+  hold = false;
+  await user.click(await findAddButton("Add 1 Skill and replace 1 folder"));
+  await expectToast("Added alpha to your Library.");
+  expect(await filesOf("alpha", "cursor")).toEqual(namedSkillFiles("alpha"));
+});
+
+it.each(["was edited", "is a different one"])(
+  "asks again once the folder it may replace %s",
+  async (change) => {
+    await sandbox.enableTargets("cursor");
+    const folder = await sandbox.seedTargetFolder("cursor", "alpha", own);
+    const { decide } = await chooseAll(["alpha"], ["cursor"]);
+    await decide("alpha", "cursor", "Replace it");
+    await findAddButton();
+    if (change !== "was edited") await removePath(folder);
+    await sandbox.seedTargetFolder("cursor", "alpha", {
+      ...own,
+      "private.txt": "written since",
+    });
+    await fireEvent.focus(window);
+    await vi.waitFor(() => expectUndecided("alpha", "cursor"));
+    expect(screen.getByRole("button", { name: "Add 1 Skill" })).toBeDisabled();
+  }
+);
+
+it("asks again when the user picks another version to replace it with", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
+  sandbox.github.publish("acme/skills", {
+    files: {
+      "beta/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+      "stable/pdf-tools/SKILL.md": pdfToolsFiles["SKILL.md"],
+    },
+  });
+  const user = userEvent.setup();
+  renderLoadout(sandbox.launchEngine());
+  await findSkills(user, "acme/skills");
+  await user.click(await screen.findByRole("checkbox", { name: "pdf-tools" }));
+  await user.click(checkbox("Cursor"));
+  await user.click(screen.getByRole("radio", { name: /^stable/ }));
+  await user.click(await screen.findByRole("radio", { name: "Replace it" }));
+  await findAddButton("Add 1 Skill and replace 1 folder");
+  await user.click(screen.getByRole("radio", { name: /^beta/ }));
+  expectUndecided("pdf-tools", "cursor");
+  expect(screen.getByRole("button", { name: "Add 1 Skill" })).toBeDisabled();
+});
+
 it("asks again when a folder it may replace has stopped being a Skill", async () => {
   await sandbox.enableTargets("cursor");
   const folder = await sandbox.seedTargetFolder("cursor", "alpha", own);

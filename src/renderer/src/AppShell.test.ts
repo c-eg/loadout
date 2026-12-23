@@ -272,7 +272,7 @@ describe("switching screens", () => {
   );
 
   it("doesn't let a question on another screen hold up this one", async () => {
-    const { user } = await receiveConfirmationWhileAway();
+    const { user, show, trigger } = await receiveConfirmationWhileAway();
     const cursor = screen.getByRole("switch", {
       name: "Manage Skills for Cursor",
     });
@@ -282,6 +282,38 @@ describe("switching screens", () => {
     });
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await vi.waitFor(() => expect(cursor).toHaveFocus());
+    // The first question is still where the user left it.
+    await show("Library");
+    expect(
+      await screen.findByRole("alertdialog", {
+        name: "pdf-tools was edited in Cursor",
+      })
+    ).toBeVisible();
+    await user.keyboard("{Escape}");
+    await vi.waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it("keeps a question through a change made on another screen, unless that settles it", async () => {
+    await sandbox.installAiTool("claude-code");
+    const { user, show } = await receiveConfirmationWhileAway();
+    const settings = async (name: string) =>
+      user.click(
+        screen.getByRole("switch", { name: `Manage Skills for ${name}` })
+      );
+    await settings("Claude Code");
+    await waitForSwitch("Manage Skills for Claude Code", "on");
+    await show("Library");
+    const question = { name: "pdf-tools was edited in Cursor" };
+    expect(await screen.findByRole("alertdialog", question)).toBeVisible();
+    await fireEvent.click(tab("Settings"));
+
+    await settings("Cursor");
+    await user.click(
+      await screen.findByRole("button", { name: /^Leave it in Cursor/ })
+    );
+    await waitForSwitch("Manage Skills for Cursor", "off");
+    await show("Library");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("goes back to every Skill from the Loadout brand", async () => {

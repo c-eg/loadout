@@ -50,6 +50,12 @@ function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
   };
 }
 
+export function bringToFront(window: BrowserWindow) {
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
 export function createLoadoutWindow(
   options: BrowserWindowConstructorOptions,
   platform: DesktopPlatform

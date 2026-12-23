@@ -113,7 +113,12 @@ describe("choosing which Skills a Target gets", () => {
     expect(outcome).toEqual({
       turnedOn: ["charts"],
       leftAlone: [
-        { kind: "unmanaged-skill", skillName: "pdf-tools", target },
+        {
+          kind: "unmanaged-skill",
+          skillName: "pdf-tools",
+          target,
+          version: await sandbox.versionOf("cursor", "pdf-tools"),
+        },
         {
           kind: "blocked",
           explanation: expect.stringContaining("isn't a Skill"),
@@ -268,8 +273,14 @@ describe("turning on several Skills in one Target", () => {
       turnedOn: ["slides"],
       leftAlone: [{ kind: "unmanaged-skill", skillName: "pdf-tools" }],
     });
+    const version = await sandbox.versionOf("cursor", "pdf-tools");
+    // Files behind the link stay, so only where it leads matters.
+    await writeFile(join(linked, "notes.md"), "written since");
     expect(
-      await engine.turnOnSkills({ ...request, overwriteUnmanagedSkills: true })
+      await engine.turnOnSkills({
+        ...request,
+        replacing: [{ skillName: "pdf-tools", version }],
+      })
     ).toEqual({ turnedOn: ["pdf-tools"], leftAlone: [] });
 
     expect(await filesIn(placed)).toEqual(pdfToolsFiles);
@@ -286,19 +297,44 @@ describe("turning on several Skills in one Target", () => {
       });
     const engine = sandbox.launchEngine();
 
+    const slides = sandbox.skillFolderIn("cursor", "slides");
+    const replacing = [
+      {
+        skillName: "pdf-tools",
+        version: await sandbox.versionOf("cursor", "pdf-tools"),
+      },
+      {
+        skillName: "slides",
+        version: await sandbox.versionOf("cursor", "slides"),
+      },
+    ];
+    await writeFile(join(slides, "notes.md"), "written since");
+
+    // Slides changed after the user agreed, so it needs a new answer.
     expect(
       await engine.turnOnSkills({
         targetId: "cursor",
-        skillNames: ["pdf-tools"],
-        overwriteUnmanagedSkills: true,
+        skillNames: ["pdf-tools", "slides"],
+        replacing,
       })
-    ).toEqual({ turnedOn: ["pdf-tools"], leftAlone: [] });
+    ).toEqual({
+      turnedOn: ["pdf-tools"],
+      leftAlone: [
+        {
+          kind: "unmanaged-skill",
+          skillName: "slides",
+          target: { id: "cursor", name: "Cursor" },
+          version: await sandbox.versionOf("cursor", "slides"),
+        },
+      ],
+    });
 
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
     );
-    expect(await filesIn(sandbox.skillFolderIn("cursor", "slides"))).toEqual({
+    expect(await filesIn(slides)).toEqual({
       "SKILL.md": "my own Skill",
+      "notes.md": "written since",
     });
     expect(await cursorTarget()).not.toHaveProperty("skillChoice");
   });

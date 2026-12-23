@@ -142,7 +142,14 @@ async function leaveAdding(targetId?: TargetId) {
 
 // Every Skill just added is in this list, wherever it is on.
 async function install(batch: InstallBatch, review?: InstallJob) {
-  if (review) installs.remove(review);
+  // The page can also have been used to add something else instead.
+  const retried =
+    review &&
+    (review.batch.draft.preview === batch.draft.preview ||
+      review.batch.skills.some(({ name }) =>
+        batch.skills.some((added) => added.name === name)
+      ));
+  if (retried) installs.remove(review);
   installs.enqueue(batch);
   await leaveAdding();
 }

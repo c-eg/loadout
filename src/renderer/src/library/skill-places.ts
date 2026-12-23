@@ -40,14 +40,23 @@ export function placesWith(
   return targets.filter((target) => copyIn(skill, target) === copy);
 }
 
-// Which of the readers can use a lender's copy, from a folder they share.
-export function describeSharing(lenders: Target[], readers: Target[]) {
+// Which other AI tools on this computer can use a lender's copy, from a folder
+// they share. That includes ones Loadout doesn't manage.
+export function describeSharing(lenders: Target[], targets: Target[]) {
   return lenders.flatMap((lender) => {
-    const able = readers.filter((target) =>
-      lender.alsoReadBy?.some(({ id }) => id === target.id)
+    const readers = targets.filter(
+      ({ id, detected }) =>
+        detected &&
+        lender.alsoReadBy?.some((reader) => reader.id === id) &&
+        !lenders.some((other) => other.id === id)
     );
-    return able.length
-      ? [`${namesOf(able)} can already use ${lender.name}’s copy.`]
+    return readers.length
+      ? [
+          {
+            lender,
+            text: `${namesOf(readers)} can already use ${lender.name}’s copy.`,
+          },
+        ]
       : [];
   });
 }

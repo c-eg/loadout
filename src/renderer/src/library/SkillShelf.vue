@@ -28,6 +28,7 @@ import OwnVersions from "./OwnVersions.vue";
 import PendingSkillRow from "./PendingSkillRow.vue";
 import type { InstallJob, PendingSkill } from "./skill-installs";
 import {
+  countOn,
   isOn,
   namesOf,
   statusEverywhere,
@@ -197,12 +198,17 @@ const unmanagedRows = computed(() => {
     }));
 });
 
-// An AI tool with several repositories starts as an overview of them.
+// An AI tool with several repositories starts as an overview of them. Looking
+// for something opens them all. Closing one then lasts only as long as that.
 const toggled = reactive(new Map<string, boolean>());
-const placeKey = (key: string) => `${target?.id ?? ""}|${key}`;
+const looking = computed(() => !!words.value || narrowed.value);
+const placeKey = (key: string) =>
+  JSON.stringify([target?.id, narrowed.value, words.value, key]);
 function isExpanded(key: string) {
-  if (words.value || narrowed.value) return true;
-  return toggled.get(placeKey(key)) ?? (!target || sections.value.length === 1);
+  return (
+    toggled.get(placeKey(key)) ??
+    (looking.value || !target || sections.value.length === 1)
+  );
 }
 function toggleSection(key: string) {
   toggled.set(placeKey(key), !isExpanded(key));
@@ -386,6 +392,7 @@ const idPrefix = useId();
         :key="target.id"
         :target="target"
         :busy="busy"
+        :has-any="countOn(skills, target) > 0"
         :has-more="off.length > 0"
         @open-folder="library.openTargetFolder(target)"
         @turn-on-every="
@@ -477,11 +484,18 @@ const idPrefix = useId();
       </button>
       <OwnVersions
         v-if="target && ownVersions.length"
-        :key="ownVersions.join('/')"
+        :key="JSON.stringify(ownVersions)"
         :target="target"
-        :skill-names="ownVersions"
+        :versions="ownVersions"
         :busy="busy"
-        @replace="(names) => library.turnOnSkills(target!, names, true)"
+        @replace="
+          (chosen) =>
+            library.turnOnSkills(
+              target!,
+              chosen.map(({ skillName }) => skillName),
+              chosen
+            )
+        "
         @done="library.keepOwnVersions(target)"
       />
 

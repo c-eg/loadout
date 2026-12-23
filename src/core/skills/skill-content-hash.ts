@@ -6,9 +6,12 @@ const hashAlgorithm = "sha256";
 // Finder and Explorer drop these into folders people merely browse.
 const osMetadataFileNames = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 
-function isOsMetadataFile(file: SkillFile): boolean {
-  const fileName = file.path.slice(file.path.lastIndexOf("/") + 1);
+export function isOsMetadataFile(fileName: string): boolean {
   return osMetadataFileNames.has(fileName.toLowerCase());
+}
+
+function fileNameOf({ path }: SkillFile): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 function byPath(a: SkillFile, b: SkillFile): number {
@@ -17,7 +20,9 @@ function byPath(a: SkillFile, b: SkillFile): number {
 
 export function hashSkillFiles(files: SkillFile[]): string {
   const skillHash = createHash(hashAlgorithm);
-  const skillFiles = files.filter((file) => !isOsMetadataFile(file));
+  const skillFiles = files.filter(
+    (file) => !isOsMetadataFile(fileNameOf(file))
+  );
   for (const file of skillFiles.toSorted(byPath)) {
     const fileHash = createHash(hashAlgorithm)
       .update(file.content)

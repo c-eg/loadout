@@ -22,6 +22,10 @@ const ignoresLetterCase =
 
 const claudeCode = { id: "claude-code", name: "Claude Code" };
 const cursor = { id: "cursor", name: "Cursor" };
+const unmanaged = {
+  kind: "unmanaged-skill",
+  version: expect.any(String) as string,
+};
 
 describe("finding Unmanaged Skills", () => {
   it("lists every subfolder with a SKILL.md in an enabled Target that Loadout didn't install", async () => {
@@ -248,7 +252,9 @@ describe("acting on an Unmanaged Skill", () => {
       expect(skills).toMatchObject([
         { activeTargets: [{ ...claudeCode, copy: "synced" }] },
       ]);
-      expect(unmanagedSkills).toMatchObject([{ name: "My-Notes" }]);
+      expect(unmanagedSkills).toMatchObject([
+        { name: "My-Notes", placementName: "my-notes" },
+      ]);
       for (const name of ["PDF-Tools", "Synced"])
         await expect(
           engine.removeUnmanagedSkill({ targetId: "claude-code", name })
@@ -279,6 +285,9 @@ describe("acting on an Unmanaged Skill", () => {
       expect((await engine.getLibraryOverview()).unmanagedSkills).toMatchObject(
         [{ name: "PDF-Tools" }, { name: "Synced" }]
       );
+      expect(
+        (await engine.getLibraryOverview()).unmanagedSkills[0]
+      ).not.toHaveProperty("placementName");
       // The managed copy is gone, so nothing else answers to its name.
       await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
       await engine.removeUnmanagedSkill({
@@ -341,9 +350,9 @@ describe("placing a managed Skill where a same-named folder already exists", () 
         ["claude-code", "cursor"]
       )
     ).toEqual([
-      { kind: "unmanaged-skill", skillName: "pdf-tools", target: cursor },
-      { kind: "unmanaged-skill", skillName: "linked", target: claudeCode },
-      { kind: "unmanaged-skill", skillName: "linked", target: cursor },
+      { ...unmanaged, skillName: "pdf-tools", target: cursor },
+      { ...unmanaged, skillName: "linked", target: claudeCode },
+      { ...unmanaged, skillName: "linked", target: cursor },
       {
         kind: "blocked",
         skillName: "broken-link",
@@ -377,7 +386,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
 
   it("won't install over a same-named Unmanaged Skill unless the user chooses to overwrite it", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "my own version",
     });
     const { source } = await previewPdfTools();
@@ -388,7 +397,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
     ).rejects.toThrow(
       "Cursor already has its own Skill named pdf-tools, and Loadout won't overwrite it unless you choose to."
     );
-    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+    expect(await filesIn(folder)).toEqual({ "SKILL.md": "my own version" });
     expect(await engine.listLibrarySkills()).toEqual([]);
     await expect(
       readdir(sandbox.skillsFolderOf("claude-code"))
@@ -408,7 +417,7 @@ describe("placing a managed Skill where a same-named folder already exists", () 
         {
           source,
           targetIds: ["cursor"],
-          overwriteUnmanagedSkillIn: ["cursor"],
+          replacing: { cursor: "any version" },
         },
       ])
     ).rejects.toThrow(
@@ -434,7 +443,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       {
         source,
         targetIds: ["cursor"],
-        overwriteUnmanagedSkillIn: ["cursor"],
+        replacing: { cursor: await sandbox.versionOf("cursor", "pdf-tools") },
       },
     ]);
 
@@ -462,7 +471,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
       {
         source,
         targetIds: ["cursor"],
-        overwriteUnmanagedSkillIn: ["cursor"],
+        replacing: { cursor: await sandbox.versionOf("cursor", "pdf-tools") },
       },
     ]);
 
@@ -473,11 +482,9 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
 
   it("puts the Unmanaged Skill back when the install fails after overwriting it", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    const unmanaged = await sandbox.seedTargetFolder(
-      "claude-code",
-      "pdf-tools",
-      { "SKILL.md": "my own version" }
-    );
+    const folder = await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
+      "SKILL.md": "my own version",
+    });
     await writeFile(sandbox.skillsFolderOf("cursor"), "not a folder");
     sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
     const engine = sandbox.launchEngine();
@@ -488,14 +495,16 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
         {
           source,
           targetIds: ["claude-code", "cursor"],
-          overwriteUnmanagedSkillIn: ["claude-code"],
+          replacing: {
+            "claude-code": await sandbox.versionOf("claude-code", "pdf-tools"),
+          },
         },
       ])
     ).rejects.toThrow(/EEXIST|ENOTDIR/);
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
       "pdf-tools",
     ]);
-    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+    expect(await filesIn(folder)).toEqual({ "SKILL.md": "my own version" });
     expect(await engine.listLibrarySkills()).toEqual([]);
   });
 
@@ -504,26 +513,37 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const unmanaged = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    const folder = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "SKILL.md": "my own version",
     });
     const engine = sandbox.launchEngine();
 
-    expect(
-      await engine.setSkillActiveInTarget({
+    const turnOn = (replacing?: string) =>
+      engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "cursor",
         active: true,
-      })
-    ).toEqual({ kind: "unmanaged-skill" });
-    expect(await filesIn(unmanaged)).toEqual({ "SKILL.md": "my own version" });
+        replacing,
+      });
 
-    const updated = await engine.setSkillActiveInTarget({
-      skillName: "pdf-tools",
-      targetId: "cursor",
-      active: true,
-      overwriteUnmanagedSkill: true,
+    expect(await turnOn()).toEqual({
+      kind: "unmanaged-skill",
+      version: await sandbox.versionOf("cursor", "pdf-tools"),
     });
+    expect(await filesIn(folder)).toEqual({ "SKILL.md": "my own version" });
+
+    // It changed while the user was deciding, so they get to decide again.
+    const seen = await sandbox.versionOf("cursor", "pdf-tools");
+    await writeFile(join(folder, "notes.md"), "written since");
+    const version = await sandbox.versionOf("cursor", "pdf-tools");
+    expect(version).not.toBe(seen);
+    expect(await turnOn(seen)).toEqual({ kind: "unmanaged-skill", version });
+    expect(await filesIn(folder)).toEqual({
+      "SKILL.md": "my own version",
+      "notes.md": "written since",
+    });
+
+    const updated = await turnOn(version);
 
     expect(updated).toMatchObject({
       kind: "changed",
@@ -534,7 +554,7 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
         ],
       },
     });
-    expect(await filesIn(unmanaged)).toEqual(pdfToolsFiles);
+    expect(await filesIn(folder)).toEqual(pdfToolsFiles);
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   });
 });

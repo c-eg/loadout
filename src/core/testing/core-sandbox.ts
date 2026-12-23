@@ -48,6 +48,8 @@ export interface CoreSandbox {
   launchEngineWithOpenCodeClash(targetId: SandboxTargetId): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
   hideAiTool(targetId: SandboxTargetId): Promise<HiddenAiTool>;
+  // What the user would be agreeing to replace.
+  versionOf(targetId: SandboxTargetId, skillName: string): Promise<string>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
   modifyBothCopies(
     skillName: string
@@ -268,6 +270,14 @@ export function useCoreSandbox(): CoreSandbox {
           });
         },
       };
+    },
+    async versionOf(targetId, skillName) {
+      const [conflict] = await sandbox
+        .launchEngine()
+        .findPlacementConflicts([skillName], [targetId]);
+      if (conflict?.kind !== "unmanaged-skill")
+        throw new Error(`Nothing to replace at ${skillName}.`);
+      return conflict.version;
     },
     async enableTargets(...targetIds) {
       const engine = sandbox.launchEngine();

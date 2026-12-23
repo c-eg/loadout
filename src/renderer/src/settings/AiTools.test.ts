@@ -13,7 +13,7 @@ import { fireEvent, screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
 import type { CoreEngine } from "../../../core/api";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
-import { filesIn } from "../../../core/testing/folder-files";
+import { filesIn, removePath } from "../../../core/testing/folder-files";
 import { gate } from "../../../core/testing/gate";
 import {
   namedSkillFiles,
@@ -227,6 +227,38 @@ describe("AI tools in Settings", () => {
 describe("stopping Loadout from managing an AI tool", () => {
   it("doesn't ask when there is nothing to decide", async () => {
     await sandbox.enableTargets("claude-code");
+    const { user } = await openAiTools();
+    await user.click(screen.getByRole("switch", { name: manageClaude }));
+    await waitForSwitch(manageClaude, "off");
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("doesn't ask about copies that are already gone, or count them", async () => {
+    await sandbox.enableTargets("claude-code");
+    for (const name of ["alpha", "beta"])
+      await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
+        "claude-code",
+      ]);
+    await removePath(sandbox.skillFolderIn("claude-code", "alpha"));
+    const { user } = await openAiTools();
+    const claude = screen.getByRole("switch", { name: manageClaude });
+    await user.click(claude);
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Loadout put 1 Skill in Claude Code.");
+    await user.click(
+      within(dialog).getByRole("button", { name: /^Delete it from/ })
+    );
+    await expectToast(
+      "Loadout stopped managing Skills for Claude Code and deleted 1 Skill there."
+    );
+  });
+
+  it("stops at once when every copy is already gone", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/alpha", namedSkillFiles("alpha"), [
+      "claude-code",
+    ]);
+    await removePath(sandbox.skillFolderIn("claude-code", "alpha"));
     const { user } = await openAiTools();
     await user.click(screen.getByRole("switch", { name: manageClaude }));
     await waitForSwitch(manageClaude, "off");

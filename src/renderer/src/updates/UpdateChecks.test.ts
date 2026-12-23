@@ -511,6 +511,11 @@ describe("what a check reports", () => {
     pending.release();
     await expectToast("Update check finished.");
     expect(screen.queryByText(allClear)).toBeNull();
+    // The page mustn't claim it either.
+    await user.click(tab("Updates"));
+    expect(
+      await screen.findByRole("heading", { name: "Nothing needs a decision" })
+    ).toBeVisible();
   });
 
   it("explains a Library it couldn't read again, then clears that", async () => {

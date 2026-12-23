@@ -1454,6 +1454,33 @@ async function chooseUpdates(page: Page, name: "Let me choose" | "Install it") {
   await expect(page.getByRole("radio", { name })).toBeEnabled();
 }
 
+test("@smoke hands a second launch over to the copy already running", async () => {
+  await sandbox.installClaudeCode();
+  const app = await launchLoadout();
+  const page = await app.firstWindow();
+  await setTargetEnabled(page, "Claude Code", true);
+  const relaunched = app.evaluate(
+    ({ app: desktop }) =>
+      new Promise((resolve) => desktop.once("second-instance", resolve))
+  );
+  // Two copies sharing a profile would overwrite each other's changes.
+  await runHidden(
+    await app.evaluate(() => process.execPath),
+    [
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      join(import.meta.dirname, "../out/main/index.js"),
+      `--user-data-dir=${sandbox.root}`,
+    ],
+    10000,
+    isolatedEnvironment()
+  );
+  await relaunched;
+  expect(app.windows()).toHaveLength(1);
+  await expect(
+    page.getByRole("switch", { name: "Manage Skills for Claude Code" })
+  ).toBeChecked();
+});
+
 test("@smoke Windows sign-in updates a hidden Library and relaunch restores its existing screen", async () => {
   test.skip(process.platform !== "win32");
   const env = { ...isolatedEnvironment(), LOADOUT_HEADLESS: "0" };

@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { LibrarySkill, ScreenId } from "../../../shared/loadout-bridge";
+import {
+  screens,
+  type LibrarySkill,
+  type ScreenId,
+} from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import { useLibrary } from "./library-store";
-import { namesOf } from "./skill-places";
+import { countOn, namesOf } from "./skill-places";
 import StopManagingDialog from "./StopManagingDialog.vue";
 
 const { screen, focusFallback } = defineProps<{
@@ -14,10 +18,12 @@ const { screen, focusFallback } = defineProps<{
 }>();
 
 const library = useLibrary();
-useDialogFocusRestoration(
-  () => library.activity.value,
-  () => focusFallback()
-);
+for (const { id } of screens)
+  useDialogFocusRestoration(
+    () => library.phaseOn(id),
+    () => screen === id,
+    () => focusFallback()
+  );
 const choice = computed(() => library.choiceOn(screen));
 
 function explainRemoval(skill: LibrarySkill) {
@@ -52,7 +58,7 @@ function explainRemoval(skill: LibrarySkill) {
     @confirm="
       library.setSkillActive(choice.skill, choice.target, {
         active: true,
-        overwriteUnmanagedSkill: true,
+        replacing: choice.version,
       })
     "
     @cancel="library.settle"
@@ -123,7 +129,8 @@ function explainRemoval(skill: LibrarySkill) {
   >
     <p>
       Loadout deletes the
-      {{ countLabel(choice.target.managedSkillCount, "Skill") }} it put in
+      {{ countLabel(countOn(library.skills.value, choice.target), "Skill") }}
+      it put in
       {{ choice.target.name }}. Edited copies stay, and so does everything in
       your Library.
     </p>
@@ -131,6 +138,7 @@ function explainRemoval(skill: LibrarySkill) {
   <StopManagingDialog
     v-else-if="choice?.kind === 'stop-managing'"
     :target="choice.target"
+    :count="countOn(library.skills.value, choice.target)"
     @leave="library.keepCopiesAndStop(choice.target)"
     @remove="library.clearTarget(choice.target, true)"
     @cancel="library.settle"

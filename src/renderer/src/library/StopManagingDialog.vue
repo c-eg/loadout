@@ -4,14 +4,18 @@ import type { Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import { useModalDialog, wrapTab } from "../dialogs/modal-state";
 
-const { target } = defineProps<{ target: Target }>();
+const { target, count } = defineProps<{
+  target: Target;
+  // Copies deleted outside Loadout are already gone, so they don't count.
+  count: number;
+}>();
 const emit = defineEmits<{ leave: []; remove: []; cancel: [] }>();
 
 const titleId = useId();
 const helpId = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 useModalDialog(dialog);
-const them = target.managedSkillCount === 1 ? "it" : "them";
+const them = count === 1 ? "it" : "them";
 </script>
 
 <template>
@@ -27,14 +31,14 @@ const them = target.managedSkillCount === 1 ? "it" : "them";
   >
     <h2 :id="titleId" class="dialog-title">Stop managing {{ target.name }}?</h2>
     <p :id="helpId">
-      Loadout put {{ countLabel(target.managedSkillCount, "Skill") }} in
-      {{ target.name }}. What should happen to {{ them }}?
+      Loadout put {{ countLabel(count, "Skill") }} in {{ target.name }}. What
+      should happen to {{ them }}?
     </p>
     <button type="button" class="big-choice" @click="emit('leave')">
       <b>Leave {{ them }} in {{ target.name }}</b>
       <span class="small muted">
-        {{ target.managedSkillCount === 1 ? "It keeps" : "They keep" }} working,
-        but Loadout won’t update {{ them }}.
+        {{ count === 1 ? "It keeps" : "They keep" }} working, but Loadout won’t
+        update {{ them }}.
       </span>
     </button>
     <button

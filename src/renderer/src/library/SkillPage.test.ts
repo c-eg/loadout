@@ -176,7 +176,9 @@ describe("a Skill's own page", () => {
   });
 
   it("says which AI tools can already use another one's copy", async () => {
-    await sandbox.enableTargets("codex", "cursor", "github-copilot");
+    // Loadout doesn't manage GitHub Copilot, but it reads the same folder.
+    await sandbox.enableTargets("codex", "cursor");
+    await sandbox.installAiTool("github-copilot");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["codex"]);
     const { user, within: page } = await openPdfTools();
     expect(

@@ -32,10 +32,15 @@ function validProgress(entry: SkillProgress) {
   )
     return false;
   return (
-    typeof name === "string" &&
     ["unchanged", "available", "pending", "applied", "unavailable"].includes(
       kind
-    ) &&
+    ) && validNewest({ name, source })
+  );
+}
+
+function validNewest({ name, source }: NewestRevision) {
+  return (
+    typeof name === "string" &&
     typeof source?.repository === "string" &&
     typeof source.path === "string" &&
     typeof source.branch === "string" &&
@@ -49,16 +54,21 @@ type SavedInterruption = Pick<
   "reason" | "retryAt" | "manual" | "checked" | "total"
 > & { progress: SkillProgress[]; scheduledProgress?: SkillProgress[] };
 
+export type NewestRevision = { name: string; source: SkillSource };
+
 export type LastCheck = {
   at: number;
   // When a check last reached the end. Later ones may have failed.
   finishedAt?: number;
+  // The newest revision that check found of each Skill it could reach.
+  newest?: NewestRevision[];
   interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
 interface UpdateHistoryJson {
   lastCheckedAt: number;
   finishedAt?: number;
+  newest?: NewestRevision[];
   retry?: boolean;
   cooldownUntil?: number;
   interruption?: SavedInterruption;
@@ -142,16 +152,16 @@ export function openUpdateHistoryFile(path: string) {
             : saved.retry === true || cooldownUntil === undefined
               ? undefined
               : at;
+          const newest =
+            Array.isArray(saved.newest) &&
+            saved.newest.every((entry) => entry && validNewest(entry))
+              ? saved.newest
+              : undefined;
+          const known = { at, finishedAt, newest, interruption };
           const lastCheck: LastCheck =
             saved.retry === true
-              ? { at, finishedAt, outcome: "retry", interruption }
-              : {
-                  at,
-                  finishedAt,
-                  outcome: "completed",
-                  cooldownUntil,
-                  interruption,
-                };
+              ? { ...known, outcome: "retry" }
+              : { ...known, outcome: "completed", cooldownUntil };
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -172,6 +182,7 @@ export function openUpdateHistoryFile(path: string) {
       await writeJsonFileAtomically(path, {
         lastCheckedAt: lastCheck.at,
         finishedAt: lastCheck.finishedAt,
+        newest: lastCheck.newest,
         retry: lastCheck.outcome === "retry",
         cooldownUntil:
           lastCheck.outcome === "completed"

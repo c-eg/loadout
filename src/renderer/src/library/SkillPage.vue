@@ -25,7 +25,7 @@ const { skill, from } = defineProps<{
 const emit = defineEmits<{ back: []; showUpdates: [] }>();
 
 const library = useLibrary();
-const { enabledTargets, busy, checks } = library;
+const { targets, enabledTargets, busy, checks } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const headingId = useId();
@@ -128,7 +128,7 @@ const unchecked = computed(() =>
 const sharing = computed(() =>
   describeSharing(
     enabledTargets.value.filter((target) => isOn(skill, target)),
-    offTargets.value
+    targets.value
   )
 );
 
@@ -280,8 +280,12 @@ function update() {
           </label>
         </li>
       </ul>
-      <p v-for="line in sharing" :key="line" class="small muted">
-        {{ line }}
+      <p
+        v-for="{ lender, text } in sharing"
+        :key="lender.id"
+        class="small muted"
+      >
+        {{ text }}
       </p>
     </section>
     <p v-if="unchecked.length" class="small muted">

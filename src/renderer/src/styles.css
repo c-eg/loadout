@@ -1851,11 +1851,8 @@ label.place {
   padding: 12px 16px 16px;
 }
 
-/* Always on screen, however many Skills or AI tools are listed above. */
+/* On screen however many Skills or AI tools are listed above, if there's room. */
 .add-foot {
-  position: sticky;
-  z-index: 2;
-  bottom: var(--toast-room, 0px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1863,6 +1860,12 @@ label.place {
   padding: 12px 24px;
   border-top: 1px solid var(--border);
   background: var(--surface-raised);
+}
+
+.add-foot.pinned {
+  position: sticky;
+  z-index: 2;
+  bottom: var(--toast-room, 0px);
 }
 
 /* It grows as its text wraps, so the page measures it. */
@@ -2565,7 +2568,7 @@ li.set-row .set-label {
 
 /* A short window keeps its rows in view above the pinned footer. */
 @media (max-height: 260px) {
-  .add-foot {
+  .add-foot.pinned {
     position: static;
   }
 

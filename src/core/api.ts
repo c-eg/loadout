@@ -94,10 +94,15 @@ export class PublicRepositoryNotFound extends Error {
   }
 }
 
+// Tells a folder as it was from the same folder after a change. The user agrees
+// to replace what they were shown, so anything newer needs a new answer.
+export type FolderVersion = string;
+
 export interface InstallSkillRequest {
   source: SkillSource;
   targetIds: BuiltInTargetId[];
-  overwriteUnmanagedSkillIn?: BuiltInTargetId[];
+  // The Unmanaged Skills the user agreed to replace.
+  replacing?: Partial<Record<BuiltInTargetId, FolderVersion>>;
 }
 
 export type InstallProgress =
@@ -149,6 +154,8 @@ export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
 export type UpdateCheckState = {
   // When a check last covered the whole Library.
   lastCheckedAt?: number;
+  // Set while every Skill in the Library is the newest one a check found.
+  upToDate?: true;
 } & UpdateCheckProgress;
 
 export type UpdateCheckProgress =
@@ -238,15 +245,19 @@ export type PlacementObstacle =
   // The user has to clear this one outside Loadout.
   | { kind: "blocked"; explanation: string };
 
-export type PlacementConflict = PlacementObstacle & {
+export type PlacementConflict = {
   skillName: string;
   target: TargetReference;
-};
+} & (
+  | { kind: "unmanaged-skill"; version: FolderVersion }
+  | Extract<PlacementObstacle, { kind: "blocked" }>
+);
 
 export interface TurnOnSkillsRequest {
   targetId: BuiltInTargetId;
   skillNames: string[];
-  overwriteUnmanagedSkills?: boolean;
+  // The Unmanaged Skills the user agreed to replace.
+  replacing?: Array<{ skillName: string; version: FolderVersion }>;
 }
 
 export interface TurnOffSkillsRequest {
@@ -265,6 +276,9 @@ export interface TurnedOnSkills {
 
 export interface UnmanagedSkill {
   name: string;
+  // The Skill name it stands in the way of, where that differs only in letter
+  // case and the volume ignores it.
+  placementName?: string;
   // Absent when its SKILL.md doesn't say.
   description?: string;
   folder: string;
@@ -295,7 +309,8 @@ export type SkillTargetChange =
   | (TargetCopyReference & { active: false; deleteModifiedCopy?: boolean })
   | (TargetCopyReference & {
       active: true;
-      overwriteUnmanagedSkill?: boolean;
+      // The Unmanaged Skill the user agreed to replace.
+      replacing?: FolderVersion;
     });
 
 // Anything but "changed" left the files in the way alone. The user has to choose
@@ -303,7 +318,7 @@ export type SkillTargetChange =
 export type SkillTargetOutcome =
   | { kind: "changed"; skill: LibrarySkill }
   | { kind: "modified-copy" }
-  | { kind: "unmanaged-skill" };
+  | { kind: "unmanaged-skill"; version: FolderVersion };
 
 export type GitHubStatus =
   | { kind: "signed-out" }

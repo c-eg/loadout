@@ -46,7 +46,8 @@ async function placementNameOf(
   skillsFolder: string
 ): Promise<string> {
   const placementName = entryName.toLowerCase();
-  return !entryNames.includes(placementName) &&
+  return placementName !== entryName &&
+    !entryNames.includes(placementName) &&
     (await findEntry(join(skillsFolder, placementName)))
     ? placementName
     : entryName;
@@ -73,6 +74,7 @@ export async function findUnmanagedSkills(
       return [
         {
           name,
+          ...(placementName !== name && { placementName }),
           ...(description && { description }),
           folder,
           target: { id: target.id, name: target.name },

@@ -10,4 +10,6 @@ When something changed outside Loadout stops it from working normally, Loadout n
 ## Consequences
 
 - The first use is detecting **Built-in Targets** whose **Skills Folders** clash because of environment variables.
+- Agreeing to replace an **Unmanaged Skill** covers the folder as it was when the user was asked. Loadout compares it again as it moves it aside, and puts it back and asks again if anything in it changed.
+- If placing several copies fails partway, Loadout takes back only those still exactly as it placed them. Anything edited since stays, and the error says where.
 - A paused **Target** resumes by itself once the outside cause is gone (after restarting Loadout if the cause was an environment variable, since OS processes read environment variables at launch). The user is never forced to act inside Loadout to undo a change they made elsewhere.

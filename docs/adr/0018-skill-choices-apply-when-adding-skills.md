@@ -13,5 +13,5 @@ A **Skill Choice** never turns a **Skill** off, and Loadout never enforces it la
 
 - A **Target** without a **Skill Choice** starts unticked in **Add Skills**. Only the user's own answer ever ticks one for them, and the page says which answer did.
 - Turning on many **Skills** leaves any **Unmanaged Skill** with the same name alone, then asks whether to replace it. The rest are already on by then.
-- Turning on many **Skills** can be undone, which also restores the previous choice. It turns off only what that action turned on and keeps any copy edited since. Replacing an **Unmanaged Skill** can't be undone, because its files are gone.
+- Turning on many **Skills** can be undone, which also restores the previous choice. It turns off only what that action turned on, and leaves alone any copy edited since and any **Skill** the user has since turned on or off there themselves. Replacing an **Unmanaged Skill** can't be undone, because its files are gone.
 - The choice survives turning off the **Target**, but applies only while Loadout manages it.
