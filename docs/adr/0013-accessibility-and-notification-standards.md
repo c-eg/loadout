@@ -12,7 +12,7 @@ Loadout's renderer targets WCAG 2.2 Level AA across Light and Dark themes along 
 - **Keep inline printed completion lines alongside toasts**: Rejected because status paragraphs on a screen shift layout, linger inconsistently across views, and duplicate the reusable bottom-right notification system introduced in [ADR-0012](0012-share-skill-update-checks.md).
 - **Keep custom `<div>` modal overlays and manually toggle `inert` across shell landmarks**: Rejected because hand-wiring background isolation across the top bar, kept-mounted screens, and toast stack is brittle; native `<dialog>.showModal()` places modals in the browser top layer and makes background content inert automatically.
 - **Disable controls natively (`disabled`) during async IPC and rely on post-action focus restoration**: Rejected because Chromium immediately drops keyboard focus to `document.body` whenever a focused control becomes natively disabled, breaking keyboard flow across **Target** switches, per-Target **Managed Skill** switches, **Settings** update controls, and row actions.
-- **Convert top-bar screen navigation into ARIA tabs (`role="tablist"`)**: Rejected because **Library**, **Updates**, and **Settings** behave as top-level application screens rather than inline tab panels; keeping `<nav>` with `aria-current="page"`, per-screen document titles, and a skip link matches desktop navigation expectations cleanly.
+- **Convert top-bar screen navigation into ARIA tabs (`role="tablist"`)**: Rejected because **Library** and **Settings** behave as top-level application screens rather than inline tab panels; keeping `<nav>` with `aria-current="page"`, per-screen document titles, and a skip link matches desktop navigation expectations cleanly.
 
 ## Consequences
 

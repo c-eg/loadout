@@ -1,5 +1,5 @@
 import type { UserEvent } from "@testing-library/user-event";
-import { screen, waitFor, within } from "@testing-library/vue";
+import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
 
 export function findDismissNotification() {
@@ -14,7 +14,7 @@ export async function expectToast(message: string) {
   expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
 }
 
-export function tab(name: "Library" | "Updates" | "Settings" | "Menu") {
+export function tab(name: "Library" | "Settings" | "Menu") {
   return within(screen.getByRole("navigation", { name: "Main" })).getByRole(
     "button",
     { name: new RegExp(`^${name}`) }
@@ -31,6 +31,15 @@ export async function findPlace(name: string) {
 
 export async function openTool(user: UserEvent, name: string) {
   await user.click(await findPlace(name));
+}
+
+// Updates is a page of the Library. Without a user, it leaves timers alone.
+export async function showUpdates(user?: UserEvent) {
+  const click = (button: HTMLElement) =>
+    user ? user.click(button) : fireEvent.click(button);
+  if (tab("Library").getAttribute("aria-current") !== "page")
+    await click(tab("Library"));
+  await click(await findPlace("Updates"));
 }
 
 // Rows on Add Skills and Updates carry the same names.

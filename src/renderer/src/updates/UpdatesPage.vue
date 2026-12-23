@@ -12,16 +12,17 @@ import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
+import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
 import { namesOf, placesWith } from "../library/skill-places";
 import { hasAvailableUpdate } from "../library/skill-status";
-import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import { timeAgo } from "./time-ago";
 import { reserveMessage } from "./update-check-feedback";
 
 const { visible } = defineProps<{ visible: boolean }>();
+const emit = defineEmits<{ show: [targetId: Target["id"] | undefined] }>();
 const bridge = useLoadoutBridge();
 const library = useLibrary();
 const { state, skills, enabledTargets, busy, checks } = library;
@@ -248,9 +249,10 @@ watch([newVersions, changes], () => {
 </script>
 
 <template>
-  <div v-show="visible" ref="root" class="page narrow">
-    <header class="page-head">
+  <div ref="root" class="updates-page">
+    <header class="view-head">
       <h1 ref="heading">Updates</h1>
+      <JumpSelect current="updates" @show="(id) => emit('show', id)" />
       <template v-if="state.view === 'loaded'">
         <p v-if="skills.length" :id="`${idPrefix}-line`" class="small muted">
           {{ checkLine }}
@@ -272,12 +274,7 @@ watch([newVersions, changes], () => {
     <p v-if="library.problemOn('updates')" role="alert" class="error-message">
       {{ library.problemOn("updates") }}
     </p>
-    <LoadingSkeleton
-      v-if="state.view === 'loading'"
-      shape="updates"
-      :visible="visible"
-    />
-    <template v-else-if="state.view === 'loaded'">
+    <template v-if="state.view === 'loaded'">
       <div v-if="allClear" class="card all-clear">
         <span class="all-clear-icon">
           <OutlineIcon :name="skills.length ? 'check' : 'library'" />

@@ -10,7 +10,7 @@ import {
   type LoadoutOperations,
   type CheckEvent,
   type LoadoutBridgeResponse,
-  type ScreenId,
+  type Destination,
 } from "../shared/loadout-bridge";
 import { desktopPlatform } from "../shared/window-chrome";
 
@@ -54,7 +54,8 @@ const loadoutBridge: LoadoutBridge = {
     }
   },
   onNavigate(listener) {
-    const open = (_event: unknown, screen: ScreenId) => listener(screen);
+    const open = (_event: unknown, destination: Destination) =>
+      listener(destination);
     ipcRenderer.on(navigate, open);
     return () => {
       ipcRenderer.off(navigate, open);

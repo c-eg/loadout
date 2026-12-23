@@ -2,8 +2,8 @@
 
 The **Library** used to answer everything on one screen, with filters for updates, **Drift** and **AI Tools**, a grid of switches per **Skill** and a separate **AI Tools** screen. People setting up a second **AI Tool** had to work out which filter, menu and button to combine. Loadout now gives each question a page of its own:
 
-- **Library** — which **Skills** do I have, and which are on in this **AI Tool**? The **AI Tools** are listed beside the **Skills**. Each has a page with one switch per **Skill**. Each **Skill** has a page with one switch per **AI Tool**.
-- **Updates** — what needs a decision from me? New versions, **Modified** and **Missing** copies, and **Sources** Loadout couldn't check.
+- **Library** — which **Skills** do I have, and which are on in this **AI Tool**? **Updates** and the **AI Tools** are listed beside the **Skills**. Each has a page with one switch per **Skill**. Each **Skill** has a page with one switch per **AI Tool**.
+- **Updates**, a page of the **Library** — what needs a decision from me? New versions, **Modified** and **Missing** copies, and **Sources** Loadout couldn't check.
 - **Settings** — how should Loadout behave? This includes which **AI Tools** it manages.
 
 Pages use the words people would use themselves, such as **Edited outside Loadout** for a **Modified** copy. The [glossary](../../GLOSSARY.md) records both. Loadout never picks an answer for the user. The only ticks it makes come from an answer the user saved, and it says so.
@@ -12,11 +12,12 @@ Pages use the words people would use themselves, such as **Edited outside Loadou
 
 - **Add the missing steps to the existing screen**: Rejected because each addition made the filters, badges and menus around it harder to read.
 - **A grid of Skills against AI Tools**: Rejected because it needs a legend for its states, scrolls in both directions and leaves little room for names at high zoom.
+- **A tab for Updates**: Built first, then moved. It is about the same **Skills** as the **Library**, and is often empty.
 - **Keep a copy of the Library in each screen**: Rejected because the screens now show the same **Skills** and **AI Tools**, so a change on one had to be passed to the others and could briefly disagree.
 
 ## Consequences
 
-- One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question stays on the screen where the change began. A problem does too. A question waiting on another screen never holds up the one the user is on. It stays there until they answer it, or until a change elsewhere settles it.
+- One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question stays on the screen where the change began, and **Updates** counts as one. A problem does too. A question waiting on another screen never holds up the one the user is on. It stays there until they answer it, or until a change elsewhere settles it.
 - An answer counts only for what the user was looking at. Leaving out a **Skill** or **AI Tool**, choosing another folder to add, or a newer version arriving asks again.
 - A **Missing** copy counts as off everywhere, because the **AI Tool** can't use it. Turning the **Skill** on there copies it again, alone or with others.
 - An empty profile opens a setup page. It ends when the user finishes or skips it, not when their first choice makes it look finished.

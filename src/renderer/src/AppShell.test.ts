@@ -2,6 +2,7 @@ import { setImmediate } from "node:timers/promises";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Destination } from "../../shared/loadout-bridge";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import {
   pdfToolsFiles,
@@ -17,6 +18,7 @@ import {
   findSkills,
   openSkill,
   openTool,
+  showUpdates,
   tab,
   waitForSwitch,
 } from "./testing/loadout-queries";
@@ -72,10 +74,23 @@ function openLoadout(engine = sandbox.launchEngine()) {
   renderLoadout(engine);
   return {
     user,
-    show: (name: Parameters<typeof tab>[0]) => user.click(tab(name)),
+    show: (name: "Library" | "Updates" | "Settings") =>
+      name === "Updates" ? showUpdates(user) : user.click(tab(name)),
     click: async (name: string) =>
       user.click(await screen.findByRole("button", { name })),
   };
+}
+
+function findTitle(name: string) {
+  return screen.findByRole("heading", { level: 1, name });
+}
+
+async function navigateAndSettle(
+  navigate: ReturnType<typeof renderLoadout>["navigate"],
+  destination: Destination
+) {
+  navigate(destination);
+  await setImmediate();
 }
 
 async function receiveConfirmationWhileAway() {
@@ -214,12 +229,12 @@ describe("switching screens", () => {
     expect(document.title).toBe("Cursor — Loadout");
     await openSkill(user, "pdf-tools");
     expect(document.title).toBe("pdf-tools — Loadout");
-    await show("Updates");
-    expect(document.title).toBe("Updates — Loadout");
     await show("Settings");
     expect(document.title).toBe("Settings — Loadout");
     await show("Library");
     expect(document.title).toBe("pdf-tools — Loadout");
+    await show("Updates");
+    expect(document.title).toBe("Updates — Loadout");
     await click("Loadout");
     await click("Add Skills");
     expect(document.title).toBe("Add Skills — Loadout");
@@ -230,7 +245,7 @@ describe("switching screens", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(tab("Settings")).toHaveFocus();
     await user.tab({ shift: true });
-    expect(tab("Updates")).toHaveFocus();
+    expect(tab("Library")).toHaveFocus();
     await user.keyboard("{Escape}");
     await show("Library");
     const dialog = await screen.findByRole("alertdialog");
@@ -264,10 +279,10 @@ describe("switching screens", () => {
       await user.click(
         within(dialog).getByRole("button", { name: "Delete and turn off" })
       );
-      if (moved) tab("Updates").focus();
+      if (moved) tab("Settings").focus();
       finishSave();
       await waitForSwitch("pdf-tools in Cursor", "off");
-      expect(moved ? tab("Updates") : trigger).toHaveFocus();
+      expect(moved ? tab("Settings") : trigger).toHaveFocus();
     }
   );
 
@@ -338,7 +353,7 @@ describe("switching screens", () => {
     const { user, show } = openLoadout();
     await openTool(user, "Cursor");
     await user.type(screen.getByRole("searchbox"), "forms");
-    await show("Updates");
+    await show("Settings");
     await show("Library");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       "Cursor"
@@ -470,29 +485,24 @@ describe("loading", () => {
 });
 
 describe("what needs attention", () => {
-  it("says on Updates how many Skills need a decision, without a number in the bar", async () => {
+  it("counts on Updates how many Skills need a decision, but not in the top bar", async () => {
     await installWithEditedCursorCopy();
     const { user, show, click } = openLoadout();
     await findSkillRow("pdf-tools");
-    expect(tab("Updates")).toHaveAccessibleDescription(
-      "1 Skill needs a decision"
-    );
-    expect(tab("Updates")).toHaveTextContent(/^Updates$/);
+    const updates = await findPlace("Updates");
+    expect(updates).toHaveAccessibleDescription("1 Skill needs a decision");
+    expect(updates).toHaveTextContent(/^Updates\s*1$/);
     expect(tab("Library")).not.toHaveAccessibleDescription();
     expect(tab("Settings")).not.toHaveAccessibleDescription();
     await show("Updates");
     await user.click(
       screen.getByRole("button", { name: "Keep edits: pdf-tools" })
     );
-    await vi.waitFor(() =>
-      expect(tab("Updates")).not.toHaveAccessibleDescription()
-    );
+    await vi.waitFor(() => expect(updates).not.toHaveAccessibleDescription());
     publishPdfToolsUpdate();
     await click("Check now");
     await vi.waitFor(() =>
-      expect(tab("Updates")).toHaveAccessibleDescription(
-        "1 Skill needs a decision"
-      )
+      expect(updates).toHaveAccessibleDescription("1 Skill needs a decision")
     );
   });
 
@@ -512,7 +522,9 @@ describe("what needs attention", () => {
       ).getByRole("button", { name: /^Leave it in Cursor/ })
     );
     await vi.waitFor(() =>
-      expect(tab("Updates")).not.toHaveAccessibleDescription()
+      expect(
+        screen.getByRole("button", { name: /^Updates/, hidden: true })
+      ).not.toHaveAccessibleDescription()
     );
   });
 
@@ -542,6 +554,47 @@ describe("what needs attention", () => {
     await vi.waitFor(() =>
       expect(tab("Settings")).not.toHaveAccessibleDescription()
     );
+  });
+});
+
+describe("being sent to Updates from outside the window", () => {
+  it("waits for the Library to open", async () => {
+    await installWithEditedCursorCopy();
+    const engine = sandbox.launchEngine();
+    const { hold, held } = holdResponses();
+    const { navigate } = renderLoadout({
+      ...engine,
+      getLibraryOverview: () => hold(() => engine.getLibraryOverview()),
+    });
+    navigate("updates");
+    await setImmediate();
+    held[0]!.answer();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Updates" })
+    ).toBeVisible();
+    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
+  });
+
+  it("goes back to the list for Library, from Settings too", async () => {
+    await installWithEditedCursorCopy();
+    const { navigate } = renderLoadout(sandbox.launchEngine());
+    await findTitle("All Skills");
+    for (const name of ["updates", "library", "updates", "settings"] as const)
+      await navigateAndSettle(navigate, name);
+    expect(await findTitle("Settings")).toHaveFocus();
+    await navigateAndSettle(navigate, "library");
+    expect(await findTitle("All Skills")).toHaveFocus();
+  });
+
+  it("leaves a first launch where it is", async () => {
+    const { navigate } = renderLoadout(sandbox.launchEngine());
+    const setup = await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Loadout",
+    });
+    navigate("updates");
+    await setImmediate();
+    expect(setup).toBeVisible();
   });
 });
 
@@ -673,6 +726,7 @@ it("draws every icon as a Crisp Outline", async () => {
   await screen.findByRole("button", { name: "Update pdf-tools" });
   await show("Settings");
   await show("Library");
+  await openTool(user, "All Skills");
   await openSkill(user, "pdf-tools");
   const icons = [...document.querySelectorAll("svg")];
   expect(icons.length).toBeGreaterThan(10);
@@ -681,8 +735,11 @@ it("draws every icon as a Crisp Outline", async () => {
 
 describe("menu for a narrow top bar", () => {
   it("lists every screen with what needs attention and switches to the chosen one", async () => {
-    await installWithEditedCursorCopy();
-    const { user } = openLoadout();
+    await sandbox.installAiTool("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const { user } = openLoadout(
+      sandbox.launchEngineWithOpenCodeClash("claude-code")
+    );
     await findSkillRow("pdf-tools");
     const menuButton = tab("Menu");
     expect(menuButton).toHaveAttribute("aria-expanded", "false");
@@ -690,20 +747,16 @@ describe("menu for a narrow top bar", () => {
     await user.click(menuButton);
     expect(menuButton).toHaveAttribute("aria-expanded", "true");
     const menu = within(screen.getByRole("list", { name: "Screens" }));
-    expect(menu.getByRole("button", { name: "Library" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
-    const updates = menu.getByRole("button", { name: "Updates" });
-    expect(updates).toHaveAccessibleDescription("1 Skill needs a decision");
-    expect(updates).toHaveTextContent(/^Updates$/);
-    expect(
-      menu.getByRole("button", { name: "Settings" })
-    ).not.toHaveAccessibleDescription();
-    await user.click(updates);
+    expect(menu.getAllByRole("button")).toHaveLength(2);
+    const library = menu.getByRole("button", { name: "Library" });
+    expect(library).toHaveAttribute("aria-current", "page");
+    expect(library).not.toHaveAccessibleDescription();
+    const settings = menu.getByRole("button", { name: "Settings" });
+    expect(settings).toHaveAccessibleDescription("An AI tool is paused");
+    await user.click(settings);
     expect(menuIsOpen()).toBe(false);
     expect(
-      screen.getByRole("heading", { level: 1, name: "Updates" })
+      screen.getByRole("heading", { level: 1, name: "Settings" })
     ).toHaveFocus();
   });
 
@@ -749,7 +802,6 @@ describe("menu for a narrow top bar", () => {
     const menu = screen.getByRole("list", { name: "Screens" });
     await user.tab();
     expect(within(menu).getByRole("button", { name: "Library" })).toHaveFocus();
-    await user.tab();
     await user.tab();
     expect(menu).toBeVisible();
     await user.tab();

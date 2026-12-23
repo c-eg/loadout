@@ -576,18 +576,9 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
   const settingsTab = nav.getByRole("button", { name: "Settings" });
   const menuButton = nav.getByRole("button", { name: "Menu" });
   const menu = nav.getByRole("list", { name: "Screens" });
-  // An edited copy marks Updates in the menu too.
   await setTargetEnabled(window, "Claude Code", true);
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
-  await writeFile(
-    join(homeDir, ".claude", "skills", "pdf-tools", "notes.md"),
-    "mine"
-  );
-  await regainFocus(window);
   await openLibrary(window);
-  await expect(
-    nav.getByRole("button", { name: "Updates", exact: true })
-  ).toHaveAccessibleDescription("1 Skill needs a decision");
   await expect(settingsTab).toBeVisible();
   await expect(menuButton).toBeHidden();
 
@@ -605,10 +596,10 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     }, times);
   // Each click zooms half a level: 158%, which is narrow enough even beside
   // macOS's traffic lights, then 249%, then the 500% limit.
-  for (const [times, screenName, zoomPercent] of [
-    [5, "Settings", 158],
-    [5, "Updates", 249],
-    [8, "Settings", 500],
+  for (const [times, screenName, title, zoomPercent] of [
+    [5, "Settings", "Settings", 158],
+    [5, "Library", "All Skills", 249],
+    [8, "Settings", "Settings", 500],
   ] as const) {
     expect(await zoomIn(times)).toBe(zoomPercent);
     await expect(menuButton).toBeVisible();
@@ -657,7 +648,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     // At the highest zoom the menu scrolls to fit below the top bar.
     await menu.getByRole("button", { name: screenName }).click();
     await expect(
-      window.getByRole("heading", { name: screenName, exact: true })
+      window.getByRole("heading", { name: title, exact: true })
     ).toBeFocused();
     await expect(window).toHaveTitle(`${screenName} — Loadout`);
     await expect(menu).toBeHidden();
@@ -1690,7 +1681,7 @@ test("keeps a Target enabled after the app restarts", async () => {
 // Advance both clocks together, including the engine's eligibility check.
 async function finishCooldown(app: ElectronApplication) {
   const window = await app.firstWindow();
-  await showScreen(window, "Updates");
+  await openUpdates(window);
   const check = window.getByRole("button", { name: "Check now" });
   await expect(check).toBeDisabled();
   const time = await app.evaluate(() => {

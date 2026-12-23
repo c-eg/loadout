@@ -13,6 +13,7 @@ import {
 } from "vue";
 import {
   screens,
+  type Destination,
   type ScreenId,
   type Target,
 } from "../../shared/loadout-bridge";
@@ -31,7 +32,6 @@ import NotificationToast from "./NotificationToast.vue";
 import { focusScreenHeading } from "./screen-heading";
 import SettingsScreen from "./settings/SettingsScreen.vue";
 import { useToasts, type Toast } from "./toasts";
-import UpdatesScreen from "./updates/UpdatesScreen.vue";
 
 defineProps<{ announcements: Announcement[] }>();
 
@@ -49,7 +49,7 @@ const currentScreen = ref<ScreenId>("library");
 const account = provideGitHubAccount(() => void library.checks.refreshWait());
 const library = provideLibrary({
   screen: currentScreen,
-  openUpdates: () => void showAndFocus("updates"),
+  openUpdates: () => void openUpdates(),
   signIn: account.signIn,
 });
 
@@ -109,7 +109,6 @@ watch(notifications, async () => {
 
 const views = {
   library: useTemplateRef<InstanceType<typeof LibraryScreen>>("libraryScreen"),
-  updates: useTemplateRef<InstanceType<typeof UpdatesScreen>>("updatesScreen"),
   settings:
     useTemplateRef<InstanceType<typeof SettingsScreen>>("settingsScreen"),
 };
@@ -133,7 +132,7 @@ function focusMain() {
 
 // An explanation above the user's place pushes it down, maybe out of view.
 watch(
-  () => library.problemOn(currentScreen.value),
+  () => library.problemOn(library.currentPlace.value),
   async (problem) => {
     if (!problem) return;
     await nextTick();
@@ -145,15 +144,11 @@ watch(
 
 const scrollPositions: Partial<Record<ScreenId, number>> = {};
 const attention = computed<Record<ScreenId, string>>(() => {
-  const { value: decisions } = library.decisionCount;
   return {
     library: library.installs.rows.value.some(
       ({ job }) => job.stage.kind === "failed"
     )
       ? "Installation failed"
-      : "",
-    updates: decisions
-      ? `${decisions} ${decisions === 1 ? "Skill needs" : "Skills need"} a decision`
       : "",
     settings: library.targets.value.some(({ pause }) => pause)
       ? "An AI tool is paused"
@@ -179,10 +174,31 @@ const {
 async function showAndFocus(id: ScreenId, options?: FocusOptions) {
   menuOpen.value = false;
   await show(id);
+  focusShown(options);
+}
+
+function focusShown(options?: FocusOptions) {
   // Focusing an offscreen heading would undo the restored scroll position.
   if (options?.preventScroll && content.value?.scrollTop)
     return focusScreenHeading(content.value, options);
   focusMain();
+}
+
+// The tray lists Updates beside Library, so there Library means its list.
+async function follow(destination: Destination) {
+  const options = { preventScroll: true };
+  if (destination === "updates") return openUpdates(options);
+  const leaving = destination === "library" && library.updatesShown.value;
+  if (leaving) await views.library.value?.showAllSkills();
+  if (leaving || destination !== currentScreen.value)
+    await showAndFocus(destination, options);
+}
+
+async function openUpdates(options?: FocusOptions) {
+  menuOpen.value = false;
+  await show("library");
+  await views.library.value?.showUpdates();
+  focusShown(options);
 }
 
 // The menu can't tell whether the tabs fit again, so resizing closes it.
@@ -219,7 +235,7 @@ function chooseTab(id: ScreenId) {
 
 async function goHome() {
   await show("library");
-  views.library.value?.showAllSkills();
+  void views.library.value?.showAllSkills();
 }
 
 async function showTools() {
@@ -234,22 +250,21 @@ async function chooseSkills({ id }: Target) {
 
 // Switching screens unmounts the current dialog. Keep the latest request
 // until the user finishes the decision, unless they navigate away first.
-const pendingScreen = shallowRef<ScreenId>();
+const pending = shallowRef<Destination>();
 onBeforeUnmount(
-  onNavigate((screen) => {
-    pendingScreen.value = screen;
+  onNavigate((destination) => {
+    pending.value = destination;
   })
 );
 watch(currentScreen, () => {
-  pendingScreen.value = undefined;
+  pending.value = undefined;
 });
 watch(
-  [pendingScreen, modalOpen],
-  ([screen, blocked]) => {
-    if (!screen || blocked) return;
-    pendingScreen.value = undefined;
-    if (screen !== currentScreen.value)
-      void showAndFocus(screen, { preventScroll: true });
+  [pending, modalOpen],
+  ([destination, blocked]) => {
+    if (!destination || blocked) return;
+    pending.value = undefined;
+    void follow(destination);
   },
   { flush: "post" }
 );
@@ -296,9 +311,7 @@ watch(
               "
               @click="chooseTab(screen.id)"
             >
-              <OutlineIcon
-                :name="screen.id === 'updates' ? 'update' : screen.id"
-              />
+              <OutlineIcon :name="screen.id" />
               {{ screen.label }}
               <span v-if="attention[screen.id]" class="nav-attention-dot" />
             </button>
@@ -336,9 +349,7 @@ watch(
               "
               @click="showAndFocus(screen.id)"
             >
-              <OutlineIcon
-                :name="screen.id === 'updates' ? 'update' : screen.id"
-              />
+              <OutlineIcon :name="screen.id" />
               <span class="app-menu-label">{{ screen.label }}</span>
               <span v-if="attention[screen.id]" class="nav-attention-dot" />
             </button>
@@ -380,11 +391,6 @@ watch(
         ref="libraryScreen"
         :visible="currentScreen === 'library'"
         @show-settings="showTools"
-        @show-updates="showAndFocus('updates')"
-      />
-      <UpdatesScreen
-        ref="updatesScreen"
-        :visible="currentScreen === 'updates'"
       />
       <SettingsScreen
         ref="settingsScreen"
@@ -392,7 +398,10 @@ watch(
         @choose-skills="chooseSkills"
       />
     </main>
-    <LibraryDialogs :screen="currentScreen" :focus-fallback="focusMain" />
+    <LibraryDialogs
+      :screen="library.currentPlace.value"
+      :focus-fallback="focusMain"
+    />
     <GitHubSignInDialog v-if="account.signingIn.value" />
     <div class="visually-hidden" aria-live="polite">
       <div v-for="{ id, message } in announcements" :key="id">

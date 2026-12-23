@@ -30,10 +30,12 @@ import {
   expectToast,
   findAddButton,
   findDismissNotification,
+  findPlace,
   findSkillRow,
   findSkills,
   openSkill,
   openTool,
+  showUpdates,
   tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
@@ -58,8 +60,8 @@ function findWait() {
 }
 
 async function check(user: UserEvent = userEvent.setup()) {
-  if (tab("Updates").getAttribute("aria-current") !== "page")
-    await user.click(tab("Updates"));
+  if (!screen.queryByRole("heading", { level: 1, name: "Updates" }))
+    await showUpdates(user);
   await user.click(await screen.findByRole("button", { name: "Check now" }));
 }
 
@@ -103,7 +105,7 @@ async function expectOneRetry() {
 
 // Opens the question about removing a Skill, over whatever a check is doing.
 async function askToRemove(user: UserEvent, name = "pdf-tools") {
-  await user.click(tab("Library"));
+  await openTool(user, "All Skills");
   const page =
     screen.queryByRole("article", { name }) ?? (await openSkill(user, name));
   const trigger = within(page).getByRole("button", {
@@ -184,7 +186,7 @@ describe("checking for new versions", () => {
     );
     const user = userEvent.setup();
     renderLoadout({ ...engine, checkForUpdates });
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     await screen.findByRole("button", { name: "Check now" });
     vi.useFakeTimers();
     await fireEvent.click(checkButton());
@@ -198,7 +200,7 @@ describe("checking for new versions", () => {
     expect(politeRegion()).toHaveTextContent("Checking for updates…");
     vi.useRealTimers();
     await branch.started;
-    await user.click(tab("Library"));
+    await openTool(user, "All Skills");
     await openSkill(user, "pdf-tools");
     await user.click(screen.getByRole("switch", { name: "Cursor" }));
     await waitForSwitch("Cursor", "on");
@@ -235,7 +237,7 @@ describe("checking for new versions", () => {
     await check(user);
     await captured.waiting;
     expect(checkButton()).toHaveTextContent("Check now");
-    await user.click(tab("Library"));
+    await openTool(user, "All Skills");
     await openSkill(user, "pdf-tools");
     const cursor = screen.getByRole("switch", { name: "Cursor" });
     await user.click(cursor);
@@ -250,7 +252,7 @@ describe("checking for new versions", () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     await screen.findByText("Not checked yet");
     await waitForAnnouncer();
     const messages = observeAnnouncements();
@@ -283,14 +285,14 @@ describe("checking for new versions", () => {
     await findSkillRow("pdf-tools");
     const messages = observeAnnouncements();
     first.finishScheduledCheck(await scheduledResult(engine));
-    await fireEvent.click(tab("Updates"));
+    await showUpdates();
     expect(await findWait()).toHaveTextContent("11:31:00");
     expect(messages).toEqual([]);
     const requests = sandbox.github.branchRequests.length;
     first.unmount();
     vi.setSystemTime(Date.now() + 30_000);
     renderLoadout(sandbox.launchEngine());
-    await fireEvent.click(tab("Updates"));
+    await showUpdates();
     expect(await findWait()).toHaveTextContent("11:31:00");
     vi.setSystemTime(Date.now() + 90_000);
     await fireEvent(document, new Event("visibilitychange"));
@@ -330,7 +332,7 @@ describe("checking for new versions", () => {
         .fn<typeof engine.getUpdateCheckState>(engine.getUpdateCheckState)
         .mockRejectedValueOnce(new Error("Read failed.")),
     });
-    await userEvent.setup().click(tab("Updates"));
+    await showUpdates();
     await screen.findByRole("button", { name: "Check now" });
     expect(screen.queryByText(/^Check again at /)).toBeNull();
     await fireEvent.focus(window);
@@ -407,7 +409,7 @@ describe("what a check reports", () => {
     await expectToast("3 Skills updated automatically.");
     expect(
       within(screen.getByRole("main")).queryByRole("button", {
-        name: /^Update/,
+        name: /^Update(?!s)/,
       })
     ).toBeNull();
     expect(await engine.listLibrarySkills()).toMatchObject([
@@ -445,7 +447,7 @@ describe("what a check reports", () => {
       sandbox.github.publish(shared, { files: { readme: "Moved." } });
       const user = userEvent.setup();
       renderLoadout(engine);
-      await user.click(tab("Updates"));
+      await showUpdates(user);
       await screen.findByRole("button", { name: "Check now" });
       vi.useFakeTimers();
       await fireEvent.click(checkButton());
@@ -462,7 +464,10 @@ describe("what a check reports", () => {
       await user.click(tab("Settings"));
       await user.click(button("View affected Skills"));
       expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-      expect(tab("Updates")).toHaveAttribute("aria-current", "page");
+      expect(await findPlace("Updates")).toHaveAttribute(
+        "aria-current",
+        "page"
+      );
       for (const name of ["slides", "charts"])
         expect(screen.getByRole("listitem", { name })).toHaveTextContent(
           `no folder at ${name}`
@@ -503,7 +508,7 @@ describe("what a check reports", () => {
     const user = userEvent.setup();
     renderLoadout(engine);
     await check(user);
-    await user.click(tab("Library"));
+    await openTool(user, "All Skills");
     await findSkills(user, "acme/slides");
     await user.click(await screen.findByRole("checkbox", { name: "slides" }));
     await user.click(await findAddButton());
@@ -512,7 +517,7 @@ describe("what a check reports", () => {
     await expectToast("Update check finished.");
     expect(screen.queryByText(allClear)).toBeNull();
     // The page mustn't claim it either.
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     expect(
       await screen.findByRole("heading", { name: "Nothing needs a decision" })
     ).toBeVisible();
@@ -567,7 +572,7 @@ describe("a check GitHub or the network interrupts", () => {
               /rate limit.*sign in with GitHub in Settings for higher rate limits/i,
             ];
       expect(await screen.findByRole("alert")).toHaveTextContent(checkReason!);
-      await user.click(tab("Library"));
+      await openTool(user, "All Skills");
       await findSkills(user, repository);
       expect(
         await within(screen.getByRole("main")).findByRole("alert")
@@ -779,7 +784,7 @@ describe("a check GitHub or the network interrupts", () => {
     await installTwoBranches(sandbox, engine, repository);
     const before = sandbox.github.branchRequests.length;
     renderLoadout(engine);
-    await fireEvent.click(tab("Updates"));
+    await showUpdates();
     await fireEvent.click(
       await screen.findByRole("button", { name: "Check now" })
     );
@@ -823,7 +828,7 @@ describe("a check GitHub or the network interrupts", () => {
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     vi.setSystemTime(new Date(2026, 0, 1, 11, 30));
     renderLoadout(sandbox.launchEngine());
-    await fireEvent.click(tab("Updates"));
+    await showUpdates();
     await fireEvent.click(
       await screen.findByRole("button", { name: "Check now" })
     );
@@ -841,7 +846,7 @@ describe("a check GitHub or the network interrupts", () => {
     await vi.advanceTimersByTimeAsync(5000);
     const retry = await screen.findByRole("button", { name: "Retry" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(tab("Updates")).toHaveAttribute("aria-current", "page");
+    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30:00/);
     expect(attempts).toBe(1);
@@ -889,7 +894,8 @@ describe("a check GitHub or the network interrupts", () => {
     sandbox.github.simulateRateLimit(3600);
     await findSkills(user, repository);
     await screen.findByRole("alert");
-    await user.click(tab("Updates"));
+    await user.click(screen.getByRole("button", { name: "All Skills" }));
+    await showUpdates(user);
     expect(
       await screen.findByText("GitHub's rate limit is preventing more checks.")
     ).toBeVisible();
@@ -1271,7 +1277,7 @@ describe("checks Loadout runs by itself", () => {
     });
     await nextTick();
     expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Automatic update check failed: GitHub couldn't be reached."
     );
@@ -1304,14 +1310,14 @@ describe("checks Loadout runs by itself", () => {
     await user.click(
       screen.getByRole("switch", { name: "pdf-tools in Cursor" })
     );
-    const problem = await screen.findByText(/the disk is full/);
+    await screen.findByText(/the disk is full/);
     finishScheduledCheck({ kind: "error", message: "GitHub is away." });
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Automatic update check failed: GitHub is away."
     );
-    await user.click(tab("Library"));
-    expect(problem).toBeVisible();
+    await openTool(user, "All Skills");
+    expect(screen.getByText(/the disk is full/)).toBeVisible();
   });
 
   it("explain a Library they couldn't read again until a later one can", async () => {
@@ -1329,7 +1335,7 @@ describe("checks Loadout runs by itself", () => {
     });
     await findSkillRow("pdf-tools");
     fail = true;
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     finishScheduledCheck(await scheduledResult(engine));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't refresh your Library: Read failed."

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import {
-  screens,
+  destinations,
   type LibrarySkill,
-  type ScreenId,
+  type Destination,
 } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
@@ -13,12 +13,12 @@ import { countOn, namesOf } from "./skill-places";
 import StopManagingDialog from "./StopManagingDialog.vue";
 
 const { screen, focusFallback } = defineProps<{
-  screen: ScreenId;
+  screen: Destination;
   focusFallback: () => void;
 }>();
 
 const library = useLibrary();
-for (const { id } of screens)
+for (const { id } of destinations)
   useDialogFocusRestoration(
     () => library.phaseOn(id),
     () => screen === id,

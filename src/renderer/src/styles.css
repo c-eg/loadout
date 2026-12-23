@@ -264,7 +264,7 @@ h2 {
   padding-inline: 8px;
 }
 
-@container top-bar-nav (width < 320px) {
+@container top-bar-nav (width < 220px) {
   .app-tabs {
     display: none;
   }
@@ -839,7 +839,7 @@ input[type="radio"] {
   max-width: 860px;
 }
 
-.page :is(p, ul) {
+:is(.page, .updates-page) :is(p, ul) {
   margin: 0;
 }
 
@@ -862,7 +862,7 @@ input[type="radio"] {
   gap: 8px;
 }
 
-.page section {
+:is(.page, .updates-page) section {
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1105,6 +1105,20 @@ ul {
 
 .side-item[aria-current] .side-count {
   color: inherit;
+}
+
+.side-badge {
+  min-width: 18px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 0.77rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 .side-more {
@@ -1855,6 +1869,16 @@ label.place {
 }
 
 /* Updates */
+.updates-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.updates-page > .view-head > p {
+  margin-left: auto;
+}
+
 .update-row + .update-row {
   border-top: 1px solid var(--border);
 }
@@ -2596,6 +2620,7 @@ li.set-row .set-label {
     border: 1px solid CanvasText;
   }
 
+  .side-badge,
   .nav-attention-dot {
     forced-color-adjust: none;
     background: ButtonText;
@@ -2603,7 +2628,7 @@ li.set-row .set-label {
     box-shadow: none;
   }
 
-  [aria-current="page"] .nav-attention-dot {
+  [aria-current="page"] :is(.nav-attention-dot, .side-badge) {
     background: HighlightText;
     color: Highlight;
   }

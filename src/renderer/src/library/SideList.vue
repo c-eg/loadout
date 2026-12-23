@@ -5,14 +5,17 @@ import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "./library-store";
 import { countOn } from "./skill-places";
 
-defineProps<{ current?: Target["id"] }>();
+// Every Skill without one.
+defineProps<{ current?: Target["id"] | "updates" }>();
 const emit = defineEmits<{
   show: [targetId: Target["id"] | undefined];
+  showUpdates: [];
   manage: [];
 }>();
 
-const { skills, enabledTargets } = useLibrary();
+const { skills, enabledTargets, decisionCount } = useLibrary();
 const headingId = useId();
+const decisionsId = useId();
 </script>
 
 <template>
@@ -27,6 +30,20 @@ const headingId = useId();
         <span>All Skills</span>
         <span class="side-count">{{ skills.length }}</span>
       </button>
+      <button
+        type="button"
+        class="side-item"
+        :aria-current="current === 'updates' ? 'page' : undefined"
+        :aria-describedby="decisionCount ? decisionsId : undefined"
+        @click="emit('showUpdates')"
+      >
+        <span>Updates</span>
+        <span v-if="decisionCount" class="side-badge">{{ decisionCount }}</span>
+      </button>
+      <span :id="decisionsId" hidden>
+        {{ decisionCount }}
+        {{ decisionCount === 1 ? "Skill needs" : "Skills need" }} a decision
+      </span>
       <h2 :id="headingId" class="side-heading">AI tools</h2>
       <ul :aria-labelledby="headingId">
         <li v-for="target in enabledTargets" :key="target.id">

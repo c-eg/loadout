@@ -7,7 +7,7 @@ import {
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
-  type ScreenId,
+  type Destination,
 } from "../../../shared/loadout-bridge";
 import App from "../App.vue";
 import { modalCountKey } from "../dialogs/modal-state";
@@ -38,9 +38,9 @@ export function renderLoadout(
 ): ReturnType<typeof render> & {
   notify: ReturnType<typeof createToasts>["notify"];
   finishScheduledCheck(result: CheckEvent): void;
-  navigate(screen: ScreenId): void;
+  navigate(destination: Destination): void;
 } {
-  const activations = new Set<(screen: ScreenId) => void>();
+  const activations = new Set<(destination: Destination) => void>();
   const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
     activations.add(listener);
     return () => activations.delete(listener);
@@ -75,8 +75,8 @@ export function renderLoadout(
   return {
     ...app,
     notify: toasts.notify,
-    navigate(screen: ScreenId) {
-      for (const listener of activations) listener(screen);
+    navigate(destination: Destination) {
+      for (const listener of activations) listener(destination);
     },
     finishScheduledCheck(result: CheckEvent) {
       for (const listener of listeners) listener(result);

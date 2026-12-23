@@ -22,6 +22,7 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
+import JumpSelect from "./JumpSelect.vue";
 import { useLibrary } from "./library-store";
 import OwnVersions from "./OwnVersions.vue";
 import PendingSkillRow from "./PendingSkillRow.vue";
@@ -48,6 +49,7 @@ const { target, visible } = defineProps<{
 const emit = defineEmits<{
   open: [skill: { kind: "skill" | "unmanaged"; name: string }];
   show: [targetId: Target["id"] | undefined];
+  showUpdates: [];
   add: [];
   review: [job: InstallJob];
 }>();
@@ -367,23 +369,11 @@ const idPrefix = useId();
         <TargetIcon v-if="target" :id="target.id" />
         <span>{{ target?.name ?? "All Skills" }}</span>
       </h1>
-      <select
-        class="jump"
-        aria-label="Show Skills for"
-        :value="target?.id ?? ''"
-        @change="
-          emit(
-            'show',
-            (($event.target as HTMLSelectElement).value as Target['id']) ||
-              undefined
-          )
-        "
-      >
-        <option value="">All Skills</option>
-        <option v-for="{ id, name } in enabledTargets" :key="id" :value="id">
-          {{ name }}
-        </option>
-      </select>
+      <JumpSelect
+        :current="target?.id"
+        @show="(id) => emit('show', id)"
+        @show-updates="emit('showUpdates')"
+      />
       <div v-if="!asking && skills.length" class="search-field">
         <OutlineIcon name="search" />
         <input

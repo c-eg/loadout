@@ -41,6 +41,10 @@ function shownSkills() {
     .flatMap((row) => row.dataset.skill ?? []);
 }
 
+function jumpMenu() {
+  return screen.getByRole("combobox", { name: "Show Skills for" });
+}
+
 function openLibrary(engine = sandbox.launchEngine()) {
   renderLoadout(engine);
   return userEvent.setup();
@@ -205,6 +209,22 @@ describe("every Skill in the Library", () => {
     );
     expect(jump).toHaveDisplayValue("Cursor");
     expect(jump).toHaveFocus();
+  });
+
+  it("reaches Updates from that menu too, and back", async () => {
+    await installWithMixedDrift(sandbox);
+    const user = openLibrary();
+    await findSkillRow("pdf-tools");
+    await user.selectOptions(jumpMenu(), "Updates (1)");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Updates" })
+    ).toBeVisible();
+    expect(jumpMenu()).toHaveDisplayValue("Updates (1)");
+    await user.selectOptions(jumpMenu(), "Cursor");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Cursor" })
+    ).toBeVisible();
+    expect(jumpMenu()).toHaveDisplayValue("Cursor");
   });
 
   it("leads to Settings to add or remove AI tools", async () => {

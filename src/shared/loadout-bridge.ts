@@ -13,10 +13,17 @@ export type ZoomAction = "in" | "out" | "reset";
 
 export const screens = [
   { id: "library", label: "Library" },
-  { id: "updates", label: "Updates" },
   { id: "settings", label: "Settings" },
 ] as const;
 export type ScreenId = (typeof screens)[number]["id"];
+
+// Where the tray and notifications lead. Updates is a page of the Library.
+export const destinations = [
+  { id: "library", label: "Library" },
+  { id: "updates", label: "Updates" },
+  { id: "settings", label: "Settings" },
+] as const;
+export type Destination = (typeof destinations)[number]["id"];
 
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
@@ -78,7 +85,7 @@ export interface LoadoutOperations extends Omit<
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
   getZoomFactor(): number;
-  onNavigate(listener: (screen: ScreenId) => void): () => void;
+  onNavigate(listener: (destination: Destination) => void): () => void;
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
 }
 

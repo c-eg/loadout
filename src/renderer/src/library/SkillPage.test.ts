@@ -16,8 +16,10 @@ import {
 import { observeAnnouncements } from "../testing/announcements";
 import {
   expectToast,
+  findPlace,
   findSkillRow,
   openSkill,
+  openTool,
   tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
@@ -322,7 +324,7 @@ describe("a Skill's own page", () => {
     await engine.checkForUpdates();
     const { user, within: page } = await openPdfTools(engine);
     await user.click(page.getByRole("button", { name: "Update…" }));
-    expect(tab("Updates")).toHaveAttribute("aria-current", "page");
+    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(
       screen.getByRole("radiogroup", { name: "Edits to pdf-tools in Cursor" })
@@ -408,16 +410,17 @@ describe("a copy edited outside Loadout", () => {
     await user.click(
       page.getByRole("button", { name: "Decide one at a time" })
     );
-    expect(tab("Updates")).toHaveAttribute("aria-current", "page");
-    await user.click(tab("Library"));
-    await user.click(page.getByRole("button", { name: "Replace them" }));
+    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
+    await openTool(user, "All Skills");
+    const again = within(await openSkill(user, "pdf-tools"));
+    await user.click(again.getByRole("button", { name: "Replace them" }));
     await answer(
       user,
       "Replace pdf-tools in Claude Code and Cursor?",
       "Replace"
     );
     await vi.waitFor(() =>
-      expect(page.queryByText(/edited outside Loadout/)).toBeNull()
+      expect(again.queryByText(/edited outside Loadout/)).toBeNull()
     );
     expect(await cursorFiles()).toEqual(pdfToolsFiles);
     expect(await filesIn(claude)).toEqual(pdfToolsFiles);

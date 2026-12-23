@@ -1,7 +1,11 @@
 import { join } from "node:path";
 import { app, Menu, Tray, type BrowserWindow } from "electron";
 import type { CoreEngine, WindowSettings } from "../core";
-import { navigate, screens, type ScreenId } from "../shared/loadout-bridge";
+import {
+  destinations,
+  navigate,
+  type Destination,
+} from "../shared/loadout-bridge";
 import { bringToFront } from "./window-chrome";
 
 export const signInSwitch = "loadout-sign-in";
@@ -44,21 +48,21 @@ export function registerWindowsTray(
   }
 
   // The tray can be used at sign-in before the renderer is listening.
-  let pendingScreen: ScreenId | undefined;
-  function openScreen(screen: ScreenId) {
+  let pending: Destination | undefined;
+  function openScreen(destination: Destination) {
     if (phase !== "running" || contents.isDestroyed()) return;
     contents.off("did-finish-load", openPending);
-    pendingScreen = screen;
+    pending = destination;
     if (contents.isLoadingMainFrame())
       contents.once("did-finish-load", openPending);
     else openPending();
   }
 
   function openPending() {
-    if (phase !== "running" || !pendingScreen || contents.isDestroyed()) return;
+    if (phase !== "running" || !pending || contents.isDestroyed()) return;
     restore();
-    contents.send(navigate, pendingScreen);
-    pendingScreen = undefined;
+    contents.send(navigate, pending);
+    pending = undefined;
   }
 
   let unavailable = false;
@@ -80,7 +84,7 @@ export function registerWindowsTray(
       tray.on("double-click", restore);
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          ...screens.map(({ id, label }) => ({
+          ...destinations.map(({ id, label }) => ({
             label,
             click: () => openScreen(id),
           })),

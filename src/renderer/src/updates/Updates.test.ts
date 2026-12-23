@@ -17,7 +17,12 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "../testing/announcements";
-import { expectToast, tab } from "../testing/loadout-queries";
+import {
+  expectToast,
+  openTool,
+  showUpdates,
+  tab,
+} from "../testing/loadout-queries";
 import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
@@ -33,7 +38,7 @@ afterEach(() => {
 async function openUpdates(engine: CoreEngine = sandbox.launchEngine()) {
   const user = userEvent.setup();
   const rendered = renderLoadout(engine);
-  await user.click(tab("Updates"));
+  await showUpdates(user);
   await screen.findByRole("button", { name: "Check now" });
   return {
     user,
@@ -337,7 +342,7 @@ describe("copies changed outside Loadout", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't restore pdf-tools in Claude Code: the disk is full"
     );
-    await user.click(tab("Library"));
+    await openTool(user, "All Skills");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
@@ -364,7 +369,7 @@ describe("when there is nothing to decide", () => {
     await waitFor(() =>
       expect(frequency).toHaveDisplayValue("Only when I ask")
     );
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     expect(
       await screen.findByText("Loadout only checks when you ask.")
     ).toBeVisible();
@@ -374,7 +379,7 @@ describe("when there is nothing to decide", () => {
     await sandbox.enableTargets("cursor");
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
-    await user.click(tab("Updates"));
+    await showUpdates(user);
     expect(
       await screen.findByRole("heading", { name: "No Skills to check yet" })
     ).toBeVisible();

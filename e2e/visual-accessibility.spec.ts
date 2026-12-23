@@ -119,9 +119,13 @@ for (const theme of ["light", "dark"]) {
         await setTargetEnabled(page, "Claude Code", true);
         const update = await showUpdate(page, github!);
         const nav = page.getByRole("navigation", { name: "Main" });
-        const updates = nav.getByRole("button", { name: "Updates" });
+        await expectContrast(nav.getByRole("button", { name: "Library" }));
+        const updates = page
+          .getByRole("navigation", { name: "Skills by AI tool" })
+          .getByRole("button", { name: /^Updates/ });
         await expectContrast(updates);
-        await expectContrast(updates.locator(".nav-attention-dot"), "fill");
+        await expectContrast(updates.locator(".side-badge"));
+        await expectContrast(updates.locator(".side-badge"), "fill");
         await expectContrast(update);
         await expectContrast(update, "border");
         await update.hover();
@@ -192,7 +196,7 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
         reducedMotion: "reduce",
       });
       const nav = page.getByRole("navigation", { name: "Main" });
-      const current = nav.getByRole("button", { name: "Updates" });
+      const current = nav.getByRole("button", { name: "Library" });
       for (const colorScheme of ["dark", "light"] as const) {
         await page.emulateMedia({ forcedColors: "active", colorScheme });
         await expectContrast(current, "fill");

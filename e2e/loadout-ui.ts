@@ -62,22 +62,36 @@ export async function openSettings(page: Page): Promise<void> {
   );
 }
 
+/** Updates is a page of the Library. Stays there if it is already open. */
 export async function openUpdates(page: Page): Promise<void> {
-  await showScreen(page, "Updates");
+  const heading = page.getByRole("heading", { level: 1, name: "Updates" });
+  if (!(await heading.isVisible())) {
+    await openLibrary(page);
+    await choosePlace(page, /^Updates/, { value: "updates" });
+  }
   await page.getByRole("button", { name: "Check now" }).waitFor();
 }
 
-/** Opens one AI tool's page from the side list, or its narrow replacement. */
-export async function openTool(page: Page, targetName: string): Promise<void> {
-  await openLibrary(page);
+/** Uses the Library's side list, or the menu that replaces it when narrow. */
+async function choosePlace(
+  page: Page,
+  name: RegExp,
+  option: { value: string } | { label: string }
+): Promise<void> {
   const side = page
     .getByRole("navigation", { name: "Skills by AI tool" })
-    .getByRole("button", { name: new RegExp(`^${targetName}`) });
+    .getByRole("button", { name });
   if (await side.isVisible()) await side.click();
   else
     await page
       .getByRole("combobox", { name: "Show Skills for" })
-      .selectOption({ label: targetName });
+      .selectOption(option);
+}
+
+/** Opens one AI tool's page. */
+export async function openTool(page: Page, targetName: string): Promise<void> {
+  await openLibrary(page);
+  await choosePlace(page, new RegExp(`^${targetName}`), { label: targetName });
 }
 
 /** Opens a Skill's own page from the list of every Skill. */

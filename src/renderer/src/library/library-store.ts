@@ -14,6 +14,7 @@ import type {
   LibraryOverview,
   LibrarySkill,
   PlacementConflict,
+  Destination,
   ScreenId,
   SkillUpdateRequest,
   Target,
@@ -36,15 +37,15 @@ import { countOn, namesOf } from "./skill-places";
 import { hasAvailableUpdate, hasDrift } from "./skill-status";
 import { describeTurnedOnSkills } from "./turned-on-skills";
 
-// Shown on the screen where the change started.
+// Shown where the change started.
 interface Problem {
-  screen: ScreenId;
+  screen: Destination;
   message: string;
 }
 
 type Activity =
   | { kind: "idle"; problem?: Problem }
-  | { kind: "working"; screen: ScreenId; progress?: string };
+  | { kind: "working"; screen: Destination; progress?: string };
 
 type LibraryState =
   | { view: "loading" }
@@ -120,10 +121,17 @@ function createLibrary(shell: Shell) {
   const state = shallowRef<LibraryState>({ view: "loading" });
   // Whether the Library's list, with any installs in it, is on screen.
   const listShown = shallowRef(false);
+  // Updates is a page of the Library, but keeps its own questions and problems.
+  const updatesShown = shallowRef(false);
+  const currentPlace = computed<Destination>(() =>
+    shell.screen.value === "library" && updatesShown.value
+      ? "updates"
+      : shell.screen.value
+  );
   // Why the last scheduled check failed, until another one finishes.
   const scheduledProblem = shallowRef("");
   // Asked on the screen where the change started, once the user is there.
-  const questions = shallowRef<Partial<Record<ScreenId, PendingChoice>>>({});
+  const questions = shallowRef<Partial<Record<Destination, PendingChoice>>>({});
   // Skills left alone because the AI tool already has its own version.
   const leftAlone = shallowRef<Partial<Record<Target["id"], OwnVersion[]>>>({});
   // AI tools whose page lists the Skills even while none is on, because the user
@@ -154,10 +162,10 @@ function createLibrary(shell: Shell) {
   );
   const busy = computed(() => activity.value.kind === "working");
   // Nothing can be answered until the change under way is done.
-  function choiceOn(screen: ScreenId) {
+  function choiceOn(screen: Destination) {
     return busy.value ? undefined : questions.value[screen];
   }
-  function phaseOn(screen: ScreenId) {
+  function phaseOn(screen: Destination) {
     const { value } = activity;
     if (value.kind === "working" && value.screen === screen) return "working";
     return questions.value[screen] ? "choosing" : "idle";
@@ -166,12 +174,12 @@ function createLibrary(shell: Shell) {
   const idle = () =>
     state.value.view === "loaded" &&
     !busy.value &&
-    !questions.value[shell.screen.value];
+    !questions.value[currentPlace.value];
   useAnnouncement(() =>
     activity.value.kind === "working" ? activity.value.progress : undefined
   );
 
-  function problemOn(screen: ScreenId) {
+  function problemOn(screen: Destination) {
     if (state.value.view === "failed") return state.value.message;
     const { value } = activity;
     if (value.kind === "idle" && value.problem?.screen === screen)
@@ -183,11 +191,11 @@ function createLibrary(shell: Shell) {
     notify({ id: `library:${message}`, kind: "success", message });
   }
 
-  function setQuestion(screen: ScreenId, choice?: PendingChoice) {
+  function setQuestion(screen: Destination, choice?: PendingChoice) {
     questions.value = { ...questions.value, [screen]: choice };
   }
   function settle() {
-    setQuestion(shell.screen.value);
+    setQuestion(currentPlace.value);
   }
 
   function showOverview(next: LibraryOverview, problem?: Problem) {
@@ -308,7 +316,7 @@ function createLibrary(shell: Shell) {
     if (state.value.view !== "loaded" || !idle()) return;
     // Starting something else answers a problem.
     state.value = { ...state.value, activity: { kind: "idle" } };
-    setQuestion(shell.screen.value, choice);
+    setQuestion(currentPlace.value, choice);
   }
 
   async function runChange(
@@ -317,7 +325,7 @@ function createLibrary(shell: Shell) {
     progress?: string
   ) {
     if (state.value.view !== "loaded" || busy.value) return;
-    const screen = shell.screen.value;
+    const screen = currentPlace.value;
     setQuestion(screen);
     state.value = {
       ...state.value,
@@ -781,7 +789,7 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  // Everything the Updates screen asks the user to decide.
+  // Everything Updates asks the user to decide.
   const decisionCount = computed(
     () =>
       skills.value.filter(
@@ -799,6 +807,8 @@ function createLibrary(shell: Shell) {
     ownVersionsIn,
     keepOwnVersions: (target: Target) => leaveAlone(target, []),
     listShown,
+    updatesShown,
+    currentPlace,
     busy,
     choiceOn,
     phaseOn,

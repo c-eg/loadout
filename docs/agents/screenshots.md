@@ -42,4 +42,4 @@ GitHub CLI replaces matching image paths in place and appends unreferenced files
 
 Use `withCaptureSession` and the UI helpers from `e2e/loadout-ui.ts` against the temporary profile. Wait for the visible result of each action before capturing. Use a fake GitHub account for account screens so requests stay local and credentials stay out of the real keychain.
 
-For comparisons use `withBuiltRef` and seed both builds through the UI so storage schema changes do not affect the comparison. The UI helpers drive the current layout. For a base from before **Updates** was a screen, seed through `window.loadout` instead. Keep Windows worktree paths short to avoid path-length failures during installation and cleanup.
+For comparisons use `withBuiltRef` and seed both builds through the UI so storage schema changes do not affect the comparison. The UI helpers drive the current layout. For a base from before **Updates** was a page of the **Library**, seed through `window.loadout` instead. Keep Windows worktree paths short to avoid path-length failures during installation and cleanup.
