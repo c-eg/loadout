@@ -12,7 +12,10 @@ const emit = defineEmits<{
 const { enabledTargets, decisionCount } = useLibrary();
 
 function jump(event: Event) {
-  const place = (event.target as HTMLSelectElement).value as Place | "";
+  const menu = event.target as HTMLSelectElement;
+  const place = menu.value as Place | "";
+  // The page being left may be shown again.
+  menu.value = current ?? "";
   if (place === "updates") emit("showUpdates");
   else emit("show", place || undefined);
 }

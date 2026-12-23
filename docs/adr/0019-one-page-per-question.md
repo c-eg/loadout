@@ -6,13 +6,14 @@ The **Library** used to answer everything on one screen, with filters for update
 - **Updates**, a page of the **Library** — what needs a decision from me? New versions, **Modified** and **Missing** copies, and **Sources** Loadout couldn't check.
 - **Settings** — how should Loadout behave? This includes which **AI Tools** it manages.
 
-Pages use the words people would use themselves, such as **Edited outside Loadout** for a **Modified** copy. The [glossary](../../GLOSSARY.md) records both. Loadout never picks an answer for the user. The only ticks it makes come from an answer the user saved, and it says so.
+Pages use the words people would use themselves, such as **Edited outside Loadout** for a **Modified** copy. The [glossary](../../GLOSSARY.md) records both. Loadout never picks an answer for the user.
 
 ## Considered Options
 
 - **Add the missing steps to the existing screen**: Rejected because each addition made the filters, badges and menus around it harder to read.
 - **A grid of Skills against AI Tools**: Rejected because it needs a legend for its states, scrolls in both directions and leaves little room for names at high zoom.
 - **A tab for Updates**: Built first, then moved. It is about the same **Skills** as the **Library**, and is often empty.
+- **Ask about edits beside each new version**: Built first, then removed. The page asked the same question again for copies without one, and keeping the edits lasted only until the next version.
 - **Keep a copy of the Library in each screen**: Rejected because the screens now show the same **Skills** and **AI Tools**, so a change on one had to be passed to the others and could briefly disagree.
 
 ## Consequences
@@ -20,6 +21,7 @@ Pages use the words people would use themselves, such as **Edited outside Loadou
 - One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question stays on the screen where the change began, and **Updates** counts as one. A problem does too. A question waiting on another screen never holds up the one the user is on. It stays there until they answer it, or until a change elsewhere settles it.
 - An answer counts only for what the user was looking at. Leaving out a **Skill** or **AI Tool**, choosing another folder to add, or a newer version arriving asks again.
 - A **Missing** copy counts as off everywhere, because the **AI Tool** can't use it. Turning the **Skill** on there copies it again, alone or with others.
+- **Modified** and **Missing** copies are settled in **Updates**. A **Skill**'s page says what happened to them and leads there. A new version can't be installed over a **Modified** copy, so that **Skill** joins the new versions once its edits are kept or replaced.
 - An empty profile opens a setup page. It ends when the user finishes or skips it, not when their first choice makes it look finished.
 - A list has one filter: what's on or off in an **AI Tool**, or what's in use or not in the whole **Library**. It says how many there are of each. A search looks in every repository, and says so when the filter could be hiding a match. A button for many **Skills** changes only those in the list and says how many.
 - An **AI Tool**'s page is only about its **Skills**. Its folder and whether Loadout manages it are in Settings.

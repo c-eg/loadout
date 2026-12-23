@@ -1883,10 +1883,6 @@ label.place {
   border-top: 1px solid var(--border);
 }
 
-.update-row > .notice {
-  margin: -2px 16px 14px;
-}
-
 .update-line {
   display: flex;
   flex-wrap: wrap;

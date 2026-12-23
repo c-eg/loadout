@@ -36,12 +36,10 @@ export async function checkPlacedCopy(
   );
 }
 
-// Without a hash, the user has agreed to lose whatever the copy holds.
 export function updateTargetCopy(
   skillName: string,
-  expectedHash?: string
+  expectedHash: string
 ): SkillFolderPlacementMode {
-  if (!expectedHash) return "restore";
   return {
     async verifyDisplaced(folder) {
       if ((await checkCopyFolder(folder, expectedHash)) !== "synced")

@@ -197,10 +197,6 @@ for (const theme of ["light", "dark"] as const) {
         key: "Space",
       });
       await scanConfirmation(
-        skill.getByRole("button", { name: "Replace it" }),
-        "Replace pdf-tools in Claude Code?"
-      );
-      await scanConfirmation(
         skill.getByRole("button", { name: /^Remove from Library/ }),
         "Remove pdf-tools from your Library?"
       );
@@ -223,6 +219,10 @@ for (const theme of ["light", "dark"] as const) {
         page.getByRole("heading", { name: "Changed outside Loadout" })
       ).toBeVisible();
       await scan(page, "Updates with copies changed outside Loadout");
+      await scanConfirmation(
+        page.getByRole("button", { name: /^Replace with Library version/ }),
+        "Replace pdf-tools in Claude Code?"
+      );
       github.simulateRateLimit(3600);
       await checkForUpdates(page);
       await expect(
@@ -237,22 +237,17 @@ for (const theme of ["light", "dark"] as const) {
       github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
       github.publish("acme/slides", { files: slidesFiles, private: true });
       await checkForUpdates(page);
-      const row = page.getByRole("listitem", {
-        name: "pdf-tools",
-        exact: true,
-      });
-      await expect(
-        row.getByRole("button", { name: "Update pdf-tools" })
-      ).toBeDisabled();
+      await expect(page.getByText(/A new version is waiting/)).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Couldn’t check" })
       ).toBeVisible();
-      await scan(page, "A new version waiting for a decision");
+      await scan(page, "A new version waiting for edits to be settled");
       await dismissNotifications(page);
-      await row.getByRole("radio", { name: "Replace" }).check();
-      await scan(page, "A new version that replaces edits");
-      await row.getByRole("radio", { name: "Keep edits" }).check();
-      await page.getByRole("button", { name: "Update", exact: true }).click();
+      await page.getByRole("button", { name: "Keep edits: pdf-tools" }).click();
+      const update = page.getByRole("button", { name: "Update pdf-tools" });
+      await expect(update).toBeVisible();
+      await scan(page, "A new version ready to install");
+      await update.click();
       await expect(
         page.getByRole("status").filter({ hasText: "Updated pdf-tools." })
       ).toBeVisible();

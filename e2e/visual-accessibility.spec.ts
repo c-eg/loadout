@@ -126,13 +126,16 @@ for (const theme of ["light", "dark"]) {
         await expectContrast(updates);
         await expectContrast(updates.locator(".side-badge"));
         await expectContrast(updates.locator(".side-badge"), "fill");
-        await expectContrast(update);
-        await expectContrast(update, "border");
-        await update.hover();
-        await expectContrast(update);
-        await expectContrast(
-          page.getByRole("button", { name: "Update", exact: true })
-        );
+        const manage = page.getByRole("button", {
+          name: "Add or remove AI tools",
+        });
+        await expectContrast(update, "fill");
+        await expectContrast(manage, "border");
+        for (const button of [update, manage]) {
+          await expectContrast(button);
+          await button.hover();
+          await expectContrast(button);
+        }
         await expectContrast(page.getByText(/^Check again at /).last());
 
         await openTool(page, "Claude Code");

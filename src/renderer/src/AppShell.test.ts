@@ -723,7 +723,7 @@ it("draws every icon as a Crisp Outline", async () => {
   const { user, show, click } = openLoadout();
   await show("Updates");
   await click("Check now");
-  await screen.findByRole("button", { name: "Update pdf-tools" });
+  await screen.findByText(/^A new version is waiting/);
   await show("Settings");
   await show("Library");
   await openTool(user, "All Skills");

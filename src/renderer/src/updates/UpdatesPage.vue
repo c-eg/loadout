@@ -1,23 +1,21 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, useTemplateRef, watch } from "vue";
+import { computed, shallowRef, useId, useTemplateRef, watch } from "vue";
 import type {
   LibrarySkill,
-  SkillUpdateRequest,
   Target,
-  TargetReference,
   UpdateSettings,
 } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
-import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
 import { namesOf, placesWith } from "../library/skill-places";
 import { hasAvailableUpdate } from "../library/skill-status";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
+import ChangesLink from "./ChangesLink.vue";
 import { timeAgo } from "./time-ago";
 import { reserveMessage } from "./update-check-feedback";
 
@@ -40,90 +38,36 @@ const idPrefix = useId();
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
-defineExpose({ focusHeading });
+// The first thing to decide about a Skill changed outside Loadout.
+function focusChange(name: string) {
+  const row = [
+    ...(root.value?.querySelectorAll<HTMLElement>("[data-changed]") ?? []),
+  ].find((item) => item.dataset.changed === name);
+  focusScreenHeading(row ?? heading.value);
+}
+defineExpose({ focusHeading, focusChange });
 
+const editedIn = (skill: LibrarySkill) =>
+  placesWith(skill, enabledTargets.value, "modified");
+// Edits are settled first, along with everything else changed outside Loadout.
 const newVersions = computed(() =>
-  skills.value.filter(hasAvailableUpdate).map((skill) => ({
-    skill,
-    edited: placesWith(skill, enabledTargets.value, "modified"),
-  }))
+  skills.value
+    .filter(hasAvailableUpdate)
+    .filter((skill) => !editedIn(skill).length)
 );
-// What to do with each edited copy when its Skill updates to that version. A
-// newer one asks again.
-const answers = ref<Record<string, KeepOrReplaceAnswer | undefined>>({});
-const answerKey = (skill: LibrarySkill, { id }: TargetReference) =>
-  `${skill.name}/${id}/${hasAvailableUpdate(skill) ? skill.update.commitSha : ""}`;
-// An answer lasts as long as its question.
-watch(newVersions, (current) => {
-  const open = new Set(
-    current.flatMap(({ skill, edited }) =>
-      edited.map((target) => answerKey(skill, target))
-    )
+function update(some: typeof newVersions.value) {
+  if (busy.value || checking.value) return;
+  library.updateSkills(
+    some.map(({ name, update: { commitSha } }) => ({
+      skillName: name,
+      commitSha,
+    }))
   );
-  answers.value = Object.fromEntries(
-    Object.entries(answers.value).filter(([key]) => open.has(key))
-  );
-});
-type NewVersion = (typeof newVersions.value)[number];
-function isDecided({ skill, edited }: NewVersion) {
-  return edited.every((target) => answers.value[answerKey(skill, target)]);
-}
-const ready = computed(() => newVersions.value.filter(isDecided));
-const updateAllLabel = computed(() => {
-  const { length } = newVersions.value;
-  if (ready.value.length < length)
-    return `Update ${ready.value.length} of ${length}`;
-  return length > 1 ? `Update all ${length}` : "Update";
-});
-function requestFor({ skill, edited }: NewVersion): SkillUpdateRequest {
-  return {
-    skillName: skill.name,
-    commitSha: skill.update.commitSha,
-    ...(edited.length && {
-      modifiedCopies: Object.fromEntries(
-        edited.map((target) => [
-          target.id,
-          answers.value[answerKey(skill, target)] === "replace"
-            ? "overwrite"
-            : "skip",
-        ])
-      ),
-    }),
-  };
-}
-function update(some: NewVersion[]) {
-  if (!busy.value && !checking.value)
-    library.updateSkills(some.map(requestFor));
-}
-function editNote(skill: LibrarySkill, edited: Target[]) {
-  if (edited.length > 1) {
-    const open = edited.some(
-      (target) => !answers.value[answerKey(skill, target)]
-    );
-    return `${edited.length} copies have edits.${open ? " Choose what happens to each one first." : ""}`;
-  }
-  const [target] = edited;
-  if (!target) return "";
-  const answer = answers.value[answerKey(skill, target)];
-  return `${target.name}’s copy has edits. ${
-    answer === "keep"
-      ? "Updating leaves that copy alone."
-      : answer === "replace"
-        ? "Updating deletes them for good."
-        : "Choose what happens to them first."
-  }`;
-}
-function afterAnswer(answer?: KeepOrReplaceAnswer) {
-  if (answer === "keep") return "stays as it is";
-  return answer === "replace" ? "loses its edits for good" : "has edits";
 }
 
-// A Skill with a new version asks about its edited copies up there.
 const changes = computed(() =>
   skills.value.flatMap((skill) => {
-    const edited = hasAvailableUpdate(skill)
-      ? []
-      : placesWith(skill, enabledTargets.value, "modified");
+    const edited = editedIn(skill);
     const missing = placesWith(skill, enabledTargets.value, "missing");
     return [
       ...(edited.length ? [describeChange(skill, edited, "edited")] : []),
@@ -144,6 +88,7 @@ function describeChange(
     skill,
     places,
     several,
+    holdsUpUpdate: edited && hasAvailableUpdate(skill),
     what: `${edited ? "was edited in" : "was deleted from"} ${where}`,
     help: edited
       ? "Keep the edits and Loadout stops updating that copy."
@@ -287,78 +232,40 @@ watch([newVersions, changes], () => {
         <div class="section-head">
           <h2 :id="`${idPrefix}-new`">New versions</h2>
           <button
-            v-if="ready.length"
+            v-if="newVersions.length > 1"
             type="button"
             class="primary-button"
             :aria-disabled="busy || checking || undefined"
-            @click="update(ready)"
+            @click="update(newVersions)"
           >
-            {{ updateAllLabel }}
+            Update all {{ newVersions.length }}
           </button>
         </div>
         <ul class="card">
           <li
-            v-for="item in newVersions"
-            :key="item.skill.name"
+            v-for="skill in newVersions"
+            :key="skill.name"
             class="update-row"
-            :aria-label="item.skill.name"
+            :aria-label="skill.name"
           >
             <div class="update-line">
               <div class="update-what">
-                <b>{{ item.skill.name }}</b>
-                <p class="small muted">{{ item.skill.source.repository }}</p>
+                <b>{{ skill.name }}</b>
+                <p class="small muted">{{ skill.source.repository }}</p>
               </div>
-              <a
-                v-if="item.skill.update.compareUrl"
-                class="small"
-                :href="item.skill.update.compareUrl"
-                @click.prevent="library.openChanges(item.skill)"
-              >
-                See what changed
-                <span class="visually-hidden"
-                  >in {{ item.skill.name }} (opens in browser)</span
-                >
-                <OutlineIcon name="external-link" />
-              </a>
+              <ChangesLink :skill="skill" class="small" />
               <button
                 type="button"
-                class="secondary-button small-button"
-                :aria-label="`Update ${item.skill.name}`"
-                :disabled="!isDecided(item)"
+                class="small-button"
+                :class="
+                  newVersions.length > 1 ? 'secondary-button' : 'primary-button'
+                "
+                :aria-label="`Update ${skill.name}`"
                 :aria-disabled="busy || checking || undefined"
-                @click="update([item])"
+                @click="update([skill])"
               >
                 Update
               </button>
-            </div>
-            <div v-if="item.edited.length" class="notice compact">
-              <p>{{ editNote(item.skill, item.edited) }}</p>
-              <KeepOrReplace
-                v-if="item.edited.length === 1"
-                v-model="answers[answerKey(item.skill, item.edited[0]!)]"
-                :label="`Edits to ${item.skill.name} in ${item.edited[0]!.name}`"
-                keep-label="Keep edits"
-                replace-label="Replace"
-              />
-              <template v-else>
-                <div
-                  v-for="target in item.edited"
-                  :key="target.id"
-                  class="notice-row"
-                >
-                  <TargetIcon :id="target.id" />
-                  <p>
-                    <b>{{ target.name }}</b>
-                    {{ afterAnswer(answers[answerKey(item.skill, target)]) }}
-                  </p>
-                  <KeepOrReplace
-                    v-model="answers[answerKey(item.skill, target)]"
-                    :label="`Edits to ${item.skill.name} in ${target.name}`"
-                    keep-label="Keep edits"
-                    replace-label="Replace"
-                  />
-                </div>
-              </template>
             </div>
           </li>
         </ul>
@@ -371,6 +278,7 @@ watch([newVersions, changes], () => {
             v-for="item in changes"
             :key="item.key"
             class="update-row"
+            :data-changed="item.skill.name"
             :aria-label="`${item.skill.name} ${item.what}`"
           >
             <div class="update-line">
@@ -379,6 +287,10 @@ watch([newVersions, changes], () => {
                   <b>{{ item.skill.name }}</b> {{ item.what }}
                 </p>
                 <p class="small muted">{{ item.help }}</p>
+                <p v-if="item.holdsUpUpdate" class="small">
+                  A new version is waiting for your decision.
+                  <ChangesLink :skill="item.skill" />
+                </p>
               </div>
               <div class="update-actions">
                 <button

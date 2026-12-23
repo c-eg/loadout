@@ -425,18 +425,13 @@ export function createCoreEngine({
           if (!placement) continue;
           const copy = await checkPlacedCopy(skill, target);
           if (mode === "automatic" && copy !== "synced") continue;
-          const decision = request.modifiedCopies?.[target.id];
-          if (copy === "missing" || decision === "skip") continue;
-          if (copy === "modified" && decision !== "overwrite")
-            throw modifiedCopyError(target, skillName);
+          if (copy === "missing") continue;
+          if (copy === "modified") throw modifiedCopyError(target, skillName);
           copies.push({
             parentFolder: target.skillsFolder,
             skillName,
             files,
-            mode: updateTargetCopy(
-              skillName,
-              copy === "synced" ? placement.contentHash : undefined
-            ),
+            mode: updateTargetCopy(skillName, placement.contentHash),
           });
           placement.contentHash = contentHash;
         }

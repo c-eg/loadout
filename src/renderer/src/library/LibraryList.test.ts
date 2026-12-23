@@ -225,6 +225,9 @@ describe("every Skill in the Library", () => {
       screen.getByRole("heading", { level: 1, name: "Cursor" })
     ).toBeVisible();
     expect(jumpMenu()).toHaveDisplayValue("Cursor");
+    // Each page's menu still names that page the next time it is opened.
+    await user.selectOptions(jumpMenu(), "Updates (1)");
+    expect(jumpMenu()).toHaveDisplayValue("Updates (1)");
   });
 
   it("leads to Settings to add or remove AI tools", async () => {

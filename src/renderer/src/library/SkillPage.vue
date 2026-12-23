@@ -7,6 +7,7 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
+import ChangesLink from "../updates/ChangesLink.vue";
 import { useLibrary } from "./library-store";
 import {
   copyIn,
@@ -22,7 +23,7 @@ const { skill, from } = defineProps<{
   // Where Back leads.
   from: string;
 }>();
-const emit = defineEmits<{ back: []; showUpdates: [] }>();
+const emit = defineEmits<{ back: []; decide: [] }>();
 
 const library = useLibrary();
 const { targets, enabledTargets, busy, checks } = library;
@@ -33,7 +34,7 @@ function focusHeading() {
   focusScreenHeading(heading.value);
 }
 defineExpose({ focusHeading });
-// Settling a notice removes its buttons.
+// Updating removes its button.
 watch(
   () => skill,
   () => handOffLostFocus(root.value, focusHeading)
@@ -46,50 +47,24 @@ const edited = computed(() =>
 const missing = computed(() =>
   placesWith(skill, enabledTargets.value, "missing")
 );
-// Edits come first. The missing copies get their turn once those are settled.
-const notice = computed(() => {
-  const places = edited.value.length ? edited.value : missing.value;
-  if (!places.length) return undefined;
-  const several = places.length > 1;
-  const isEdited = edited.value.length > 0;
-  const what = isEdited ? "edited" : "deleted";
-  return {
-    places,
-    several,
-    isEdited,
-    title: several
-      ? `${places.length} copies were ${what} outside Loadout.`
-      : `${places[0]!.name}’s copy was ${what} outside Loadout.`,
-    help: isEdited
-      ? `If you keep the edits, Loadout stops updating ${several ? "those copies" : "that copy"}.`
-      : "",
-    leave: isEdited
-      ? "Keep the edits"
-      : several
-        ? "Leave them off"
-        : "Leave it off",
-    fix: isEdited
-      ? several
-        ? "Replace them"
-        : "Replace it"
-      : several
-        ? "Put them back"
-        : "Put it back",
-  };
-});
-function leave() {
-  const current = notice.value;
-  if (!current || busy.value) return;
-  if (current.isEdited) library.keepEdits(skill, current.places);
-  else library.leaveOff(skill, current.places);
+// Updates is the one place to decide about these, so this only says what
+// happened and leads there.
+function describeOutside(places: Target[], what: "edited" | "deleted") {
+  if (!places.length) return [];
+  return places.length > 1
+    ? [`${places.length} copies were ${what} outside Loadout.`]
+    : [`${namesOf(places)}’s copy was ${what} outside Loadout.`];
 }
-function fix() {
-  const current = notice.value;
-  if (!current || busy.value) return;
-  if (current.isEdited)
-    library.ask({ kind: "discard-edits", skill, targets: current.places });
-  else library.restoreCopies(skill, current.places, false);
-}
+const outside = computed(() =>
+  [
+    ...describeOutside(edited.value, "edited"),
+    ...describeOutside(missing.value, "deleted"),
+  ].join(" ")
+);
+// A new version waits for the edits to be settled.
+const canUpdate = computed(
+  () => hasAvailableUpdate(skill) && !edited.value.length
+);
 
 const places = computed(() =>
   enabledTargets.value.map((target) => {
@@ -139,8 +114,6 @@ function toggle(target: Target, event: Event) {
 
 function update() {
   if (busy.value || checks.checking.value || !hasAvailableUpdate(skill)) return;
-  // Every edited copy needs an answer, and Updates asks for them.
-  if (edited.value.length) return emit("showUpdates");
   library.updateSkills([
     { skillName: skill.name, commitSha: skill.update.commitSha },
   ]);
@@ -173,58 +146,35 @@ function update() {
       </p>
     </header>
 
-    <div v-if="notice" class="notice">
-      <p>
-        <strong>{{ notice.title }}</strong> {{ notice.help }}
-      </p>
-      <div class="notice-actions">
-        <button
-          type="button"
-          class="secondary-button small-button"
-          :aria-disabled="busy || undefined"
-          @click="leave"
-        >
-          {{ notice.leave }}
-        </button>
-        <button
-          type="button"
-          class="secondary-button small-button"
-          :aria-disabled="busy || undefined"
-          @click="fix"
-        >
-          {{ notice.fix }}
-        </button>
-        <button
-          v-if="notice.several"
-          type="button"
-          class="secondary-button small-button"
-          @click="emit('showUpdates')"
-        >
-          Decide one at a time
-        </button>
-      </div>
+    <div v-if="outside" class="notice compact">
+      <p>{{ outside }}</p>
+      <button
+        type="button"
+        class="small-button"
+        :class="canUpdate ? 'secondary-button' : 'primary-button'"
+        @click="emit('decide')"
+      >
+        Decide in Updates
+      </button>
     </div>
 
     <div v-if="hasAvailableUpdate(skill)" class="new-version">
       <p>
-        There’s a new version.
-        <a
-          v-if="skill.update.compareUrl"
-          :href="skill.update.compareUrl"
-          @click.prevent="library.openChanges(skill)"
-        >
-          See what changed
-          <span class="visually-hidden">(opens in browser)</span>
-          <OutlineIcon name="external-link" />
-        </a>
+        {{
+          canUpdate
+            ? "There’s a new version."
+            : "A new version is waiting for your decision."
+        }}
+        <ChangesLink :skill="skill" />
       </p>
       <button
+        v-if="canUpdate"
         type="button"
         class="primary-button small-button"
         :aria-disabled="busy || checks.checking.value || undefined"
         @click="update"
       >
-        {{ edited.length ? "Update…" : "Update" }}
+        Update
       </button>
     </div>
     <p v-else-if="skill.update?.kind === 'unavailable'" class="muted">

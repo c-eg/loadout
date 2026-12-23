@@ -192,7 +192,6 @@ export interface AvailableUpdate {
 export interface SkillUpdateRequest {
   skillName: string;
   commitSha: string;
-  modifiedCopies?: Partial<Record<BuiltInTargetId, "skip" | "overwrite">>;
 }
 
 export interface LibrarySkill {

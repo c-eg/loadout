@@ -2089,7 +2089,7 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
   const latest = revise("New PDF instructions.");
   await finishCooldown(secondRun);
   await checkForUpdates(second);
-  await second.getByRole("button", { name: "Update", exact: true }).click();
+  await second.getByRole("button", { name: "Update pdf-tools" }).click();
   await openLibrary(second);
   await expect(libraryRow(second, "pdf-tools")).toContainText(
     "New PDF instructions."
