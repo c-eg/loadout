@@ -14,7 +14,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
-    <img src="./.github/readme/hero-light.png" width="100%" alt="Loadout Library with Skills grouped by repository. In the expanded acme/dev-tools group, code-review has an update and pr-writer is active in Claude Code and OpenAI Codex." />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="The OpenAI Codex page in Loadout’s Library. A list of AI tools beside it shows how many Skills each has. Eight of eleven Skills are on, with a switch for each Skill from acme/dev-tools." />
   </picture>
 </p>
 
@@ -22,18 +22,17 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 ## What you get
 
-- **Install one Skill or several.** Paste a GitHub link, review the file list and any script warnings, then choose what to install. Public repositories work without Git, a terminal or a GitHub account.
-- **Find a Skill across AI tools.** Search by name, description or GitHub repository. Open **All AI tools** and choose an AI tool to see which Skills are active in it.
-- **Set up another AI tool in one step.** In **AI Tools**, select **Choose Skills** to give an AI tool every Skill in your Library, everything from some repositories or only the ones you pick. Loadout remembers your answer the next time you add Skills.
-- **Review updates.** Loadout checks daily by default. Expand a Skill with an update to review the changes on GitHub when available. In **Settings → Skill updates**, choose **Manual**, **Every 6 hours** or **Daily**. Turn on **Auto-apply updates** to install updates automatically.
-- **Keep checking in the background on Windows.** In **Settings → General**, choose whether to start silently at sign-in, minimise to the tray or close to the tray. Each switch starts off. Double-click the tray icon or launch Loadout again to reopen it where you left off. Right-click the icon to open **Library**, **AI Tools** or **Settings**, check for Skill updates or exit.
-- **Protect local edits.** The **Needs attention** filter shows **Modified** and **Missing** copies. Automatic updates skip Modified copies. You can keep your edits or restore the Library version.
-- **Choose your theme.** Follow the system theme or select **Light** or **Dark** in **Settings → Appearance**.
-- **Adjust zoom.** In **Settings → Appearance**, use **−** and **+** to change the size of the app or **Reset** to return to 100%. The percentage also updates when you use Ctrl with **−**, **+** or **0** (Command on macOS).
+- **Add one Skill or several.** Paste a GitHub link, look through the files and any script warnings, then tick the Skills you want and the AI tools that should get them. Public repositories work without Git, a terminal or a GitHub account.
+- **See each AI tool on its own page.** The **Library** lists your AI tools down the side with how many Skills each has. Choose one to turn its Skills on or off. **All Skills** shows everything, wherever it's on.
+- **Set up another AI tool in one step.** A new AI tool asks which Skills it should get: every Skill, everything from some repositories or only the ones you pick. **Undo** takes it back. Loadout remembers your answer the next time you add Skills.
+- **Decide about updates in one place.** **Updates** lists new versions, copies you edited or deleted outside Loadout and anything Loadout couldn't check. Loadout checks every day by default. In **Settings → Skill updates** you can check every 6 hours or only when you ask, and choose whether Loadout installs new versions by itself.
+- **Keep your own edits.** Loadout never overwrites a copy you've edited without asking, even when it installs new versions by itself.
+- **Keep checking in the background on Windows.** In **Settings → Windows**, choose whether to start silently at sign-in, minimise to the tray or close to the tray. Each switch starts off. Double-click the tray icon or launch Loadout again to reopen it where you left off. Right-click the icon to open **Library**, **Updates** or **Settings**, check for Skill updates or exit.
+- **Choose your theme and size.** In **Settings → Appearance**, follow the system theme or select **Light** or **Dark**. Use **−** and **+** to change the size of the app or **Reset** to return to 100%. The percentage also updates when you use Ctrl with **−**, **+** or **0** (Command on macOS).
 
 ## Supported AI tools
 
-In **AI Tools**, turn on the switch next to an AI tool to let Loadout manage Skills in its **Skills Folder**. Select the path to open the folder in your file manager, even when the switch is off. If a path is shortened, select **Full path** to see exactly where copies go.
+In **Settings → AI tools**, turn on the switch next to an AI tool to let Loadout manage Skills in its **Skills Folder**. **Open folder** shows the folder in your file manager, even when the switch is off. To see exactly where copies go, open the AI tool in **Library** and select **…**.
 
 | AI tool            | Default Skills Folder                                        | Notes                                                                           |
 | ------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
@@ -48,23 +47,23 @@ In **AI Tools**, turn on the switch next to an AI tool to let Loadout manage Ski
 
 ### Choose which Skills an AI tool gets
 
-Once your Library has a Skill, select **Choose Skills** beside an AI tool that's turned on. Nothing is chosen for you the first time.
+Open an AI tool in **Library**. If it has no Skills yet, it asks which ones it should get. Nothing is chosen for you.
 
 - **Every Skill** turns on everything in your Library.
-- **Everything from some repositories** turns on all Skills from the repositories you check.
-- **Only the Skills I pick** leaves everything as it is. Turn on each Skill in your Library.
+- **Everything from some repositories** turns on all Skills from the repositories you tick.
+- **Only the Skills I pick** leaves everything off until you turn it on.
 
-When you add Skills later, Loadout selects the AI tools whose answer covers that repository. Deselect one to leave it out that time. Changing your answer never turns a Skill off.
+When you add Skills later, Loadout ticks the AI tools whose answer covers that repository and says why. Untick one to leave it out that time. Select **Change** on the AI tool's page to answer again. That never turns a Skill off.
 
-If the AI tool already has its own Skill with the same name, Loadout leaves it alone and asks whether to replace it.
+**Catch up with what's missing.** The page says how many of your Skills are on. A link such as **Show the 3 that are off** lists just those. The button beside a repository turns on the rest of its Skills at once, and **Undo** takes that back.
 
-**See what an AI tool is missing.** The count in **AI Tools**, such as **50 of 60 Managed Skills**, shows when an AI tool is behind on the Skills it should get. Until you choose, it's compared with your whole Library. In **Library**, choose the AI tool from **All AI tools** and select **Not active**. Use the button beside a repository to turn on the Skills listed under it.
+If the AI tool already has its own Skill with the same name, Loadout leaves it alone and asks whether to keep or replace it.
 
 ### Stop managing an AI tool
 
-Turn off the switch to stop managing Skills for that AI tool. If it has Managed Skills, choose **Keep all files** or **Delete unchanged copies**. Both options preserve your Library, local edits and Unmanaged Skills.
+Turn off its switch in **Settings → AI tools**. If Loadout put Skills there, choose whether to leave them in place or delete them. Copies you've edited, Skills added outside Loadout and your Library all stay either way.
 
-The Library marks retained copies **not checked** while the switch is off, the AI tool is undetected or Loadout has paused management because folders overlap. Loadout remembers your choice and resumes checking when the AI tool is available again and the switch is on.
+If you leave the Skills in place, they keep working but Loadout stops updating them. It also stops checking them while the AI tool isn't installed or is **Paused** because two AI tools share a folder. Loadout remembers your choice and catches up when the AI tool is available again and the switch is on.
 
 ## Get started
 
@@ -98,17 +97,18 @@ In File Explorer, open the folder containing the installer. Type `powershell` in
 
 ### First launch
 
-1. In the empty **Library**, select **Choose AI Tools**. Under **Detected on this computer**, turn on a switch to start managing Skills for that AI tool. Return to **Library** and select **Add your first Skill**.
-2. Enter `owner/repo` or paste a GitHub link to a repository or a folder on its default branch. Select **Find Skill**.
-3. On **Select**, choose which AI tools get copies. An AI tool starts selected unless you've [chosen its Skills](#choose-which-skills-an-ai-tool-gets) and that answer leaves this repository out. Other AI tools can see Skills in a shared folder even if you leave them unselected. For example, Cursor can read Skills installed for OpenAI Codex.
-4. Check the file lists and any script warnings. If Loadout finds several Skills, select the ones you want. If folders share a Skill name, choose one folder or skip that Skill.
-5. Select **Review folders** or **Review installation**. For each AI tool with matching folders, check only the folders you want to replace. Unchecked folders keep their files. Loadout never replaces a folder that isn’t a Skill. It explains why and skips that copy. Each selected Skill still goes into your Library and can be copied to other AI tools. **Back** keeps your choices until you change a Skill, its source folder or an AI tool. Any such change clears all replacement choices.
-6. Check the summary. **Install and replace** shows how many folders Loadout will overwrite across all AI tools. Each checked folder is replaced in full, so any local edits and extra files are permanently lost. Otherwise, select **Install** with the number of selected Skills, or **Add to Library** if no copies will be installed.
-7. In **Library**, expand a Skill. Use the switches under **Active in** to turn it on or off for each AI tool.
+1. Tick the AI tools you want Loadout to manage. Loadout lists the ones it found on your computer and starts with none ticked.
+2. Enter `owner/repo` or paste a GitHub link to a repository or a folder on its default branch. Select **Find Skills**.
+3. Tick the Skills you want. Select the file count beside a Skill to see its files, and read any script warning. If several folders share a Skill's name, choose which one to use.
+4. Under **Turn on in**, tick the AI tools that should get copies. Some AI tools can also use another one's copy. For example, Cursor reads Skills added for OpenAI Codex. Loadout says so when it applies.
+5. If an AI tool already has its own Skill with that name, choose **Keep it** or **Replace it**. Replacing deletes everything in that folder for good. Loadout never replaces a folder that isn't a Skill. It explains why and skips that copy.
+6. Read the line beside the button, then select **Add**. It says where the Skills will be on, and how many folders will be deleted if you chose to replace any.
 
-**Saving a Skill for later?** Leave all AI tools unselected, then choose **Review installation** and **Add to Library**. If no AI tools are enabled yet, you can select **Choose AI Tools**, turn on a switch and return to **Library**. Your selection stays open so you can choose the newly enabled AI tool.
+Select **Skip for now** to look around first. You can do the rest later from **Settings → AI tools** and **Add Skills**.
 
-When Loadout starts managing Skills for an AI tool, existing Skills it didn’t install appear under **Unmanaged Skills**. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so it leaves copies from earlier source builds in place without importing them.
+**Saving a Skill for later?** Leave every AI tool unticked. The Skill goes in your Library only, and you can turn it on from its page.
+
+When Loadout starts managing an AI tool, Skills it didn't add appear in **Library** under **Added outside Loadout**. Loadout never changes them. The installed app [uses a separate profile](./docs/adr/0010-isolate-development-from-packaged-loadout.md), so it leaves copies from earlier source builds in place without importing them.
 
 ### Upgrade or uninstall on Windows
 
@@ -126,15 +126,15 @@ Keep the suggested folder or choose another empty, writable folder. Your Library
 
 **Back up Skills stored only in your Library first.** To permanently remove your default profile, check **Also delete my Loadout data** and confirm deletion. This removes `%APPDATA%\Loadout Desktop`, including Source details, tracking records, settings and local GitHub sign-in. Custom, development and earlier source-run profiles stay in place. You can [revoke authorization separately on GitHub](https://github.com/settings/apps/authorizations).
 
-All Skills in AI tools stay in place, including modified copies. When you turn the switches back on in a new profile, those copies appear as **Unmanaged Skills**. To remove synced copies, use **AI Tools → … → Remove all Managed Skills** before uninstalling while Loadout can still track them.
+All Skills in AI tools stay in place, including modified copies. When you turn the switches back on in a new profile, those copies appear under **Added outside Loadout**. To delete them, open each AI tool in **Library** and use **… → Turn off every Skill** before uninstalling, while Loadout can still track them.
 
 If cleanup is incomplete, use **Open folder** to see what remains. Close programs using those files and select **Retry**. You don't need to uninstall again.
 
 ## GitHub access
 
-For private repositories or a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), go to **Settings → GitHub → Sign in with GitHub**. Select **Copy code**, then **Open GitHub in browser**. Enter the one-time code only on [GitHub's device page](https://github.com/login/device). Check the app name and permissions before approving. Keep Settings open until you see your username.
+For private repositories or a higher [GitHub API rate limit](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), go to **Settings → GitHub → Sign in with GitHub**. Select **Copy code and open GitHub**. Enter the one-time code only on [GitHub's device page](https://github.com/login/device). Check the app name and permissions before approving. Loadout closes the window once you're signed in.
 
-If **Find Skill** can't find a private repository, check the owner and repository name. When signed out, select **sign in through Settings**. After approval, select **Return to Library** and try **Find Skill** again. Loadout keeps the link you entered.
+If **Find Skills** can't see a private repository, check the owner and repository name. When signed out, select **sign in to GitHub** right there. Loadout searches again once you're signed in.
 
 - **Repository permissions.** The [GitHub App](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app) must be installed on the account or organization that owns each private repository, and you must have read access yourself. Grant access only to the repositories you need. Maintainers should enable Device Flow, keep **Contents** read-only, and leave other optional permissions disabled. The desktop client uses the public client ID in [src/core/sources/github-app.ts](./src/core/sources/github-app.ts) and needs no client secret or private key.
 - **Staying signed in.** Loadout keeps your GitHub account across restarts and app upgrades. When your access token expires, Loadout [renews it through GitHub](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens) the next time it needs access. You may need to sign in once more after upgrading from a version that discarded refresh tokens. GitHub also requires a new sign-in if you revoke access or the refresh token expires after six months without renewal.
@@ -201,7 +201,7 @@ Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` fo
 
 `pnpm dev` and `pnpm start` share the **Loadout Development** profile. The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
 
-Source builds detect your AI tools but put copies in `Loadout Development Targets` alongside the profiles, one Skills Folder per AI tool. Loadout pauses management if a sandbox folder overlaps a real Skills Folder or a link points outside the sandbox. Check **AI Tools** to see the exact paths.
+Source builds detect your AI tools but put copies in `Loadout Development Targets` alongside the profiles, one Skills Folder per AI tool. Loadout pauses management if a sandbox folder overlaps a real Skills Folder or a link points outside the sandbox. Open an AI tool in **Library** and select **…** to see its exact path.
 
 To test with real Skills Folders, set `LOADOUT_REAL_TARGETS=1` for that launch. You can substitute `pnpm start` to preview a build.
 
@@ -219,9 +219,9 @@ try { pnpm dev } finally { Remove-Item Env:LOADOUT_REAL_TARGETS }
 **Opting in can change real files as soon as Loadout starts.** Both modes share the development Library. Each mode remembers which AI tools you chose and which copies it manages.
 
 - If you update a Skill in the sandbox, Loadout can update Synced copies in the real Skills Folders it manages the next time you opt in. Modified copies keep your edits.
-- If you remove a Skill from the development Library, copies in the other mode stay on disk and become Unmanaged Skills.
+- If you remove a Skill from the development Library, copies in the other mode stay on disk and count as added outside Loadout.
 
-Launch again without the variable to return to the sandbox. Packaged Loadout always uses real Skills Folders and ignores this variable. When you start managing Skills for an AI tool in a fresh profile, existing copies appear as Unmanaged Skills.
+Launch again without the variable to return to the sandbox. Packaged Loadout always uses real Skills Folders and ignores this variable. When you start managing an AI tool in a fresh profile, existing copies appear under **Added outside Loadout**.
 
 ### Layout
 

@@ -1,0 +1,22 @@
+# Give each question its own page and share one Library between them
+
+The **Library** used to answer everything on one screen, with filters for updates, **Drift** and **AI Tools**, a grid of switches per **Skill** and a separate **AI Tools** screen. People setting up a second **AI Tool** had to work out which filter, menu and button to combine. Loadout now gives each question a page of its own:
+
+- **Library** — which **Skills** do I have, and which are on in this **AI Tool**? The **AI Tools** are listed beside the **Skills**. Each has a page with one switch per **Skill**. Each **Skill** has a page with one switch per **AI Tool**.
+- **Updates** — what needs a decision from me? New versions, **Modified** and **Missing** copies, and **Sources** Loadout couldn't check.
+- **Settings** — how should Loadout behave? This includes which **AI Tools** it manages.
+
+Pages use the words people would use themselves, such as **Edited outside Loadout** for a **Modified** copy. The [glossary](../../GLOSSARY.md) records both. Loadout never picks an answer for the user. The only ticks it makes come from an answer the user saved, and it says so.
+
+## Considered Options
+
+- **Add the missing steps to the existing screen**: Rejected because each addition made the filters, badges and menus around it harder to read.
+- **A grid of Skills against AI Tools**: Rejected because it needs a legend for its states, scrolls in both directions and leaves little room for names at high zoom.
+- **Keep a copy of the Library in each screen**: Rejected because the screens now show the same **Skills** and **AI Tools**, so a change on one had to be passed to the others and could briefly disagree.
+
+## Consequences
+
+- One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question stays on the screen where the change began. A problem does too.
+- A **Missing** copy counts as off everywhere, because the **AI Tool** can't use it.
+- An empty profile opens a setup page. It ends when the user finishes or skips it, not when their first choice makes it look finished.
+- There are no filters to combine. A search looks in every repository, and an **AI Tool**'s page can list just what's off.

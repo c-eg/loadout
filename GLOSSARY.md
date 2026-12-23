@@ -66,6 +66,7 @@ _Avoid_: Installed skill, tracked skill, library skill
 
 **Unmanaged Skill**:
 A **Skill** found in a **Target**'s **Skills Folder** that Loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.
+Loadout's interface says **Added outside Loadout**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 
 ### AI Tools and Targets
@@ -91,7 +92,7 @@ A local folder that holds **Skills**, one per subfolder. No two **Targets** may 
 _Avoid_: Skills directory, skills dir, path
 
 **Skill Choice**:
-The user's saved answer to which **Skills** a **Target** should get: every **Skill**, everything from chosen repositories, or only the ones they pick. Saving it turns on the matching **Managed Skills**. Later it decides whether **Add Skill** starts with that **Target** selected. It never turns a **Skill** off.
+The user's saved answer to which **Skills** a **Target** should get: every **Skill**, everything from chosen repositories, or only the ones they pick. Saving it turns on the matching **Managed Skills**. Later it decides whether **Add Skills** starts with that **Target** ticked. A **Target** without one starts unticked. It never turns a **Skill** off.
 _Avoid_: Sync rule, subscription, auto-install
 
 **Synced**:
@@ -99,12 +100,12 @@ A **Managed Skill**'s copy in an enabled **Target** whose files still match what
 _Avoid_: Clean, up to date
 
 **Modified**:
-A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to.
-_Avoid_: Dirty, edited, changed
+A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to. Loadout's interface says **Edited outside Loadout**.
+_Avoid_: Dirty, changed
 
 **Missing**:
-A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there.
-_Avoid_: Deleted, removed
+A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there. It counts as off, because the **AI Tool** can't use it. Loadout's interface says **Deleted outside Loadout**.
+_Avoid_: Removed
 
 **Drift**:
 A **Managed Skill**'s copy in an enabled **Target** becoming **Modified** or **Missing** because of changes made outside Loadout. Each copy's state is still **Modified** or **Missing**.

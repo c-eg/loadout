@@ -4,7 +4,7 @@ Windows users can keep Loadout running without a main taskbar button. The same L
 
 ## Window behaviour
 
-Add **General** above **Appearance** in Windows **Settings**. All three [preferences](../../GLOSSARY.md#window-behaviour) default to off for new and existing users. Each changes only the action it names.
+On Windows, **Settings** has a **Windows** group. All three [preferences](../../GLOSSARY.md#window-behaviour) default to off for new and existing users. Each changes only the action it names.
 
 | Preference                     | On                                                         | Off                                  |
 | ------------------------------ | ---------------------------------------------------------- | ------------------------------------ |
@@ -18,7 +18,7 @@ Show one tray icon whenever any switch is on, including while the window is open
 
 Right-click offers three groups separated by dividers.
 
-- **Library**, **AI Tools** and **Settings** restore and focus the existing window on the selected screen. As with in-app navigation, each screen keeps its state. If a dialog is open, wait for the user to finish it before switching screens.
+- **Library**, **Updates** and **Settings** restore and focus the existing window on the selected screen. As with in-app navigation, each screen keeps its state. If a dialog is open, wait for the user to finish it before switching screens.
 - **Check for Skill Updates** starts a manual check without opening or focusing the window.
 - **Exit Loadout** bypasses **Close to tray** and quits without prompting. Let any Skill update being applied finish safely first. Leave the next sign-in preference unchanged.
 
@@ -26,9 +26,9 @@ If tray setup reports an error, silently use normal taskbar behaviour for that s
 
 ## Skill updates and notifications
 
-Use the existing **Skill updates** settings everywhere. **Manual** disables scheduled checks. **Every 6 hours** and **Daily** keep their usual schedules. **Auto-apply updates** remains a separate choice. Preserve protections for local edits, missing copies and [Paused Targets](0006-pause-and-ask-on-outside-changes.md). These choices cover **Managed Skills** only and do not change **App Updates**.
+Use the existing **Skill updates** settings everywhere. **Only when I ask** disables scheduled checks. **Every 6 hours** and **Every day** keep their usual schedules. Whether Loadout installs new versions by itself remains a separate choice. Preserve protections for local edits, missing copies and [Paused Targets](0006-pause-and-ask-on-outside-changes.md). These choices cover **Managed Skills** only and do not change **App Updates**.
 
-The tray command shares the Library's check, result, cooldown, GitHub limits and [retry rules](0012-share-skill-update-checks.md). If a manual request joins a scheduled check, deliver one manual result.
+The tray command shares the check on **Updates**, result, cooldown, GitHub limits and [retry rules](0012-share-skill-update-checks.md). If a manual request joins a scheduled check, deliver one manual result.
 
 Choose one notification channel when the result is ready. A visible, unminimised window keeps the existing [in-app notifications and accessibility behaviour](0013-accessibility-and-notification-standards.md), even if another app has focus. When the window is hidden or minimised, use native Windows notifications as follows. Never replay the same result as a toast on restore.
 
@@ -39,6 +39,6 @@ Choose one notification channel when the result is ready. A visible, unminimised
 | Scheduled check finds updates requiring action | Notify once per Managed Skill and available revision. A newer revision or a different Skill can trigger another notification.                                                    |
 | Scheduled checks keep failing                  | Notify once on the third consecutive failed scheduled check. Suppress further failure alerts until a successful check resets the count. Skipped checks do not count as failures. |
 
-This extends [ADR-0012](0012-share-skill-update-checks.md) for scheduled checks that succeed but leave work for the user. A hidden window gives the user no opportunity to see the updated Library. Repeating the same alert on every check would defeat the purpose of running quietly.
+This extends [ADR-0012](0012-share-skill-update-checks.md) for scheduled checks that succeed but leave work for the user. A hidden window gives the user no opportunity to see what changed. Repeating the same alert on every check would defeat the purpose of running quietly.
 
-Clicking a Windows notification opens the **Library** in the existing window. Use **Updates available** for pending updates and show affected Skills where applicable. Open the Library without a special filter when the result has no relevant subset.
+Clicking a Windows notification opens **Updates** in the existing window, which lists pending updates and any **Skills** Loadout couldn't check.
