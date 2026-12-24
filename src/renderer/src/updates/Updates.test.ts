@@ -17,12 +17,7 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "../testing/announcements";
-import {
-  expectToast,
-  openTool,
-  showUpdates,
-  tab,
-} from "../testing/loadout-queries";
+import { expectToast, openTool, showUpdates } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -60,6 +55,23 @@ async function installOutdated(names: string[], targetIds: SandboxTargetId[]) {
   const engine = sandbox.launchEngine();
   await engine.checkForUpdates();
   return engine;
+}
+
+// On in three AI tools, edited in two of them, with a new version waiting.
+async function installWithEdits(others: string[] = []) {
+  await sandbox.enableTargets("claude-code", "cursor", "codex");
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+    "claude-code",
+    "cursor",
+    "codex",
+  ]);
+  sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  const edited = await sandbox.modifyBothCopies("pdf-tools");
+  return { engine: await installOutdated(others, []), ...edited };
+}
+
+function codexFiles() {
+  return filesIn(sandbox.skillFolderIn("codex", "pdf-tools"));
 }
 
 function row(name: string) {
@@ -137,28 +149,16 @@ describe("new versions", () => {
     ]);
   });
 
-  it("updates around edited copies, saying they stay", async () => {
-    await sandbox.enableTargets("claude-code", "cursor", "codex");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
-      "claude-code",
-      "cursor",
-      "codex",
-    ]);
-    sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
-    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
-    const engine = await installOutdated(["slides"], []);
+  it("updates everything at once without touching edited copies", async () => {
+    const { engine, cursor, claude } = await installWithEdits(["slides"]);
     const { click } = await openUpdates(engine);
     expect(
-      within(row("pdf-tools")).getByText(
-        "Your edits in Claude Code and Cursor stay."
-      )
+      within(row("pdf-tools")).getByText("Edited in Claude Code and Cursor")
     ).toBeVisible();
-    expect(within(row("slides")).queryByText(/Your edits/)).toBeNull();
+    expect(within(row("slides")).queryByText(/^Edited/)).toBeNull();
     await click("Update all 2");
-    await expectToast("Updated 2 Skills.");
-    expect(await filesIn(sandbox.skillFolderIn("codex", "pdf-tools"))).toEqual(
-      revisedPdfToolsFiles
-    );
+    await expectToast("Updated 2 Skills. Your edited copies are unchanged.");
+    expect(await codexFiles()).toEqual(revisedPdfToolsFiles);
     expect(await filesIn(claude)).toEqual({
       ...pdfToolsFiles,
       local: "also mine",
@@ -170,33 +170,61 @@ describe("new versions", () => {
     ).toBeVisible();
   });
 
-  it("offers to go back to the Library version before updating", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
-      "claude-code",
-      "cursor",
-    ]);
-    sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
-    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
-    const engine = sandbox.launchEngine();
-    await engine.checkForUpdates();
+  it("asks what to do with edits when that Skill is updated", async () => {
+    const { engine, cursor, claude } = await installWithEdits();
     const { user, click } = await openUpdates(engine);
-    await click("Resolve… pdf-tools in Claude Code and Cursor");
-    const title = { name: "pdf-tools was edited in Claude Code and Cursor" };
-    expect(await screen.findByRole("alertdialog", title)).toBeVisible();
-    await click("Use the Library version");
-    await expectToast(
-      "Replaced pdf-tools in Claude Code and Cursor with the version in your Library."
-    );
-    await waitFor(() => expect(screen.queryByText(/^Your edits/)).toBeNull());
-    const update = screen.getByRole("button", { name: "Update pdf-tools" });
-    expect(row("pdf-tools")).toContainElement(
-      document.activeElement as HTMLElement
-    );
+    const update = screen.getByRole("button", { name: "Update… pdf-tools" });
+    expect(within(row("pdf-tools")).getAllByRole("button")).toEqual([update]);
     await user.click(update);
+    const title = { name: "pdf-tools was edited in Claude Code and Cursor" };
+    expect(
+      await screen.findByRole("alertdialog", title)
+    ).toHaveAccessibleDescription(
+      "Keep the edits and Claude Code and Cursor go on using them. Loadout stops managing those copies. Or use the new version, which deletes the edits for good."
+    );
+    await click("Cancel");
+    expect(update).toHaveFocus();
+    expect(await codexFiles()).toEqual(pdfToolsFiles);
+    await user.click(update);
+    await click("Use the new version");
     await expectToast("Updated pdf-tools.");
-    for (const copy of [claude, cursor])
-      expect(await filesIn(copy)).toEqual(revisedPdfToolsFiles);
+    for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)])
+      expect(await files).toEqual(revisedPdfToolsFiles);
+    expect(
+      await screen.findByRole("heading", { name: "Everything is up to date" })
+    ).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("updates the other copies when the edits are kept", async () => {
+    const { engine, cursor, claude } = await installWithEdits();
+    const { click } = await openUpdates(engine);
+    await click("Update… pdf-tools");
+    await click("Keep the edits");
+    await expectToast(
+      "Updated pdf-tools. Loadout no longer updates the copies in Claude Code and Cursor."
+    );
+    expect(await codexFiles()).toEqual(revisedPdfToolsFiles);
+    expect(await filesIn(claude)).toMatchObject({ local: "also mine" });
+    expect(await filesIn(cursor)).toMatchObject({ local: "mine" });
+    expect((await engine.listLibrarySkills())[0]?.activeTargets).toMatchObject([
+      { id: "codex", copy: "synced" },
+    ]);
+  });
+
+  it("keeps the edits if the new version can't be installed", async () => {
+    const { engine, cursor, claude } = await installWithEdits();
+    const { click } = await openUpdates({
+      ...engine,
+      updateSkills: () => Promise.reject(new Error("the disk is full")),
+    });
+    await click("Update… pdf-tools");
+    await click("Use the new version");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't apply the update: the disk is full"
+    );
+    expect(await filesIn(claude)).toMatchObject({ local: "also mine" });
+    expect(await filesIn(cursor)).toMatchObject({ local: "mine" });
   });
 
   it("leaves alone edits made since the page was read", async () => {
@@ -244,30 +272,12 @@ describe("new versions", () => {
 });
 
 describe("when there is nothing to decide", () => {
-  it("says how often Loadout checks, following Settings", async () => {
+  it("doesn't call anything up to date before a check has finished", async () => {
     await sandbox.installSkill("acme/slides", slidesFiles, []);
-    const { user } = await openUpdates();
-    expect(
-      await screen.findByText(
-        "Loadout checks every day and lists anything new here."
-      )
-    ).toBeVisible();
+    await openUpdates();
     expect(screen.getByText("Not checked yet")).toBeVisible();
-    // Nothing is known about new versions until a check has finished.
     expect(
-      screen.getByRole("heading", { name: "Nothing needs a decision" })
-    ).toBeVisible();
-    await user.click(tab("Settings"));
-    const frequency = await screen.findByRole("combobox", {
-      name: "Check for new versions",
-    });
-    await user.selectOptions(frequency, "Only when I ask");
-    await waitFor(() =>
-      expect(frequency).toHaveDisplayValue("Only when I ask")
-    );
-    await showUpdates(user);
-    expect(
-      await screen.findByText("Loadout only checks when you ask.")
+      await screen.findByRole("heading", { name: "Nothing needs a decision" })
     ).toBeVisible();
   });
 

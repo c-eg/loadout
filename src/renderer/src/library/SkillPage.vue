@@ -12,7 +12,6 @@ import { useLibrary } from "./library-store";
 import ResolveEdits from "./ResolveEdits.vue";
 import {
   copyIn,
-  describeEditsStaying,
   describeSharing,
   editedIn,
   isOn,
@@ -86,10 +85,7 @@ function toggle(target: Target, event: Event) {
 }
 
 function update() {
-  if (busy.value || checks.checking.value || !hasAvailableUpdate(skill)) return;
-  library.updateSkills([
-    { skillName: skill.name, commitSha: skill.update.commitSha },
-  ]);
+  if (hasAvailableUpdate(skill)) library.updateSkills([skill]);
 }
 </script>
 
@@ -121,7 +117,7 @@ function update() {
 
     <div v-if="hasAvailableUpdate(skill)" class="new-version">
       <p>
-        There’s a new version. {{ describeEditsStaying(edited) }}
+        There’s a new version.
         <ChangesLink :skill="skill" />
       </p>
       <button
@@ -130,7 +126,7 @@ function update() {
         :aria-disabled="busy || checks.checking.value || undefined"
         @click="update"
       >
-        Update
+        {{ edited.length ? "Update…" : "Update" }}
       </button>
     </div>
     <p v-else-if="skill.update?.kind === 'unavailable'" class="muted">
@@ -184,7 +180,7 @@ function update() {
               >{{ mark }}</span
             >
           </label>
-          <ResolveEdits v-if="isEdited" :skill="skill" :places="[target]" />
+          <ResolveEdits v-if="isEdited" :skill="skill" :target="target" />
           <input
             :id="`${headingId}-${target.id}-switch`"
             type="checkbox"

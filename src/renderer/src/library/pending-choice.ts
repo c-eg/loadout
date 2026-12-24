@@ -7,6 +7,7 @@ import type {
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import { copyIn, countOn, isOn } from "./skill-places";
+import { hasAvailableUpdate } from "./skill-status";
 
 export type PendingChoice =
   | {
@@ -20,6 +21,8 @@ export type PendingChoice =
       kind: "resolve-edits";
       skill: LibrarySkill;
       targets: TargetReference[];
+      // Asked because the user is updating the Skill, which follows.
+      updating?: boolean;
     }
   | { kind: "remove-from-library"; skill: LibrarySkill }
   | { kind: "delete-unmanaged-skill"; skill: UnmanagedSkill }
@@ -62,6 +65,7 @@ export function reviseChoice(
     case "remove-from-library":
       return { ...choice, skill };
     case "resolve-edits": {
+      if (choice.updating && !hasAvailableUpdate(skill)) return undefined;
       const edited = choice.targets.filter(
         (place) => copyIn(skill, place) === "modified"
       );

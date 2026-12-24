@@ -234,14 +234,17 @@ for (const theme of ["light", "dark"] as const) {
       github.publish("acme/slides", { files: slidesFiles, private: true });
       await checkForUpdates(page);
       await expect(
-        page.getByText("Your edits in Claude Code stay.")
+        page.getByText("Edited in Claude Code", { exact: true }).last()
       ).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Couldn’t check" })
       ).toBeVisible();
       await scan(page, "A new version of a Skill with edits");
       await dismissNotifications(page);
-      await page.getByRole("button", { name: "Update pdf-tools" }).click();
+      const update = page.getByRole("button", { name: "Update… pdf-tools" });
+      await scanConfirmation(update, "pdf-tools was edited in Claude Code");
+      await update.click();
+      await page.getByRole("button", { name: "Use the new version" }).click();
       await expect(
         page.getByRole("status").filter({ hasText: "Updated pdf-tools." })
       ).toBeVisible();

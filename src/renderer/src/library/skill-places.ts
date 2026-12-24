@@ -50,11 +50,6 @@ export function editedIn(skill: LibrarySkill, targets: Target[]) {
   return placesWith(skill, targets, "modified");
 }
 
-// Updating never touches an edited copy.
-export function describeEditsStaying(places: TargetReference[]) {
-  return places.length ? `Your edits in ${namesOf(places)} stay.` : "";
-}
-
 // Which other AI tools on this computer can use a lender's copy, from a folder
 // they share. That includes ones Loadout doesn't manage.
 export function describeSharing(lenders: Target[], targets: Target[]) {

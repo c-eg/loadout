@@ -88,10 +88,20 @@ function explainRemoval(skill: LibrarySkill) {
   <ConfirmationDialog
     v-else-if="choice?.kind === 'resolve-edits'"
     :title="`${choice.skill.name} was edited in ${namesOf(choice.targets)}`"
-    confirm-label="Use the Library version"
+    :confirm-label="
+      choice.updating ? 'Use the new version' : 'Use the Library version'
+    "
     alternative-label="Keep the edits"
-    @confirm="library.replaceEdits(choice.skill, choice.targets)"
-    @alternative="library.keepEdits(choice.skill, choice.targets)"
+    @confirm="
+      choice.updating
+        ? library.updateEditedSkill(choice.skill, choice.targets, 'replace')
+        : library.replaceEdits(choice.skill, choice.targets)
+    "
+    @alternative="
+      choice.updating
+        ? library.updateEditedSkill(choice.skill, choice.targets, 'keep')
+        : library.keepEdits(choice.skill, choice.targets)
+    "
     @cancel="library.settle"
   >
     <p>
@@ -101,8 +111,12 @@ function explainRemoval(skill: LibrarySkill) {
       {{ choice.targets.length === 1 ? "that copy" : "those copies" }}.
     </p>
     <p>
-      Or go back to the version in your Library, which deletes the edits for
-      good.
+      Or
+      {{
+        choice.updating
+          ? "use the new version"
+          : "go back to the version in your Library"
+      }}, which deletes the edits for good.
     </p>
   </ConfirmationDialog>
   <ConfirmationDialog

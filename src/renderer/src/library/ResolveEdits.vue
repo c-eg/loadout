@@ -4,11 +4,10 @@ import type {
   TargetReference,
 } from "../../../shared/loadout-bridge";
 import { useLibrary } from "./library-store";
-import { namesOf } from "./skill-places";
 
-const { skill, places } = defineProps<{
+const { skill, target } = defineProps<{
   skill: LibrarySkill;
-  places: TargetReference[];
+  target: TargetReference;
 }>();
 const library = useLibrary();
 const { busy } = library;
@@ -19,9 +18,9 @@ const { busy } = library;
   <button
     type="button"
     class="secondary-button small-button"
-    :aria-label="`Resolve… ${skill.name} in ${namesOf(places)}`"
+    :aria-label="`Resolve… ${skill.name} in ${target.name}`"
     :aria-disabled="busy || undefined"
-    @click="library.ask({ kind: 'resolve-edits', skill, targets: places })"
+    @click="library.ask({ kind: 'resolve-edits', skill, targets: [target] })"
   >
     Resolve…
   </button>

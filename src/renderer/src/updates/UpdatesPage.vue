@@ -1,15 +1,12 @@
 <script setup lang="ts">
 import { computed, shallowRef, useId, useTemplateRef, watch } from "vue";
-import type { Target, UpdateSettings } from "../../../shared/loadout-bridge";
-import { countLabel } from "../count-label";
+import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
-import ResolveEdits from "../library/ResolveEdits.vue";
-import { describeEditsStaying, editedIn } from "../library/skill-places";
+import { editedIn, statusEverywhere } from "../library/skill-places";
 import { hasAvailableUpdate } from "../library/skill-status";
-import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "./ChangesLink.vue";
 import { timeAgo } from "./time-ago";
@@ -17,7 +14,6 @@ import { reserveMessage } from "./update-check-feedback";
 
 const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ show: [targetId: Target["id"] | undefined] }>();
-const bridge = useLoadoutBridge();
 const library = useLibrary();
 const { state, skills, enabledTargets, busy, checks } = library;
 const {
@@ -37,16 +33,11 @@ function focusHeading() {
 defineExpose({ focusHeading });
 
 const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
-function update(some: typeof newVersions.value) {
-  if (busy.value || checking.value) return;
-  library.updateSkills(
-    some.map(({ name, update: { commitSha } }) => ({
-      skillName: name,
-      commitSha,
-    }))
-  );
-}
-
+const isEdited = (skill: LibrarySkill) =>
+  editedIn(skill, enabledTargets.value).length > 0;
+// It asks about the edits first.
+const updateLabel = (skill: LibrarySkill) =>
+  isEdited(skill) ? "Update…" : "Update";
 const unavailable = computed(() =>
   skills.value.flatMap((skill) =>
     skill.update?.kind === "unavailable"
@@ -67,25 +58,12 @@ const allClearTitle = computed(() => {
 });
 
 const now = shallowRef(Date.now());
-const frequency = shallowRef<UpdateSettings["frequency"]>();
 watch(
   () => [visible, lastCheckedAt.value, wait.value.kind],
-  async () => {
-    if (!visible) return;
-    now.value = Date.now();
-    // The wording only. A failed read isn't worth interrupting anyone for.
-    frequency.value = await bridge
-      .getUpdateSettings()
-      .then((settings) => settings.frequency)
-      .catch(() => undefined);
-  },
-  { immediate: true }
+  () => {
+    if (visible) now.value = Date.now();
+  }
 );
-const schedule = computed(() => {
-  if (!frequency.value) return "";
-  if (frequency.value === "manual") return "Loadout only checks when you ask.";
-  return `Loadout checks ${frequency.value === "6h" ? "every 6 hours" : "every day"} and lists anything new here.`;
-});
 const checkLine = computed(() => {
   if (wait.value.kind === "waiting") return wait.value.announcement;
   return lastCheckedAt.value === undefined
@@ -146,7 +124,6 @@ watch(newVersions, () => {
           <OutlineIcon :name="skills.length ? 'check' : 'library'" />
         </span>
         <h2>{{ allClearTitle }}</h2>
-        <p class="muted">{{ schedule }}</p>
       </div>
 
       <section v-if="newVersions.length" :aria-labelledby="`${idPrefix}-new`">
@@ -157,7 +134,7 @@ watch(newVersions, () => {
             type="button"
             class="primary-button"
             :aria-disabled="busy || checking || undefined"
-            @click="update(newVersions)"
+            @click="library.updateSkills(newVersions)"
           >
             Update all {{ newVersions.length }}
           </button>
@@ -173,18 +150,13 @@ watch(newVersions, () => {
               <div class="update-what">
                 <b>{{ skill.name }}</b>
                 <p class="small muted">{{ skill.source.repository }}</p>
-                <div
-                  v-if="editedIn(skill, enabledTargets).length"
-                  class="edits-note small"
+                <p
+                  v-if="isEdited(skill)"
+                  class="skill-status small"
+                  data-tone="edited"
                 >
-                  <p>
-                    {{ describeEditsStaying(editedIn(skill, enabledTargets)) }}
-                  </p>
-                  <ResolveEdits
-                    :skill="skill"
-                    :places="editedIn(skill, enabledTargets)"
-                  />
-                </div>
+                  {{ statusEverywhere(skill, enabledTargets).text }}
+                </p>
               </div>
               <ChangesLink :skill="skill" class="small" />
               <button
@@ -193,11 +165,11 @@ watch(newVersions, () => {
                 :class="
                   newVersions.length > 1 ? 'secondary-button' : 'primary-button'
                 "
-                :aria-label="`Update ${skill.name}`"
+                :aria-label="`${updateLabel(skill)} ${skill.name}`"
                 :aria-disabled="busy || checking || undefined"
-                @click="update([skill])"
+                @click="library.updateSkills([skill])"
               >
-                Update
+                {{ updateLabel(skill) }}
               </button>
             </div>
           </li>
@@ -226,9 +198,6 @@ watch(newVersions, () => {
           </li>
         </ul>
       </section>
-      <p v-if="!allClear" class="small muted">
-        {{ countLabel(skills.length, "Skill") }} in your Library. {{ schedule }}
-      </p>
     </template>
   </div>
 </template>

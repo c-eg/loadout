@@ -1296,10 +1296,8 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
   await expect(notices.getByRole("alert")).toBeVisible();
   const main = window.getByRole("main");
   await window.getByRole("button", { name: "Check now" }).focus();
-  const resolve = window.getByRole("button", { name: /^Resolve… pdf-tools/ });
-  const update = window.getByRole("button", { name: "Update pdf-tools" });
+  const update = window.getByRole("button", { name: "Update… pdf-tools" });
   for (const action of [
-    resolve,
     window.getByRole("link", { name: /^See what changed/ }),
     update,
   ]) {
@@ -1315,12 +1313,11 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
     );
     await action.click({ trial: true });
   }
-  await resolve.press("Enter");
+  await update.press("Enter");
   await window
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Keep the edits" })
+    .getByRole("button", { name: "Cancel" })
     .press("Enter");
-  await expect(resolve).toHaveCount(0);
   await expect(update).toBeFocused();
 });
 

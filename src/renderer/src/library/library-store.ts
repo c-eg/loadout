@@ -16,7 +16,6 @@ import type {
   PlacementConflict,
   Destination,
   ScreenId,
-  SkillUpdateRequest,
   Target,
   TargetCleanup,
   TargetReference,
@@ -33,8 +32,8 @@ import { useToasts } from "../toasts";
 import { useUpdateCheckFeedback } from "../updates/update-check-feedback";
 import { reviseChoice, type PendingChoice } from "./pending-choice";
 import { useSkillInstalls } from "./skill-installs";
-import { countOn, namesOf } from "./skill-places";
-import { hasAvailableUpdate } from "./skill-status";
+import { countOn, editedIn, namesOf } from "./skill-places";
+import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 import { describeTurnedOnSkills } from "./turned-on-skills";
 
 // Shown where the change started.
@@ -419,15 +418,30 @@ function createLibrary(shell: Shell) {
     );
   }
 
+  async function discardEdits(
+    { name }: LibrarySkill,
+    places: TargetReference[]
+  ) {
+    for (const { id } of places)
+      await bridge.restoreTargetCopy({
+        skillName: name,
+        targetId: id,
+        overwriteModifiedCopy: true,
+      });
+  }
+
+  async function stopManagingCopies(
+    { name }: LibrarySkill,
+    places: TargetReference[]
+  ) {
+    for (const { id } of places)
+      await bridge.stopManagingTargetCopy({ skillName: name, targetId: id });
+  }
+
   function replaceEdits(skill: LibrarySkill, places: TargetReference[]) {
     void runChange(
       async () => {
-        for (const { id } of places)
-          await bridge.restoreTargetCopy({
-            skillName: skill.name,
-            targetId: id,
-            overwriteModifiedCopy: true,
-          });
+        await discardEdits(skill, places);
         keepFromUndo(skill, places);
         completed(
           `Replaced ${skill.name} in ${namesOf(places)} with the version in your Library.`
@@ -441,11 +455,7 @@ function createLibrary(shell: Shell) {
   function keepEdits(skill: LibrarySkill, places: TargetReference[]) {
     void runChange(
       async () => {
-        for (const { id } of places)
-          await bridge.stopManagingTargetCopy({
-            skillName: skill.name,
-            targetId: id,
-          });
+        await stopManagingCopies(skill, places);
         keepFromUndo(skill, places);
         completed(
           `Kept the edits to ${skill.name} in ${namesOf(places)}. Loadout no longer updates ${places.length === 1 ? "that copy" : "those copies"}.`
@@ -488,15 +498,21 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  function updateSkills(requests: SkillUpdateRequest[]) {
-    if (busy.value || checks.checking.value || !requests.length) return;
+  // Installs the new versions, then runs what depends on them having landed.
+  function installUpdates(
+    some: UpdatableSkill[],
+    afterwards: () => Promise<string>
+  ) {
     void runChange(
       async () => {
         try {
-          await bridge.updateSkills(requests);
-          completed(
-            `Updated ${skillSummary(requests.map(({ skillName }) => skillName))}.`
+          await bridge.updateSkills(
+            some.map(({ name, update: { commitSha } }) => ({
+              skillName: name,
+              commitSha,
+            }))
           );
+          completed(await afterwards());
         } finally {
           void checks.refreshWait();
         }
@@ -504,6 +520,43 @@ function createLibrary(shell: Shell) {
       (message) => `Loadout couldn't apply the update: ${message}`,
       "Updating Skills…"
     );
+  }
+
+  // Updating never touches edited copies. Someone updating just that Skill
+  // likely wants a say in them, though, so ask first.
+  function updateSkills(some: UpdatableSkill[]) {
+    if (busy.value || checks.checking.value || !some.length) return;
+    const [skill] = some;
+    const edited = some.flatMap((each) => editedIn(each, enabledTargets.value));
+    if (skill && some.length === 1 && edited.length)
+      return ask({
+        kind: "resolve-edits",
+        skill,
+        targets: edited,
+        updating: true,
+      });
+    installUpdates(some, async () =>
+      [
+        `Updated ${skillSummary(some.map(({ name }) => name))}.`,
+        ...(edited.length ? ["Your edited copies are unchanged."] : []),
+      ].join(" ")
+    );
+  }
+
+  function updateEditedSkill(
+    skill: LibrarySkill,
+    places: TargetReference[],
+    edits: "keep" | "replace"
+  ) {
+    if (!hasAvailableUpdate(skill)) return;
+    installUpdates([skill], async () => {
+      if (edits === "keep") await stopManagingCopies(skill, places);
+      else await discardEdits(skill, places);
+      keepFromUndo(skill, places);
+      return edits === "keep"
+        ? `Updated ${skill.name}. Loadout no longer updates the ${places.length === 1 ? "copy" : "copies"} in ${namesOf(places)}.`
+        : `Updated ${skill.name}.`;
+    });
   }
 
   function hasOwnVersion(skillName: string, { id }: Pick<Target, "id">) {
@@ -793,6 +846,7 @@ function createLibrary(shell: Shell) {
     removeFromLibrary,
     deleteUnmanagedSkill,
     updateSkills,
+    updateEditedSkill,
     pickedByHand,
     pickByHand,
     turnOnSkills,

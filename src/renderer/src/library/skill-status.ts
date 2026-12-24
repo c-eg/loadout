@@ -3,8 +3,10 @@ import type {
   LibrarySkill,
 } from "../../../shared/loadout-bridge";
 
+export type UpdatableSkill = LibrarySkill & { update: AvailableUpdate };
+
 export function hasAvailableUpdate(
   skill: LibrarySkill
-): skill is LibrarySkill & { update: AvailableUpdate } {
+): skill is UpdatableSkill {
   return skill.update?.kind === "available";
 }

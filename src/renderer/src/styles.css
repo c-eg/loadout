@@ -1129,9 +1129,10 @@ ul {
   background: var(--surface-raised);
 }
 
-.view > *,
-.shelf-view > * {
-  max-width: 780px;
+/* As wide as Settings, and centred like it. */
+.view > * {
+  max-width: 812px;
+  margin-inline: auto;
 }
 
 .view > .error-message {
@@ -1454,10 +1455,6 @@ button.skill-name::after {
   padding-top: 26px;
 }
 
-.shelf-view > .question {
-  max-width: 600px;
-}
-
 .question h2 {
   font-size: 1.2rem;
 }
@@ -1525,10 +1522,6 @@ button.skill-name::after {
   align-items: stretch;
   gap: 20px;
   overflow-wrap: anywhere;
-}
-
-.view > .detail {
-  max-width: 540px;
 }
 
 .detail > .secondary-button {
@@ -1899,12 +1892,13 @@ button.skill-name::after {
   overflow-wrap: anywhere;
 }
 
-.edits-note {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding-top: 6px;
+/* Update and Update… take the same room, so the links line up. */
+.update-line > .small-button {
+  min-width: 80px;
+}
+
+.update-what .skill-status {
+  text-align: left;
 }
 
 .update-what b {

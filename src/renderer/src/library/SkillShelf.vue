@@ -508,7 +508,7 @@ const idPrefix = useId();
               <ResolveEdits
                 v-if="target && copyIn(row, target) === 'modified'"
                 :skill="row"
-                :places="[target]"
+                :target="target"
               />
               <input
                 v-if="target"

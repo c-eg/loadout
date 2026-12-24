@@ -315,16 +315,18 @@ describe("a Skill's own page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
-  it("updates around an edited copy, saying it stays", async () => {
+  it("asks what to do with an edited copy when it is updated", async () => {
     await installInClaudeAndCursor();
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
     const engine = sandbox.launchEngine();
     await engine.checkForUpdates();
     const { user, within: page } = await openPdfTools(engine);
-    expect(page.getByText(/Your edits in Cursor stay\./)).toBeVisible();
-    await user.click(page.getByRole("button", { name: "Update" }));
-    await expectToast("Updated pdf-tools.");
+    await user.click(page.getByRole("button", { name: "Update…" }));
+    await answer(user, "pdf-tools was edited in Cursor", "Keep the edits");
+    await expectToast(
+      "Updated pdf-tools. Loadout no longer updates the copy in Cursor."
+    );
     expect(await cursorFiles()).toEqual(editedFiles);
     expect(
       await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
