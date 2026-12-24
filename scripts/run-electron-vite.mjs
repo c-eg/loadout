@@ -20,8 +20,10 @@ let env = { ...process.env };
 // launch the Electron binary in plain Node mode.
 delete env.ELECTRON_RUN_AS_NODE;
 
-// Plain `pnpm dev` opens this checkout's own test data, if it has any. Preview,
-// real Targets and electron-vite's options keep the usual development profile.
+// Plain `pnpm dev` opens a copy of this checkout's own test data, if it has any.
+// Preview, real Targets and electron-vite's options keep the usual development
+// profile.
+let testData;
 const fixture = path.join(import.meta.dirname, "../.loadout-dev");
 if (
   process.argv.slice(2).join(" ") === "dev" &&
@@ -34,12 +36,15 @@ if (
     { configFile: false, logLevel: "error" }
   );
   try {
-    env = await module.openDevFixture(fixture);
+    testData = await module.openDevFixture(fixture);
   } catch (error) {
     console.error(`Loadout didn't open its test data: ${error.message}`);
     process.exit(1);
   }
-  console.log("Using the test data in", fixture);
+  env = testData.env;
+  console.log("Using a copy of the test data in", fixture);
+  // Ctrl+C reaches Electron Vite too. Wait for it, then delete the copy.
+  process.on("SIGINT", () => {});
 }
 
 const child = spawn(
@@ -51,8 +56,12 @@ const child = spawn(
   }
 );
 
-child.on("exit", (code, signal) => {
+child.on("exit", async (code, signal) => {
+  await testData?.close().catch((error) => {
+    console.error(`Couldn't delete the test data: ${error.message}`);
+  });
   if (signal) {
+    process.removeAllListeners(signal);
     process.kill(process.pid, signal);
     return;
   }
