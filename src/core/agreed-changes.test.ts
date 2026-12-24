@@ -1,6 +1,7 @@
 import {
   chmod,
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
@@ -32,11 +33,13 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     ...fs,
     rename: vi.fn<typeof fs.rename>(fs.rename),
     unlink: vi.fn<typeof fs.unlink>(fs.unlink),
+    open: vi.fn<typeof fs.open>(fs.open),
   };
 });
 afterEach(() => {
   vi.mocked(rename).mockReset();
   vi.mocked(unlink).mockReset();
+  vi.mocked(open).mockReset();
 });
 
 const sandbox = useCoreSandbox();
@@ -90,14 +93,17 @@ async function prepareLinkedFolders() {
 const templates = { "templates/invoice.md": "mine" };
 const lateSaves = [
   "a new file",
-  "a new file in a folder it hasn't reached",
+  "a new file in another folder",
   "a file saved by replacing it",
   "a file saved by a program that had it open",
 ] as const;
 
-// Something saves to Claude Code's folder just as Loadout deletes it, after the
-// last check of all of it.
-async function saveDuringDeletion(what: (typeof lateSaves)[number]) {
+// Something saves to Claude Code's folder just as Loadout deletes one of its
+// files, after the last check of all of it.
+async function saveDuringDeletion(
+  what: (typeof lateSaves)[number],
+  file = "notes.md"
+) {
   const { rename: move, unlink: remove } = await realFs();
   let doomed: unknown;
   vi.mocked(rename).mockImplementation(async (from, to) => {
@@ -105,17 +111,18 @@ async function saveDuringDeletion(what: (typeof lateSaves)[number]) {
     const path = String(from);
     if (
       !path.startsWith(sandbox.skillsFolderOf("claude-code")) ||
-      !path.endsWith(join(".loadout-displaced", "SKILL.md"))
+      !path.endsWith(join(".loadout-displaced", file))
     )
       return;
     doomed = to;
+    const folder = dirname(path);
+    // Named so that most drives list it after SKILL.md.
     if (what === "a new file")
-      await writeFile(join(dirname(path), "later.md"), "saved late");
-    if (what === "a new file in a folder it hasn't reached")
-      await writeFile(
-        join(dirname(path), "templates", "later.md"),
-        "saved late"
-      );
+      await writeFile(join(folder, "update.md"), "saved late");
+    if (what === "a new file in another folder") {
+      await mkdir(join(folder, "templates"), { recursive: true });
+      await writeFile(join(folder, "templates", "later.md"), "saved late");
+    }
     if (what === "a file saved by replacing it")
       await writeFile(path, "saved late");
   });
@@ -229,7 +236,7 @@ describe("an answer that deletes files", () => {
   });
 
   it.each(lateSaves)(
-    "never deletes %s while it is being carried out",
+    "never deletes %s while it is being carried out, and can be given again",
     async (what) => {
       const { engine, notes } = await prepareLinkedFolders();
       for (const name of ["notes", "pdf-tools"])
@@ -239,36 +246,68 @@ describe("an answer that deletes files", () => {
       if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
       const deleting = await sandbox.editsIn("claude-code", "pdf-tools");
       const stop = await saveDuringDeletion(what);
-      expect(
-        await engine.removeUnmanagedSkill({
-          ...reference,
-          agreedVersion: asked.version,
-        })
-      ).toMatchObject({ kind: "unmanaged-skill" });
-      expect(
-        await engine.setSkillActiveInTarget({
-          ...claudeCopy,
-          active: false,
-          deleting,
-        })
-      ).toMatchObject({ kind: "modified-copy" });
+      const again = await engine.removeUnmanagedSkill({
+        ...reference,
+        agreedVersion: asked.version,
+      });
+      if (again.kind !== "unmanaged-skill") throw new Error("Deleted the save");
+      const editsAgain = await engine.setSkillActiveInTarget({
+        ...claudeCopy,
+        active: false,
+        deleting,
+      });
+      if (editsAgain.kind !== "modified-copy") throw new Error("Deleted it");
       stop();
       for (const folder of [notes, claudeFolder()])
-        expect(Object.values(await filesIn(folder))).toEqual(["saved late"]);
-      expect(
-        (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
-      ).toEqual(["notes", "pdf-tools"]);
+        expect(Object.values(await filesIn(folder))).toContain("saved late");
+      const skillsFolder = sandbox.skillsFolderOf("claude-code");
+      expect((await readdir(skillsFolder)).toSorted()).toEqual([
+        "notes",
+        "pdf-tools",
+      ]);
+
+      await engine.removeUnmanagedSkill({
+        ...reference,
+        agreedVersion: again.version,
+      });
+      await engine.setSkillActiveInTarget({
+        ...claudeCopy,
+        active: false,
+        deleting: editsAgain.version,
+      });
+      expect(await readdir(skillsFolder)).toEqual([]);
     }
   );
 
-  it("never deletes a link that leads elsewhere by the time it gets there", async () => {
+  it("says what is left if that isn't a Skill any more", async () => {
+    const { engine, notes } = await prepareLinkedFolders();
+    const reference = { targetId: "claude-code", name: "notes" } as const;
+    const asked = await engine.removeUnmanagedSkill(reference);
+    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+    await saveDuringDeletion("a new file", "SKILL.md");
+    await expect(
+      engine.removeUnmanagedSkill({
+        ...reference,
+        agreedVersion: asked.version,
+      })
+    ).rejects.toThrow(`Something was saved in ${notes} as Loadout deleted it.`);
+    expect(await filesIn(notes)).toEqual({ "update.md": "saved late" });
+  });
+
+  it.each([
+    { what: "a link that leads elsewhere", name: "shared" },
+    { what: "a folder that became a link", name: "templates" },
+  ])("never deletes $what by the time it gets there", async ({ name }) => {
     const { engine } = await prepareLinkedFolders();
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", templates);
     const deleting = await sandbox.editsIn("claude-code", "pdf-tools");
+    // The same files as the folder, but somewhere else.
     const elsewhere = join(sandbox.rootDir, "two");
+    await writeFile(join(elsewhere, "invoice.md"), "mine");
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       const path = String(from);
-      if (path.endsWith(join(".loadout-displaced", "shared"))) {
+      if (path.endsWith(join(".loadout-displaced", name))) {
         await removePath(path);
         await linkFolder(elsewhere, path);
       }
@@ -281,9 +320,10 @@ describe("an answer that deletes files", () => {
         deleting,
       })
     ).toMatchObject({ kind: "modified-copy" });
-    expect(await realpath(join(claudeFolder(), "shared"))).toBe(
+    expect(await realpath(join(claudeFolder(), name))).toBe(
       await realpath(elsewhere)
     );
+    expect(await filesIn(elsewhere)).toEqual({ "invoice.md": "mine" });
   });
 
   it("leaves what can't be deleted under its own name, however often it is tried", async () => {
@@ -577,6 +617,42 @@ describe.skipIf(process.platform === "linux")(
       });
       expect(await readdir(join(sandbox.dataDir, "library"))).toEqual([]);
     });
+
+    it.each(["manual", "automatic"])(
+      "is explained as a version it can't use, and doesn't hold up the rest (%s)",
+      async (mode) => {
+        await sandbox.installSkill("acme/zines", namedSkillFiles("zines"), []);
+        await installEditedCopies();
+        const engine = sandbox.launchEngine();
+        const { commitSha } = sandbox.github.publish(repository, { files });
+        const zines = sandbox.github.publish("acme/zines", {
+          files: { ...namedSkillFiles("zines"), "new.md": "new" },
+        });
+        await engine.setUpdateSettings({
+          frequency: "daily",
+          autoApplyUpdates: mode === "automatic",
+        });
+        await engine.checkForUpdatesIfDue();
+        if (mode === "manual") {
+          const update = { skillName: "pdf-tools", commitSha };
+          await engine.updateSkills([update]).catch(() => {});
+          await engine.updateSkills([
+            { skillName: "zines", commitSha: zines.commitSha },
+          ]);
+        }
+        expect(await engine.listLibrarySkills()).toMatchObject([
+          {
+            name: "pdf-tools",
+            update: {
+              kind: "unavailable",
+              reason: expect.stringContaining("such as docs/two.md"),
+            },
+          },
+          { name: "zines", source: { commitSha: zines.commitSha } },
+        ]);
+        expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
+      }
+    );
   }
 );
 
@@ -702,9 +778,55 @@ describe("updating a Skill with Modified copies", () => {
           folder,
         },
       ]);
-      expect(Object.values(await filesIn(folder))).toEqual(["saved late"]);
+      expect(Object.values(await filesIn(folder))).toContain("saved late");
       await removePath(folder);
       expect(await engine.getLibraryOverview()).not.toHaveProperty("leftovers");
+    }
+  );
+
+  // Windows doesn't move a folder while one of its files is open.
+  it.skipIf(process.platform === "win32")(
+    "leaves a file to the program that saves to it while Loadout reads it",
+    async () => {
+      await installEditedCopies("claude-code");
+      const engine = sandbox.launchEngine();
+      const update = await findRevision(engine);
+      const version = await sandbox.editsIn("claude-code", "pdf-tools");
+      const { rename: move, open: openFile } = await realFs();
+      const program = await openFile(join(claudeFolder(), "notes.md"), "a");
+      let doomed: unknown;
+      vi.mocked(rename).mockImplementation(async (from, to) => {
+        await move(from, to);
+        if (String(from).endsWith(join(".loadout-displaced", "notes.md")))
+          doomed = to;
+      });
+      vi.mocked(open).mockImplementation(async (path, ...rest) => {
+        const file = await openFile(path, ...rest);
+        if (path !== doomed) return file;
+        const lookUp = file.stat.bind(file) as typeof file.stat;
+        let looks = 0;
+        // The second look is right after reading it.
+        file.stat = (async (options: { bigint: false }) => {
+          if (++looks === 2) await program.write(", saved while reading");
+          return lookUp(options);
+        }) as typeof file.stat;
+        return file;
+      });
+      await engine.updateSkills([
+        {
+          ...update,
+          edits: {
+            answer: "replace",
+            copies: [{ targetId: "claude-code", version }],
+          },
+        },
+      ]);
+      await program.write(", and after");
+      await program.close();
+      const { leftovers } = await engine.getLibraryOverview();
+      expect(
+        await readFile(join(leftovers![0]!.folder, "notes.md"), "utf8")
+      ).toBe("mine, saved while reading, and after");
     }
   );
 

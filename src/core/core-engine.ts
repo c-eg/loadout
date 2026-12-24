@@ -44,8 +44,10 @@ import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings-file";
 import {
+  isSkillFolder,
   removeFolderIf,
   removeSkillFolder,
+  UnstorableSkillError,
   type SkillFolderPlacementMode,
 } from "./skills/skill-folder";
 import { isValidSkillName } from "./skills/skill-inspector";
@@ -790,11 +792,21 @@ export function createCoreEngine({
         return false;
       });
       if (undecided) return { kind: "undecided" };
-      const outcome = await allowance.runSourceOperation("manual", (adapter) =>
-        applyUpdates(requests, "manual", adapter)
-      );
-      if (!outcome) throw new Error("Loadout is closing.");
-      return outcome;
+      try {
+        const outcome = await allowance.runSourceOperation(
+          "manual",
+          (adapter) => applyUpdates(requests, "manual", adapter)
+        );
+        if (!outcome) throw new Error("Loadout is closing.");
+        return outcome;
+      } catch (error) {
+        if (error instanceof UnstorableSkillError) {
+          const manifest = await turns.readManifest();
+          const skill = manifest.findSkill(error.skillName);
+          if (skill) await (await libraryUpdates).reject(skill, error);
+        }
+        throw error;
+      }
     },
 
     getLibraryOverview() {
@@ -1015,13 +1027,17 @@ export function createCoreEngine({
     removeUnmanagedSkill({ agreedVersion, ...reference }) {
       return turns.withTargets(async (snapshot) => {
         const { name, folder } = await findUnmanagedSkill(reference, snapshot);
-        if (
-          agreedVersion !== undefined &&
-          (await removeFolderIf(dirname(folder), name, (found) =>
+        if (agreedVersion !== undefined) {
+          const outcome = await removeFolderIf(dirname(folder), name, (found) =>
             isAsReviewed(found, agreedVersion)
-          )) !== "kept"
-        )
-          return { kind: "removed" };
+          );
+          if (outcome !== "kept") return { kind: "removed" };
+          // Then there is no Skill left to ask about.
+          if (!(await isSkillFolder(folder)))
+            throw new Error(
+              `Something was saved in ${folder} as Loadout deleted it. That file is still there.`
+            );
+        }
         const version = await reviewedVersion(folder);
         if (version === undefined)
           throw new Error(

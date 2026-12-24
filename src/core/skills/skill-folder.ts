@@ -10,7 +10,10 @@ import {
 import { dirname, join, relative, sep } from "node:path";
 import { messageOf } from "../../shared/error-message";
 import type { TargetCopyState } from "../api";
-import type { SkillFile } from "../sources/source-adapter";
+import {
+  SourceUnavailableError,
+  type SkillFile,
+} from "../sources/source-adapter";
 import { moveAside, moveBack } from "../storage/atomic-rename";
 import { isMissingPathError } from "../storage/missing-path";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
@@ -19,12 +22,11 @@ import {
   isAsPlaced,
   placedFilesIn,
   readContents,
+  skillEntryPoint,
   type FolderContents,
   type PlacedFiles,
 } from "./folder-contents";
 import { hashSkillFiles } from "./skill-content-hash";
-
-export const skillEntryPoint = "SKILL.md";
 
 // "restore" swaps out Loadout's own copy in the Library. Anything else that is
 // swapped out is checked first, in the state it was moved in.
@@ -41,6 +43,20 @@ export interface SkillFolderPlacement {
   // it is still there, because it was saved since or can't be deleted.
   finish(): Promise<boolean>;
   rollBack(): Promise<void>;
+}
+
+// This version of the Skill can't be kept here, whenever it is tried.
+export class UnstorableSkillError extends SourceUnavailableError {
+  constructor(
+    readonly skillName: string,
+    files: SkillFile[],
+    stored: FolderContents
+  ) {
+    const lost = files.find(({ path }) => !stored.has(path));
+    super(
+      `This drive can't keep every file in ${skillName} under its own name${lost ? `, such as ${lost.path}` : ""}.`
+    );
+  }
 }
 
 const executableFileMode = 0o777;
@@ -251,12 +267,8 @@ export async function placeSkillFolder(
     const { contentHash, executeBits } = placedFilesIn(staged);
     // Two names can be one to this drive, such as Docs and docs. The copy would
     // look edited from the start.
-    if (contentHash !== placed.contentHash) {
-      const lost = files.find(({ path }) => !staged.has(path));
-      throw new Error(
-        `This drive can't keep every file in ${skillName} under its own name${lost ? `, such as ${lost.path}` : ""}.`
-      );
-    }
+    if (contentHash !== placed.contentHash)
+      throw new UnstorableSkillError(skillName, files, staged);
     placed.executeBits = executeBits;
     if (mode === "create") {
       await moveBack(stagingFolder, skillFolder);

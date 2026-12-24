@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import type { Dirent } from "node:fs";
 import {
   lstat,
   open,
@@ -9,12 +10,14 @@ import {
   writeFile,
   type FileHandle,
 } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import type { FolderVersion } from "../api";
 import { moveAside, moveBack } from "../storage/atomic-rename";
 import { retryOnTransientLock } from "../storage/transient-lock-retry";
 import { hashFileDigests, isOsMetadataFile } from "./skill-content-hash";
+
+export const skillEntryPoint = "SKILL.md";
 
 // A link counts by where it leads, because replacing or deleting it leaves the
 // linked files alone.
@@ -37,10 +40,6 @@ export interface PlacedFiles {
 }
 
 const anyExecuteBit = 0o111;
-
-function pathInside(root: string, path: string): string {
-  return relative(root, path).split(sep).join("/");
-}
 
 // Reads the file, because its size and times can stay the same after a change.
 async function describeFile(file: FileHandle): Promise<Entry> {
@@ -77,7 +76,10 @@ export async function readContents(root: string): Promise<FolderContents> {
   for (const entry of entries) {
     if (entry.isFile() && isOsMetadataFile(entry.name)) continue;
     const path = join(entry.parentPath, entry.name);
-    contents.set(pathInside(root, path), await describeEntry(path));
+    contents.set(
+      relative(root, path).split(sep).join("/"),
+      await describeEntry(path)
+    );
   }
   return contents;
 }
@@ -123,60 +125,61 @@ export function isAsPlaced(
   );
 }
 
-// A program that has a file open can write to it until it is gone, so this looks
-// once more then.
-async function deleteUnchanged(
-  path: string,
-  expected: Entry
-): Promise<boolean> {
-  if (!isDeepStrictEqual(await describeEntry(path), expected)) return false;
-  const file = expected.kind === "file" ? await open(path) : undefined;
+// A program that has a file open can write to it at any moment. So this notices
+// if that happens while it reads the file, and looks once more when it is gone.
+async function deleteFile(path: string, expected: Entry): Promise<boolean> {
+  const file = await open(path);
   try {
+    const { mtimeNs } = await file.stat({ bigint: true });
+    if (
+      !isDeepStrictEqual(await describeFile(file), expected) ||
+      (await file.stat({ bigint: true })).mtimeNs !== mtimeNs
+    )
+      return false;
     await retryOnTransientLock(() => unlink(path));
-    if (!file || isDeepStrictEqual(await describeFile(file), expected))
-      return true;
+    if (isDeepStrictEqual(await describeFile(file), expected)) return true;
     const { mode } = await file.stat();
-    await writeFile(path, await file.readFile(), { flag: "wx", mode });
+    const saved = await file.readFile();
+    await retryOnTransientLock(() =>
+      writeFile(path, saved, { flag: "wx", mode })
+    );
     return false;
   } finally {
-    await file?.close();
+    await file.close();
   }
 }
 
-// Renames the file or link first, so an editor that saves by replacing it can't
-// get in between.
-async function deleteEntry(path: string, expected: Entry): Promise<boolean> {
-  const doomed = join(dirname(path), randomUUID());
-  await moveAside(path, doomed);
-  let deleted = false;
-  try {
-    deleted = await deleteUnchanged(doomed, expected);
-    return deleted;
-  } finally {
-    // It keeps that name if something else was saved under its own.
-    if (!deleted) await moveBack(doomed, path).catch(() => {});
-  }
+function isEntryPoint({ name }: Dirent): boolean {
+  return name === skillEntryPoint;
 }
 
 // Deletes what was found at a path and nothing else. False if anything is left,
-// because it was saved since.
+// because it was saved since. Nothing else can use the path meanwhile.
 export async function deleteContents(
   root: string,
   found: FolderContents
 ): Promise<boolean> {
-  async function deletePath(path: string): Promise<boolean> {
-    const expected = found.get(pathInside(root, path));
-    const entry = await lstat(path);
-    if (!entry.isDirectory()) {
-      if (expected) return deleteEntry(path, expected);
-      if (!entry.isFile() || !isOsMetadataFile(basename(path))) return false;
+  async function deleteAt(path: string, inside: string): Promise<boolean> {
+    const expected = found.get(inside)!;
+    const now = await lstat(path);
+    if (expected.kind === "file" && now.isFile())
+      return deleteFile(path, expected);
+    if (expected.kind !== "folder" || !now.isDirectory()) {
+      if (!isDeepStrictEqual(await describeEntry(path), expected)) return false;
       await retryOnTransientLock(() => unlink(path));
       return true;
     }
-    let deleted = expected?.kind === "folder";
-    for (const name of await readdir(path))
-      deleted = (await deletePath(join(path, name))) && deleted;
-    if (!deleted) return false;
+    const list = () => readdir(path, { withFileTypes: true });
+    let deleted = true;
+    for (const entry of await list())
+      if (!isEntryPoint(entry))
+        deleted = (await deleteEntry(path, entry, inside)) && deleted;
+    // Goes last, and only by itself. Otherwise what is left would no longer look
+    // like a Skill, and the user could not delete it here.
+    const rest = await list();
+    if (!deleted || !rest.every(isEntryPoint)) return false;
+    for (const entry of rest)
+      if (!(await deleteEntry(path, entry, inside))) return false;
     try {
       await retryOnTransientLock(() => rmdir(path));
       return true;
@@ -185,5 +188,28 @@ export async function deleteContents(
       throw error;
     }
   }
-  return deletePath(root);
+
+  // Renames it first, so nothing that goes by its name can get in between. An
+  // editor can save by replacing a file, and a link can take a folder's place.
+  async function deleteEntry(parent: string, entry: Dirent, above: string) {
+    const path = join(parent, entry.name);
+    const inside = above ? `${above}/${entry.name}` : entry.name;
+    if (!found.has(inside)) {
+      if (!entry.isFile() || !isOsMetadataFile(entry.name)) return false;
+      await retryOnTransientLock(() => unlink(path));
+      return true;
+    }
+    const doomed = join(parent, randomUUID());
+    await moveAside(path, doomed);
+    let deleted = false;
+    try {
+      deleted = await deleteAt(doomed, inside);
+      return deleted;
+    } finally {
+      // It keeps that name if something else was saved under its own.
+      if (!deleted) await moveBack(doomed, path).catch(() => {});
+    }
+  }
+
+  return deleteAt(root, "");
 }

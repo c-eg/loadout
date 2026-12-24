@@ -112,3 +112,25 @@ it("skips Paused Targets and defers catch-up during a data folder clash", async 
   await sandbox.launchEngine().getLibraryOverview();
   expect(await filesIn(copy)).toEqual(revisedPdfToolsFiles);
 });
+
+it("still opens if a tool comes back after the Library's own copy was deleted", async () => {
+  await sandbox.enableTargets("cursor");
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+  const cursor = await sandbox.hideAiTool("cursor");
+  const engine = sandbox.launchEngine();
+  const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+    files: revisedPdfToolsFiles,
+  });
+  await engine.checkForUpdates();
+  await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  await removePath(join(sandbox.dataDir, "library", "pdf-tools"));
+  await cursor.restore();
+
+  // Its copy stays as it was placed until there is something to replace it with.
+  expect(await engine.getLibraryOverview()).toMatchObject({
+    skills: [{ activeTargets: [{ id: "cursor", copy: "synced" }] }],
+  });
+  expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
+    pdfToolsFiles
+  );
+});

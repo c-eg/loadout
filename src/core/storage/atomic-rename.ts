@@ -6,7 +6,10 @@ import {
   symlink,
   unlink,
 } from "node:fs/promises";
-import { retryOnTransientLock } from "./transient-lock-retry";
+import {
+  retryOnTransientLock,
+  type TransientLockRetryOptions,
+} from "./transient-lock-retry";
 
 export type RenameOverwriteMode = "replace" | "forbid";
 
@@ -35,7 +38,8 @@ async function nameAgain(from: string, to: string): Promise<boolean> {
       () => true,
       (error: NodeJS.ErrnoException) => {
         if (error.code === "EEXIST" || error.code === "ENOENT") throw error;
-        // Not every filesystem has hard links.
+        // Not every filesystem has hard links. A plain rename moves the same
+        // file, so it can stand in for one that is only locked too.
         return false;
       }
     );
@@ -45,9 +49,13 @@ async function nameAgain(from: string, to: string): Promise<boolean> {
 }
 
 // A plain rename can replace whatever has turned up at the new name.
-async function renameWithoutReplacing(from: string, to: string): Promise<void> {
+async function renameWithoutReplacing(
+  from: string,
+  to: string,
+  options: TransientLockRetryOptions
+): Promise<void> {
   if (await nameAgain(from, to))
-    return retryOnTransientLock(() => unlink(from));
+    return retryOnTransientLock(() => unlink(from), options);
   // Nothing here refuses by itself, so look at the last moment.
   if (await defaultPathExists(to))
     throw Object.assign(new Error(`EEXIST: ${to} already exists.`), {
@@ -61,14 +69,18 @@ export async function renameWithTransientLockRetry(
   to: string,
   options: AtomicRenameOptions
 ): Promise<void> {
+  const { retryDelaysMs, delayFn } = options;
   const renameFn =
     options.renameFn ??
-    (options.overwrite === "forbid" ? renameWithoutReplacing : rename);
+    (options.overwrite === "forbid"
+      ? (a: string, b: string) =>
+          renameWithoutReplacing(a, b, { retryDelaysMs, delayFn })
+      : rename);
   const pathExistsFn = options.pathExistsFn ?? defaultPathExists;
 
   await retryOnTransientLock(() => renameFn(from, to), {
-    retryDelaysMs: options.retryDelaysMs,
-    delayFn: options.delayFn,
+    retryDelaysMs,
+    delayFn,
     shouldRetry: async () =>
       options.overwrite !== "forbid" || !(await pathExistsFn(to)),
   });

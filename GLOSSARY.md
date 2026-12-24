@@ -65,7 +65,7 @@ A **Skill** installed in the **Library** and tracked by Loadout, whether active 
 _Avoid_: Installed skill, tracked skill, library skill
 
 **Unmanaged Skill**:
-A **Skill** found in a **Target**'s **Skills Folder** that Loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**.
+A **Skill** found in a **Target**'s **Skills Folder** that Loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**. A copy becomes one if the user keeps their edits to it, or if something was still using it when Loadout replaced it.
 Loadout's interface says **Added outside Loadout**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 

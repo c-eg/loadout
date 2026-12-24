@@ -82,6 +82,15 @@ describe("the test data that pnpm dev opens", () => {
     expect(await readdir(copies())).toEqual([]);
   });
 
+  it("leaves nothing behind if its repositories make no sense", async () => {
+    await writeFile(
+      join(fixture(), "repositories.json"),
+      JSON.stringify([{ repository: "acme/tools" }])
+    );
+    await expect(openDevFixture(fixture())).rejects.toThrow(TypeError);
+    expect(await readdir(copies())).toEqual([]);
+  });
+
   // Windows has no such permission.
   it.skipIf(process.platform === "win32")(
     "is refused if some of it can't be read",

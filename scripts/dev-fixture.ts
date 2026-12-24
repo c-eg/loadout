@@ -30,7 +30,8 @@ export async function copyDevFixture(folder: string): Promise<string> {
     });
     return copy;
   } catch (error) {
-    await removeCopy(copy);
+    // Why it can't be used matters more than a copy left behind.
+    await removeCopy(copy).catch(() => {});
     throw error;
   }
 }
@@ -48,14 +49,23 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
     await readFile(join(folder, "repositories.json"), "utf8")
   ) as { repository: string; files: Record<string, FakeFile> }[];
   const copy = await copyDevFixture(folder);
+  const github = await startFakeGitHub();
+  async function close() {
+    await github.close();
+    await removeCopy(copy);
+  }
+  try {
+    for (const { repository, files } of repositories)
+      github.publish(repository, { files });
+  } catch (error) {
+    await close();
+    throw error;
+  }
   const env = isolatedElectronEnvironment(join(copy, "home"));
   // Targets are sandboxed like in any other development launch, and a window
   // opens unless this one was asked not to.
   delete env.LOADOUT_REAL_TARGETS;
   if (process.env.LOADOUT_HEADLESS === undefined) delete env.LOADOUT_HEADLESS;
-  const github = await startFakeGitHub();
-  for (const { repository, files } of repositories)
-    github.publish(repository, { files });
   return {
     env: {
       ...env,
@@ -64,9 +74,6 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
       LOADOUT_DEV_DATA: copy,
       ELECTRON_ENTRY: join(import.meta.dirname, "dev-sandbox.mjs"),
     },
-    async close() {
-      await github.close();
-      await removeCopy(copy);
-    },
+    close,
   };
 }

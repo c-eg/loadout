@@ -1,5 +1,5 @@
 import { isGitHubRepository } from "../../shared/source-location";
-import { skillEntryPoint } from "../skills/skill-folder";
+import { skillEntryPoint } from "../skills/folder-contents";
 
 export type GitHubSourceLinkTarget =
   | { kind: "tree" | "entry-point"; segments: string[] }

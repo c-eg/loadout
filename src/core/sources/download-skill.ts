@@ -1,6 +1,6 @@
 import type { SkillSource } from "../api";
 import { hashSkillFiles } from "../skills/skill-content-hash";
-import { skillEntryPoint } from "../skills/skill-folder";
+import { skillEntryPoint } from "../skills/folder-contents";
 import { inspectSkill } from "../skills/skill-inspector";
 import { SourceUnavailableError, type SourceAdapter } from "./source-adapter";
 

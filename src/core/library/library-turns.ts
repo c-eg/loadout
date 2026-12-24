@@ -74,7 +74,8 @@ export interface LibraryTurns {
   // What is still there of the copies replaced since Loadout opened.
   findLeftovers(): Promise<Leftover[]>;
   // Catches enabled Targets up before looking at them. The working folders of
-  // an earlier change are gone by then, so they never look like Skills.
+  // an earlier change are gone by then, so they never look like Skills. Only
+  // leftovers do.
   look<T>(
     work: (snapshot: TargetSnapshot, enabledTargets: Target[]) => Promise<T>
   ): Promise<T>;
@@ -223,7 +224,9 @@ export function createLibraryTurns({
       )
         continue;
       if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
-      const files = await readLibraryCopy(skill);
+      const files = await readLibraryCopy(skill).catch((error: unknown) => {
+        if (unverifiedLibraryCopy === "fail") throw error;
+      });
       if (!files) {
         if (unverifiedLibraryCopy === "skip") continue;
         throw libraryCopyChanged(skill);
