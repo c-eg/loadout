@@ -1,7 +1,7 @@
 import { setImmediate } from "node:timers/promises";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Destination } from "../../shared/loadout-bridge";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import {
@@ -285,6 +285,38 @@ describe("switching screens", () => {
       expect(moved ? tab("Settings") : trigger).toHaveFocus();
     }
   );
+
+  it("moves on from a question whose switch is on a page the user has left", async () => {
+    await installWithEditedCursorCopy();
+    const engine = sandbox.launchEngine();
+    const { hold, held } = holdResponses();
+    const { user } = openLoadout({
+      ...engine,
+      setSkillActiveInTarget: (change) =>
+        hold(() => engine.setSkillActiveInTarget(change)),
+    });
+    await openTool(user, "Cursor");
+    await user.click(
+      await screen.findByRole("switch", { name: "pdf-tools in Cursor" })
+    );
+    const page = await openSkill(user, "pdf-tools");
+    // jsdom lays nothing out, so say what a hidden page would.
+    Object.defineProperty(HTMLElement.prototype, "checkVisibility", {
+      configurable: true,
+      value(this: HTMLElement) {
+        return !this.closest('[style*="display: none"]');
+      },
+    });
+    onTestFinished(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility");
+    });
+    held[0]!.answer();
+    await screen.findByRole("alertdialog");
+    await user.keyboard("{Escape}");
+    await vi.waitFor(() =>
+      expect(within(page).getByRole("heading", { level: 1 })).toHaveFocus()
+    );
+  });
 
   it("doesn't let a question on another screen hold up this one", async () => {
     const { user, show, trigger } = await receiveConfirmationWhileAway();
@@ -653,6 +685,7 @@ describe("refreshing in the background", () => {
         .mockRejectedValueOnce(new Error("Disk busy.")),
     });
     await click("Try again");
+    expect(screen.getByRole("main")).toHaveFocus();
     expect(await findSkillRow("pdf-tools")).toBeVisible();
     expect(screen.queryByRole("alert")).toBeNull();
   });

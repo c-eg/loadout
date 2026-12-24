@@ -141,7 +141,7 @@ it("offers System, Light and Dark in Settings and restores the last selection", 
   expect(appearance.getByRole("group", { name: "Zoom" })).toBeVisible();
   const select = async (name: string) => {
     const option = await screen.findByRole("radio", { name });
-    await waitFor(() => expect(option).toBeEnabled());
+    await waitFor(() => expect(option).not.toHaveAttribute("aria-disabled"));
     await user.click(option);
     expect(option).toBeChecked();
   };
@@ -156,7 +156,9 @@ it("offers System, Light and Dark in Settings and restores the last selection", 
   await select("Dark");
   await select("System");
   await waitFor(() =>
-    expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled()
+    expect(screen.getByRole("radio", { name: "Dark" })).not.toHaveAttribute(
+      "aria-disabled"
+    )
   );
 });
 
@@ -226,7 +228,9 @@ it("restores the saved Appearance and explains a failed change", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(/Disk full/);
   expect(messages).toEqual([]);
   expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
-  expect(screen.getByRole("radio", { name: "Dark" })).toBeEnabled();
+  expect(screen.getByRole("radio", { name: "Dark" })).not.toHaveAttribute(
+    "aria-disabled"
+  );
 });
 
 // Assistive technology can change a control without focusing it first.
@@ -290,9 +294,6 @@ it("saves how often to check and what to do with new versions", async () => {
   const answers = screen.getByRole("radiogroup", {
     name: "When there’s a new version",
   });
-  expect(answers).toHaveAccessibleDescription(
-    "Copies you’ve edited are never overwritten without asking."
-  );
   const install = within(answers).getByRole("radio", { name: "Install it" });
   expect(
     within(answers).getByRole("radio", { name: "Let me choose" })
@@ -345,6 +346,11 @@ it("keeps update settings as saved while a change is pending or fails", async ()
   expect(frequency).toHaveDisplayValue("Every day");
   await user.selectOptions(frequency, "Every 6 hours");
   await user.click(install);
+  // It keeps the keyboard, and stays as it was.
+  expect(install).toBeEnabled();
+  expect(install).toHaveFocus();
+  expect(install).toHaveAttribute("aria-disabled", "true");
+  expect(install).not.toBeChecked();
   expect(save).toHaveBeenCalledTimes(1);
   pending.release();
   expect(await screen.findByRole("alert")).toHaveTextContent(

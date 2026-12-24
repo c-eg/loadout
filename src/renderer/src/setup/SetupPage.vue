@@ -142,10 +142,6 @@ function find() {
           Find Skills
         </button>
       </div>
-      <p class="small muted">
-        You choose what to add, and where, on the next screen. Nothing is copied
-        yet.
-      </p>
     </form>
     <button type="button" class="secondary-button" @click="emit('skip')">
       Skip for now

@@ -35,7 +35,7 @@ GitHub CLI replaces matching image paths in place and appends unreferenced files
 
 - **Full content** — Loadout scrolls inside the shell. A plain Playwright full-page screenshot stops at the window height. The capture script temporarily expands the shell, so measure viewport layout before that expansion.
 - **Native controls on Windows** — Web screenshots omit the overlay. Use `--native-window` for an idle, viewport-only capture. The fixture shows a non-focusable window off every display and off the taskbar so Windows can paint it for `PrintWindow`. Synthetic pointer moves cannot hold native hover or pressed states.
-- **Skills Folder paths** — An AI tool's menu and the page of a Skill added outside Loadout show full paths, which wrap. Use `--temp-root C:\lt` (`tempRoot` for `launchCaptureSession`) to keep them short. Closing the session removes its folder and any part of the root it created.
+- **Skills Folder paths** — The page of a Skill added outside Loadout shows full paths, which wrap. Use `--temp-root C:\lt` (`tempRoot` for `launchCaptureSession`) to keep them short. Closing the session removes its folder and any part of the root it created.
 - **Zoom and DPI** — Page zoom changes the available layout space. Display scale changes the number of device pixels per DIP. Vary them independently. At 100% display scale the idle Windows caption cells should measure 46 × 32 pixels with centred glyphs.
 
 ## Reproduce a scenario

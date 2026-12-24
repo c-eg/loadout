@@ -12,10 +12,7 @@ const action = useTemplateRef("action");
 const problem = computed(() => {
   if (state.value.kind === "reauthorize")
     return "Your GitHub sign-in ended. Sign in again to use private repositories.";
-  return state.value.kind === "unavailable" ||
-    state.value.kind === "storage-error"
-    ? state.value.message
-    : "";
+  return "message" in state.value ? state.value.message : "";
 });
 const canSignOut = computed(
   () => state.value.kind === "signed-in" || state.value.kind === "storage-error"

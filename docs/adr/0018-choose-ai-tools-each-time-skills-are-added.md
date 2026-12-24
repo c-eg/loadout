@@ -14,5 +14,5 @@ Anything a **Target** missed is easy to find. Its page lists what's off, and one
 
 ## Consequences
 
-- Turning on many **Skills** leaves any **Unmanaged Skill** with the same name alone, then asks whether to replace it. The rest are already on by then.
+- Turning on many **Skills** leaves any **Unmanaged Skill** with the same name alone. The button counts only the rest. A **Target**'s first question then asks whether to replace each one. After that, its list says which **Skills** the **Target** has its own version of, and their switches ask.
 - Turning on many **Skills** can be undone. It turns off only what that action turned on, and leaves alone any copy edited since and any **Skill** the user has since turned on or off there themselves. Replacing an **Unmanaged Skill** can't be undone, because its files are gone.

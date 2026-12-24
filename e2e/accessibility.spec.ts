@@ -354,13 +354,14 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("checkbox", { name: /^acme\/pdf-tools/ }).check();
       await scan(page, "Which Skills, with a repository chosen");
       await page.getByRole("radio", { name: /^Every Skill/ }).check();
-      await page.getByRole("button", { name: "Turn on 3 Skills" }).click();
+      // The other two need an answer each.
+      await page.getByRole("button", { name: "Turn on 1 Skill" }).click();
 
       const own = page.getByRole("region", {
         name: /its own version of 2 Skills/,
       });
       await expect(own).toBeVisible();
-      await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Undo/ })).toBeVisible();
       await scan(page, "An AI tool's own versions, with Undo");
       await own.getByRole("radio", { name: "Replace it" }).first().check();
       await own.getByRole("radio", { name: "Keep it" }).last().check();
@@ -534,7 +535,7 @@ for (const theme of ["light", "dark"] as const) {
           await scan(page, "Downloaded, downloading and waiting Skills");
           await openSettings(page);
           await expect(
-            page.getByRole("progressbar", { name: "Installing 3 Skills" })
+            page.getByRole("progressbar", { name: "Installing Skills" })
           ).toBeVisible();
           await scan(page, "Progress in the top bar");
           await openLibrary(page);

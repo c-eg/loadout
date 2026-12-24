@@ -15,7 +15,8 @@ defineProps<{ visible: boolean }>();
 
 const { platform } = useLoadoutBridge();
 const library = useLibrary();
-const { targets, enabledTargets } = library;
+const { state, targets, enabledTargets } = library;
+const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const tools = useTemplateRef("tools");
 const toolsHeading = useTemplateRef("toolsHeading");
@@ -24,23 +25,36 @@ function focusTools() {
 }
 // An AI tool can be uninstalled while the user is on its row.
 watch(targets, () => handOffLostFocus(tools.value, focusTools));
+function focusHeading() {
+  focusScreenHeading(heading.value);
+}
+// Try again goes away while the Library is read again.
+watch(
+  () => state.value.view,
+  () => handOffLostFocus(root.value, focusHeading)
+);
 const detectedCount = computed(
   () => targets.value.filter((target) => target.detected).length
 );
-defineExpose({
-  focusHeading: () => focusScreenHeading(heading.value),
-  focusTools,
-});
+defineExpose({ focusHeading, focusTools });
 </script>
 
 <template>
-  <div v-show="visible" class="page narrow settings-page">
+  <div v-show="visible" ref="root" class="page narrow settings-page">
     <header class="page-head">
       <h1 ref="heading">Settings</h1>
       <span class="small muted">Loadout {{ version }}</span>
     </header>
     <p v-if="library.problemOn('settings')" role="alert" class="error-message">
       {{ library.problemOn("settings") }}
+      <button
+        v-if="state.view === 'failed'"
+        type="button"
+        class="secondary-button small-button"
+        @click="library.retry"
+      >
+        Try again
+      </button>
     </p>
     <section
       ref="tools"

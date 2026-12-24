@@ -14,6 +14,7 @@ import {
   openSettings,
   setAppearance,
   setTargetEnabled,
+  skillsFolderOf,
 } from "./loadout-ui";
 
 export async function checkPackagedApp(executablePath: string) {
@@ -67,9 +68,7 @@ export async function checkPackagedApp(executablePath: string) {
 
     await setTargetEnabled(page, "Claude Code", true);
     await openSettings(page);
-    await expect(
-      page.getByRole("button", { name: "Open folder for Claude Code" })
-    ).toHaveAccessibleDescription(skillsFolder);
+    expect(await skillsFolderOf(page, "Claude Code")).toBe(skillsFolder);
     const version = await app.evaluate(({ app: application }) =>
       application.getVersion()
     );

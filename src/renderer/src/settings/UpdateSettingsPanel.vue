@@ -79,16 +79,8 @@ function changeFrequency(settings: UpdateSettings, event: Event) {
       <div class="set-row">
         <div class="set-label">
           <b :id="`${id}-new`">When there’s a new version</b>
-          <p :id="`${id}-help`" class="small muted">
-            Copies you’ve edited are never overwritten without asking.
-          </p>
         </div>
-        <div
-          class="segments"
-          role="radiogroup"
-          :aria-labelledby="`${id}-new`"
-          :aria-describedby="`${id}-help`"
-        >
+        <div class="segments" role="radiogroup" :aria-labelledby="`${id}-new`">
           <label
             v-for="(label, choice) in {
               ask: 'Let me choose',
@@ -100,9 +92,8 @@ function changeFrequency(settings: UpdateSettings, event: Event) {
               type="radio"
               :name="`${id}-apply`"
               :checked="autoApply === (choice === 'install')"
-              :disabled="
-                state.kind === 'saving' && autoApply !== (choice === 'install')
-              "
+              :aria-disabled="state.kind === 'saving' || undefined"
+              @click="state.kind === 'saving' && $event.preventDefault()"
               @change="
                 save(
                   { ...state.value, autoApplyUpdates: choice === 'install' },

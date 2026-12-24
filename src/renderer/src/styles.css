@@ -272,7 +272,7 @@ h2 {
   }
 }
 
-/* Pop-up menus: the top bar's screens and each AI tool's ⋯ actions. */
+/* The top bar's menu of screens. */
 .popover {
   padding: 6px;
   border: 1px solid var(--border);
@@ -811,7 +811,8 @@ input[type="radio"] {
   color: var(--accent-text);
 }
 
-.segments input:disabled + span {
+.segments input:disabled + span,
+.segments input[aria-disabled="true"]:not(:checked) + span {
   opacity: 0.55;
 }
 
@@ -891,6 +892,16 @@ ul {
   gap: 12px;
   padding: 11px 16px;
   border-bottom: 1px solid var(--border);
+}
+
+/* A bigger target than the box itself, in the same space. */
+.tick-all {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -5px;
+  cursor: pointer;
 }
 
 .card-head > .small {
@@ -2615,7 +2626,8 @@ li.set-row .set-label {
   }
 
   .switch:checked,
-  .segments label input:checked + span,
+  .segments :is(label, .destructive) input:checked + span,
+  .segments.filter input:checked + span,
   .side-item[aria-current],
   .app-nav-link[aria-current="page"],
   .app-menu-item[aria-current="page"] {

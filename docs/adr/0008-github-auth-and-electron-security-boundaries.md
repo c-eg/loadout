@@ -13,7 +13,7 @@ Loadout originally discarded refresh tokens. That forced users to sign in again 
 
 - Anyone who can decrypt the saved refresh token can renew access until the token is used, revoked or expires after six months. Signing out deletes the local credentials. Users can revoke the app's authorization on GitHub.
 - Loadout renews on demand. Concurrent requests share a single exchange because GitHub invalidates both old tokens on renewal. Loadout replaces them together before using the new access token. If GitHub accepts the exchange but the replacement is lost, the user needs to sign in again.
-- Renewal is coordinated within one process. Windows limits each profile to one instance. On other platforms, two processes sharing a profile can try to use the same refresh token and clear the saved sign-in when GitHub rejects the second exchange.
+- Renewal is coordinated within one process, so only one copy of Loadout may use a profile at a time (see [ADR-0003](0003-canonical-library-and-managed-copies.md)). Two could try the same refresh token and clear the saved sign-in when GitHub rejects the second exchange.
 - Profiles from earlier versions keep working until their saved access token expires. Only a new sign-in can supply the missing refresh token.
 - A signed-in user who adds a renamed repository must enter its new name.
 - Development builds that point `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` at fixture servers run anonymously and ignore the saved account, so the token never reaches a non-GitHub host.

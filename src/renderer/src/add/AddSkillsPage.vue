@@ -212,15 +212,6 @@ function tickAll() {
   for (const target of enabledTargets.value) tick(target, on);
 }
 
-const sharing = computed(() =>
-  describeSharing(ticked.value, library.targets.value)
-);
-function describedBy(target: Target) {
-  return sharing.value.some(({ lender }) => lender.id === target.id)
-    ? `${toolsId}-${target.id}-shared`
-    : undefined;
-}
-
 const folders = useExistingFolders(
   computed(() => fresh.value.map(([name]) => name)),
   enabledTargets,
@@ -228,6 +219,38 @@ const folders = useExistingFolders(
     chosen.value.has(skillName) &&
     ticked.value.some(({ id }) => id === target.id)
 );
+// A folder that stays keeps its Skill out of that AI tool.
+const keptOut = computed(
+  () =>
+    new Map(
+      ticked.value.map((target) => [
+        target,
+        folders.relevant.value
+          .filter(
+            (folder) =>
+              folder.target.id === target.id &&
+              folders.answerOf(folder) !== "replace"
+          )
+          .map(({ skillName }) => skillName),
+      ])
+    )
+);
+const receiving = computed(() =>
+  ticked.value.filter(
+    (target) =>
+      !picked.value.length ||
+      keptOut.value.get(target)!.length < picked.value.length
+  )
+);
+const sharing = computed(() =>
+  describeSharing(receiving.value, library.targets.value)
+);
+function describedBy(target: Target) {
+  return sharing.value.some(({ lender }) => lender.id === target.id)
+    ? `${toolsId}-${target.id}-shared`
+    : undefined;
+}
+
 // A press that began before another folder turned up isn't about that one.
 let pressedOn = "";
 function shownFolders() {
@@ -327,7 +350,7 @@ function signIn() {
   account.signIn("Your search will run again by itself.");
 }
 // Signing in answers why the repository couldn't be found.
-watch(account.access, async (access, previous) => {
+watch(account.access, (access, previous) => {
   if (
     access !== "signed-in" ||
     previous === "signed-in" ||
@@ -335,7 +358,10 @@ watch(account.access, async (access, previous) => {
   )
     return;
   void find();
-  // The dialog can't return focus to a button that has just gone.
+});
+// The dialog can't return focus to a button that went away meanwhile.
+watch(account.signingIn, async (open) => {
+  if (open) return;
   await nextTick();
   if (visible && document.activeElement === document.body) field.value?.focus();
 });
@@ -391,18 +417,8 @@ const summary = computed(() => {
   const inLibrary = `${one ? "It goes" : "They go"} in your Library only`;
   if (!ticked.value.length)
     return `${inLibrary}. You can turn ${them} on later.`;
-  // A folder that stays keeps its Skill out of that AI tool.
-  const without = new Map(
-    ticked.value.map((target) => [
-      target,
-      folders.relevant.value
-        .filter((folder) => folder.target.id === target.id)
-        .map(({ skillName }) => skillName),
-    ])
-  );
-  const on = ticked.value.filter(
-    (target) => without.get(target)!.length < picked.value.length
-  );
+  const without = keptOut.value;
+  const on = receiving.value;
   if (!on.length)
     return `${inLibrary}, because ${namesOf(ticked.value)} ${ticked.value.length === 1 ? "keeps what it has" : "keep what they have"}.`;
   const some = on.filter((target) => without.get(target)!.length);
@@ -547,7 +563,7 @@ async function add(event: MouseEvent) {
           />
           <button
             type="submit"
-            :class="preview ? 'secondary-button' : 'primary-button'"
+            :class="fresh.length ? 'secondary-button' : 'primary-button'"
             :disabled="!input.trim()"
             :aria-disabled="lookup.kind === 'finding' || undefined"
           >
@@ -605,14 +621,15 @@ async function add(event: MouseEvent) {
       <div v-if="preview" class="add-columns">
         <section class="card" :aria-labelledby="newSkillsId">
           <div class="card-head">
-            <input
-              v-if="fresh.length > 1"
-              type="checkbox"
-              aria-label="Select all new Skills"
-              :checked="allPicked"
-              :indeterminate="picked.length > 0 && !allPicked"
-              @change="pickAll"
-            />
+            <label v-if="fresh.length > 1" class="tick-all">
+              <input
+                type="checkbox"
+                aria-label="Select all new Skills"
+                :checked="allPicked"
+                :indeterminate="picked.length > 0 && !allPicked"
+                @change="pickAll"
+              />
+            </label>
             <h2 :id="newSkillsId">
               {{
                 fresh.length
@@ -705,14 +722,15 @@ async function add(event: MouseEvent) {
 
         <section v-if="fresh.length" class="card" :aria-labelledby="toolsId">
           <div class="card-head">
-            <input
-              v-if="enabledTargets.length > 2"
-              type="checkbox"
-              aria-label="Select all AI tools"
-              :checked="!unticked.length"
-              :indeterminate="ticked.length > 0 && unticked.length > 0"
-              @change="tickAll"
-            />
+            <label v-if="enabledTargets.length > 2" class="tick-all">
+              <input
+                type="checkbox"
+                aria-label="Select all AI tools"
+                :checked="!unticked.length"
+                :indeterminate="ticked.length > 0 && unticked.length > 0"
+                @change="tickAll"
+              />
+            </label>
             <h2 :id="toolsId">Turn on in</h2>
           </div>
           <div v-if="enabledTargets.length" class="tool-ticks">

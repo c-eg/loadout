@@ -16,6 +16,8 @@ import { useToasts } from "../toasts";
 
 export type AccountState =
   | GitHubStatus
+  // Something went wrong this time, unlike "unavailable". Trying again can work.
+  | { kind: "failed"; message: string }
   | { kind: "loading" | "starting" | "signing-out" | "cancelling" };
 
 function createGitHubAccount(changed: () => void) {
@@ -39,6 +41,7 @@ function createGitHubAccount(changed: () => void) {
       case "reauthorize":
       case "expired":
       case "denied":
+      case "failed":
         return "signed-out";
       default:
         return undefined;
@@ -78,16 +81,18 @@ function createGitHubAccount(changed: () => void) {
       if (current !== revision) return;
       if (state.value.kind === "signing-out") changed();
       state.value = {
-        kind:
-          state.value.kind === "signing-out" ? "storage-error" : "unavailable",
+        kind: state.value.kind === "signing-out" ? "storage-error" : "failed",
         message: messageOf(error),
       };
     }
   }
 
-  // GitHub may have revoked access since the last request.
+  // GitHub may have revoked access since the last request, or a failed one may
+  // work by now. The dialog has its own way to try again.
   function refresh() {
-    if (state.value.kind === "signed-in") void update(bridge.getGitHubStatus);
+    const { kind } = state.value;
+    if (kind === "signed-in" || (kind === "failed" && !signingIn.value))
+      void update(bridge.getGitHubStatus);
   }
 
   function start() {
@@ -101,10 +106,9 @@ function createGitHubAccount(changed: () => void) {
       start();
   }
 
+  // Whatever went wrong in the dialog ends with it.
   function closeSignIn() {
     signingIn.value = undefined;
-    if (state.value.kind !== "pending" && state.value.kind !== "starting")
-      return;
     state.value = { kind: "cancelling" };
     void update(async () => {
       await bridge.cancelGitHubSignIn();

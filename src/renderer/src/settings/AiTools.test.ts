@@ -142,10 +142,9 @@ describe("AI tools in Settings", () => {
     await sandbox.installAiTool("cursor");
     const { user } = await openAiTools();
     const open = screen.getByRole("button", { name: "Open folder for Cursor" });
-    expect(open).toHaveAccessibleDescription(sandbox.skillsFolderOf("cursor"));
     await user.click(open);
     await expectToast(
-      "Loadout couldn't open the Cursor Skills Folder: The folder doesn't exist yet."
+      `Loadout couldn't open the Cursor Skills Folder: There's no folder at ${sandbox.skillsFolderOf("cursor")} yet.`
     );
     expect(await readdir(join(sandbox.homeDir, ".cursor"))).toEqual([]);
     const folder = sandbox.skillsFolderOf("cursor");
@@ -198,6 +197,27 @@ describe("AI tools in Settings", () => {
     pending.release();
     await waitForSwitch(manageClaude, "on");
     expect(manage).toHaveFocus();
+  });
+
+  it("lets the user try again when the Library can't be read", async () => {
+    await sandbox.installAiTool("claude-code");
+    const engine = sandbox.launchEngine();
+    let readable = true;
+    const { user } = await openAiTools({
+      ...engine,
+      async getLibraryOverview() {
+        if (readable) return engine.getLibraryOverview();
+        readable = true;
+        throw new Error("Disk busy.");
+      },
+    });
+    readable = false;
+    await user.click(screen.getByRole("switch", { name: manageClaude }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Disk busy.");
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.getByRole("heading", { name: "Settings" })).toHaveFocus();
+    await waitForSwitch(manageClaude, "on");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("moves focus to the heading if the AI tool goes away during a change", async () => {
@@ -471,6 +491,7 @@ describe("paused AI tools", () => {
   it("explains nested folders with their full paths, even for tools that aren't installed", async () => {
     const outer = join(sandbox.homeDir, ".claude", "skills");
     const middle = join(outer, ".gemini", "skills");
+    await sandbox.installAiTool("cursor");
     const { tools } = await openAiTools(
       sandbox.launchEngineWithEnv({
         GEMINI_CLI_HOME: outer,
@@ -484,7 +505,12 @@ describe("paused AI tools", () => {
     expect(within(row).getByText(middle, { selector: "code" })).toBeVisible();
     expect(within(row).getByText(outer, { selector: "code" })).toBeVisible();
     expect(within(row).queryByRole("button")).toBeNull();
-    expect(tools.getAllByText("Not installed")).toHaveLength(5);
+    // It still comes after the one that is, like any other that isn't.
+    expect(within(row).getByText("Not installed")).toBeVisible();
+    expect(tools.getAllByText("Not installed")).toHaveLength(7);
+    expect(
+      tools.getAllByRole("listitem").map((item) => item.ariaLabel)[0]
+    ).toBe("Cursor");
   });
 
   it("says so when no supported AI tool is installed", async () => {

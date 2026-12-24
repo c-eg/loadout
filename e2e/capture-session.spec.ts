@@ -18,6 +18,7 @@ import {
   installSkill,
   openSettings,
   setTargetEnabled,
+  skillsFolderOf,
   signInWithGitHub,
 } from "./loadout-ui";
 
@@ -87,9 +88,7 @@ test("screenshot sessions give the current build its temporary profile and a wri
 
       await setTargetEnabled(page, "Claude Code", true);
       await expect(page.getByText("Paused", { exact: true })).toHaveCount(0);
-      await expect(
-        page.getByRole("button", { name: "Open folder for Claude Code" })
-      ).toHaveAccessibleDescription(skillsFolder);
+      expect(await skillsFolderOf(page, "Claude Code")).toBe(skillsFolder);
 
       github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
       await installSkill(page, "acme/pdf-tools", "pdf-tools");

@@ -148,6 +148,39 @@ describe("signing in while adding Skills", () => {
     expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
   });
 
+  it.each([
+    ["GitHub can't be reached", false],
+    ["the keychain is locked", true],
+  ])("leaves signing in on offer after %s", async (_, locked) => {
+    let failing = true;
+    const { user } = openLoadout((engine) => ({
+      async startGitHubSignIn() {
+        if (!failing) return engine.startGitHubSignIn();
+        failing = false;
+        if (!locked) throw new Error("GitHub is away.");
+        return { kind: "unavailable", message: "Unlock your keychain." };
+      },
+    }));
+    await findSkills(user, "acme/missing");
+    const signIn = { name: "Sign in to GitHub" };
+    await user.click(await screen.findByRole("button", signIn));
+    expect(
+      await within(await findDialog()).findByRole("alert")
+    ).toHaveTextContent(locked ? "Unlock your keychain." : "GitHub is away.");
+    await user.keyboard("{Escape}");
+    const again = await screen.findByRole("button", signIn);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "If it’s private, sign in to GitHub."
+    );
+    expect(
+      locked
+        ? screen.getByRole("textbox", { name: "GitHub repository" })
+        : again
+    ).toHaveFocus();
+    await user.click(again);
+    expect(await screen.findByText("WDJB-MJHT")).toBeVisible();
+  });
+
   it("explains both permissions when the user is already signed in", async () => {
     sandbox.account.device.interval = 1;
     const { user } = await openFromSettings();

@@ -361,10 +361,7 @@ watch(
       </nav>
       <template v-if="install">
         <span class="background-install" aria-hidden="true">
-          {{ install.label
-          }}<template v-if="install.files !== undefined">
-            · {{ Math.floor((install.files * 100) / install.total) }}%</template
-          >
+          {{ install.label }}
         </span>
         <progress
           v-if="install.files !== undefined"

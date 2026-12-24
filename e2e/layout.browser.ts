@@ -1,5 +1,5 @@
 import { gate } from "../src/core/testing/gate";
-import { expect } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import {
   collectionFiles,
   pdfToolsFiles,
@@ -257,16 +257,8 @@ test("folders read as part of the sentence that explains a paused AI tool", asyn
   expect(start!.top).toBeLessThan(end!.bottom);
 });
 
-test("the Add footer never covers what it asks about in a short window", async ({
-  page,
-  github,
-}) => {
-  await page.setViewportSize({ width: 320, height: 276 });
-  const names = Array.from(
-    { length: 20 },
-    (_, index) => `a-moderately-long-skill-name-${index + 10}`
-  );
-  github.publish("acme/tools", { files: collectionFiles(names) });
+// Claude Code is on, with its own Skills under these names.
+async function pretendClaudeCodeHas(page: Page, names: string[]) {
   await page.evaluate((existing) => {
     const { getLibraryOverview } = window.loadout;
     Object.assign(window.loadout, {
@@ -285,9 +277,61 @@ test("the Add footer never covers what it asks about in a short window", async (
       },
     });
     window.dispatchEvent(new Event("focus"));
-  }, names.slice(1));
+  }, names);
+}
+
+async function expectSelected(answer: Locator) {
+  const [chosen, system] = await answer.evaluate((element) => {
+    const sample = document.createElement("span");
+    sample.style.cssText =
+      "forced-color-adjust: none; background: Highlight; color: HighlightText";
+    element.parentElement!.append(sample);
+    const colours = [element, sample].map((node) => {
+      const { backgroundColor, color } = getComputedStyle(node);
+      return [backgroundColor, color];
+    });
+    sample.remove();
+    return colours;
+  });
+  expect(chosen).toEqual(system);
+}
+
+test("High Contrast shows every chosen answer in the user's own colours", async ({
+  page,
+  github,
+}) => {
+  github.publish("acme/slides", { files: slidesFiles });
+  await installSkill(page, "acme/slides", "slides");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expectSelected(
+    page.getByRole("radiogroup", { name: "Show" }).getByText("All 1")
+  );
+  github.publish("acme/tools", { files: collectionFiles(["alpha"]) });
+  await pretendClaudeCodeHas(page, ["alpha"]);
   await findSkills(page, "acme/tools");
-  await page.getByRole("checkbox", { name: "Select all new Skills" }).check();
+  await page.getByRole("checkbox", { name: "alpha" }).check();
+  await page.getByRole("checkbox", { name: "Claude Code" }).check();
+  for (const answer of ["Keep it", "Replace it"]) {
+    await page.getByRole("radio", { name: answer }).check({ force: true });
+    await expectSelected(page.getByText(answer, { exact: true }));
+  }
+});
+
+test("the Add footer never covers what it asks about in a short window", async ({
+  page,
+  github,
+}) => {
+  await page.setViewportSize({ width: 320, height: 276 });
+  const names = Array.from(
+    { length: 20 },
+    (_, index) => `a-moderately-long-skill-name-${index + 10}`
+  );
+  github.publish("acme/tools", { files: collectionFiles(names) });
+  await pretendClaudeCodeHas(page, names.slice(1));
+  await findSkills(page, "acme/tools");
+  const all = page.getByRole("checkbox", { name: "Select all new Skills" });
+  await expectTargetSize(all.locator(".."));
+  await all.check();
   await page.getByRole("checkbox", { name: "Claude Code" }).check();
   await page.getByRole("button", { name: "Keep all" }).press("Enter");
   await expect(page.locator(".add-foot")).toContainText(

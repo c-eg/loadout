@@ -52,7 +52,8 @@ const selected = computed(() => {
             name="appearance"
             :value="choice"
             :checked="selected === choice"
-            :disabled="state.kind === 'saving' && selected !== choice"
+            :aria-disabled="state.kind === 'saving' || undefined"
+            @click="state.kind === 'saving' && $event.preventDefault()"
             @change="save(choice, $event)"
           />
           <span>{{ label }}</span>

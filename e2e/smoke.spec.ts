@@ -54,6 +54,7 @@ import {
   setAppearance,
   setSwitch,
   setTargetEnabled,
+  skillsFolderOf,
   showScreen,
   turnOffEverySkill,
   waitForFontsAndFrame,
@@ -190,14 +191,6 @@ test("@smoke isolates development installs from an earlier profile and real Targ
   expect(await filesIn(oldProfile)).toEqual(original);
 });
 
-// Settings says which folder Loadout copies Skills into.
-async function expectSkillsFolder(page: Page, tool: string, folder: string) {
-  await openSettings(page);
-  await expect(
-    page.getByRole("button", { name: `Open folder for ${tool}` })
-  ).toHaveAccessibleDescription(folder);
-}
-
 test("the packaged profile starts fresh and leaves earlier copies Unmanaged regardless of the development override", async () => {
   const { env, oldProfile, original, realSkills, before } =
     await seedEarlierProfile(sandbox, github);
@@ -214,7 +207,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
     join(sandbox.root, "Loadout Desktop")
   );
   await setTargetEnabled(window, "Claude Code", true);
-  await expectSkillsFolder(window, "Claude Code", realSkills);
+  expect(await skillsFolderOf(window, "Claude Code")).toBe(realSkills);
   await expectEarlierCopyUnmanaged(window);
   await openSettings(window);
   await window.getByRole("radio", { name: "Light" }).check();
@@ -231,7 +224,7 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   await expect(
     restarted.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).toBeChecked();
-  await expectSkillsFolder(restarted, "Claude Code", realSkills);
+  expect(await skillsFolderOf(restarted, "Claude Code")).toBe(realSkills);
   await reopened.close();
   expect(await filesIn(realSkills)).toEqual(before);
   expect(await filesIn(oldProfile)).toEqual(original);
@@ -1161,8 +1154,9 @@ test("keeps Update reachable above notifications through failure and keyboard re
   const error = page.getByRole("alert");
   await expect(error).toContainText("couldn't apply the update");
   await expect(update).toHaveCount(0);
+  // It was the last one, so the row before it takes over.
   await expect(
-    page.getByRole("heading", { level: 1, name: "Updates" })
+    page.getByRole("button", { name: "Update delta" })
   ).toBeFocused();
   // The unavailable Source needs a fresh check before its update can be applied.
   github.publish(repository, { files: revisedPdfToolsFiles });
@@ -2260,7 +2254,8 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
       .getByRole("radio", { name: /^Everything from some repositories/ })
       .check();
     await window.getByRole("checkbox", { name: /^acme\/tools/ }).check();
-    await window.getByRole("button", { name: "Turn on 2 Skills" }).click();
+    // Cursor already has its own notes.
+    await window.getByRole("button", { name: "Turn on 1 Skill" }).click();
   }
   const notifications = window.getByRole("region", { name: "Notifications" });
   await answer();
@@ -2268,7 +2263,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
     notifications.getByText("Turned on alpha in Cursor.")
   ).toBeVisible();
   await expect(window.getByRole("radio", { name: "On 1" })).toBeVisible();
-  await window.getByRole("button", { name: "Undo" }).click();
+  await window.getByRole("button", { name: /^Undo/ }).click();
   await expect(question).toBeVisible();
   expect(await readdir(cursor)).toEqual(["notes"]);
 

@@ -13,12 +13,12 @@ const { visible } = defineProps<{ visible: boolean }>();
 
 const library = useLibrary();
 const { state, targets, busy } = library;
-// A paused AI tool needs explaining even if it isn't installed.
-const isHere = (target: Target) => target.detected || !!target.pause;
-const here = computed(() => targets.value.filter(isHere));
+const installed = computed(() =>
+  targets.value.filter(({ detected }) => detected)
+);
 const listed = computed(() => [
-  ...here.value,
-  ...targets.value.filter((target) => !isHere(target)),
+  ...installed.value,
+  ...targets.value.filter(({ detected }) => !detected),
 ]);
 
 function toggle(target: Target, event: Event) {
@@ -34,7 +34,7 @@ function toggle(target: Target, event: Event) {
     :visible="visible"
   />
   <div v-else-if="state.view === 'loaded'" class="card">
-    <p v-if="!here.length" class="set-row muted">
+    <p v-if="!installed.length" class="set-row muted">
       No supported AI tools were found on this computer.
     </p>
     <ul>
@@ -42,20 +42,19 @@ function toggle(target: Target, event: Event) {
         v-for="target in listed"
         :key="target.id"
         class="set-row"
-        :class="{ absent: !isHere(target) }"
+        :class="{ absent: !target.detected }"
         :aria-label="target.name"
       >
         <TargetIcon :id="target.id" />
         <div class="set-label">
           <b>{{ target.name }}</b>
-          <span v-if="!isHere(target)" class="small muted">Not installed</span>
+          <span v-if="!target.detected" class="small muted">Not installed</span>
         </div>
         <button
           v-if="target.detected"
           type="button"
           class="secondary-button small-button"
           :aria-label="`Open folder for ${target.name}`"
-          :title="target.skillsFolder"
           @click="library.openTargetFolder(target)"
         >
           <OutlineIcon name="folder" />

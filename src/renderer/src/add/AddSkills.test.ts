@@ -268,7 +268,7 @@ describe("choosing what to add", () => {
     // The AI tool's own version still waits for a real answer.
     await openTool(user, "Cursor");
     await user.click(screen.getByRole("radio", { name: /^Every Skill/ }));
-    await user.click(screen.getByRole("button", { name: "Turn on 1 Skill" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     const notice = within(
       await screen.findByRole("region", { name: /its own version of 1 Skill/ })
     );
@@ -411,6 +411,39 @@ describe("choosing what to add", () => {
     expect(repositoryField()).toHaveFocus();
   });
 
+  it("adds them without pulling the user back from where they went meanwhile", async () => {
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    sandbox.github.publish("acme/skills", { files: acmeSkillsFiles });
+    const engine = sandbox.launchEngine();
+    const pending = gate();
+    let pressed = false;
+    const user = userEvent.setup();
+    const { navigate } = renderLoadout({
+      ...engine,
+      async findPlacementConflicts(...args) {
+        if (pressed) await pending.waiting;
+        return engine.findPlacementConflicts(...args);
+      },
+    });
+    await findSkills(user, "acme/skills");
+    await user.click(
+      await screen.findByRole("checkbox", { name: "pdf-tools" })
+    );
+    const add = await findAddButton();
+    pressed = true;
+    await user.click(add);
+    navigate("updates");
+    const updates = await screen.findByRole("heading", {
+      level: 1,
+      name: "Updates",
+    });
+    await vi.waitFor(() => expect(updates).toHaveFocus());
+    pending.release();
+    await expectToast("Added pdf-tools to your Library.");
+    expect(updates).toBeVisible();
+    expect(updates).toHaveFocus();
+  });
+
   it("offers only what isn't in the Library and explains the rest", async () => {
     sandbox.github.publish("acme/skills", {
       files: {
@@ -457,6 +490,10 @@ describe("choosing what to add", () => {
     ).toBeVisible();
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
+    // Looking somewhere else is all there is to do.
+    expect(screen.getByRole("button", { name: "Find Skills" })).toHaveClass(
+      "primary-button"
+    );
   });
 
   it("asks which folder to use when several share a Skill's name", async () => {

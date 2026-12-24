@@ -88,6 +88,15 @@ async function choosePlace(
       .selectOption(option);
 }
 
+/** Where Loadout puts an AI tool's copies, as its own bridge reports it. */
+export async function skillsFolderOf(
+  page: Page,
+  targetName: string
+): Promise<string | undefined> {
+  const targets = await page.evaluate(() => window.loadout.listTargets());
+  return targets.find(({ name }) => name === targetName)?.skillsFolder;
+}
+
 /** Opens one AI tool's page. */
 export async function openTool(page: Page, targetName: string): Promise<void> {
   await openLibrary(page);

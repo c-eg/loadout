@@ -26,6 +26,7 @@ const failure = computed(() => {
       return "Your code expired.";
     case "denied":
       return "GitHub sign-in was denied. You can try again.";
+    case "failed":
     case "unavailable":
     case "storage-error":
       return state.value.message;

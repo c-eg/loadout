@@ -171,6 +171,18 @@ it("doesn't promise a Skill will be on where its folder is kept", async () => {
   expect(await filesOf("alpha", "cursor")).toEqual(own);
 });
 
+it("only says who else can use a copy where there will be one", async () => {
+  await sandbox.enableTargets("codex");
+  await sandbox.installAiTool("cursor");
+  await sandbox.seedTargetFolder("codex", "alpha", own);
+  const { decide } = await chooseAll(["alpha"], ["codex"]);
+  const note = "Cursor can already use OpenAI Codex’s copy.";
+  await decide("alpha", "codex", "Keep it");
+  expect(screen.queryByText(note)).toBeNull();
+  await decide("alpha", "codex", "Replace it");
+  expect(screen.getByText(note)).toBeVisible();
+});
+
 it("answers for many folders at once, then replaces exactly those left chosen", async () => {
   const targets = ["claude-code", "cursor", "codex"] as const;
   await sandbox.enableTargets(...targets);
