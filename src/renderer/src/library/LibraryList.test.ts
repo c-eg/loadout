@@ -9,6 +9,7 @@ import {
   pdfToolsFiles,
   skillMarkdown,
   slidesFiles,
+  revisedPdfToolsFiles,
 } from "../../../core/testing/skill-fixtures";
 import {
   observeAnnouncements,
@@ -140,10 +141,12 @@ describe("every Skill in the Library", () => {
     );
     await openTool(user, "Claude Code");
     await user.click(button("acme/pdf-tools"));
-    expect(
-      screen.getByRole("switch", { name: "pdf-tools in Claude Code" })
-    ).toHaveAccessibleDescription("Deleted outside Loadout");
-    // Its copy is gone, so it isn't on.
+    // Its copy there is gone, so it's off like any other.
+    const claude = screen.getByRole("switch", {
+      name: "pdf-tools in Claude Code",
+    });
+    expect(claude).not.toBeChecked();
+    expect(claude).not.toHaveAccessibleDescription();
     expect(await findPlace("Claude Code")).toHaveTextContent("1");
   });
 
@@ -213,7 +216,10 @@ describe("every Skill in the Library", () => {
 
   it("reaches Updates from that menu too, and back", async () => {
     await installWithMixedDrift(sandbox);
-    const user = openLibrary();
+    sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    const user = openLibrary(engine);
     await findSkillRow("pdf-tools");
     await user.selectOptions(jumpMenu(), "Updates (1)");
     expect(

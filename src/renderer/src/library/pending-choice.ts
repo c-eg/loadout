@@ -17,7 +17,7 @@ export type PendingChoice =
     }
   | { kind: "turn-off-edited"; skill: LibrarySkill; target: Target }
   | {
-      kind: "discard-edits";
+      kind: "resolve-edits";
       skill: LibrarySkill;
       targets: TargetReference[];
     }
@@ -61,7 +61,7 @@ export function reviseChoice(
   switch (choice.kind) {
     case "remove-from-library":
       return { ...choice, skill };
-    case "discard-edits": {
+    case "resolve-edits": {
       const edited = choice.targets.filter(
         (place) => copyIn(skill, place) === "modified"
       );

@@ -1,17 +1,13 @@
 <script setup lang="ts">
 import { computed, shallowRef, useId, useTemplateRef, watch } from "vue";
-import type {
-  LibrarySkill,
-  Target,
-  UpdateSettings,
-} from "../../../shared/loadout-bridge";
+import type { Target, UpdateSettings } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
-import TargetIcon from "../icons/TargetIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
-import { namesOf, placesWith } from "../library/skill-places";
+import ResolveEdits from "../library/ResolveEdits.vue";
+import { describeEditsStaying, editedIn } from "../library/skill-places";
 import { hasAvailableUpdate } from "../library/skill-status";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
@@ -38,23 +34,9 @@ const idPrefix = useId();
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
-// The first thing to decide about a Skill changed outside Loadout.
-function focusChange(name: string) {
-  const row = [
-    ...(root.value?.querySelectorAll<HTMLElement>("[data-changed]") ?? []),
-  ].find((item) => item.dataset.changed === name);
-  focusScreenHeading(row ?? heading.value);
-}
-defineExpose({ focusHeading, focusChange });
+defineExpose({ focusHeading });
 
-const editedIn = (skill: LibrarySkill) =>
-  placesWith(skill, enabledTargets.value, "modified");
-// Edits are settled first, along with everything else changed outside Loadout.
-const newVersions = computed(() =>
-  skills.value
-    .filter(hasAvailableUpdate)
-    .filter((skill) => !editedIn(skill).length)
-);
+const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
 function update(some: typeof newVersions.value) {
   if (busy.value || checking.value) return;
   library.updateSkills(
@@ -65,63 +47,6 @@ function update(some: typeof newVersions.value) {
   );
 }
 
-const changes = computed(() =>
-  skills.value.flatMap((skill) => {
-    const edited = editedIn(skill);
-    const missing = placesWith(skill, enabledTargets.value, "missing");
-    return [
-      ...(edited.length ? [describeChange(skill, edited, "edited")] : []),
-      ...(missing.length ? [describeChange(skill, missing, "deleted")] : []),
-    ];
-  })
-);
-function describeChange(
-  skill: LibrarySkill,
-  places: Target[],
-  kind: "edited" | "deleted"
-) {
-  const several = places.length > 1;
-  const where = several ? `${places.length} AI tools` : namesOf(places);
-  const edited = kind === "edited";
-  return {
-    key: `${skill.name}/${kind}`,
-    skill,
-    places,
-    several,
-    holdsUpUpdate: edited && hasAvailableUpdate(skill),
-    what: `${edited ? "was edited in" : "was deleted from"} ${where}`,
-    help: edited
-      ? "Keep the edits and Loadout stops updating that copy."
-      : "It’s still in your Library.",
-    leaveOne: edited ? "Keep edits" : "Leave off",
-    fixOne: edited ? "Replace" : "Put back",
-    leaveLabel: edited
-      ? several
-        ? "Keep all edits"
-        : "Keep edits"
-      : several
-        ? `Leave all ${places.length} off`
-        : "Leave it off",
-    fixLabel: edited
-      ? several
-        ? "Replace all"
-        : "Replace with Library version"
-      : several
-        ? `Put all ${places.length} back`
-        : "Put it back",
-    leave(some: Target[] = places) {
-      if (busy.value) return;
-      if (edited) library.keepEdits(skill, some);
-      else library.leaveOff(skill, some);
-    },
-    fix(some: Target[] = places) {
-      if (busy.value) return;
-      if (edited) library.ask({ kind: "discard-edits", skill, targets: some });
-      else library.restoreCopies(skill, some, false);
-    },
-  };
-}
-
 const unavailable = computed(() =>
   skills.value.flatMap((skill) =>
     skill.update?.kind === "unavailable"
@@ -130,10 +55,7 @@ const unavailable = computed(() =>
   )
 );
 const allClear = computed(
-  () =>
-    !newVersions.value.length &&
-    !changes.value.length &&
-    !unavailable.value.length
+  () => !newVersions.value.length && !unavailable.value.length
 );
 
 const allClearTitle = computed(() => {
@@ -178,15 +100,14 @@ const waitReason = computed(() => {
     : "GitHub's rate limit is preventing more checks.";
 });
 
-// Settling a row removes it. Continue with the one that takes its place.
-watch([newVersions, changes], () => {
+// Updating a Skill removes its row. Continue with the one that takes its place.
+watch(newVersions, () => {
   const row = document.activeElement?.closest(".update-row");
   const next = row?.nextElementSibling;
   void handOffLostFocus(root.value, () => {
     if (!visible) return;
-    const control = next?.isConnected
-      ? next.querySelector<HTMLElement>("button:not(:disabled), input")
-      : undefined;
+    const stop = [row, next].find((item) => item?.isConnected);
+    const control = stop?.querySelector<HTMLElement>("button");
     if (control) control.focus();
     else focusHeading();
   });
@@ -252,6 +173,18 @@ watch([newVersions, changes], () => {
               <div class="update-what">
                 <b>{{ skill.name }}</b>
                 <p class="small muted">{{ skill.source.repository }}</p>
+                <div
+                  v-if="editedIn(skill, enabledTargets).length"
+                  class="edits-note small"
+                >
+                  <p>
+                    {{ describeEditsStaying(editedIn(skill, enabledTargets)) }}
+                  </p>
+                  <ResolveEdits
+                    :skill="skill"
+                    :places="editedIn(skill, enabledTargets)"
+                  />
+                </div>
               </div>
               <ChangesLink :skill="skill" class="small" />
               <button
@@ -267,76 +200,6 @@ watch([newVersions, changes], () => {
                 Update
               </button>
             </div>
-          </li>
-        </ul>
-      </section>
-
-      <section v-if="changes.length" :aria-labelledby="`${idPrefix}-outside`">
-        <h2 :id="`${idPrefix}-outside`">Changed outside Loadout</h2>
-        <ul class="card">
-          <li
-            v-for="item in changes"
-            :key="item.key"
-            class="update-row"
-            :data-changed="item.skill.name"
-            :aria-label="`${item.skill.name} ${item.what}`"
-          >
-            <div class="update-line">
-              <div class="update-what">
-                <p>
-                  <b>{{ item.skill.name }}</b> {{ item.what }}
-                </p>
-                <p class="small muted">{{ item.help }}</p>
-                <p v-if="item.holdsUpUpdate" class="small">
-                  A new version is waiting for your decision.
-                  <ChangesLink :skill="item.skill" />
-                </p>
-              </div>
-              <div class="update-actions">
-                <button
-                  type="button"
-                  class="secondary-button small-button"
-                  :aria-label="`${item.leaveLabel}: ${item.skill.name}`"
-                  :aria-disabled="busy || undefined"
-                  @click="item.leave()"
-                >
-                  {{ item.leaveLabel }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary-button small-button"
-                  :aria-label="`${item.fixLabel}: ${item.skill.name}`"
-                  :aria-disabled="busy || undefined"
-                  @click="item.fix()"
-                >
-                  {{ item.fixLabel }}
-                </button>
-              </div>
-            </div>
-            <ul v-if="item.several" class="change-places">
-              <li v-for="target in item.places" :key="target.id">
-                <TargetIcon :id="target.id" />
-                <span>{{ target.name }}</span>
-                <button
-                  type="button"
-                  class="secondary-button small-button"
-                  :aria-label="`${item.leaveOne}: ${item.skill.name} in ${target.name}`"
-                  :aria-disabled="busy || undefined"
-                  @click="item.leave([target])"
-                >
-                  {{ item.leaveOne }}
-                </button>
-                <button
-                  type="button"
-                  class="secondary-button small-button"
-                  :aria-label="`${item.fixOne}: ${item.skill.name} in ${target.name}`"
-                  :aria-disabled="busy || undefined"
-                  @click="item.fix([target])"
-                >
-                  {{ item.fixOne }}
-                </button>
-              </li>
-            </ul>
           </li>
         </ul>
       </section>

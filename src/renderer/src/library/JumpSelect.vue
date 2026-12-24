@@ -9,7 +9,7 @@ const emit = defineEmits<{
   show: [targetId: Target["id"] | undefined];
   showUpdates: [];
 }>();
-const { enabledTargets, decisionCount } = useLibrary();
+const { enabledTargets, newVersionCount } = useLibrary();
 
 function jump(event: Event) {
   const menu = event.target as HTMLSelectElement;
@@ -31,7 +31,7 @@ function jump(event: Event) {
   >
     <option value="">All Skills</option>
     <option value="updates">
-      {{ decisionCount ? `Updates (${decisionCount})` : "Updates" }}
+      {{ newVersionCount ? `Updates (${newVersionCount})` : "Updates" }}
     </option>
     <option v-for="{ id, name } in enabledTargets" :key="id" :value="id">
       {{ name }}

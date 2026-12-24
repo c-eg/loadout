@@ -301,7 +301,7 @@ describe("switching screens", () => {
     await show("Library");
     expect(
       await screen.findByRole("alertdialog", {
-        name: "pdf-tools was edited in Cursor",
+        name: "Turn off pdf-tools in Cursor?",
       })
     ).toBeVisible();
     await user.keyboard("{Escape}");
@@ -318,7 +318,7 @@ describe("switching screens", () => {
     await settings("Claude Code");
     await waitForSwitch("Manage Skills for Claude Code", "on");
     await show("Library");
-    const question = { name: "pdf-tools was edited in Cursor" };
+    const question = { name: "Turn off pdf-tools in Cursor?" };
     expect(await screen.findByRole("alertdialog", question)).toBeVisible();
     await fireEvent.click(tab("Settings"));
 
@@ -485,47 +485,21 @@ describe("loading", () => {
 });
 
 describe("what needs attention", () => {
-  it("counts on Updates how many Skills need a decision, but not in the top bar", async () => {
+  it("counts the new versions on Updates, but not edits or in the top bar", async () => {
     await installWithEditedCursorCopy();
-    const { user, show, click } = openLoadout();
+    const { show, click } = openLoadout();
     await findSkillRow("pdf-tools");
     const updates = await findPlace("Updates");
-    expect(updates).toHaveAccessibleDescription("1 Skill needs a decision");
+    expect(updates).not.toHaveAccessibleDescription();
+    publishPdfToolsUpdate();
+    await show("Updates");
+    await click("Check now");
+    await vi.waitFor(() =>
+      expect(updates).toHaveAccessibleDescription("1 Skill has a new version")
+    );
     expect(updates).toHaveTextContent(/^Updates\s*1$/);
     expect(tab("Library")).not.toHaveAccessibleDescription();
     expect(tab("Settings")).not.toHaveAccessibleDescription();
-    await show("Updates");
-    await user.click(
-      screen.getByRole("button", { name: "Keep edits: pdf-tools" })
-    );
-    await vi.waitFor(() => expect(updates).not.toHaveAccessibleDescription());
-    publishPdfToolsUpdate();
-    await click("Check now");
-    await vi.waitFor(() =>
-      expect(updates).toHaveAccessibleDescription("1 Skill needs a decision")
-    );
-  });
-
-  it("clears the count when a change in Settings settles it", async () => {
-    await installWithEditedCursorCopy();
-    const { user, show } = openLoadout();
-    await findSkillRow("pdf-tools");
-    await show("Settings");
-    await user.click(
-      screen.getByRole("switch", { name: "Manage Skills for Cursor" })
-    );
-    await user.click(
-      within(
-        await screen.findByRole("alertdialog", {
-          name: "Stop managing Cursor?",
-        })
-      ).getByRole("button", { name: /^Leave it in Cursor/ })
-    );
-    await vi.waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /^Updates/, hidden: true })
-      ).not.toHaveAccessibleDescription()
-    );
   });
 
   it("marks Settings while an AI tool is paused, from whichever screen is open", async () => {
@@ -723,7 +697,7 @@ it("draws every icon as a Crisp Outline", async () => {
   const { user, show, click } = openLoadout();
   await show("Updates");
   await click("Check now");
-  await screen.findByText(/^A new version is waiting/);
+  await screen.findByText(/^Your edits in Cursor stay/);
   await show("Settings");
   await show("Library");
   await openTool(user, "All Skills");

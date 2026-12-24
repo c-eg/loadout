@@ -13,9 +13,9 @@ const emit = defineEmits<{
   manage: [];
 }>();
 
-const { skills, enabledTargets, decisionCount } = useLibrary();
+const { skills, enabledTargets, newVersionCount } = useLibrary();
 const headingId = useId();
-const decisionsId = useId();
+const newVersionsId = useId();
 </script>
 
 <template>
@@ -34,15 +34,17 @@ const decisionsId = useId();
         type="button"
         class="side-item"
         :aria-current="current === 'updates' ? 'page' : undefined"
-        :aria-describedby="decisionCount ? decisionsId : undefined"
+        :aria-describedby="newVersionCount ? newVersionsId : undefined"
         @click="emit('showUpdates')"
       >
         <span>Updates</span>
-        <span v-if="decisionCount" class="side-badge">{{ decisionCount }}</span>
+        <span v-if="newVersionCount" class="side-badge">{{
+          newVersionCount
+        }}</span>
       </button>
-      <span :id="decisionsId" hidden>
-        {{ decisionCount }}
-        {{ decisionCount === 1 ? "Skill needs" : "Skills need" }} a decision
+      <span :id="newVersionsId" hidden>
+        {{ newVersionCount }}
+        {{ newVersionCount === 1 ? "Skill has" : "Skills have" }} a new version
       </span>
       <h2 :id="headingId" class="side-heading">AI tools</h2>
       <ul :aria-labelledby="headingId">

@@ -96,11 +96,11 @@ A **Managed Skill**'s copy in an enabled **Target** whose files still match what
 _Avoid_: Clean, up to date
 
 **Modified**:
-A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to. Loadout's interface says **Edited outside Loadout**.
+A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Updating its **Skill** leaves it alone, and Loadout never overwrites or deletes it unless the user explicitly chooses to. Loadout's interface says **Edited outside Loadout**.
 _Avoid_: Dirty, changed
 
 **Missing**:
-A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there. It counts as off, because the **AI Tool** can't use it. Loadout's interface says **Deleted outside Loadout**.
+A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there. It counts as off, because the **AI Tool** can't use it. Loadout's interface shows it like any other **Skill** that's off.
 _Avoid_: Removed
 
 **Drift**:

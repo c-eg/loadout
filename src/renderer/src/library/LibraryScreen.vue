@@ -113,11 +113,6 @@ async function showUpdates() {
     await go({ kind: "updates" });
 }
 
-async function decideAbout(skillName: string) {
-  await showUpdates();
-  updates.value?.focusChange(skillName);
-}
-
 async function open(chosen: { kind: "skill" | "unmanaged"; name: string }) {
   await go({ ...chosen, targetId: shownTargetId.value });
   page.value?.focusHeading();
@@ -297,7 +292,6 @@ defineExpose({
           :skill="skill"
           :from="from"
           @back="back"
-          @decide="decideAbout(skill.name)"
         />
         <UnmanagedSkillPage
           v-else-if="found.length"

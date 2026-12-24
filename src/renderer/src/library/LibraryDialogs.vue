@@ -70,33 +70,39 @@ function explainRemoval(skill: LibrarySkill) {
   </ConfirmationDialog>
   <ConfirmationDialog
     v-else-if="choice?.kind === 'turn-off-edited'"
-    :title="`${choice.skill.name} was edited in ${choice.target.name}`"
+    :title="`Turn off ${choice.skill.name} in ${choice.target.name}?`"
     confirm-label="Delete and turn off"
-    alternative-label="Keep the edits"
     @confirm="
       library.setSkillActive(choice.skill, choice.target, {
         active: false,
         deleteModifiedCopy: true,
       })
     "
-    @alternative="library.keepEdits(choice.skill, [choice.target])"
     @cancel="library.settle"
   >
     <p>
-      Turning it off deletes that copy and its edits for good. If you keep the
-      edits, the files stay and Loadout stops updating them.
+      That copy was edited outside Loadout. Turning it off deletes it and the
+      edits for good.
     </p>
   </ConfirmationDialog>
   <ConfirmationDialog
-    v-else-if="choice?.kind === 'discard-edits'"
-    :title="`Replace ${choice.skill.name} in ${namesOf(choice.targets)}?`"
-    confirm-label="Replace"
-    @confirm="library.restoreCopies(choice.skill, choice.targets, true)"
+    v-else-if="choice?.kind === 'resolve-edits'"
+    :title="`${choice.skill.name} was edited in ${namesOf(choice.targets)}`"
+    confirm-label="Use the Library version"
+    alternative-label="Keep the edits"
+    @confirm="library.replaceEdits(choice.skill, choice.targets)"
+    @alternative="library.keepEdits(choice.skill, choice.targets)"
     @cancel="library.settle"
   >
     <p>
-      The version in your Library takes its place. The edits made there are
-      deleted for good.
+      Keep the edits and {{ namesOf(choice.targets) }}
+      {{ choice.targets.length === 1 ? "goes" : "go" }} on using them. Loadout
+      stops managing
+      {{ choice.targets.length === 1 ? "that copy" : "those copies" }}.
+    </p>
+    <p>
+      Or go back to the version in your Library, which deletes the edits for
+      good.
     </p>
   </ConfirmationDialog>
   <ConfirmationDialog

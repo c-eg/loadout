@@ -26,6 +26,7 @@ import JumpSelect from "./JumpSelect.vue";
 import { useLibrary } from "./library-store";
 import OwnVersions from "./OwnVersions.vue";
 import PendingSkillRow from "./PendingSkillRow.vue";
+import ResolveEdits from "./ResolveEdits.vue";
 import SkillFilter, { type SkillFilterChoice } from "./SkillFilter.vue";
 import type { InstallJob, PendingSkill } from "./skill-installs";
 import {
@@ -340,8 +341,8 @@ watch([listed, sections, asking, ownVersions, everything], () => {
   const next = row?.nextElementSibling;
   void handOffLostFocus(root.value, () => {
     if (!visible) return;
-    const nextRow = next?.isConnected ? next : undefined;
-    const control = nextRow?.querySelector<HTMLElement>("button, input");
+    const stop = [row, next].find((item) => item?.isConnected);
+    const control = stop?.querySelector<HTMLElement>("button, input");
     if (control) control.focus();
     else focusHeading();
   });
@@ -503,6 +504,11 @@ const idPrefix = useId();
                 :status-id="`${idPrefix}-${row.name}`"
                 :chevron="!target"
                 @open="emit('open', { kind: 'skill', name: row.name })"
+              />
+              <ResolveEdits
+                v-if="target && copyIn(row, target) === 'modified'"
+                :skill="row"
+                :places="[target]"
               />
               <input
                 v-if="target"

@@ -763,7 +763,8 @@ test("keeps Updates steady throughout a delayed Skill Update Check", async () =>
   const button = window.getByRole("button", {
     name: /^(Check now|Checking…)$/,
   });
-  const row = window.getByRole("listitem", { name: /was edited in/ });
+  // Edited and deleted copies are nothing to decide.
+  const row = main.locator(".all-clear");
   await expect(row).toBeVisible();
   await window.emulateMedia({ reducedMotion: "no-preference" });
   async function bounds() {
@@ -1286,19 +1287,21 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
     forcedColors: "active",
     reducedMotion: "reduce",
   });
+  github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+  await checkForUpdates(window);
+  await finishCooldown(app);
   github.simulateRateLimit(3600);
   await checkForUpdates(window);
   const notices = window.getByRole("region", { name: "Notifications" });
   await expect(notices.getByRole("alert")).toBeVisible();
   const main = window.getByRole("main");
   await window.getByRole("button", { name: "Check now" }).focus();
-  const keep = window.getByRole("button", { name: "Keep edits: pdf-tools" });
-  const back = window.getByRole("button", { name: "Put it back: pdf-tools" });
+  const resolve = window.getByRole("button", { name: /^Resolve… pdf-tools/ });
+  const update = window.getByRole("button", { name: "Update pdf-tools" });
   for (const action of [
-    keep,
-    window.getByRole("button", { name: /^Replace with Library version/ }),
-    window.getByRole("button", { name: "Leave it off: pdf-tools" }),
-    back,
+    resolve,
+    window.getByRole("link", { name: /^See what changed/ }),
+    update,
   ]) {
     await window.keyboard.press("Tab");
     await expect(action).toBeFocused();
@@ -1312,25 +1315,23 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
     );
     await action.click({ trial: true });
   }
-  await window.keyboard.press("Enter");
-  await expect(back).toHaveCount(0);
-  await expect(keep).toBeVisible();
-  await expect(
-    window.getByRole("heading", { level: 1, name: "Updates" })
-  ).toBeFocused();
+  await resolve.press("Enter");
+  await window
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Keep the edits" })
+    .press("Enter");
+  await expect(resolve).toHaveCount(0);
+  await expect(update).toBeFocused();
 });
 
-test("tells edited and deleted copies apart in both themes", async () => {
+test("marks an edited copy in both themes", async () => {
   const { window } = await openWithMixedDrift();
   const skill = await openSkill(window, "pdf-tools");
-  const edited = skill.getByText("Edited", { exact: true });
-  const deleted = skill.getByText("Deleted", { exact: true });
+  const edited = skill.getByText("Edited outside Loadout");
   await window.emulateMedia({ colorScheme: "light" });
   await expect(edited).toHaveCSS("color", "rgb(134, 73, 0)");
-  await expect(deleted).toHaveCSS("color", "rgb(163, 33, 72)");
   await window.emulateMedia({ colorScheme: "dark" });
   await expect(edited).toHaveCSS("color", "rgb(255, 207, 123)");
-  await expect(deleted).toHaveCSS("color", "rgb(255, 180, 198)");
 });
 
 test("@smoke opens the main window and lists Targets detected by the Core Engine over IPC", async () => {

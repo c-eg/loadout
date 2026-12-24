@@ -34,7 +34,7 @@ import { useUpdateCheckFeedback } from "../updates/update-check-feedback";
 import { reviseChoice, type PendingChoice } from "./pending-choice";
 import { useSkillInstalls } from "./skill-installs";
 import { countOn, namesOf } from "./skill-places";
-import { hasAvailableUpdate, hasDrift } from "./skill-status";
+import { hasAvailableUpdate } from "./skill-status";
 import { describeTurnedOnSkills } from "./turned-on-skills";
 
 // Shown where the change started.
@@ -419,28 +419,22 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  function restoreCopies(
-    skill: LibrarySkill,
-    places: TargetReference[],
-    discardEdits: boolean
-  ) {
+  function replaceEdits(skill: LibrarySkill, places: TargetReference[]) {
     void runChange(
       async () => {
         for (const { id } of places)
           await bridge.restoreTargetCopy({
             skillName: skill.name,
             targetId: id,
-            overwriteModifiedCopy: discardEdits,
+            overwriteModifiedCopy: true,
           });
         keepFromUndo(skill, places);
         completed(
-          discardEdits
-            ? `Replaced ${skill.name} in ${namesOf(places)} with the version in your Library.`
-            : `Put ${skill.name} back in ${namesOf(places)}.`
+          `Replaced ${skill.name} in ${namesOf(places)} with the version in your Library.`
         );
       },
       (message) =>
-        `Loadout couldn't restore ${skill.name} in ${namesOf(places)}: ${message}`
+        `Loadout couldn't replace ${skill.name} in ${namesOf(places)}: ${message}`
     );
   }
 
@@ -459,29 +453,6 @@ function createLibrary(shell: Shell) {
       },
       (message) =>
         `Loadout couldn't keep the edits to ${skill.name}: ${message}`
-    );
-  }
-
-  // The copies were deleted outside Loadout and the user agrees.
-  function leaveOff(skill: LibrarySkill, places: Target[]) {
-    void runChange(
-      async () => {
-        const back: Target[] = [];
-        for (const target of places) {
-          const outcome = await bridge.setSkillActiveInTarget({
-            skillName: skill.name,
-            targetId: target.id,
-            active: false,
-          });
-          if (outcome.kind !== "changed") back.push(target);
-        }
-        keepFromUndo(skill, places);
-        const off = places.filter((target) => !back.includes(target));
-        if (off.length)
-          completed(`Turned off ${skill.name} in ${namesOf(off)}.`);
-        if (back.length) reportSkipped(skill, describeStillOn(skill, back));
-      },
-      (message) => `Loadout couldn't turn off ${skill.name}: ${message}`
     );
   }
 
@@ -789,12 +760,8 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  // Everything Updates asks the user to decide.
-  const decisionCount = computed(
-    () =>
-      skills.value.filter(
-        (skill) => hasAvailableUpdate(skill) || hasDrift(skill)
-      ).length
+  const newVersionCount = computed(
+    () => skills.value.filter(hasAvailableUpdate).length
   );
 
   return {
@@ -812,7 +779,7 @@ function createLibrary(shell: Shell) {
     busy,
     choiceOn,
     phaseOn,
-    decisionCount,
+    newVersionCount,
     checks,
     installs,
     problemOn,
@@ -821,9 +788,8 @@ function createLibrary(shell: Shell) {
     settle,
     setSkillActive,
     setSkillActiveEverywhere,
-    restoreCopies,
+    replaceEdits,
     keepEdits,
-    leaveOff,
     removeFromLibrary,
     deleteUnmanagedSkill,
     updateSkills,

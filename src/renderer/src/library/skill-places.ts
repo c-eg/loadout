@@ -8,7 +8,7 @@ import { joinNames } from "../join-names";
 
 export interface PlaceStatus {
   text: string;
-  tone?: "edited" | "missing";
+  tone?: "edited";
 }
 
 export function namesOf(targets: readonly TargetReference[]) {
@@ -22,7 +22,8 @@ export function copyIn(
   return skill.activeTargets.find(({ id }) => id === target.id)?.copy;
 }
 
-// A copy deleted outside Loadout is on record, but the AI tool can't use it.
+// A copy deleted outside Loadout is still on record, but it's simply off. The
+// AI tool can't use it, and turning it on puts it back.
 export function isOn(skill: LibrarySkill, target: Pick<Target, "id">) {
   const copy = copyIn(skill, target);
   return copy === "synced" || copy === "modified";
@@ -43,6 +44,15 @@ export function placesWith(
   copy: ActiveTarget["copy"]
 ) {
   return targets.filter((target) => copyIn(skill, target) === copy);
+}
+
+export function editedIn(skill: LibrarySkill, targets: Target[]) {
+  return placesWith(skill, targets, "modified");
+}
+
+// Updating never touches an edited copy.
+export function describeEditsStaying(places: TargetReference[]) {
+  return places.length ? `Your edits in ${namesOf(places)} stay.` : "";
 }
 
 // Which other AI tools on this computer can use a lender's copy, from a folder
@@ -75,12 +85,9 @@ export function statusEverywhere(
   skill: LibrarySkill,
   targets: Target[]
 ): PlaceStatus {
-  const edited = placesWith(skill, targets, "modified");
+  const edited = editedIn(skill, targets);
   if (edited.length)
     return { text: `Edited in ${shortly(edited)}`, tone: "edited" };
-  const missing = placesWith(skill, targets, "missing");
-  if (missing.length)
-    return { text: `Deleted from ${shortly(missing)}`, tone: "missing" };
   const on = placesWith(skill, targets, "synced");
   if (!on.length) {
     const unchecked = skill.activeTargets.filter(
@@ -105,9 +112,7 @@ export function statusIn(
   const copy = copyIn(skill, target);
   if (copy === "modified")
     return { text: "Edited outside Loadout", tone: "edited" };
-  if (copy === "missing")
-    return { text: "Deleted outside Loadout", tone: "missing" };
-  if (copy) return;
+  if (isOn(skill, target)) return;
   if (hasOwnVersion) return { text: `${target.name} has its own` };
   const lender = enabledTargets.find(
     (other) =>

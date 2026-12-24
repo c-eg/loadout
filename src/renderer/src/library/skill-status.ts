@@ -8,9 +8,3 @@ export function hasAvailableUpdate(
 ): skill is LibrarySkill & { update: AvailableUpdate } {
   return skill.update?.kind === "available";
 }
-
-export function hasDrift(skill: LibrarySkill) {
-  return skill.activeTargets.some(
-    ({ copy }) => copy === "modified" || copy === "missing"
-  );
-}

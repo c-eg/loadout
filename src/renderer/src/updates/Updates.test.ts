@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import userEvent from "@testing-library/user-event";
 import { screen, waitFor, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -11,7 +12,6 @@ import { gate } from "../../../core/testing/gate";
 import {
   namedSkillFiles,
   pdfToolsFiles,
-  pdfToolsLocalChange,
   revisedPdfToolsFiles,
   skillMarkdown,
   slidesFiles,
@@ -23,7 +23,6 @@ import {
   showUpdates,
   tab,
 } from "../testing/loadout-queries";
-import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -138,71 +137,69 @@ describe("new versions", () => {
     ]);
   });
 
-  it("waits for a Skill's edits to be settled, asking about them in one place", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    const installed = await sandbox.installSkill(
-      "acme/pdf-tools",
-      pdfToolsFiles,
-      ["claude-code", "cursor"]
-    );
-    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
-      files: revisedPdfToolsFiles,
-    });
+  it("updates around edited copies, saying they stay", async () => {
+    await sandbox.enableTargets("claude-code", "cursor", "codex");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+      "codex",
+    ]);
+    sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
     const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
     const engine = await installOutdated(["slides"], []);
-    const { user, click } = await openUpdates(engine);
-    // Only what is ready to install is listed as a new version.
-    expect(screen.queryByRole("listitem", { name: "pdf-tools" })).toBeNull();
-    // With one of them, its own button is all there is to press.
-    expect(screen.getAllByRole("button", { name: /^Update(?!s)/ })).toEqual([
-      within(row("slides")).getByRole("button"),
-    ]);
-    const edited = within(row("pdf-tools was edited in 2 AI tools"));
+    const { click } = await openUpdates(engine);
     expect(
-      edited.getByText(/^A new version is waiting for your decision\./)
+      within(row("pdf-tools")).getByText(
+        "Your edits in Claude Code and Cursor stay."
+      )
     ).toBeVisible();
-    await user.click(
-      edited.getByRole("link", {
-        name: "See what changed in pdf-tools (opens in browser)",
-      })
-    );
-    await waitFor(() =>
-      expect(sandbox.openedUrls).toEqual([
-        `https://github.com/acme/pdf-tools/compare/${installed.source.commitSha}...${commitSha}`,
-      ])
-    );
-
-    await click("Keep edits: pdf-tools in Cursor");
-    await screen.findByRole("listitem", {
-      name: "pdf-tools was edited in Claude Code",
-    });
-    expect(screen.queryByRole("listitem", { name: "pdf-tools" })).toBeNull();
-    await click("Replace with Library version: pdf-tools");
-    await click("Replace");
+    expect(within(row("slides")).queryByText(/Your edits/)).toBeNull();
     await click("Update all 2");
     await expectToast("Updated 2 Skills.");
-    expect(await filesIn(claude)).toEqual(revisedPdfToolsFiles);
+    expect(await filesIn(sandbox.skillFolderIn("codex", "pdf-tools"))).toEqual(
+      revisedPdfToolsFiles
+    );
+    expect(await filesIn(claude)).toEqual({
+      ...pdfToolsFiles,
+      local: "also mine",
+    });
     expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
-    // Kept edits are settled for good, so nothing asks about them again.
+    // Edits by themselves are nothing to decide.
     expect(
       await screen.findByRole("heading", { name: "Everything is up to date" })
     ).toBeVisible();
   });
 
-  it("doesn't hold up a new version for a deleted copy", async () => {
-    await sandbox.enableTargets("cursor");
-    const engine = await installOutdated(["alpha"], ["cursor"]);
-    await removePath(sandbox.skillFolderIn("cursor", "alpha"));
-    const { click } = await openUpdates(engine);
-    expect(
-      within(row("alpha was deleted from Cursor")).queryByText(/new version/)
-    ).toBeNull();
-    await click("Update alpha");
-    await expectToast("Updated alpha.");
-    expect(row("alpha was deleted from Cursor")).toBeVisible();
+  it("offers to go back to the Library version before updating", async () => {
+    await sandbox.enableTargets("claude-code", "cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+      "cursor",
+    ]);
+    sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
+    const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    const { user, click } = await openUpdates(engine);
+    await click("Resolve… pdf-tools in Claude Code and Cursor");
+    const title = { name: "pdf-tools was edited in Claude Code and Cursor" };
+    expect(await screen.findByRole("alertdialog", title)).toBeVisible();
+    await click("Use the Library version");
+    await expectToast(
+      "Replaced pdf-tools in Claude Code and Cursor with the version in your Library."
+    );
+    await waitFor(() => expect(screen.queryByText(/^Your edits/)).toBeNull());
+    const update = screen.getByRole("button", { name: "Update pdf-tools" });
+    expect(row("pdf-tools")).toContainElement(
+      document.activeElement as HTMLElement
+    );
+    await user.click(update);
+    await expectToast("Updated pdf-tools.");
+    for (const copy of [claude, cursor])
+      expect(await filesIn(copy)).toEqual(revisedPdfToolsFiles);
   });
 
-  it("refuses to overwrite edits made since the page was read, then asks", async () => {
+  it("leaves alone edits made since the page was read", async () => {
     await sandbox.enableTargets("cursor");
     const engine = await installOutdated(["alpha"], ["cursor"]);
     const { click } = await openUpdates(engine);
@@ -210,154 +207,36 @@ describe("new versions", () => {
       notes: "mine",
     });
     await click("Update alpha");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /^Loadout couldn't apply the update: /
-    );
+    await expectToast("Updated alpha.");
     expect(await filesIn(copy)).toEqual({
       ...namedSkillFiles("alpha"),
       notes: "mine",
     });
-    expect(row("alpha was edited in Cursor")).toBeVisible();
-    await click("Replace with Library version: alpha");
-    await click("Replace");
+  });
+
+  it("says nothing about copies deleted outside Loadout and leaves them off", async () => {
+    await sandbox.enableTargets("cursor");
+    const engine = await installOutdated(["alpha"], ["cursor"]);
+    await removePath(sandbox.skillFolderIn("cursor", "alpha"));
+    const { click } = await openUpdates(engine);
+    expect(row("alpha")).not.toHaveTextContent(/Cursor|deleted/);
     await click("Update alpha");
     await expectToast("Updated alpha.");
-    expect(await filesIn(copy)).toEqual(revisedFiles("alpha"));
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-});
-
-describe("copies changed outside Loadout", () => {
-  it("settles an edited and a deleted copy with one answer each", async () => {
-    await installWithMixedDrift(sandbox);
-    const { user, click } = await openUpdates();
-    const edited = within(row("pdf-tools was edited in Cursor"));
     expect(
-      edited.getByText("Keep the edits and Loadout stops updating that copy.")
+      await screen.findByRole("heading", { name: "Everything is up to date" })
     ).toBeVisible();
-    const deleted = within(row("pdf-tools was deleted from Claude Code"));
-    expect(deleted.getByText("It’s still in your Library.")).toBeVisible();
-    await user.click(
-      deleted.getByRole("button", { name: "Put it back: pdf-tools" })
-    );
-    await expectToast("Put pdf-tools back in Claude Code.");
-    await waitFor(() =>
-      expect(screen.queryByText(/was deleted from/)).toBeNull()
-    );
-    expect(
-      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
-    ).toEqual(pdfToolsFiles);
-
-    await click("Keep edits: pdf-tools");
-    await expectToast(
-      "Kept the edits to pdf-tools in Cursor. Loadout no longer updates that copy."
-    );
-    expect(
-      await screen.findByRole("heading", { name: "Nothing needs a decision" })
-    ).toBeVisible();
-    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
-      { ...pdfToolsFiles, ...pdfToolsLocalChange }
-    );
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
   });
 
-  it("asks before replacing edits, returning to the button on Cancel", async () => {
-    await sandbox.enableTargets("cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-    const copy = await sandbox.seedTargetFolder(
-      "cursor",
-      "pdf-tools",
-      pdfToolsLocalChange
-    );
-    const { user, click } = await openUpdates();
-    const replace = screen.getByRole("button", {
-      name: "Replace with Library version: pdf-tools",
-    });
-    await user.click(replace);
-    const title = { name: "Replace pdf-tools in Cursor?" };
-    expect(await screen.findByRole("alertdialog", title)).toBeVisible();
-    await user.keyboard("{Escape}");
-    expect(replace).toHaveFocus();
-    await user.click(replace);
-    await click("Replace");
-    await expectToast(
-      "Replaced pdf-tools in Cursor with the version in your Library."
-    );
-    expect(await filesIn(copy)).toEqual(pdfToolsFiles);
-  });
-
-  it("puts a copy back without stealing focus from another screen", async () => {
-    await installWithMixedDrift(sandbox);
-    const engine = sandbox.launchEngine();
-    const pending = gate();
-    const { user } = await openUpdates({
-      ...engine,
-      async restoreTargetCopy(request) {
-        await pending.waiting;
-        return engine.restoreTargetCopy(request);
-      },
-    });
-    const back = screen.getByRole("button", { name: "Put it back: pdf-tools" });
-    await user.click(back);
-    expect(back).toHaveAttribute("aria-disabled", "true");
-    expect(back).toHaveFocus();
-    await user.click(tab("Settings"));
-    pending.release();
-    await expectToast("Put pdf-tools back in Claude Code.");
-    await waitFor(() => expect(back).not.toBeInTheDocument());
-    expect(tab("Settings")).toHaveFocus();
-  });
-
-  it("leaves a deleted copy on if it turns out to have been edited", async () => {
-    await sandbox.enableTargets("cursor");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
-    const { click } = await openUpdates();
-    const own = { "SKILL.md": "my own version" };
-    const copy = await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
-    await click("Leave it off: pdf-tools");
-    await expectToast(
-      "pdf-tools is still on in Cursor because it was edited there."
-    );
-    expect(
-      await screen.findByRole("listitem", {
-        name: "pdf-tools was edited in Cursor",
-      })
-    ).toBeVisible();
-    expect(await filesIn(copy)).toEqual(own);
-  });
-
-  it("offers one answer for every AI tool or one each", async () => {
-    const targets = ["claude-code", "cursor", "codex"] as const;
-    await sandbox.enableTargets(...targets);
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [...targets]);
-    for (const target of targets)
-      await removePath(sandbox.skillFolderIn(target, "pdf-tools"));
-    const { user, click } = await openUpdates();
-    const item = within(row("pdf-tools was deleted from 3 AI tools"));
-    await user.click(
-      item.getByRole("button", { name: "Leave off: pdf-tools in Cursor" })
-    );
-    await expectToast("Turned off pdf-tools in Cursor.");
-    await screen.findByRole("listitem", {
-      name: "pdf-tools was deleted from 2 AI tools",
-    });
-    await click("Put all 2 back: pdf-tools");
-    await expectToast("Put pdf-tools back in Claude Code and OpenAI Codex.");
-    expect(await filesIn(sandbox.skillFolderIn("codex", "pdf-tools"))).toEqual(
-      pdfToolsFiles
-    );
-  });
-
-  it("explains a change that couldn't be made, on this screen only", async () => {
-    await installWithMixedDrift(sandbox);
+  it("explains an update that couldn't be made, on this screen only", async () => {
+    const engine = await installOutdated(["alpha"], []);
     const { user, click } = await openUpdates({
-      ...sandbox.launchEngine(),
-      restoreTargetCopy: () => Promise.reject(new Error("the disk is full")),
+      ...engine,
+      updateSkills: () => Promise.reject(new Error("the disk is full")),
     });
-    await click("Put it back: pdf-tools");
+    await click("Update alpha");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Loadout couldn't restore pdf-tools in Claude Code: the disk is full"
+      "Loadout couldn't apply the update: the disk is full"
     );
     await openTool(user, "All Skills");
     expect(screen.queryByRole("alert")).toBeNull();

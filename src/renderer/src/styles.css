@@ -23,7 +23,6 @@
   --modified-surface: #fff7e0;
   --modified-border: #f5cb78;
   --modified-text: #864900;
-  --missing-text: #a32148;
   --badge-surface: #e6e6ec;
   --band-surface: #e9ebf1;
   --font-mono:
@@ -65,7 +64,6 @@
     --modified-surface: #392a13;
     --modified-border: #81591c;
     --modified-text: #ffcf7b;
-    --missing-text: #ffb4c6;
     --badge-surface: #3a3a45;
     --band-surface: #353540;
   }
@@ -548,6 +546,7 @@ h2 {
 a {
   color: var(--accent-text);
   text-underline-offset: 3px;
+  scroll-margin-block: 6px;
 }
 
 /* Laid out apart from its text, so the underline stops where the words do. */
@@ -965,8 +964,7 @@ ul {
   color: var(--text);
 }
 
-.notice-actions,
-.update-actions {
+.notice-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1393,11 +1391,6 @@ button.skill-name::after {
   font-weight: 600;
 }
 
-.skill-status[data-tone="missing"] {
-  color: var(--missing-text);
-  font-weight: 600;
-}
-
 .skill-open > .icon {
   width: 14px;
   height: 14px;
@@ -1594,12 +1587,21 @@ button.skill-name::after {
   min-height: 44px;
 }
 
-label.place {
-  cursor: pointer;
+.skill-place {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-block: 6px;
 }
 
-.place > .switch {
-  margin-left: auto;
+.skill-place > label {
+  flex: 1 1 160px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 11px;
+  min-width: 0;
+  min-height: 32px;
+  cursor: pointer;
 }
 
 .unmanaged-place {
@@ -1897,26 +1899,16 @@ label.place {
   overflow-wrap: anywhere;
 }
 
-.update-what b {
-  font-weight: 600;
-}
-
-.change-places {
-  padding: 0 16px 10px;
-}
-
-.change-places li {
+.edits-note {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
-  min-height: 40px;
-  border-top: 1px solid var(--border);
+  gap: 4px 12px;
+  padding-top: 6px;
 }
 
-.change-places li > span {
-  flex: 1 1 120px;
-  min-width: 0;
+.update-what b {
+  font-weight: 600;
 }
 
 /* Settings */
@@ -2332,6 +2324,17 @@ li.set-row .set-label {
 
   .skill-row {
     margin-left: 12px;
+  }
+
+  .skill-row:has(> .small-button) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+    padding-bottom: 8px;
+
+    & > .skill-open {
+      flex-basis: 100%;
+    }
   }
 
   .skill-open {

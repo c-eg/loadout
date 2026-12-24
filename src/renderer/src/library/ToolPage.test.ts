@@ -271,6 +271,32 @@ describe("asking which Skills an AI tool should get", () => {
   });
 });
 
+describe("a copy edited outside Loadout", () => {
+  it("is resolved from its row", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/tools", namedSkillFiles("alpha"), [
+      "cursor",
+    ]);
+    const copy = await sandbox.seedTargetFolder("cursor", "alpha", {
+      notes: "mine",
+    });
+    const { click } = await openCursor();
+    const toggle = screen.getByRole("switch", { name: "alpha in Cursor" });
+    expect(toggle).toBeChecked();
+    expect(toggle).toHaveAccessibleDescription("Edited outside Loadout");
+    await click("Resolve… alpha in Cursor");
+    await click("Use the Library version");
+    await expectToast(
+      "Replaced alpha in Cursor with the version in your Library."
+    );
+    await vi.waitFor(() => expect(toggle).not.toHaveAccessibleDescription());
+    expect(await filesIn(copy)).toEqual(namedSkillFiles("alpha"));
+    expect(screen.getByRole("listitem", { name: "alpha" })).toContainElement(
+      document.activeElement as HTMLElement
+    );
+  });
+});
+
 describe("turning on many Skills in one AI tool", () => {
   it("shows what each repository has on and turns on the rest of one", async () => {
     await installUnevenly();

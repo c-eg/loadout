@@ -423,10 +423,8 @@ export function createCoreEngine({
         for (const target of targets) {
           const placement = placementIn(skill, target.id);
           if (!placement) continue;
-          const copy = await checkPlacedCopy(skill, target);
-          if (mode === "automatic" && copy !== "synced") continue;
-          if (copy === "missing") continue;
-          if (copy === "modified") throw modifiedCopyError(target, skillName);
+          // Edited copies stay as they are, and deleted ones stay off.
+          if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
           copies.push({
             parentFolder: target.skillsFolder,
             skillName,

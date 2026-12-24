@@ -9,9 +9,12 @@ import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
 import { useLibrary } from "./library-store";
+import ResolveEdits from "./ResolveEdits.vue";
 import {
   copyIn,
+  describeEditsStaying,
   describeSharing,
+  editedIn,
   isOn,
   namesOf,
   placesWith,
@@ -23,7 +26,7 @@ const { skill, from } = defineProps<{
   // Where Back leads.
   from: string;
 }>();
-const emit = defineEmits<{ back: []; decide: [] }>();
+const emit = defineEmits<{ back: [] }>();
 
 const library = useLibrary();
 const { targets, enabledTargets, busy, checks } = library;
@@ -34,37 +37,14 @@ function focusHeading() {
   focusScreenHeading(heading.value);
 }
 defineExpose({ focusHeading });
-// Updating removes its button.
+// Updating, or resolving an edited copy, removes its button.
 watch(
   () => skill,
   () => handOffLostFocus(root.value, focusHeading)
 );
 
 const sourceUrl = computed(() => gitHubSourceUrl(skill.source));
-const edited = computed(() =>
-  placesWith(skill, enabledTargets.value, "modified")
-);
-const missing = computed(() =>
-  placesWith(skill, enabledTargets.value, "missing")
-);
-// Updates is the one place to decide about these, so this only says what
-// happened and leads there.
-function describeOutside(places: Target[], what: "edited" | "deleted") {
-  if (!places.length) return [];
-  return places.length > 1
-    ? [`${places.length} copies were ${what} outside Loadout.`]
-    : [`${namesOf(places)}’s copy was ${what} outside Loadout.`];
-}
-const outside = computed(() =>
-  [
-    ...describeOutside(edited.value, "edited"),
-    ...describeOutside(missing.value, "deleted"),
-  ].join(" ")
-);
-// A new version waits for the edits to be settled.
-const canUpdate = computed(
-  () => hasAvailableUpdate(skill) && !edited.value.length
-);
+const edited = computed(() => editedIn(skill, enabledTargets.value));
 
 const places = computed(() =>
   enabledTargets.value.map((target) => {
@@ -73,20 +53,13 @@ const places = computed(() =>
     return {
       target,
       on: isOn(skill, target),
+      edited: copy === "modified",
       mark:
         copy === "modified"
-          ? "Edited"
-          : copy === "missing"
-            ? "Deleted"
-            : own
-              ? "Has its own"
-              : "",
-      tone:
-        copy === "modified"
-          ? "edited"
-          : copy === "missing"
-            ? "missing"
-            : undefined,
+          ? "Edited outside Loadout"
+          : own
+            ? "Has its own"
+            : "",
     };
   })
 );
@@ -146,29 +119,12 @@ function update() {
       </p>
     </header>
 
-    <div v-if="outside" class="notice compact">
-      <p>{{ outside }}</p>
-      <button
-        type="button"
-        class="small-button"
-        :class="canUpdate ? 'secondary-button' : 'primary-button'"
-        @click="emit('decide')"
-      >
-        Decide in Updates
-      </button>
-    </div>
-
     <div v-if="hasAvailableUpdate(skill)" class="new-version">
       <p>
-        {{
-          canUpdate
-            ? "There’s a new version."
-            : "A new version is waiting for your decision."
-        }}
+        There’s a new version. {{ describeEditsStaying(edited) }}
         <ChangesLink :skill="skill" />
       </p>
       <button
-        v-if="canUpdate"
         type="button"
         class="primary-button small-button"
         :aria-disabled="busy || checks.checking.value || undefined"
@@ -212,28 +168,34 @@ function update() {
         </template>
       </div>
       <ul class="places">
-        <li v-for="{ target, on, mark, tone } in places" :key="target.id">
-          <label class="place">
+        <li
+          v-for="{ target, on, edited: isEdited, mark } in places"
+          :key="target.id"
+          class="place skill-place"
+        >
+          <label :for="`${headingId}-${target.id}-switch`">
             <TargetIcon :id="target.id" />
             {{ target.name }}
             <span
               v-if="mark"
               :id="`${headingId}-${target.id}`"
               class="skill-status"
-              :data-tone="tone"
+              :data-tone="isEdited ? 'edited' : undefined"
               >{{ mark }}</span
             >
-            <input
-              type="checkbox"
-              role="switch"
-              class="switch"
-              :aria-label="target.name"
-              :aria-describedby="mark ? `${headingId}-${target.id}` : undefined"
-              :checked="on"
-              :aria-disabled="busy || undefined"
-              @change="toggle(target, $event)"
-            />
           </label>
+          <ResolveEdits v-if="isEdited" :skill="skill" :places="[target]" />
+          <input
+            :id="`${headingId}-${target.id}-switch`"
+            type="checkbox"
+            role="switch"
+            class="switch"
+            :aria-label="target.name"
+            :aria-describedby="mark ? `${headingId}-${target.id}` : undefined"
+            :checked="on"
+            :aria-disabled="busy || undefined"
+            @change="toggle(target, $event)"
+          />
         </li>
       </ul>
       <p

@@ -16,13 +16,11 @@ import {
 import { observeAnnouncements } from "../testing/announcements";
 import {
   expectToast,
-  findPlace,
   findSkillRow,
   openSkill,
-  openTool,
+  tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
-import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -317,24 +315,27 @@ describe("a Skill's own page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   });
 
-  it("holds a new version back until the edits are settled", async () => {
+  it("updates around an edited copy, saying it stays", async () => {
     await installInClaudeAndCursor();
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
     const engine = sandbox.launchEngine();
     await engine.checkForUpdates();
-    const { within: page } = await openPdfTools(engine);
+    const { user, within: page } = await openPdfTools(engine);
+    expect(page.getByText(/Your edits in Cursor stay\./)).toBeVisible();
+    await user.click(page.getByRole("button", { name: "Update" }));
+    await expectToast("Updated pdf-tools.");
+    expect(await cursorFiles()).toEqual(editedFiles);
     expect(
-      page.getByText(/^A new version is waiting for your decision\./)
-    ).toBeVisible();
-    expect(page.queryByRole("button", { name: "Update" })).toBeNull();
-    expect(
-      page.getByRole("button", { name: "Decide in Updates" })
-    ).toBeVisible();
+      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
+    ).toEqual(revisedPdfToolsFiles);
   });
 });
 
 describe("a copy edited outside Loadout", () => {
+  const resolveCursor = "Resolve… pdf-tools in Cursor";
+  const edited = "pdf-tools was edited in Cursor";
+
   it("shows up when Loadout regains focus, unless only the OS added files", async () => {
     await installInClaudeAndCursor();
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
@@ -346,53 +347,86 @@ describe("a copy edited outside Loadout", () => {
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     await fireEvent.focus(window);
     expect(
-      await page.findByText("Cursor’s copy was edited outside Loadout.")
+      await page.findByRole("button", { name: resolveCursor })
     ).toBeVisible();
     expect(
       page.getByRole("switch", { name: "Cursor" })
-    ).toHaveAccessibleDescription("Edited");
+    ).toHaveAccessibleDescription("Edited outside Loadout");
     expect(
       page.getByRole("switch", { name: "Claude Code" })
     ).not.toHaveAccessibleDescription();
   });
 
-  it("leads to that Skill in Updates, the one place to settle it", async () => {
-    await installWithMixedDrift(sandbox);
+  it("keeps the edits and hands the copy over", async () => {
+    await installInClaudeAndCursor();
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     const { user, within: page } = await openPdfTools();
+    const resolve = page.getByRole("button", { name: resolveCursor });
+    await user.click(resolve);
     expect(
-      page.getByText(
-        "Cursor’s copy was edited outside Loadout. Claude Code’s copy was deleted outside Loadout."
-      )
-    ).toBeVisible();
-    await user.click(page.getByRole("button", { name: "Decide in Updates" }));
-    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
-    expect(
-      screen.getByRole("listitem", { name: "pdf-tools was edited in Cursor" })
-    ).toHaveFocus();
-    await user.click(
-      screen.getByRole("button", { name: "Keep edits: pdf-tools" })
+      await screen.findByRole("alertdialog", { name: edited })
+    ).toHaveAccessibleDescription(
+      "Keep the edits and Cursor goes on using them. Loadout stops managing that copy. Or go back to the version in your Library, which deletes the edits for good."
     );
+    await answer(user, edited, "Cancel");
+    expect(resolve).toHaveFocus();
+    await user.click(resolve);
+    await answer(user, edited, "Keep the edits");
     await expectToast(
       "Kept the edits to pdf-tools in Cursor. Loadout no longer updates that copy."
     );
-    await openTool(user, "All Skills");
-    const again = within(await openSkill(user, "pdf-tools"));
+    await waitForSwitch("Cursor", "off");
     expect(
-      await again.findByText("Claude Code’s copy was deleted outside Loadout.")
-    ).toBeVisible();
-    expect(
-      again.getByRole("switch", { name: "Cursor" })
+      page.getByRole("switch", { name: "Cursor" })
     ).toHaveAccessibleDescription("Has its own");
+    expect(resolve).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(await cursorFiles()).toEqual(editedFiles);
   });
 
-  it("counts the copies when there are several", async () => {
+  it("resolves each AI tool's copy on its own", async () => {
     await installInClaudeAndCursor();
-    await sandbox.modifyBothCopies("pdf-tools");
-    const { within: page } = await openPdfTools();
+    const { claude } = await sandbox.modifyBothCopies("pdf-tools");
+    const { user, within: page } = await openPdfTools();
+    await user.click(page.getByRole("button", { name: resolveCursor }));
+    await answer(user, edited, "Use the Library version");
+    await expectToast(
+      "Replaced pdf-tools in Cursor with the version in your Library."
+    );
+    await vi.waitFor(() =>
+      expect(page.queryByRole("button", { name: resolveCursor })).toBeNull()
+    );
+    expect(page.getByRole("switch", { name: "Cursor" })).toBeChecked();
+    expect(await cursorFiles()).toEqual(pdfToolsFiles);
     expect(
-      page.getByText("2 copies were edited outside Loadout.")
+      page.getByRole("button", { name: "Resolve… pdf-tools in Claude Code" })
     ).toBeVisible();
+    expect(await filesIn(claude)).toMatchObject({ local: "also mine" });
+  });
+
+  it("doesn't take focus from another screen once it is resolved", async () => {
+    await installInClaudeAndCursor();
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+    const engine = sandbox.launchEngine();
+    const pending = gate();
+    const { user, within: page } = await openPdfTools({
+      ...engine,
+      async restoreTargetCopy(request) {
+        await pending.waiting;
+        return engine.restoreTargetCopy(request);
+      },
+    });
+    const resolve = page.getByRole("button", { name: resolveCursor });
+    await user.click(resolve);
+    await answer(user, edited, "Use the Library version");
+    expect(resolve).toHaveAttribute("aria-disabled", "true");
+    await user.click(tab("Settings"));
+    pending.release();
+    await expectToast(
+      "Replaced pdf-tools in Cursor with the version in your Library."
+    );
+    await vi.waitFor(() => expect(resolve).not.toBeInTheDocument());
+    expect(tab("Settings")).toHaveFocus();
   });
 
   it("warns before its switch deletes edits made since the page opened", async () => {
@@ -400,19 +434,16 @@ describe("a copy edited outside Loadout", () => {
     const { user, within: page } = await openPdfTools();
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     const cursor = page.getByRole("switch", { name: "Cursor" });
-    const title = "pdf-tools was edited in Cursor";
+    const title = "Turn off pdf-tools in Cursor?";
     await user.click(cursor);
     expect(
       await screen.findByRole("alertdialog", { name: title })
     ).toHaveAccessibleDescription(
-      "Turning it off deletes that copy and its edits for good. If you keep the edits, the files stay and Loadout stops updating them."
+      "That copy was edited outside Loadout. Turning it off deletes it and the edits for good."
     );
     await answer(user, title, "Cancel");
     expect(cursor).toBeChecked();
     expect(cursor).toHaveFocus();
-    await user.click(cursor);
-    await answer(user, title, "Keep the edits");
-    await waitForSwitch("Cursor", "off");
     expect(await cursorFiles()).toEqual(editedFiles);
   });
 
@@ -421,24 +452,23 @@ describe("a copy edited outside Loadout", () => {
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     const { user, within: page } = await openPdfTools();
     await user.click(page.getByRole("switch", { name: "Cursor" }));
-    await answer(user, "pdf-tools was edited in Cursor", "Delete and turn off");
+    await answer(user, "Turn off pdf-tools in Cursor?", "Delete and turn off");
     await waitForSwitch("Cursor", "off");
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
   });
 });
 
 describe("a copy deleted outside Loadout", () => {
-  it("counts as off, and is put back by its switch", async () => {
+  it("is simply off, and is put back by its switch", async () => {
     await installInClaudeAndCursor();
     await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
     const { user, within: page } = await openPdfTools();
     const cursor = page.getByRole("switch", { name: "Cursor" });
     expect(cursor).not.toBeChecked();
-    expect(cursor).toHaveAccessibleDescription("Deleted");
+    expect(cursor).not.toHaveAccessibleDescription();
     await user.click(cursor);
     await waitForSwitch("Cursor", "on");
     expect(await cursorFiles()).toEqual(pdfToolsFiles);
-    expect(page.queryByText(/outside Loadout/)).toBeNull();
   });
 
   it("puts every copy back when it is turned on everywhere", async () => {
