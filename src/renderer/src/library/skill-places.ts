@@ -1,5 +1,6 @@
 import type {
   ActiveTarget,
+  LibraryOverview,
   LibrarySkill,
   Target,
   TargetReference,
@@ -59,6 +60,22 @@ export function editedIn(skill: LibrarySkill) {
 
 export function isEdited(skill: LibrarySkill) {
   return editedIn(skill).length > 0;
+}
+
+// Whether the user still has to choose between a Skill and the one of that name
+// the AI tool has. Until Loadout can look there again, they may.
+export function mayHaveOwnVersion(
+  { skills, unmanagedSkills, unseen }: LibraryOverview,
+  skillName: string,
+  { id }: Pick<Target, "id">
+) {
+  const skill = skills.find(({ name }) => name === skillName);
+  return (
+    !!skill &&
+    !isOn(skill, { id }) &&
+    (!!unseen?.includes(id) ||
+      !!ownVersionIn(unmanagedSkills, skillName, { id }))
+  );
 }
 
 // Another Skill of the same name that the AI tool already has.

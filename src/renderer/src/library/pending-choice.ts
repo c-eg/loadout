@@ -8,11 +8,10 @@ import type {
 } from "../../../shared/loadout-bridge";
 import {
   copyIn,
-  namesOn,
   editedIn,
   isEdited,
-  isOn,
-  ownVersionIn,
+  mayHaveOwnVersion,
+  namesOn,
 } from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 
@@ -63,8 +62,9 @@ export function askAboutUpdating(
 // answer never covers edits made since.
 export function reviseChoice(
   choice: PendingChoice,
-  { skills, targets, unmanagedSkills }: LibraryOverview
+  overview: LibraryOverview
 ): PendingChoice | undefined {
+  const { skills, targets, unmanagedSkills, unseen } = overview;
   const target =
     "target" in choice
       ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
@@ -102,6 +102,7 @@ export function reviseChoice(
     );
   }
   if (choice.kind === "delete-unmanaged-skill") {
+    if (unseen?.includes(choice.skill.target.id)) return choice;
     const skill = unmanagedSkills.find(
       (other) =>
         other.name === choice.skill.name &&
@@ -123,9 +124,7 @@ export function reviseChoice(
         ? { ...choice, skill, target }
         : undefined;
     case "replace-own-version":
-      return target &&
-        !isOn(skill, target) &&
-        ownVersionIn(unmanagedSkills, skill.name, target)
+      return target && mayHaveOwnVersion(overview, skill.name, target)
         ? { ...choice, skill, target }
         : undefined;
   }

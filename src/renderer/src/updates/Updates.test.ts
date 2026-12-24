@@ -120,6 +120,10 @@ async function askWhileAway(
   return { ...page, comeBack };
 }
 
+function stuckBecause(reason: string) {
+  return `Loadout couldn't bring a, b, c, d, and 2 more up to date in Cursor: ${reason}`;
+}
+
 function codexFiles() {
   return filesIn(sandbox.skillFolderIn("codex", "pdf-tools"));
 }
@@ -446,7 +450,7 @@ describe("new versions", () => {
         ],
       } satisfies Partial<LibraryOverview>,
       message:
-        "Loadout couldn't bring 2 Skills up to date in Cursor: EACCES: permission denied",
+        "Loadout couldn't bring alpha and beta up to date in Cursor: EACCES: permission denied",
     },
     {
       what: "a save was lost",
@@ -546,6 +550,42 @@ describe("new versions", () => {
     expect(await filesIn(sandbox.skillFolderIn("cursor", "alpha"))).toEqual(
       newest
     );
+  });
+
+  it("says it again if there is another reason, or another save is lost the same way", async () => {
+    await sandbox.enableTargets("cursor");
+    const real = await installOutdated(["alpha"], ["cursor"]);
+    const lost = "Something was saved to notes.md. It is lost.";
+    const many = ["a", "b", "c", "d", "e", "f"];
+    const stuck = (reason: string) => ({
+      outdated: [
+        {
+          skillNames: many,
+          target: { id: "cursor" as const, name: "Cursor" },
+          reason,
+        },
+      ],
+    });
+    let now: Partial<LibraryOverview> = {
+      ...stuck("the drive is full"),
+      warnings: [lost],
+    };
+    const { engine, comeBack } = watchReads({
+      ...real,
+      getLibraryOverview: async () => ({
+        ...(await real.getLibraryOverview()),
+        ...now,
+      }),
+    });
+    const { click } = await openUpdates(engine);
+    await expectToast(stuckBecause("the drive is full"));
+    await click(`Dismiss notification: ${lost}`);
+    expect(screen.queryByText(lost)).toBeNull();
+    now = { ...stuck("it is locked"), warnings: [lost, lost] };
+    await comeBack();
+    await expectToast(stuckBecause("it is locked"));
+    expect(screen.queryByText(stuckBecause("the drive is full"))).toBeNull();
+    await expectToast(lost);
   });
 
   it("asks again about edits saved while the update was downloading, wherever the user is", async () => {

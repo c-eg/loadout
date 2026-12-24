@@ -43,6 +43,7 @@ import {
   editedIn,
   isEdited,
   isOn,
+  mayHaveOwnVersion,
   namesOf,
   namesOn,
   ownVersionIn,
@@ -75,6 +76,14 @@ interface Shell {
 
 function skillSummary(names: string[]) {
   return names.length === 1 ? names[0]! : countLabel(names.length, "Skill");
+}
+
+function firstNames(names: string[]) {
+  return joinNames(
+    names.length > 5
+      ? [...names.slice(0, 4), `${names.length - 4} more`]
+      : names
+  );
 }
 
 function describeBulkFailure(target: Target) {
@@ -223,12 +232,13 @@ function createLibrary(shell: Shell) {
         message: `Something was still using the old ${skillName} in ${target.name}, so Loadout couldn't delete all of it. The rest is in ${folder}.`,
       })),
       ...outdated.map(({ skillNames, target, reason }) => ({
-        id: `outdated:${target.id}/${skillNames.join("/")}`,
+        id: `outdated:${target.id}/${skillNames.join("/")}:${reason}`,
         kind: "warning" as const,
-        message: `Loadout couldn't bring ${skillSummary(skillNames)} up to date in ${target.name}: ${reason}`,
+        message: `Loadout couldn't bring ${firstNames(skillNames)} up to date in ${target.name}: ${reason}`,
       })),
-      ...warnings.map((message) => ({
-        id: `files:${message}`,
+      // Two can say the same. They are never taken off the list.
+      ...warnings.map((message, index) => ({
+        id: `files:${index}`,
         kind: "error" as const,
         message,
       })),
@@ -257,15 +267,12 @@ function createLibrary(shell: Shell) {
         choice && reviseChoice(choice, next),
       ])
     );
-    // What the user has settled doesn't come back later. A folder that isn't
-    // there may only have been out of reach for a moment.
+    // What has been settled doesn't come back later.
     leftAlone.value = Object.fromEntries(
       Object.entries(leftAlone.value).map(([id, versions]) => [
         id,
         versions.filter(({ skillName, target }) =>
-          next.skills.some(
-            (skill) => skill.name === skillName && !copyIn(skill, target)
-          )
+          mayHaveOwnVersion(next, skillName, target)
         ),
       ])
     );

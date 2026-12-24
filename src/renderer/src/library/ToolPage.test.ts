@@ -109,6 +109,10 @@ function question() {
   });
 }
 
+function findManage() {
+  return screen.findByRole("switch", { name: "Manage Skills for Cursor" });
+}
+
 function ownVersions() {
   return screen.queryByRole("region", { name: /its own version/ });
 }
@@ -699,6 +703,64 @@ describe("when the AI tool already has its own version of a Skill", () => {
     );
   });
 
+  it.each([
+    "deletes it here",
+    "deletes it outside Loadout",
+    "turns the tool off",
+  ])(
+    "doesn't ask again about a later one of that name once the user %s",
+    async (what) => {
+      await installInClaude();
+      const folder = await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+      const { user, click } = await turnOnEverything("Turn on 2 Skills");
+      await vi.waitFor(() => expect(ownVersions()).toBeVisible());
+      const steps = {
+        "deletes it here": async () => {
+          await openTool(user, "All Skills");
+          const own = await screen.findByRole("listitem", {
+            name: "beta, added outside Loadout",
+          });
+          await user.click(within(own).getByRole("button", { name: /^beta/ }));
+          await click(/^Delete/);
+          const dialog = await screen.findByRole("alertdialog");
+          await user.click(
+            within(dialog).getByRole("button", { name: "Delete" })
+          );
+          await expectToast("Deleted beta from Cursor.");
+          await vi.waitFor(() => expect(own).not.toBeInTheDocument());
+        },
+        "deletes it outside Loadout": async () => {
+          await removePath(folder);
+          await fireEvent.focus(window);
+          await vi.waitFor(() => expect(ownVersions()).toBeNull());
+        },
+        "turns the tool off": async () => {
+          await user.click(tab("Settings"));
+          await user.click(await findManage());
+          await click(/^Leave them/);
+          await waitForSwitch("Manage Skills for Cursor", "off");
+          await user.click(await findManage());
+          await waitForSwitch("Manage Skills for Cursor", "on");
+        },
+      };
+      await steps[what as keyof typeof steps]();
+      await sandbox.seedTargetFolder("cursor", "beta", {
+        ...ownFiles,
+        "later.md": "another one",
+      });
+      await fireEvent.focus(window);
+      await user.click(tab("Library"));
+      await openTool(user, "All Skills");
+      expect(
+        await screen.findByRole("listitem", {
+          name: "beta, added outside Loadout",
+        })
+      ).toBeVisible();
+      await openTool(user, "Cursor");
+      expect(ownVersions()).toBeNull();
+    }
+  );
+
   it("still asks after a look that couldn't reach the AI tool's folder", async () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
@@ -708,7 +770,9 @@ describe("when the AI tool already has its own version of a Skill", () => {
       ...engine,
       async getLibraryOverview() {
         const overview = await engine.getLibraryOverview();
-        return reachable ? overview : { ...overview, unmanagedSkills: [] };
+        return reachable
+          ? overview
+          : { ...overview, unmanagedSkills: [], unseen: ["cursor"] };
       },
     });
     await vi.waitFor(() => expect(ownVersions()).toBeVisible());
