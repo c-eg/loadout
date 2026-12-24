@@ -50,6 +50,20 @@ export function editedIn(skill: LibrarySkill, targets: Target[]) {
   return placesWith(skill, targets, "modified");
 }
 
+export interface SkillEdits {
+  skill: LibrarySkill;
+  targets: TargetReference[];
+}
+
+export function editsAmong(
+  skills: LibrarySkill[],
+  targets: Target[]
+): SkillEdits[] {
+  return skills
+    .map((skill) => ({ skill, targets: editedIn(skill, targets) }))
+    .filter((edits) => edits.targets.length);
+}
+
 // Which other AI tools on this computer can use a lender's copy, from a folder
 // they share. That includes ones Loadout doesn't manage.
 export function describeSharing(lenders: Target[], targets: Target[]) {

@@ -230,6 +230,11 @@ for (const theme of ["light", "dark"] as const) {
 
   test(`axe (${theme}): new versions, decisions and Skills it couldn't check`, async () => {
     await withSeededLibrary(theme, async ({ page, github }) => {
+      github.publish("acme/writing", { files: namedSkillFiles("writing") });
+      await installSkill(page, "acme/writing", "writing");
+      github.publish("acme/writing", {
+        files: { ...namedSkillFiles("writing"), "new.md": "New" },
+      });
       github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
       github.publish("acme/slides", { files: slidesFiles, private: true });
       await checkForUpdates(page);
@@ -241,6 +246,10 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeVisible();
       await scan(page, "A new version of a Skill with edits");
       await dismissNotifications(page);
+      await scanConfirmation(
+        page.getByRole("button", { name: "Update all 2…" }),
+        "1 Skill was edited outside Loadout"
+      );
       const update = page.getByRole("button", { name: "Update… pdf-tools" });
       await scanConfirmation(update, "pdf-tools was edited in Claude Code");
       await update.click();

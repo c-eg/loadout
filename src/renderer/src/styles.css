@@ -2154,6 +2154,16 @@ li.set-row .set-label {
   margin-top: 8px;
 }
 
+.dialog-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.dialog-list li + li {
+  margin-top: 4px;
+}
+
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;

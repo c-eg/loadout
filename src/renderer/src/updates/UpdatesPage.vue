@@ -35,7 +35,7 @@ defineExpose({ focusHeading });
 const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
 const isEdited = (skill: LibrarySkill) =>
   editedIn(skill, enabledTargets.value).length > 0;
-// It asks about the edits first.
+// With an ellipsis, it asks about the edits first.
 const updateLabel = (skill: LibrarySkill) =>
   isEdited(skill) ? "Update…" : "Update";
 const unavailable = computed(() =>
@@ -136,7 +136,8 @@ watch(newVersions, () => {
             :aria-disabled="busy || checking || undefined"
             @click="library.updateSkills(newVersions)"
           >
-            Update all {{ newVersions.length }}
+            Update all {{ newVersions.length
+            }}{{ newVersions.some(isEdited) ? "…" : "" }}
           </button>
         </div>
         <ul class="card">

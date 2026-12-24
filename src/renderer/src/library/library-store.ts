@@ -32,7 +32,7 @@ import { useToasts } from "../toasts";
 import { useUpdateCheckFeedback } from "../updates/update-check-feedback";
 import { reviseChoice, type PendingChoice } from "./pending-choice";
 import { useSkillInstalls } from "./skill-installs";
-import { countOn, editedIn, namesOf } from "./skill-places";
+import { countOn, editsAmong, namesOf, type SkillEdits } from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 import { describeTurnedOnSkills } from "./turned-on-skills";
 
@@ -498,10 +498,11 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  // Installs the new versions, then runs what depends on them having landed.
+  // Never touches edited copies. What happens to those comes afterwards, so a
+  // failed update can't cost anyone their edits.
   function installUpdates(
     some: UpdatableSkill[],
-    afterwards: () => Promise<string>
+    settleEdits?: () => Promise<string | void>
   ) {
     void runChange(
       async () => {
@@ -512,7 +513,12 @@ function createLibrary(shell: Shell) {
               commitSha,
             }))
           );
-          completed(await afterwards());
+          const settled = await settleEdits?.();
+          completed(
+            [`Updated ${skillSummary(some.map(({ name }) => name))}.`, settled]
+              .filter(Boolean)
+              .join(" ")
+          );
         } finally {
           void checks.refreshWait();
         }
@@ -522,40 +528,31 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  // Updating never touches edited copies. Someone updating just that Skill
-  // likely wants a say in them, though, so ask first.
   function updateSkills(some: UpdatableSkill[]) {
     if (busy.value || checks.checking.value || !some.length) return;
-    const [skill] = some;
-    const edited = some.flatMap((each) => editedIn(each, enabledTargets.value));
-    if (skill && some.length === 1 && edited.length)
-      return ask({
-        kind: "resolve-edits",
-        skill,
-        targets: edited,
-        updating: true,
-      });
-    installUpdates(some, async () =>
-      [
-        `Updated ${skillSummary(some.map(({ name }) => name))}.`,
-        ...(edited.length ? ["Your edited copies are unchanged."] : []),
-      ].join(" ")
-    );
+    const edits = editsAmong(some, enabledTargets.value);
+    if (!edits.length) installUpdates(some);
+    else if (some.length > 1) ask({ kind: "update-all", skills: some, edits });
+    else ask({ kind: "resolve-edits", ...edits[0]!, updating: true });
   }
 
-  function updateEditedSkill(
-    skill: LibrarySkill,
-    places: TargetReference[],
-    edits: "keep" | "replace"
+  function updateReplacingEdits(some: UpdatableSkill[], edits: SkillEdits[]) {
+    installUpdates(some, async () => {
+      for (const { skill, targets: places } of edits) {
+        await discardEdits(skill, places);
+        keepFromUndo(skill, places);
+      }
+    });
+  }
+
+  function updateKeepingEdits(
+    skill: UpdatableSkill,
+    places: TargetReference[]
   ) {
-    if (!hasAvailableUpdate(skill)) return;
     installUpdates([skill], async () => {
-      if (edits === "keep") await stopManagingCopies(skill, places);
-      else await discardEdits(skill, places);
+      await stopManagingCopies(skill, places);
       keepFromUndo(skill, places);
-      return edits === "keep"
-        ? `Updated ${skill.name}. Loadout no longer updates the ${places.length === 1 ? "copy" : "copies"} in ${namesOf(places)}.`
-        : `Updated ${skill.name}.`;
+      return `Loadout no longer updates the ${places.length === 1 ? "copy" : "copies"} in ${namesOf(places)}.`;
     });
   }
 
@@ -846,7 +843,9 @@ function createLibrary(shell: Shell) {
     removeFromLibrary,
     deleteUnmanagedSkill,
     updateSkills,
-    updateEditedSkill,
+    updateUnedited: (some: UpdatableSkill[]) => installUpdates(some),
+    updateReplacingEdits,
+    updateKeepingEdits,
     pickedByHand,
     pickByHand,
     turnOnSkills,

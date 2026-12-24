@@ -6,8 +6,14 @@ import type {
   TargetReference,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
-import { copyIn, countOn, isOn } from "./skill-places";
-import { hasAvailableUpdate } from "./skill-status";
+import {
+  copyIn,
+  countOn,
+  editsAmong,
+  isOn,
+  type SkillEdits,
+} from "./skill-places";
+import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 
 export type PendingChoice =
   | {
@@ -23,6 +29,11 @@ export type PendingChoice =
       targets: TargetReference[];
       // Asked because the user is updating the Skill, which follows.
       updating?: boolean;
+    }
+  | {
+      kind: "update-all";
+      skills: UpdatableSkill[];
+      edits: SkillEdits[];
     }
   | { kind: "remove-from-library"; skill: LibrarySkill }
   | { kind: "delete-unmanaged-skill"; skill: UnmanagedSkill }
@@ -50,6 +61,16 @@ export function reviseChoice(
       .map(({ name }) => name)
       .filter((name) => choice.skillNames.includes(name));
     return skillNames.length ? { ...choice, target, skillNames } : undefined;
+  }
+  if (choice.kind === "update-all") {
+    const updatable = skills
+      .filter(hasAvailableUpdate)
+      .filter(({ name }) => choice.skills.some((skill) => skill.name === name));
+    const edits = editsAmong(
+      updatable,
+      targets.filter(({ enabled }) => enabled)
+    );
+    return edits.length ? { ...choice, skills: updatable, edits } : undefined;
   }
   if (choice.kind === "delete-unmanaged-skill") {
     const skill = unmanagedSkills.find(

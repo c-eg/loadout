@@ -1,6 +1,7 @@
 import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
-import { screen, waitFor, within } from "@testing-library/vue";
+import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreEngine } from "../../../core/api";
 import {
@@ -17,7 +18,12 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "../testing/announcements";
-import { expectToast, openTool, showUpdates } from "../testing/loadout-queries";
+import {
+  expectToast,
+  openTool,
+  showUpdates,
+  tab,
+} from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -149,24 +155,89 @@ describe("new versions", () => {
     ]);
   });
 
-  it("updates everything at once without touching edited copies", async () => {
-    const { engine, cursor, claude } = await installWithEdits(["slides"]);
-    const { click } = await openUpdates(engine);
+  it("asks before updating everything if some have edits, and can leave those out", async () => {
+    const { engine, cursor, claude } = await installWithEdits([
+      "slides",
+      "notes",
+    ]);
+    const { user, click } = await openUpdates(engine);
     expect(
       within(row("pdf-tools")).getByText("Edited in Claude Code and Cursor")
     ).toBeVisible();
     expect(within(row("slides")).queryByText(/^Edited/)).toBeNull();
+    const all = screen.getByRole("button", { name: "Update all 3…" });
+    await user.click(all);
+    const title = { name: "1 Skill was edited outside Loadout" };
+    expect(
+      await screen.findByRole("alertdialog", title)
+    ).toHaveAccessibleDescription(
+      "pdf-tools in Claude Code and Cursor Updating all 3 deletes those edits for good."
+    );
+    await click("Cancel");
+    expect(all).toHaveFocus();
+    await user.click(all);
+    await click("Update the other 2");
+    await expectToast("Updated 2 Skills.");
+    await waitFor(() =>
+      expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull()
+    );
+    // The one with edits is untouched, and still waiting.
+    expect(
+      within(row("pdf-tools")).getByRole("button", {
+        name: "Update… pdf-tools",
+      })
+    ).toBeVisible();
+    expect(await codexFiles()).toEqual(pdfToolsFiles);
+    expect(await filesIn(claude)).toMatchObject({ local: "also mine" });
+    expect(await filesIn(cursor)).toMatchObject({ local: "mine" });
+  });
+
+  it("updates everything, edits included, once the user agrees", async () => {
+    const { engine, cursor, claude } = await installWithEdits(["slides"]);
+    const { click } = await openUpdates(engine);
+    await click("Update all 2…");
+    expect(
+      await screen.findByRole("button", { name: "Update the other one" })
+    ).toBeVisible();
     await click("Update all 2");
-    await expectToast("Updated 2 Skills. Your edited copies are unchanged.");
-    expect(await codexFiles()).toEqual(revisedPdfToolsFiles);
-    expect(await filesIn(claude)).toEqual({
-      ...pdfToolsFiles,
-      local: "also mine",
-    });
-    expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
-    // Edits by themselves are nothing to decide.
+    await expectToast("Updated 2 Skills.");
+    for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)])
+      expect(await files).toEqual(revisedPdfToolsFiles);
     expect(
       await screen.findByRole("heading", { name: "Everything is up to date" })
+    ).toBeVisible();
+  });
+
+  it("has no others to offer when every Skill has edits", async () => {
+    await sandbox.enableTargets("cursor");
+    const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
+    for (const name of ["alpha", "beta"])
+      await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
+    const { click } = await openUpdates(engine);
+    await click("Update all 2…");
+    const dialog = within(
+      await screen.findByRole("alertdialog", {
+        name: "2 Skills were edited outside Loadout",
+      })
+    );
+    expect(
+      dialog.getAllByRole("button").map(({ textContent }) => textContent.trim())
+    ).toEqual(["Cancel", "Update all 2"]);
+  });
+
+  it("drops the question once nothing has edits any more", async () => {
+    const { engine, cursor, claude } = await installWithEdits(["slides"]);
+    const { user, click } = await openUpdates(engine);
+    await click("Update all 2…");
+    await screen.findByRole("alertdialog");
+    for (const copy of [cursor, claude]) await removePath(join(copy, "local"));
+    await fireEvent.click(tab("Settings"));
+    await fireEvent.focus(window);
+    await waitFor(() => expect(screen.queryByText(/^Edited in/)).toBeNull());
+    await showUpdates(user);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: "Update all 2" })
     ).toBeVisible();
   });
 

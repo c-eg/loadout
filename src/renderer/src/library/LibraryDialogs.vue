@@ -9,7 +9,9 @@ import { countLabel } from "../count-label";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import { useLibrary } from "./library-store";
+import type { PendingChoice } from "./pending-choice";
 import { countOn, namesOf } from "./skill-places";
+import { hasAvailableUpdate } from "./skill-status";
 import StopManagingDialog from "./StopManagingDialog.vue";
 
 const { screen, focusFallback } = defineProps<{
@@ -25,6 +27,19 @@ for (const { id } of destinations)
     () => focusFallback()
   );
 const choice = computed(() => library.choiceOn(screen));
+
+function unedited({
+  skills,
+  edits,
+}: Extract<PendingChoice, { kind: "update-all" }>) {
+  return skills.filter(
+    ({ name }) => !edits.some(({ skill }) => skill.name === name)
+  );
+}
+function describeOthers(count: number) {
+  if (!count) return undefined;
+  return `Update the other ${count === 1 ? "one" : count}`;
+}
 
 function explainRemoval(skill: LibrarySkill) {
   const withCopy = (copy: "synced" | "modified" | "not-checked") =>
@@ -93,13 +108,13 @@ function explainRemoval(skill: LibrarySkill) {
     "
     alternative-label="Keep the edits"
     @confirm="
-      choice.updating
-        ? library.updateEditedSkill(choice.skill, choice.targets, 'replace')
+      choice.updating && hasAvailableUpdate(choice.skill)
+        ? library.updateReplacingEdits([choice.skill], [choice])
         : library.replaceEdits(choice.skill, choice.targets)
     "
     @alternative="
-      choice.updating
-        ? library.updateEditedSkill(choice.skill, choice.targets, 'keep')
+      choice.updating && hasAvailableUpdate(choice.skill)
+        ? library.updateKeepingEdits(choice.skill, choice.targets)
         : library.keepEdits(choice.skill, choice.targets)
     "
     @cancel="library.settle"
@@ -118,6 +133,22 @@ function explainRemoval(skill: LibrarySkill) {
           : "go back to the version in your Library"
       }}, which deletes the edits for good.
     </p>
+  </ConfirmationDialog>
+  <ConfirmationDialog
+    v-else-if="choice?.kind === 'update-all'"
+    :title="`${countLabel(choice.edits.length, 'Skill')} ${choice.edits.length === 1 ? 'was' : 'were'} edited outside Loadout`"
+    :confirm-label="`Update all ${choice.skills.length}`"
+    :alternative-label="describeOthers(unedited(choice).length)"
+    @confirm="library.updateReplacingEdits(choice.skills, choice.edits)"
+    @alternative="library.updateUnedited(unedited(choice))"
+    @cancel="library.settle"
+  >
+    <ul class="dialog-list">
+      <li v-for="{ skill, targets } in choice.edits" :key="skill.name">
+        <b>{{ skill.name }}</b> in {{ namesOf(targets) }}
+      </li>
+    </ul>
+    <p>Updating all {{ choice.skills.length }} deletes those edits for good.</p>
   </ConfirmationDialog>
   <ConfirmationDialog
     v-else-if="choice?.kind === 'remove-from-library'"
