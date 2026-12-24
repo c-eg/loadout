@@ -230,7 +230,8 @@ describe("new versions", () => {
     const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
     for (const name of ["alpha", "beta"])
       await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
-    const { click } = await openUpdates(engine);
+    const { engine: watched, comeBack } = watchReads(engine);
+    const { user, click } = await openUpdates(watched);
     await click("Update all 2…");
     const dialog = within(
       await screen.findByRole("alertdialog", {
@@ -240,6 +241,40 @@ describe("new versions", () => {
     expect(
       dialog.getAllByRole("button").map(({ textContent }) => textContent.trim())
     ).toEqual(["Cancel", "Update all 2"]);
+
+    // Undoing the edits to one of them makes it one of the others.
+    await user.click(tab("Settings"));
+    await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));
+    await comeBack();
+    await user.click(tab("Library"));
+    await click("Update the other one");
+    await expectToast("Updated alpha.");
+    expect(
+      await filesIn(sandbox.skillFolderIn("cursor", "beta"))
+    ).toMatchObject({ notes: "mine" });
+  });
+
+  it("asks about edits to another Skill that were made while it waited", async () => {
+    await sandbox.enableTargets("cursor");
+    const { engine, comeBack } = watchReads(
+      await installOutdated(["alpha", "beta"], ["cursor"])
+    );
+    await sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" });
+    const { user, click } = await openUpdates(engine);
+    await click("Update all 2…");
+    await user.click(tab("Settings"));
+    const beta = await sandbox.seedTargetFolder("cursor", "beta", {
+      notes: "also mine",
+    });
+    await comeBack();
+    await user.click(tab("Library"));
+    await click("Update all 2");
+    await waitFor(() =>
+      expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+        /^The files have changed since you were asked\. /
+      )
+    );
+    expect(await filesIn(beta)).toMatchObject({ notes: "also mine" });
   });
 
   it("drops the question once nothing has edits any more", async () => {

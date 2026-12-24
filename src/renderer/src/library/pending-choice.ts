@@ -6,7 +6,14 @@ import type {
   Target,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
-import { copyIn, countOn, isEdited, isOn, ownVersionIn } from "./skill-places";
+import {
+  copyIn,
+  namesOn,
+  editedIn,
+  isEdited,
+  isOn,
+  ownVersionIn,
+} from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 
 export type PendingChoice = (
@@ -33,7 +40,8 @@ export type PendingChoice = (
       version: FolderVersion;
     }
   | { kind: "turn-off-skills"; target: Target; skillNames: string[] }
-  | { kind: "stop-managing"; target: Target }
+  // The Skills that were on there.
+  | { kind: "stop-managing"; target: Target; skillNames: string[] }
 ) & {
   // Asked again, because their last answer was about files that have changed.
   again?: boolean;
@@ -61,16 +69,15 @@ export function reviseChoice(
     "target" in choice
       ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
       : undefined;
-  if (choice.kind === "stop-managing")
-    return target && countOn(skills, target)
-      ? { ...choice, target }
-      : undefined;
-  if (choice.kind === "turn-off-skills") {
+  if (choice.kind === "stop-managing" || choice.kind === "turn-off-skills") {
     if (!target) return undefined;
-    const skillNames = skills
-      .filter((skill) => copyIn(skill, target) === "synced")
-      .map(({ name }) => name)
-      .filter((name) => choice.skillNames.includes(name));
+    const now =
+      choice.kind === "stop-managing"
+        ? namesOn(skills, target)
+        : skills
+            .filter((skill) => copyIn(skill, target) === "synced")
+            .map(({ name }) => name);
+    const skillNames = now.filter((name) => choice.skillNames.includes(name));
     return skillNames.length ? { ...choice, target, skillNames } : undefined;
   }
   if (choice.kind === "update-all" || choice.kind === "update-edited") {
@@ -82,11 +89,14 @@ export function reviseChoice(
       again ||= before.update.commitSha !== skill.update.commitSha;
       return [{ skill, before }];
     });
-    if (!now.some(({ skill }) => isEdited(skill))) return undefined;
+    // Edits the user wasn't asked about have no version, so no answer covers them.
     return askAboutUpdating(
-      now.map(({ skill, before: { activeTargets } }) => ({
+      now.map(({ skill, before }) => ({
         ...skill,
-        activeTargets,
+        activeTargets: skill.activeTargets.map((copy) => ({
+          ...copy,
+          version: editedIn(before).find(({ id }) => id === copy.id)?.version,
+        })),
       })),
       again
     );
@@ -103,7 +113,7 @@ export function reviseChoice(
   if (!skill) return undefined;
   switch (choice.kind) {
     case "remove-from-library":
-      return { ...choice, skill };
+      return choice;
     case "resolve-edits":
       return copyIn(skill, choice.copy) === "modified"
         ? { ...choice, skill }

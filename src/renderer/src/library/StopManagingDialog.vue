@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useId, useTemplateRef } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import { useModalDialog, wrapTab } from "../dialogs/modal-state";
@@ -15,7 +15,7 @@ const titleId = useId();
 const helpId = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 useModalDialog(dialog);
-const them = count === 1 ? "it" : "them";
+const them = computed(() => (count === 1 ? "it" : "them"));
 </script>
 
 <template>

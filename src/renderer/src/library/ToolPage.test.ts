@@ -20,6 +20,7 @@ import {
   expectToast,
   findPlace,
   findSkillRow,
+  openSkill,
   openTool,
   tab,
   waitForSwitch,
@@ -656,6 +657,32 @@ describe("when the AI tool already has its own version of a Skill", () => {
     );
     // Replacing deleted files, so there is nothing to undo.
     expect(screen.queryByRole("button", { name: undoInCursor })).toBeNull();
+  });
+
+  it("stops asking about one that has left the Library", async () => {
+    await installInClaude();
+    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    const { user, click } = await turnOnEverything("Turn on 2 Skills");
+    expect(
+      await screen.findByRole("region", { name: /its own version/ })
+    ).toBeVisible();
+    await openTool(user, "All Skills");
+    await openSkill(user, "beta");
+    await click(/^Remove from Library/);
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Remove from Library" })
+    );
+    await expectToast("Removed beta from your Library.");
+    await openTool(user, "Cursor");
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("region", { name: /its own version/ })
+      ).toBeNull()
+    );
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "beta"))).toEqual(
+      ownFiles
+    );
   });
 
   it("turns on no more than it said, even if a folder has gone since", async () => {

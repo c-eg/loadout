@@ -9,7 +9,7 @@ import { countLabel } from "../count-label";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import { useLibrary } from "./library-store";
-import { countOn, editedIn, isEdited, namesOf } from "./skill-places";
+import { editedIn, isEdited, namesOf } from "./skill-places";
 import StopManagingDialog from "./StopManagingDialog.vue";
 
 const { screen, focusFallback } = defineProps<{
@@ -193,9 +193,9 @@ function explainRemoval(skill: LibrarySkill) {
   <StopManagingDialog
     v-else-if="choice?.kind === 'stop-managing'"
     :target="choice.target"
-    :count="countOn(library.skills.value, choice.target)"
+    :count="choice.skillNames.length"
     @leave="library.keepCopiesAndStop(choice.target)"
-    @remove="library.removeCopiesAndStop(choice.target)"
+    @remove="library.removeCopiesAndStop(choice.target, choice.skillNames)"
     @cancel="library.settle"
   />
 </template>

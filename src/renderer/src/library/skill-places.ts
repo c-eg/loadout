@@ -30,8 +30,12 @@ export function isOn(skill: LibrarySkill, target: Pick<Target, "id">) {
   return copy === "synced" || copy === "modified";
 }
 
+export function namesOn(skills: LibrarySkill[], target: Pick<Target, "id">) {
+  return skills.filter((skill) => isOn(skill, target)).map(({ name }) => name);
+}
+
 export function countOn(skills: LibrarySkill[], target: Pick<Target, "id">) {
-  return skills.filter((skill) => isOn(skill, target)).length;
+  return namesOn(skills, target).length;
 }
 
 // Loadout can't tell for an AI tool it isn't checking, so that counts too.

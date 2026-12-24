@@ -21,7 +21,13 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "../testing/announcements";
-import { expectToast, tab, waitForSwitch } from "../testing/loadout-queries";
+import {
+  expectToast,
+  findAddButton,
+  findSkills,
+  tab,
+  waitForSwitch,
+} from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
 const sandbox = useCoreSandbox();
@@ -411,6 +417,48 @@ describe("stopping Loadout from managing an AI tool", () => {
     );
     await user.keyboard("{Escape}");
     expect(screen.getByRole("switch", { name: manageClaude })).toBeChecked();
+  });
+
+  it("refuses to delete a Skill that arrived while it asked", async () => {
+    await sandbox.enableTargets("claude-code");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    sandbox.github.publish("acme/slides", { files: slidesFiles });
+    const engine = sandbox.launchEngine();
+    const arriving = gate();
+    const { user } = await openAiTools({
+      ...engine,
+      async installSkills(requests) {
+        await arriving.waiting;
+        return engine.installSkills(requests);
+      },
+    });
+    await user.click(tab("Library"));
+    await findSkills(user, "acme/slides");
+    await user.click(await screen.findByRole("checkbox", { name: /^slides/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Claude Code" }));
+    await user.click(await findAddButton());
+    await user.click(tab("Settings"));
+    const dialog = await askToStop(user);
+    arriving.release();
+    // The Library behind the dialog has it now.
+    await screen.findByRole("button", {
+      name: /^All Skills.*2$/,
+      hidden: true,
+    });
+    expect(dialog).toHaveAccessibleDescription(
+      "Loadout put 1 Skill in Claude Code. What should happen to it?"
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: /^Delete it/ })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The Skills in Claude Code changed while you were deciding."
+    );
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["pdf-tools", "slides"]);
   });
 
   it("refuses to delete more than the user was told about", async () => {

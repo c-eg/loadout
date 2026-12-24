@@ -40,11 +40,11 @@ import {
 import { useSkillInstalls } from "./skill-installs";
 import {
   copyIn,
-  countOn,
   editedIn,
   isEdited,
   isOn,
   namesOf,
+  namesOn,
   ownVersionIn,
 } from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
@@ -645,8 +645,10 @@ function createLibrary(shell: Shell) {
   }
   // The ones left alone that the user still has to decide about.
   function ownVersionsIn(target: Target) {
-    return (leftAlone.value[target.id] ?? []).filter(({ skillName }) =>
-      hasOwnVersion(skillName, target)
+    return (leftAlone.value[target.id] ?? []).filter(
+      ({ skillName }) =>
+        skills.value.some(({ name }) => name === skillName) &&
+        hasOwnVersion(skillName, target)
     );
   }
 
@@ -789,8 +791,9 @@ function createLibrary(shell: Shell) {
   }
 
   function setTargetEnabled(target: Target, enabled: boolean) {
-    if (!enabled && countOn(skills.value, target))
-      return ask({ kind: "stop-managing", target });
+    const skillNames = namesOn(skills.value, target);
+    if (!enabled && skillNames.length)
+      return ask({ kind: "stop-managing", target, skillNames });
     saveTargetEnabled(target, enabled);
   }
 
@@ -808,8 +811,12 @@ function createLibrary(shell: Shell) {
           enabled || keepCopies ? undefined : { onlyIfEmpty: true }
         );
         if (!enabled && updated.enabled) {
-          await rereadOverview();
-          return { kind: "stop-managing", target: updated };
+          const { skills: now } = await rereadOverview();
+          return {
+            kind: "stop-managing",
+            target: updated,
+            skillNames: namesOn(now, updated),
+          };
         }
         announceChange(
           `Loadout ${updated.enabled ? "started" : "stopped"} managing Skills for ${updated.name}.`
@@ -839,16 +846,15 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  function removeCopiesAndStop(target: Target) {
+  // Refused if others are on there by now.
+  function removeCopiesAndStop(target: Target, skillNames: string[]) {
     void runChange(
       async () => {
         forgetUndo(target.id);
         const cleanup = await bridge.removeManagedSkillsFromTarget({
           targetId: target.id,
           disableTarget: true,
-          expectedSkills: skills.value
-            .filter((skill) => isOn(skill, target))
-            .map(({ name }) => name),
+          expectedSkills: skillNames,
         });
         notify({
           id: `cleanup:${target.id}`,
