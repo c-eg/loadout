@@ -271,7 +271,6 @@ defineExpose({
         :current="place.kind === 'updates' ? 'updates' : target?.id"
         @show="showList"
         @show-updates="showUpdates"
-        @manage="emit('showSettings')"
       />
       <div class="view">
         <p

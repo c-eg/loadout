@@ -126,16 +126,10 @@ for (const theme of ["light", "dark"]) {
         await expectContrast(updates);
         await expectContrast(updates.locator(".side-badge"));
         await expectContrast(updates.locator(".side-badge"), "fill");
-        const manage = page.getByRole("button", {
-          name: "Add or remove AI tools",
-        });
         await expectContrast(update, "fill");
-        await expectContrast(manage, "border");
-        for (const button of [update, manage]) {
-          await expectContrast(button);
-          await button.hover();
-          await expectContrast(button);
-        }
+        await expectContrast(update);
+        await update.hover();
+        await expectContrast(update);
         await expectContrast(page.getByText(/^Check again at /).last());
 
         await openTool(page, "Claude Code");
@@ -176,6 +170,11 @@ for (const theme of ["light", "dark"]) {
         const source = page.getByRole("textbox", { name: "GitHub repository" });
         await expectContrast(source, "border");
         await expectContrast(source, "placeholder");
+        const back = page.getByRole("button", { name: "Claude Code" });
+        await expectContrast(back, "border");
+        await expectContrast(back);
+        await back.hover();
+        await expectContrast(back);
         await openSettings(page);
         await expectContrast(
           page.getByRole("combobox", { name: "Check for new versions" }),

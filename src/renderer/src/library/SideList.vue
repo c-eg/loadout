@@ -10,7 +10,6 @@ defineProps<{ current?: Target["id"] | "updates" }>();
 const emit = defineEmits<{
   show: [targetId: Target["id"] | undefined];
   showUpdates: [];
-  manage: [];
 }>();
 
 const { skills, enabledTargets, newVersionCount } = useLibrary();
@@ -46,8 +45,10 @@ const newVersionsId = useId();
         {{ newVersionCount }}
         {{ newVersionCount === 1 ? "Skill has" : "Skills have" }} a new version
       </span>
-      <h2 :id="headingId" class="side-heading">AI tools</h2>
-      <ul :aria-labelledby="headingId">
+      <h2 v-if="enabledTargets.length" :id="headingId" class="side-heading">
+        AI tools
+      </h2>
+      <ul v-if="enabledTargets.length" :aria-labelledby="headingId">
         <li v-for="target in enabledTargets" :key="target.id">
           <button
             type="button"
@@ -61,13 +62,6 @@ const newVersionsId = useId();
           </button>
         </li>
       </ul>
-      <button
-        type="button"
-        class="secondary-button small-button side-more"
-        @click="emit('manage')"
-      >
-        Add or remove AI tools
-      </button>
     </div>
   </nav>
 </template>

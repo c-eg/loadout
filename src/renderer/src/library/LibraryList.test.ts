@@ -1,5 +1,5 @@
 import userEvent from "@testing-library/user-event";
-import { fireEvent, screen, within } from "@testing-library/vue";
+import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
@@ -239,13 +239,18 @@ describe("every Skill in the Library", () => {
     expect(jumpMenu()).toHaveDisplayValue("Updates (1)");
   });
 
-  it("leads to Settings to add or remove AI tools", async () => {
+  it("mentions AI tools only while there are any", async () => {
+    await sandbox.enableTargets("cursor");
     await installLibraryPair(sandbox);
-    const user = openLibrary();
+    const engine = sandbox.launchEngine();
+    openLibrary(engine);
     await findSkillRow("slides");
-    await user.click(button("Add or remove AI tools"));
-    expect(tab("Settings")).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: "AI tools" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "AI tools" })).toBeVisible();
+    await engine.setTargetEnabled("cursor", false);
+    await fireEvent.focus(window);
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "AI tools" })).toBeNull()
+    );
   });
 });
 
