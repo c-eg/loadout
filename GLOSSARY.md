@@ -40,7 +40,7 @@ _Avoid_: Installation folder, default Library
 
 **Development profile**
 
-The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile. So does a checkout's own test data, which `pnpm dev` opens instead if there is any.
+The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile, as does a checkout's own test data.
 
 **Sandboxed Skills Folder**
 
@@ -65,14 +65,13 @@ A **Skill** installed in the **Library** and tracked by Loadout, whether active 
 _Avoid_: Installed skill, tracked skill, library skill
 
 **Unmanaged Skill**:
-A **Skill** found in a **Target**'s **Skills Folder** that Loadout did not install and the **Library** does not track. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**. A copy becomes one if the user keeps their edits to it, or if something was still using it when Loadout replaced it.
-Loadout's interface says **Added outside Loadout**.
+A **Skill** found in a **Target**'s **Skills Folder** that the **Library** does not track, including a copy whose edits the user kept. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**. Loadout's interface says **Added outside Loadout**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 
 ### AI Tools and Targets
 
 **AI Tool**:
-An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**. Loadout manages **Skills** for the **AI Tools** the user chooses. Loadout's interface may shorten this to "tools" where AI tools are the only thing it could mean, such as "All tools" beside a **Skill**.
+An application, such as Claude Code or Cursor, that reads **Skills** from one or more **Skills Folders**. Loadout manages **Skills** for the **AI Tools** the user chooses. Loadout's interface may say "tools" where it can't mean anything else.
 _Avoid_: Tool, provider, agent, client, harness, Target (in user-facing language)
 
 **Target**:
@@ -92,16 +91,16 @@ A local folder that holds **Skills**, one per subfolder. No two **Targets** may 
 _Avoid_: Skills directory, skills dir, path
 
 **Synced**:
-A **Managed Skill**'s copy in an enabled **Target** whose files still match what Loadout placed there, including which of them can run on macOS and Linux. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
+A **Managed Skill**'s copy in an enabled **Target** whose files, and which of them can run, still match what Loadout placed there. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
 _Avoid_: Clean, up to date
 
 **Modified**:
-A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Loadout never overwrites or deletes it unless the user explicitly chooses to, and then only as it was when they were asked. Loadout's interface says **Edited outside Loadout**.
+A **Managed Skill**'s copy in an enabled **Target** whose files were changed outside Loadout. Loadout never overwrites or deletes a **Modified** copy unless the user explicitly chooses to. Loadout's interface says **Edited outside Loadout**.
 _Avoid_: Dirty, changed
 
 **Missing**:
-A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there. It counts as off, because the **AI Tool** can't use it. Loadout's interface shows it like any other **Skill** that's off.
-_Avoid_: Removed
+A **Managed Skill**'s copy in an enabled **Target** that was deleted outside Loadout while Loadout still records the **Skill** as active there. It counts as off, because the **AI Tool** can't use it.
+_Avoid_: Deleted, removed
 
 **Drift**:
 A **Managed Skill**'s copy in an enabled **Target** becoming **Modified** or **Missing** because of changes made outside Loadout. Each copy's state is still **Modified** or **Missing**.
