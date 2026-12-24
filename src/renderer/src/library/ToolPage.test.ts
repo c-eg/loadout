@@ -120,7 +120,6 @@ describe("asking which Skills an AI tool should get", () => {
     expect(question()).toBeVisible();
     expect(screen.queryByRole("radio", { checked: true })).toBeNull();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    expect(screen.getByText("Choose one to continue.")).toBeVisible();
 
     await choose(/^Every Skill/);
     await click("Turn on 3 Skills");
@@ -140,7 +139,6 @@ describe("asking which Skills an AI tool should get", () => {
     );
     expect(repositories.queryByRole("checkbox", { checked: true })).toBeNull();
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    expect(screen.getByText("Tick at least one repository.")).toBeVisible();
     const slides = repositories.getByRole("checkbox", { name: /^studio/ });
     await user.click(repositories.getByRole("checkbox", { name: /^acme/ }));
     await user.click(slides);
@@ -850,11 +848,13 @@ describe("when the AI tool already has its own version of a Skill", () => {
     });
     const engine = sandbox.launchEngine();
     await engine.checkForUpdates();
+    const asking = gate();
     const pending = gate();
     const { user, click } = await openCursor({
       ...engine,
       async setSkillActiveInTarget(change) {
         const outcome = await engine.setSkillActiveInTarget(change);
+        asking.release();
         await pending.waiting;
         return outcome;
       },
@@ -862,6 +862,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await user.click(screen.getByRole("button", { name: "studio/slides" }));
     await user.click(screen.getByRole("switch", { name: "slides in Cursor" }));
     await openTool(user, "Updates");
+    await asking.waiting;
     pending.release();
     await removePath(sandbox.skillFolderIn("cursor", "slides"));
     await sandbox.seedTargetFolder("cursor", "notes", { "local.md": "mine" });

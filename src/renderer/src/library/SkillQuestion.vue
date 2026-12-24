@@ -37,12 +37,6 @@ const names = computed(() => turningOn.value.map(({ name }) => name));
 const ready = computed(() =>
   names.value.filter((name) => !library.hasOwnVersion(name, target))
 );
-const help = computed(() => {
-  if (answered.value) return "";
-  return kind.value
-    ? "Tick at least one repository."
-    : "Choose one to continue.";
-});
 
 function submit() {
   if (!answered.value || busy) return;
@@ -76,7 +70,6 @@ function submit() {
         />
         <span>
           <b>Everything from some repositories</b>
-          <span class="muted">You choose which.</span>
         </span>
       </label>
       <div
@@ -101,7 +94,6 @@ function submit() {
         <input v-model="kind" type="radio" :name="groupName" value="picked" />
         <span>
           <b>Only the Skills I pick</b>
-          <span class="muted">Everything stays off until you turn it on.</span>
         </span>
       </label>
     </div>
@@ -118,7 +110,6 @@ function submit() {
             : "Continue"
         }}
       </button>
-      <span v-if="help" class="small muted">{{ help }}</span>
     </div>
   </form>
 </template>

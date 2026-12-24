@@ -1539,9 +1539,6 @@ button.skill-name::after {
 
 .question-foot {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
 }
 
 /* One Skill */

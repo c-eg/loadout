@@ -225,9 +225,6 @@ describe("choosing what to add", () => {
     expect(screen.queryByRole("checkbox", { checked: true })).toBeNull();
     const add = screen.getByRole("button", { name: "Add Skills" });
     expect(add).toBeDisabled();
-    expect(add).toHaveAccessibleDescription(
-      "Tick the Skills you want and the tools that should get them."
-    );
     const pdf = within(screen.getByRole("listitem", { name: "pdf-tools" }));
     expect(pdf.getByText("Fill in and merge PDF forms.")).toBeVisible();
     expect(pdf.queryByText(/AI tools may run/)).toBeNull();

@@ -6,14 +6,7 @@ import type {
   Target,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
-import {
-  copyIn,
-  countOn,
-  editedIn,
-  isEdited,
-  isOn,
-  ownVersionIn,
-} from "./skill-places";
+import { copyIn, countOn, isEdited, isOn, ownVersionIn } from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 
 export type PendingChoice = (
@@ -57,8 +50,9 @@ export function askAboutUpdating(
     : { kind: "update-edited", skill: skills[0]!, again };
 }
 
-// A question can wait on another screen while things change. This is the same
-// question about how they are now, or nothing once it no longer applies.
+// The same question while things change around it, or nothing once it no longer
+// applies. It keeps the versions of the files the user was asked about, so an
+// answer never covers edits made since.
 export function reviseChoice(
   choice: PendingChoice,
   { skills, targets, unmanagedSkills }: LibraryOverview
@@ -79,15 +73,24 @@ export function reviseChoice(
       .filter((name) => choice.skillNames.includes(name));
     return skillNames.length ? { ...choice, target, skillNames } : undefined;
   }
-  if (choice.kind === "update-all")
+  if (choice.kind === "update-all" || choice.kind === "update-edited") {
+    const asked = choice.kind === "update-all" ? choice.skills : [choice.skill];
+    let { again } = choice;
+    const now = skills.filter(hasAvailableUpdate).flatMap((skill) => {
+      const before = asked.find(({ name }) => name === skill.name);
+      if (!before) return [];
+      again ||= before.update.commitSha !== skill.update.commitSha;
+      return [{ skill, before }];
+    });
+    if (!now.some(({ skill }) => isEdited(skill))) return undefined;
     return askAboutUpdating(
-      skills
-        .filter(hasAvailableUpdate)
-        .filter(({ name }) =>
-          choice.skills.some((skill) => skill.name === name)
-        ),
-      choice.again
+      now.map(({ skill, before: { activeTargets } }) => ({
+        ...skill,
+        activeTargets,
+      })),
+      again
     );
+  }
   if (choice.kind === "delete-unmanaged-skill") {
     const skill = unmanagedSkills.find(
       (other) =>
@@ -101,13 +104,9 @@ export function reviseChoice(
   switch (choice.kind) {
     case "remove-from-library":
       return { ...choice, skill };
-    case "resolve-edits": {
-      const copy = editedIn(skill).find(({ id }) => id === choice.copy.id);
-      return copy && { ...choice, skill, copy };
-    }
-    case "update-edited":
-      return hasAvailableUpdate(skill)
-        ? askAboutUpdating([skill], choice.again)
+    case "resolve-edits":
+      return copyIn(skill, choice.copy) === "modified"
+        ? { ...choice, skill }
         : undefined;
     case "turn-off-edited":
       return target && copyIn(skill, target) === "modified"

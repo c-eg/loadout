@@ -399,10 +399,7 @@ const blocked = computed(
     folders.look.value.kind === "failed"
 );
 const summary = computed(() => {
-  if (!picked.value.length)
-    return enabledTargets.value.length
-      ? "Tick the Skills you want and the tools that should get them."
-      : "Tick the Skills you want.";
+  if (!picked.value.length) return "";
   if (needsFolder.value.length)
     return `First choose which folder to use for ${nameSkills(needsFolder.value)}.`;
   const { undecided, replacing } = folders;

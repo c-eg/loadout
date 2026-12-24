@@ -386,6 +386,46 @@ describe("a copy edited outside Loadout", () => {
     expect(await cursorFiles()).toEqual(editedFiles);
   });
 
+  it("only covers the edits there were when it asked, even after a detour", async () => {
+    await installInClaudeAndCursor();
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+    const engine = sandbox.launchEngine();
+    const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
+      engine.getLibraryOverview
+    );
+    const { user, within: page } = await openPdfTools({
+      ...engine,
+      getLibraryOverview,
+    });
+    await user.click(page.getByRole("button", { name: resolveCursor }));
+    await screen.findByRole("alertdialog", { name: edited });
+    await user.click(tab("Settings"));
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "later.md": "written since",
+    });
+    getLibraryOverview.mockClear();
+    await fireEvent.focus(window);
+    await vi.waitFor(() => expect(getLibraryOverview).toHaveResolved());
+    await user.click(tab("Library"));
+    await answer(user, edited, "Use the Library version");
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("alertdialog", { name: edited })
+      ).toHaveAccessibleDescription(
+        /^The files have changed since you were asked\. /
+      )
+    );
+    expect(await cursorFiles()).toEqual({
+      ...editedFiles,
+      "later.md": "written since",
+    });
+    await answer(user, edited, "Use the Library version");
+    await expectToast(
+      "Replaced pdf-tools in Cursor with the version in your Library."
+    );
+    expect(await cursorFiles()).toEqual(pdfToolsFiles);
+  });
+
   it("resolves each AI tool's copy on its own", async () => {
     await installInClaudeAndCursor();
     const { claude } = await sandbox.modifyBothCopies("pdf-tools");

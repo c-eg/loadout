@@ -3,7 +3,7 @@ import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CoreEngine } from "../../../core/api";
+import type { CoreEngine, LibraryOverview } from "../../../core/api";
 import {
   delayBranchResponse,
   useCoreSandbox,
@@ -76,6 +76,21 @@ async function installWithEdits(others: string[] = []) {
   sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   const edited = await sandbox.modifyBothCopies("pdf-tools");
   return { engine: await installOutdated(others, []), ...edited };
+}
+
+// Coming back to the window reads the Library again.
+function watchReads(engine: CoreEngine) {
+  const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
+    engine.getLibraryOverview
+  );
+  return {
+    engine: { ...engine, getLibraryOverview },
+    async comeBack() {
+      getLibraryOverview.mockClear();
+      await fireEvent.focus(window);
+      await waitFor(() => expect(getLibraryOverview).toHaveResolved());
+    },
+  };
 }
 
 function codexFiles() {
@@ -335,34 +350,101 @@ describe("new versions", () => {
     });
   });
 
-  it("says when something was still saving to a copy it meant to replace", async () => {
+  it("says once where the rest of an old copy is, if something was still using it", async () => {
     await sandbox.enableTargets("cursor");
-    const engine = await installOutdated(["alpha"], ["cursor"]);
-    const { click } = await openUpdates({
-      ...engine,
-      updateSkills: async () => ({
-        kind: "updated",
-        keptModifiedCopies: [],
-        leftModified: [{ id: "cursor", name: "Cursor" }],
+    const real = await installOutdated(["alpha"], ["cursor"]);
+    let leftovers: LibraryOverview["leftovers"];
+    const { engine, comeBack } = watchReads({
+      ...real,
+      async updateSkills(requests) {
+        const target = { id: "cursor", name: "Cursor" } as const;
+        leftovers = [{ skillName: "alpha", target, folder: "C:/skills/.old" }];
+        return real.updateSkills(requests);
+      },
+      getLibraryOverview: async () => ({
+        ...(await real.getLibraryOverview()),
+        leftovers,
       }),
     });
+    const { user, click } = await openUpdates(engine);
     await click("Update alpha");
-    const toast =
-      "Updated alpha. Something was still saving to the copy in Cursor, so Loadout left it alone.";
-    expect(await screen.findByText(toast)).toBeVisible();
+    await expectToast("Updated alpha.");
+    const message =
+      "Something was still using the old alpha in Cursor, so Loadout couldn't delete all of it. The rest is in C:/skills/.old.";
+    await expectToast(message);
+    await click(`Dismiss notification: ${message}`);
+    await comeBack();
+    await openTool(user, "All Skills");
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it.each([
+    { others: [], ask: "Update… pdf-tools", agree: "Use the new version" },
+    { others: ["slides"], ask: "Update all 2…", agree: "Update all 2" },
+  ])(
+    "only covers the edits there were when it asked: $ask",
+    async ({ others, ask, agree }) => {
+      const { cursor } = await installWithEdits(others);
+      const { engine, comeBack } = watchReads(sandbox.launchEngine());
+      const { user, click } = await openUpdates(engine);
+      await click(ask);
+      await screen.findByRole("alertdialog");
+      await user.click(tab("Settings"));
+      await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+        "later.md": "written since",
+      });
+      await comeBack();
+      await user.click(tab("Library"));
+      const dialog = await screen.findByRole("alertdialog");
+      expect(dialog).not.toHaveAccessibleDescription(/changed since/);
+      await click(agree);
+      await waitFor(() =>
+        expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+          /^The files have changed since you were asked\. /
+        )
+      );
+      expect(await filesIn(cursor)).toMatchObject({
+        local: "mine",
+        "later.md": "written since",
+      });
+      await click(agree);
+      await expectToast(
+        others.length ? "Updated 2 Skills." : "Updated pdf-tools."
+      );
+      expect(await filesIn(cursor)).toEqual(revisedPdfToolsFiles);
+    }
+  );
+
+  it("says so if a newer version arrives while it waits for an answer", async () => {
+    await installWithEdits();
+    let now = Date.now();
+    const { engine, comeBack } = watchReads(
+      sandbox.launchEngine(undefined, () => now)
+    );
+    const { user, click } = await openUpdates(engine);
+    await click("Update… pdf-tools");
+    await user.click(tab("Settings"));
+    const newest = { ...revisedPdfToolsFiles, "newest.md": "newest" };
+    sandbox.github.publish("acme/pdf-tools", { files: newest });
+    now += 120_000;
+    await engine.checkForUpdates();
+    await comeBack();
+    await user.click(tab("Library"));
+    await waitFor(() =>
+      expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+        /^The files have changed since you were asked\. /
+      )
+    );
+    await click("Use the new version");
+    await expectToast("Updated pdf-tools.");
+    expect(await codexFiles()).toEqual(newest);
   });
 
   it("asks again about edits saved while the update was downloading, wherever the user is", async () => {
     const { cursor, claude } = await installWithEdits();
     const download = delayBranchResponse(sandbox);
-    const engine = sandbox.launchEngine();
-    const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
-      engine.getLibraryOverview
-    );
-    const { user, click } = await openUpdates({
-      ...engine,
-      getLibraryOverview,
-    });
+    const { engine, comeBack } = watchReads(sandbox.launchEngine());
+    const { user, click } = await openUpdates(engine);
     await click("Update… pdf-tools");
     await click("Use the new version");
     await download.started;
@@ -376,9 +458,7 @@ describe("new versions", () => {
     });
     await waitFor(() => expect(manage).not.toHaveAttribute("aria-disabled"));
     // Reading the Library again doesn't make it a new question.
-    getLibraryOverview.mockClear();
-    await fireEvent.focus(window);
-    await waitFor(() => expect(getLibraryOverview).toHaveResolved());
+    await comeBack();
     await user.click(tab("Library"));
     await waitFor(() =>
       expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
