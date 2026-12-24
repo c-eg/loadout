@@ -130,11 +130,11 @@ export function isAsPlaced(
 // what, and where it is.
 export class IncompleteRecoveryError extends Error {}
 
-// Something was saved to a file as Loadout deleted it.
+// Something was saved to a file as Loadout deleted it, or may have been.
 export class LostSaveError extends IncompleteRecoveryError {
-  constructor(path: string, cause: unknown) {
+  constructor(path: string, isCertain: boolean, cause: unknown) {
     super(
-      `Something was saved to ${path} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (${messageOf(cause)}).`,
+      `Something ${isCertain ? "was" : "may have been"} saved to ${path} just as Loadout deleted it. ${isCertain ? "That" : "If so, that"} save is lost, because Loadout couldn't put it back (${messageOf(cause)}).`,
       { cause }
     );
   }
@@ -161,7 +161,9 @@ async function deleteFile(
       if (unchanged) await unlink(path);
     });
     if (!unchanged) return false;
-    if (isDeepStrictEqual(await describeFile(file), expected)) return true;
+    // If nobody can tell, it counts as a save.
+    const now = await describeFile(file).catch(() => undefined);
+    if (isDeepStrictEqual(now, expected)) return true;
     try {
       const { mode } = await file.stat();
       const saved = await file.readFile();
@@ -169,7 +171,7 @@ async function deleteFile(
         writeFile(path, saved, { flag: "wx", mode })
       );
     } catch (error) {
-      throw new LostSaveError(shownAs, error);
+      throw new LostSaveError(shownAs, !!now, error);
     }
     return false;
   } finally {

@@ -368,6 +368,80 @@ describe("an answer that deletes files", () => {
     expect(await filesIn(elsewhere)).toEqual({ "invoice.md": "mine" });
   });
 
+  it.each([
+    { kept: true, what: "keeps the file", said: /^$/ },
+    {
+      kept: false,
+      what: "says it may be lost",
+      said: /^Something may have been saved to .*notes\.md just as Loadout deleted it\. If so, that save is lost/,
+    },
+  ])(
+    "$what if it can't tell whether something was saved",
+    async ({ kept, said }) => {
+      const { engine } = await prepareLinkedFolders();
+      const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+      const {
+        rename: move,
+        unlink: remove,
+        writeFile: write,
+        open: openFile,
+      } = await realFs();
+      let doomed: unknown;
+      let isGone = false;
+      vi.mocked(rename).mockImplementation(async (from, to) => {
+        await move(from, to);
+        if (String(from).endsWith(join(".loadout-displaced", "notes.md")))
+          doomed = to;
+      });
+      vi.mocked(unlink).mockImplementation(async (path) => {
+        if (path === doomed) {
+          await write(path, "saved late");
+          isGone = true;
+        }
+        return remove(path);
+      });
+      vi.mocked(open).mockImplementation(async (path, ...rest) => {
+        const file = await openFile(path, ...rest);
+        if (path !== doomed) return file;
+        const read = file.createReadStream.bind(file);
+        // Only the look after it is gone fails.
+        file.createReadStream = (options) => {
+          if (isGone) throw new Error("EIO: i/o error");
+          return read(options);
+        };
+        return file;
+      });
+      vi.mocked(writeFile).mockImplementation((path, ...rest) =>
+        path === doomed && !kept
+          ? Promise.reject(new Error("ENOSPC: no space left on device"))
+          : write(path, ...rest)
+      );
+      await engine.restoreTargetCopy({ ...claudeCopy, replacing });
+      const { leftovers, warnings } = await engine.getLibraryOverview();
+      const { folder } = leftovers![0]!;
+      expect((await filesIn(folder))["notes.md"]).toBe(
+        kept ? "saved late" : undefined
+      );
+      expect((warnings ?? []).join()).toMatch(said);
+    }
+  );
+
+  it("mentions a link it can't delete, wherever that leads", async () => {
+    await installEditedCopies();
+    const empty = join(sandbox.rootDir, "empty");
+    await mkdir(empty);
+    await removePath(claudeFolder());
+    await linkFolder(empty, claudeFolder());
+    const engine = sandbox.launchEngine();
+    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    vi.mocked(unlink).mockRejectedValue(new Error("EIO: i/o error"));
+    await engine.restoreTargetCopy({ ...claudeCopy, replacing });
+    expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
+    expect((await engine.getLibraryOverview()).leftovers).toMatchObject([
+      { skillName: "pdf-tools" },
+    ]);
+  });
+
   it("says both what it lost and where the rest is", async () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
@@ -999,6 +1073,25 @@ it.each(["can't be read", "was edited"])(
     expect(await filesIn(libraryFolder())).toEqual(revisedPdfToolsFiles);
   }
 );
+
+it("can add a Skill again after a failure, even if its files changed meanwhile", async () => {
+  sandbox.github.publish(repository, { files: pdfToolsFiles });
+  const engine = sandbox.launchEngine();
+  const { skills } = await engine.previewSource(repository);
+  const request = { source: skills[0]!.source, targetIds: [] };
+  const { rename: move } = await realFs();
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    if (to !== join(sandbox.dataDir, "library.json")) return move(from, to);
+    await writeFile(join(libraryFolder(), "stray.md"), "stray");
+    throw new Error("ENOSPC: no space left on device");
+  });
+  await expect(engine.installSkills([request])).rejects.toThrow(
+    /^ENOSPC.*The new copy is still at .*\.loadout-staging\.\)$/
+  );
+  vi.mocked(rename).mockReset();
+  await engine.installSkills([request]);
+  expect(await filesIn(libraryFolder())).toEqual(pdfToolsFiles);
+});
 
 it("says what happened to files during automatic updates", async () => {
   await installEditedCopies();

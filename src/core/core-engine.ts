@@ -8,6 +8,7 @@ import type {
   FolderVersion,
   GitHubAccount,
   InstallSkillRequest,
+  LibraryOverview,
   LibrarySkill,
   PlacementConflict,
   SkillTargetOutcome,
@@ -172,11 +173,17 @@ async function describeLibrarySkill(
 async function scanUnmanagedSkills(
   targets: readonly Target[],
   manifest: LibraryManifest
-): Promise<UnmanagedSkill[]> {
+): Promise<Pick<LibraryOverview, "unmanagedSkills" | "unseen">> {
+  const unseen: Target["id"][] = [];
   const found = await Promise.all(
-    targets.map((target) => findUnmanagedSkills(target, manifest))
+    targets.map((target) =>
+      findUnmanagedSkills(target, manifest).catch(() => {
+        unseen.push(target.id);
+        return [];
+      })
+    )
   );
-  return found.flat();
+  return { unmanagedSkills: found.flat(), ...(unseen.length && { unseen }) };
 }
 
 // A conflict leaves what is in the way alone until the user agrees to replace it
@@ -569,7 +576,9 @@ export function createCoreEngine({
           try {
             await catchUp(target);
           } catch (error) {
-            await targetSettings.saveEnabledChoice(target.id, false);
+            await targetSettings
+              .saveEnabledChoice(target.id, false)
+              .catch(() => {});
             throw error;
           }
         }
@@ -815,21 +824,19 @@ export function createCoreEngine({
     getLibraryOverview() {
       return turns.look(async (snapshot, enabledTargets, outdated) => {
         const { manifest } = snapshot;
-        const [skills, targets, unmanagedSkills, leftovers] = await Promise.all(
-          [
-            describeLibrarySkills(manifest.listSkills(), enabledTargets),
-            describeTargets(snapshot),
-            scanUnmanagedSkills(enabledTargets, manifest),
-            turns.findLeftovers(),
-          ]
-        );
+        const [skills, targets, outside, leftovers] = await Promise.all([
+          describeLibrarySkills(manifest.listSkills(), enabledTargets),
+          describeTargets(snapshot),
+          scanUnmanagedSkills(enabledTargets, manifest),
+          turns.findLeftovers(),
+        ]);
         const upToDate = (await libraryUpdates).isUpToDate(
           manifest.listSkills()
         );
         return {
           skills,
           targets,
-          unmanagedSkills,
+          ...outside,
           ...(upToDate && { upToDate }),
           ...(outdated.length && { outdated }),
           ...(turns.warnings.length && { warnings: [...turns.warnings] }),
@@ -938,16 +945,16 @@ export function createCoreEngine({
               `That would now delete its copy in ${target.name} too. Check where it's on and try again.`
             );
         // Nor does a copy that comes back while the others are being deleted.
-        const outcomes = await Promise.all(
-          placedTargets.map(async (target) => ({
+        const outcomes = [];
+        for (const target of placedTargets)
+          outcomes.push({
             target,
             outcome:
               expectedTargetIds?.includes(target.id) === false
                 ? (await checkPlacedCopy(skill, target)) === "modified" &&
                   "kept"
                 : await removeTargetCopy(skill, target),
-          }))
-        );
+          });
         await library.removeSkill(skill.name);
         (await libraryUpdates).forget(skill.name);
         await removeSkillFolder(join(turns.libraryFolder, skill.name));

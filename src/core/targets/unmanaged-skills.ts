@@ -6,13 +6,16 @@ import {
   type LibraryManifest,
 } from "../library/library-manifest-file";
 import { findDescription } from "../skills/skill-inspector";
+import { isMissingPathError } from "../storage/missing-path";
 import { findEntry, findObstacle } from "./placement-check";
 
+// No folder is an empty one. One that can't be read isn't.
 async function listFolderEntryNames(folder: string): Promise<string[]> {
   try {
     return await readdir(folder);
-  } catch {
-    return [];
+  } catch (error) {
+    if (isMissingPathError(error)) return [];
+    throw error;
   }
 }
 

@@ -258,7 +258,8 @@ export async function placeSkillFolder(
   parentFolder: string,
   skillName: string,
   files: SkillFile[],
-  mode: SkillFolderPlacementMode
+  mode: SkillFolderPlacementMode,
+  isLibraryCopy: boolean
 ): Promise<SkillFolderPlacement> {
   await mkdir(parentFolder, { recursive: true });
   const skillFolder = join(parentFolder, skillName);
@@ -283,7 +284,7 @@ export async function placeSkillFolder(
     const isUntouched = !!contents && isAsPlaced(contents, placed);
     // Edits go on working where the user made them. But the Library has to match
     // its record, and nobody knows what a copy that can't be read holds.
-    if (contents && !isUntouched && mode !== "restore") {
+    if (contents && !isUntouched && !isLibraryCopy) {
       try {
         await moveBack(stagingFolder, skillFolder);
       } catch (error) {
@@ -389,10 +390,11 @@ export async function placeSkillFolder(
     try {
       await removeSkillFolder(stagingFolder);
     } catch (cleanupError) {
-      throw new Error(
-        `${messageOf(error)} Could not clean up ${stagingFolder} (${messageOf(cleanupError)}).`,
-        { cause: cleanupError }
-      );
+      const message = `${messageOf(error)} Could not clean up ${stagingFolder} (${messageOf(cleanupError)}).`;
+      // Where the user's files are matters most.
+      throw error instanceof IncompleteRecoveryError
+        ? new IncompleteRecoveryError(message, { cause: error })
+        : new Error(message, { cause: cleanupError });
     }
     throw error;
   }
