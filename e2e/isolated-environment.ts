@@ -6,6 +6,7 @@ const strippedEnvVars = new Set([
   "HOME",
   "USERPROFILE",
   "APPDATA",
+  "LOCALAPPDATA",
   "CLAUDE_CONFIG_DIR",
   "CODEX_HOME",
   "GEMINI_CLI_HOME",
@@ -33,6 +34,7 @@ export function isolatedElectronEnvironment(
     HOME: homeDir,
     USERPROFILE: homeDir,
     APPDATA: join(homeDir, "AppData", "Roaming"),
+    LOCALAPPDATA: join(homeDir, "AppData", "Local"),
     LOADOUT_REAL_TARGETS: "1",
     LOADOUT_HEADLESS: process.env.LOADOUT_HEADLESS ?? "1",
   };

@@ -40,7 +40,7 @@ _Avoid_: Installation folder, default Library
 
 **Development profile**
 
-The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile.
+The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile. So does a checkout's own test data, which `pnpm dev` opens instead if there is any.
 
 **Sandboxed Skills Folder**
 

@@ -199,7 +199,7 @@ Development builds using `LOADOUT_GITHUB_API_URL` or `LOADOUT_GITHUB_RAW_URL` fo
 
 ### Development profiles and Skills Folders
 
-`pnpm dev` and `pnpm start` share the **Loadout Development** profile. The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
+`pnpm dev` and `pnpm start` share the **Loadout Development** profile, unless the checkout has [test data](#test-data). The installed app uses **Loadout Desktop**. Each starts with an empty Library, default settings and no GitHub account. Both leave the earlier `loadout` profile untouched. These folders live under Electron's application data directory (`%APPDATA%` on Windows, `~/Library/Application Support` on macOS and `$XDG_CONFIG_HOME` or `~/.config` on Linux).
 
 Source builds detect your AI tools but put copies in `Loadout Development Targets` alongside the profiles, one Skills Folder per AI tool. Loadout pauses management if a sandbox folder overlaps a real Skills Folder or a link points outside the sandbox. In **Settings → AI tools**, hover over **Open folder** to see an AI tool's exact path.
 
@@ -222,6 +222,10 @@ try { pnpm dev } finally { Remove-Item Env:LOADOUT_REAL_TARGETS }
 - If you remove a Skill from the development Library, copies in the other mode stay on disk and count as added outside Loadout.
 
 Launch again without the variable to return to the sandbox. Packaged Loadout always uses real Skills Folders and ignores this variable. When you start managing an AI tool in a fresh profile, existing copies appear under **Added outside Loadout**.
+
+### Test data
+
+If a checkout has `.loadout-dev/repositories.json`, plain `pnpm dev` opens the profile, sandboxed Skills Folders and home folder in `.loadout-dev` instead. The repositories in that file stand in for GitHub, so it works offline and never uses an account. Git ignores the folder. Loadout refuses to open it if it contains links, or if a real Skills Folder or profile leads into it. To use the usual development profile, move the folder away, set `LOADOUT_REAL_TARGETS=1` or run `pnpm start`.
 
 ### Layout
 
