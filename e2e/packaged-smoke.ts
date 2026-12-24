@@ -12,9 +12,9 @@ import {
 import {
   openLibrary,
   openSettings,
-  openTargets,
-  revealTargetPath,
   setAppearance,
+  setTargetEnabled,
+  skillsFolderOf,
 } from "./loadout-ui";
 
 export async function checkPackagedApp(executablePath: string) {
@@ -66,19 +66,14 @@ export async function checkPackagedApp(executablePath: string) {
     ]);
     await expectNativeControls(app, page);
 
-    await openTargets(page);
-    await revealTargetPath(page, "Claude Code");
-    await expect(
-      page
-        .getByRole("region", { name: "Detected on this computer" })
-        .getByText(skillsFolder)
-    ).toBeVisible();
+    await setTargetEnabled(page, "Claude Code", true);
     await openSettings(page);
+    expect(await skillsFolderOf(page, "Claude Code")).toBe(skillsFolder);
     const version = await app.evaluate(({ app: application }) =>
       application.getVersion()
     );
     await expect(
-      page.getByText(`Loadout v${version}`, { exact: true })
+      page.getByText(`Loadout ${version}`, { exact: true })
     ).toBeVisible();
     // Either development endpoint would disable sign-in, even before
     // requesting a device code. Check the status over the packaged preload.

@@ -72,37 +72,35 @@ onBeforeUnmount(() => window.removeEventListener("resize", refresh));
 
 <template>
   <div
-    class="appearance-setting zoom-setting"
+    class="set-row"
     role="group"
     aria-labelledby="zoom-label"
     aria-describedby="zoom-value"
   >
-    <span id="zoom-label">Zoom</span>
+    <div class="set-label"><b id="zoom-label">Zoom</b></div>
     <div ref="controls" class="zoom-controls">
-      <div class="zoom-steps">
-        <button
-          type="button"
-          class="secondary-button"
-          aria-label="Zoom out"
-          :aria-disabled="disabled.out || undefined"
-          @click="change('out')"
-        >
-          −
-        </button>
-        <span id="zoom-value">{{ percentage }}</span>
-        <button
-          type="button"
-          class="secondary-button"
-          aria-label="Zoom in"
-          :aria-disabled="disabled.in || undefined"
-          @click="change('in')"
-        >
-          +
-        </button>
-      </div>
       <button
         type="button"
-        class="secondary-button"
+        class="secondary-button small-button"
+        aria-label="Zoom out"
+        :aria-disabled="disabled.out || undefined"
+        @click="change('out')"
+      >
+        −
+      </button>
+      <span id="zoom-value">{{ percentage }}</span>
+      <button
+        type="button"
+        class="secondary-button small-button"
+        aria-label="Zoom in"
+        :aria-disabled="disabled.in || undefined"
+        @click="change('in')"
+      >
+        +
+      </button>
+      <button
+        type="button"
+        class="secondary-button small-button"
         aria-label="Reset zoom to 100%"
         :aria-disabled="disabled.reset || undefined"
         @click="change('reset')"

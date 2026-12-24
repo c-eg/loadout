@@ -11,4 +11,5 @@
 
 - Bulletproof cross-platform reliability across Windows, macOS, and Linux with zero elevated privileges.
 - Users who want to customize a **Skill** and keep it synced across **Targets** should fork or create their own GitHub **Source** and track it in **Loadout**.
+- Only one copy of Loadout runs for each profile, on every platform. Two would each save the **Library** from their own view of it and lose what the other did. Launching it again shows the window that is already open.
 - Copies should be written atomically (stage then replace) to avoid leaving half-written **Skills** in a **Target** folder, and duplicate disk usage is negligible because skills are small text-heavy folders.

@@ -18,14 +18,13 @@ describe("screenshot options", () => {
       theme: undefined,
       zoom: undefined,
       tempRoot: undefined,
-      fullTargetPaths: false,
     });
   });
 
   it("keeps sample paths under a short temp root when asked", () => {
-    expect(
-      parseCliArgs(["--temp-root", "lt", "--full-target-paths"])
-    ).toMatchObject({ tempRoot: resolve("lt"), fullTargetPaths: true });
+    expect(parseCliArgs(["--temp-root", "lt"])).toMatchObject({
+      tempRoot: resolve("lt"),
+    });
     expect(() => parseCliArgs(["--temp-root= "])).toThrow(/--temp-root/);
   });
 
@@ -72,7 +71,7 @@ describe("screenshot options", () => {
     "--width",
     "--height --zoom 150",
     "--out --native-window",
-    "--temp-root --full-target-paths",
+    "--temp-root --native-window",
     "--unknown",
     "--github-account real",
   ])("rejects %s", (input) => {

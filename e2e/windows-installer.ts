@@ -450,8 +450,8 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   await expectEarlierCopyUnmanaged(targets);
   await expect(
     targets
-      .getByRole("region", { name: "Unmanaged Skills" })
-      .getByRole("listitem", { name: "slides in Claude Code" })
+      .getByRole("region", { name: "Added outside Loadout" })
+      .getByRole("listitem", { name: /^slides/ })
   ).toBeVisible();
   await fresh.close();
   await wizard("Run");

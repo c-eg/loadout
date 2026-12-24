@@ -75,7 +75,7 @@ describe("checking Target copies against the Library", () => {
     await engine.restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      overwriteModifiedCopy: true,
+      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
     });
 
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
@@ -143,8 +143,8 @@ describe("checking Target copies against the Library", () => {
   });
 });
 
-describe("restoring a Target copy from the Library", () => {
-  it("overwrites a Modified copy with the Library copy only when the user chooses to", async () => {
+describe("replacing a Modified copy with the Library copy", () => {
+  it("only does so when the user chooses to", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -155,75 +155,69 @@ describe("restoring a Target copy from the Library", () => {
     });
     const engine = sandbox.launchEngine();
 
-    await expect(
+    const version = await sandbox.editsIn("claude-code", "pdf-tools");
+    const restore = (replacing?: string) =>
       engine.restoreTargetCopy({
         skillName: "pdf-tools",
         targetId: "claude-code",
-      })
-    ).rejects.toThrow(
-      "Claude Code's copy of pdf-tools has changes made outside Loadout, and Loadout won't overwrite them unless you choose to."
-    );
+        replacing,
+      });
+
+    expect(await restore()).toEqual({ kind: "modified-copy", version });
     expect(await filesIn(edited)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
       "reference/extra.md": "my extra notes",
     });
 
-    const restored = await engine.restoreTargetCopy({
-      skillName: "pdf-tools",
-      targetId: "claude-code",
-      overwriteModifiedCopy: true,
+    expect(await restore(version)).toMatchObject({
+      kind: "changed",
+      skill: { activeTargets: [{ ...claudeCode, copy: "synced" }] },
     });
-
-    expect(restored.activeTargets).toEqual([{ ...claudeCode, copy: "synced" }]);
     expect(await filesIn(edited)).toEqual(pdfToolsFiles);
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
       "pdf-tools",
     ]);
   });
 
-  it("re-copies a Missing copy from the Library, even while offline", async () => {
+  it("re-copies a Missing copy when the Skill is turned on, alone or with others, even while offline", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
+    for (const target of ["claude-code", "cursor"] as const)
+      await sandbox.installAiTool(target);
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
       "cursor",
     ]);
-    await removePath(sandbox.skillFolderIn("cursor", "pdf-tools"));
     await sandbox.github.close();
-
-    const restored = await sandbox.launchEngine().restoreTargetCopy({
-      skillName: "pdf-tools",
-      targetId: "cursor",
-    });
-
-    expect(restored.activeTargets).toEqual([
-      { ...claudeCode, copy: "synced" },
-      { ...cursor, copy: "synced" },
-    ]);
-    expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
-      pdfToolsFiles
-    );
-  });
-
-  it("restores a Missing copy after the Target's whole Skills Folder was deleted", async () => {
-    await sandbox.enableTargets("claude-code");
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
-      "claude-code",
-    ]);
-    await removePath(sandbox.skillsFolderOf("claude-code"));
     const engine = sandbox.launchEngine();
-    expect(await engine.listLibrarySkills()).toMatchObject([
-      { activeTargets: [{ ...claudeCode, copy: "missing" }] },
-    ]);
-
-    await engine.restoreTargetCopy({
-      skillName: "pdf-tools",
-      targetId: "claude-code",
-    });
+    await removePath(sandbox.skillsFolderOf("claude-code"));
+    await removePath(sandbox.skillsFolderOf("cursor"));
 
     expect(
-      await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
-    ).toEqual(pdfToolsFiles);
+      await engine.setSkillActiveInTarget({
+        skillName: "pdf-tools",
+        targetId: "claude-code",
+        active: true,
+      })
+    ).toMatchObject({
+      kind: "changed",
+      skill: {
+        activeTargets: [
+          { ...claudeCode, copy: "synced" },
+          { ...cursor, copy: "missing" },
+        ],
+      },
+    });
+    expect(
+      await engine.turnOnSkills({
+        targetId: "cursor",
+        skillNames: ["pdf-tools"],
+      })
+    ).toEqual({ turnedOn: ["pdf-tools"], leftAlone: [] });
+    for (const target of ["claude-code", "cursor"] as const)
+      expect(await filesIn(sandbox.skillFolderIn(target, "pdf-tools"))).toEqual(
+        pdfToolsFiles
+      );
   });
 
   it("restores a Modified copy that no longer has a SKILL.md", async () => {
@@ -238,7 +232,7 @@ describe("restoring a Target copy from the Library", () => {
     await sandbox.launchEngine().restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      overwriteModifiedCopy: true,
+      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
     });
 
     expect(
@@ -246,7 +240,7 @@ describe("restoring a Target copy from the Library", () => {
     ).toEqual(pdfToolsFiles);
   });
 
-  it("refuses to restore a Skill that isn't active in that Target", async () => {
+  it("refuses for a Skill that isn't active in that Target", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -287,7 +281,12 @@ describe("keeping a local copy", () => {
       "reference/forms.md": "# My own form notes",
     });
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
-      { name: "pdf-tools", folder: edited, target: cursor },
+      {
+        name: "pdf-tools",
+        description: "Fill in and merge PDF forms.",
+        folder: edited,
+        target: cursor,
+      },
     ]);
     expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
       { name: "pdf-tools", activeTargets: [{ ...claudeCode, copy: "synced" }] },
@@ -305,6 +304,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       "reference/forms.md": "# My own form notes",
     });
     const engine = sandbox.launchEngine();
+    const version = await sandbox.editsIn("claude-code", "pdf-tools");
 
     expect(
       await engine.setSkillActiveInTarget({
@@ -312,7 +312,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
         targetId: "claude-code",
         active: false,
       })
-    ).toEqual({ kind: "modified-copy" });
+    ).toEqual({ kind: "modified-copy", version });
     expect(await filesIn(edited)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
@@ -325,13 +325,12 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       skillName: "pdf-tools",
       targetId: "claude-code",
       active: false,
-      deleteModifiedCopy: true,
+      deleting: version,
     });
 
     expect(updated).toMatchObject({
       kind: "changed",
       skill: { activeTargets: [] },
-      copyWasMissing: false,
     });
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
   });
@@ -353,7 +352,6 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
     expect(updated).toMatchObject({
       kind: "changed",
       skill: { activeTargets: [{ ...claudeCode, copy: "synced" }] },
-      copyWasMissing: true,
     });
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
     expect(
@@ -384,7 +382,12 @@ describe("removing a Skill whose copies drifted from the Library", () => {
       "reference/forms.md": "# My own form notes",
     });
     expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([
-      { name: "pdf-tools", folder: edited, target: cursor },
+      {
+        name: "pdf-tools",
+        description: "Fill in and merge PDF forms.",
+        folder: edited,
+        target: cursor,
+      },
     ]);
   });
 });

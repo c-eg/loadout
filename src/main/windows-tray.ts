@@ -2,10 +2,11 @@ import { join } from "node:path";
 import { app, Menu, Tray, type BrowserWindow } from "electron";
 import type { CoreEngine, WindowSettings } from "../core";
 import {
+  destinations,
   navigate,
-  screens,
-  type NavigationDestination,
+  type Destination,
 } from "../shared/loadout-bridge";
+import { bringToFront } from "./window-chrome";
 
 export const signInSwitch = "loadout-sign-in";
 
@@ -43,29 +44,25 @@ export function registerWindowsTray(
   let phase: "running" | "draining" | "quitting" = "running";
 
   function restore() {
-    if (phase !== "running") return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+    if (phase === "running") bringToFront(window);
   }
 
   // The tray can be used at sign-in before the renderer is listening.
-  let pendingDestination: NavigationDestination | undefined;
-  function openDestination(destination: NavigationDestination) {
+  let pending: Destination | undefined;
+  function openScreen(destination: Destination) {
     if (phase !== "running" || contents.isDestroyed()) return;
     contents.off("did-finish-load", openPending);
-    pendingDestination = destination;
+    pending = destination;
     if (contents.isLoadingMainFrame())
       contents.once("did-finish-load", openPending);
     else openPending();
   }
 
   function openPending() {
-    if (phase !== "running" || !pendingDestination || contents.isDestroyed())
-      return;
+    if (phase !== "running" || !pending || contents.isDestroyed()) return;
     restore();
-    contents.send(navigate, pendingDestination);
-    pendingDestination = undefined;
+    contents.send(navigate, pending);
+    pending = undefined;
   }
 
   let unavailable = false;
@@ -87,9 +84,9 @@ export function registerWindowsTray(
       tray.on("double-click", restore);
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          ...screens.map(({ id, label }) => ({
+          ...destinations.map(({ id, label }) => ({
             label,
-            click: () => openDestination(id),
+            click: () => openScreen(id),
           })),
           { type: "separator" },
           { label: "Check for Skill Updates", click: check },
@@ -128,7 +125,7 @@ export function registerWindowsTray(
 
   return {
     restore,
-    openDestination,
+    openScreen,
     get exiting() {
       return phase !== "running";
     },

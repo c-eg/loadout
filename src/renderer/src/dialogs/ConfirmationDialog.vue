@@ -2,31 +2,14 @@
 import { useId, useTemplateRef } from "vue";
 import { useModalDialog, wrapTab } from "./modal-state";
 
-type ConfirmationDialogProps = {
+const { cancelLabel = "Cancel" } = defineProps<{
   title: string;
+  // Their last answer was about files that have changed.
+  again?: boolean;
   confirmLabel: string;
-  confirmStyle?: "primary" | "danger";
   cancelLabel?: string;
-} & (
-  | {
-      alternativeLabel?: undefined;
-      // The button focused when the dialog opens, so Enter chooses it.
-      defaultChoice?: "cancel";
-    }
-  | {
-      alternativeLabel: string;
-      defaultChoice?: "cancel" | "alternative";
-    }
-);
-
-const {
-  title,
-  confirmLabel,
-  confirmStyle = "danger",
-  cancelLabel = "Cancel",
-  alternativeLabel,
-  defaultChoice = "cancel",
-} = defineProps<ConfirmationDialogProps>();
+  alternativeLabel?: string;
+}>();
 
 const emit = defineEmits<{
   confirm: [];
@@ -53,37 +36,27 @@ useModalDialog(dialog);
   >
     <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
     <div :id="messageId" class="dialog-message">
+      <p v-if="again">The files have changed since you were asked.</p>
       <slot />
     </div>
-    <!-- Choices supply their own safe autofocus and accessible descriptions. -->
-    <slot name="choices" />
     <div class="dialog-actions">
       <button
-        :autofocus="!$slots.choices && defaultChoice === 'cancel'"
         type="button"
         class="secondary-button"
+        autofocus
         @click="emit('cancel')"
       >
         {{ cancelLabel }}
       </button>
       <button
         v-if="alternativeLabel"
-        :autofocus="defaultChoice === 'alternative'"
         type="button"
-        :class="
-          defaultChoice === 'alternative'
-            ? 'primary-button'
-            : 'secondary-button'
-        "
+        class="secondary-button"
         @click="emit('alternative')"
       >
         {{ alternativeLabel }}
       </button>
-      <button
-        type="button"
-        :class="`${confirmStyle}-button`"
-        @click="emit('confirm')"
-      >
+      <button type="button" class="danger-button" @click="emit('confirm')">
         {{ confirmLabel }}
       </button>
     </div>

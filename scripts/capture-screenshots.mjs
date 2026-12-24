@@ -11,11 +11,10 @@ import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
 import { isolatedElectronEnvironment } from "../e2e/isolated-environment.ts";
 import {
-  assertFullTargetPaths,
   capturePagePng,
   openLibrary,
   openSettings,
-  openTargets,
+  openUpdates,
   signInWithGitHub,
   waitForFontsAndFrame,
 } from "../e2e/loadout-ui.ts";
@@ -183,9 +182,9 @@ export async function captureNativeWindow(app, page, outputPath) {
  * the display scale, such as 1.5 for 150%.
  *
  * `tempRoot` holds the session's sample home and profile in place of the OS
- * temp folder, so a short root such as `C:\lt` shows Skills Folder paths in
- * full. Closing removes the session's folder and any part of `tempRoot` it
- * created, leaving existing folders. Check paths with `assertFullTargetPaths`.
+ * temp folder, so a short root such as `C:\lt` keeps Skills Folder paths
+ * short. Closing removes the session's folder and any part of `tempRoot` it
+ * created, leaving existing folders.
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
@@ -409,7 +408,7 @@ async function runDefaultCaptureCli() {
     console.log(usage);
     return;
   }
-  const { githubAccount, nativeWindow, fullTargetPaths } = options;
+  const { nativeWindow } = options;
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
 
@@ -428,18 +427,11 @@ async function runDefaultCaptureCli() {
       await openLibrary(page);
       const saved = [await capture(join(targetDir, "library.png"))];
 
-      await openTargets(page);
-      if (fullTargetPaths) {
-        await assertFullTargetPaths(page);
-      }
-      saved.push(await capture(join(targetDir, "targets.png")));
+      await openUpdates(page);
+      saved.push(await capture(join(targetDir, "updates.png")));
 
-      if (githubAccount) {
-        await openSettings(page);
-        saved.push(
-          await capture(join(targetDir, `settings-${githubAccount}.png`))
-        );
-      }
+      await openSettings(page);
+      saved.push(await capture(join(targetDir, "settings.png")));
       return saved;
     }
   );

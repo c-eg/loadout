@@ -10,12 +10,17 @@ import {
   loadoutBridgeChannels,
   checkFinished,
   type InstallProgress,
+  type LibraryOverview,
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
 } from "../shared/loadout-bridge";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
+
+function isCursorEnabled({ targets }: LibraryOverview) {
+  return targets.find(({ id }) => id === "cursor")?.enabled;
+}
 
 type Listener = (
   event: { senderFrame: unknown },
@@ -172,14 +177,14 @@ describe("Loadout bridge over IPC", () => {
     const disable = renderer.setTargetEnabled("cursor", false);
     const after = renderer.getLibraryOverview();
 
+    expect(isCursorEnabled(await before)).toBe(true);
     expect(await before).toMatchObject({
-      enabledTargets: [{ id: "cursor" }],
       skills: [{ name: "pdf-tools", activeTargets: [{ copy: "synced" }] }],
       unmanagedSkills: [{ name: "notes", target: { id: "cursor" } }],
     });
     await disable;
+    expect(isCursorEnabled(await after)).toBe(false);
     expect(await after).toMatchObject({
-      enabledTargets: [],
       skills: [{ name: "pdf-tools", activeTargets: [{ copy: "not-checked" }] }],
       unmanagedSkills: [],
     });
@@ -212,6 +217,7 @@ describe("Loadout bridge over IPC", () => {
       kind: "waiting",
       reason: "cooldown",
       retryAt: 61_000,
+      lastCheckedAt: 1_000,
     });
     expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
   });

@@ -19,38 +19,33 @@ for (const options of [
     await ui.dismissNotifications(page);
     github.publish("acme/pdf-tools", { files: skills.revisedPdfToolsFiles });
     const search = page.getByRole("searchbox");
-    const filters = page.getByRole("group", { name: "Library filters" });
-    const boxes = { main: page.getByRole("main"), filters, row };
-    const checks = { boxes, focus: search, ring: search.locator("..") };
+    const field = search.locator("..");
+    const boxes = { main: page.getByRole("main"), field, row };
+    const checks = { boxes, focus: search, ring: field };
     const pending = gate();
     github.pauseResponsesUntil(pending.waiting);
     let before;
     try {
-      await page
-        .getByRole("button", { name: "Check for Updates" })
-        .press("Enter");
+      await ui.openUpdates(page);
+      await page.getByRole("button", { name: "Check now" }).press("Enter");
       await expect(
         page.getByRole("button", { name: "Checking…" })
       ).toBeDisabled();
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
-      await expect(search).toBeFocused();
+      await ui.openLibrary(page);
+      await search.focus();
       await page.keyboard.type("slides");
       await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.type("pdf");
       await expect(row).toBeVisible();
       await expect(slides).toBeHidden();
-      before = await checkpoint("Checking with new filter", checks);
+      before = await checkpoint("Searching during a check", checks);
     } finally {
       pending.release();
     }
-    await expect(
-      row.getByRole("button", { name: "Update pdf-tools" })
-    ).toBeVisible();
+    const toast = page.getByRole("region", { name: "Notifications" });
+    await expect(toast).toContainText("1 update available.");
     await expect(search).toHaveValue("pdf");
     await expect(slides).toBeHidden();
-    const toast = page.getByRole("region", { name: "Notifications" });
-    await expect(toast).toBeVisible();
     const after = await checkpoint("Result with notification", {
       ...checks,
       previous: before,
@@ -59,7 +54,7 @@ for (const options of [
     });
     await expect(toast).toBeVisible();
     expect(
-      Math.abs(after.filters.height - before.filters.height)
+      Math.abs(after.field.height - before.field.height)
     ).toBeLessThanOrEqual(1);
   });
 }

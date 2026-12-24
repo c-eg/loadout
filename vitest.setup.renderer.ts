@@ -2,6 +2,13 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/vue";
 import { afterEach } from "vitest";
 
+// jsdom schedules frames with whichever setTimeout is current. A test that
+// fakes timers could leave one waiting forever, for the rest of its file.
+const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+window.requestAnimationFrame = (callback) =>
+  Number(startTimer(() => callback(performance.now()), 16));
+window.cancelAnimationFrame = (frame) => stopTimer(frame);
+
 // jsdom has the element but no modal methods or Escape default action.
 // Chromium smoke tests cover real Tab containment and background isolation.
 if (!HTMLDialogElement.prototype.showModal) {

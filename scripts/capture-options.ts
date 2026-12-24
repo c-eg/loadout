@@ -9,17 +9,16 @@ import {
 
 export const usage = `node scripts/capture-screenshots.mjs [options]
   --out <dir>                Output directory (default: temporary directory)
-  --temp-root <dir>          Parent for the sample home and profile, kept
-                              short to show full paths (example: C:\\lt)
+  --temp-root <dir>          Parent for the sample home and profile, for
+                              short Skills Folder paths (example: C:\\lt)
   --width <integer>          Window width (default ${defaultWindowWidth}, minimum ${minWindowWidth})
   --height <integer>         Window height (default ${defaultWindowHeight}, minimum ${minWindowHeight})
   --zoom <percent>           Page zoom from 25 to 500 (example: 150)
   --scale-factor <number>    Display scale (default 1, example: 1.5)
   --theme light|dark         Appearance (default: system)
   --github-account unavailable|signed-out|signed-in
-                              Include Settings with a local fake account
+                              Use a local fake account
   --native-window            Capture Windows controls, viewport only
-  --full-target-paths        Fail if an AI tool’s Skills Folder path is cut off
   --help                     Show usage`;
 
 interface CaptureOptions {
@@ -102,7 +101,6 @@ export function parseCliArgs(args: string[]) {
       "github-account": { type: "string" },
       "native-window": { type: "boolean", default: false },
       "temp-root": { type: "string" },
-      "full-target-paths": { type: "boolean", default: false },
     },
   });
   if (values.out?.trim() === "")
@@ -114,7 +112,6 @@ export function parseCliArgs(args: string[]) {
     outDir: values.out && resolve(values.out),
     tempRoot: values["temp-root"] && resolve(values["temp-root"]),
     nativeWindow: values["native-window"],
-    fullTargetPaths: values["full-target-paths"],
     ...captureOptions({
       width: numeric("width", values.width, true),
       height: numeric("height", values.height, true),

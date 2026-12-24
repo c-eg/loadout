@@ -11,7 +11,7 @@ Identify the affected user action, the state that could break and the visible re
 
 From the repo root with Node 24 and dependencies installed, run `node --eval "require('electron')"` then `pnpm build` after source changes. See [build and headless guidance](../../../docs/agents/build-and-ci.md). Keep background consoles hidden.
 
-Run the [Library example](scripts/library.mjs) with `node .agents/skills/loadout-ui-review/scripts/library.mjs`. It checks the filtered rows during and after a delayed update check. At revision `ea3d53e`, adding `--short` reproduces a notification covering search at 640×480 and 200%. Compare against the review base before attributing this to a change. A failed checkpoint exits nonzero.
+Run the [Library example](scripts/library.mjs) with `node .agents/skills/loadout-ui-review/scripts/library.mjs`. It checks the search and its results during and after a delayed update check. Add `--short` for a 640×480 window at 200%, where a notification has the least room. Compare against the review base before attributing a failure to a change. A failed checkpoint exits nonzero.
 
 To test the probes themselves, run `node .agents/skills/loadout-ui-review/scripts/verify.mjs`. Its [controlled faults](scripts/verify.mjs) should be detected and clear when the injected styles are removed.
 

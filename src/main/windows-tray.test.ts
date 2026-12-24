@@ -157,7 +157,7 @@ it("opens the last tray choice once the sign-in window has loaded", async () => 
   const { webContents } = window;
   webContents.isLoadingMainFrame = () => true;
   await launch(true);
-  selectTrayItem("AI Tools");
+  selectTrayItem("Updates");
   selectTrayItem("Settings");
   expect(webContents.send).not.toHaveBeenCalled();
   webContents.isLoadingMainFrame = () => false;
@@ -180,7 +180,7 @@ it("ignores a notification clicked after the window has closed", async () => {
       throw new TypeError("Object has been destroyed");
     },
   });
-  tray.openDestination({ kind: "updates" });
+  tray.openScreen("updates");
   expect(state()).toBe("closed");
   expect(webContents.send).not.toHaveBeenCalled();
 });
@@ -261,7 +261,7 @@ it("keeps a single tray until the last switch goes off and registers only an exp
   await tray.setWindowSettings({ ...settings, closeToTray: true });
   expect(currentIcon()?.menu.map((item) => item.label ?? item.type)).toEqual([
     "Library",
-    "AI Tools",
+    "Updates",
     "Settings",
     "separator",
     "Check for Skill Updates",

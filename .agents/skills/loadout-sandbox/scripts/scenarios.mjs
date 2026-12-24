@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { libraryRow, openLibrary } from "../../../../e2e/loadout-ui.ts";
+import {
+  findSkills,
+  libraryRow,
+  openLibrary,
+} from "../../../../e2e/loadout-ui.ts";
 import {
   collectionFiles,
   namedSkillFiles,
@@ -133,37 +137,32 @@ export async function seed(page, github, plan, folders) {
 }
 
 export async function showReview(page, { repository, names }) {
-  await page.getByRole("button", { name: /^Add (your first )?Skill$/ }).click();
-  const input = page.getByRole("textbox", { name: "GitHub repository" });
-  await input.fill(repository);
-  await input.press("Enter");
+  await findSkills(page, repository);
   await page
-    .getByRole("checkbox", { name: "Select all Skills" })
+    .getByRole("checkbox", { name: "Select all new Skills" })
     .press("Space");
-  await page.getByRole("button", { name: "Review folders" }).click();
-  const choices = page.getByRole("checkbox", {
-    name: /, replace in Claude Code$/,
+  await page.getByRole("checkbox", { name: "Claude Code" }).check();
+  const choices = page.getByRole("radiogroup", {
+    name: /^Claude Code’s own /,
   });
   await choices.first().waitFor();
   assert.equal(await choices.count(), names.length);
-  assert.equal(
-    await page
-      .getByRole("checkbox", {
-        name: /, replace in Claude Code$/,
-        checked: true,
-      })
-      .count(),
-    0
-  );
+  assert.equal(await choices.getByRole("radio", { checked: true }).count(), 0);
 }
 
 export async function verify(page, plan, revision) {
   const { kind, names, tools, unmanaged, pending, repository } = plan;
   await openLibrary(page);
-  const { enabledTargets, skills, unmanagedSkills } = await page.evaluate(() =>
+  const { targets, skills, unmanagedSkills } = await page.evaluate(() =>
     window.loadout.getLibraryOverview()
   );
-  assert.deepEqual(enabledTargets.map((t) => t.id).toSorted(), tools);
+  assert.deepEqual(
+    targets
+      .filter((t) => t.enabled)
+      .map((t) => t.id)
+      .toSorted(),
+    tools
+  );
   assert.deepEqual(
     unmanagedSkills.map((s) => s.target.id + "/" + s.name).toSorted(),
     unmanaged.map((s) => s.id + "/" + s.name).toSorted()

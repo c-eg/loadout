@@ -413,6 +413,38 @@ async function listVueFiles(directory: string): Promise<string[]> {
   return files.toSorted();
 }
 
+// Drawn with a border or a fill, so nobody mistakes it for text.
+const buttonLooks = [
+  "primary-button",
+  "secondary-button",
+  "danger-button",
+  "icon-button",
+  "big-choice",
+];
+// Ways around the app, drawn as tabs, menus, lists and headings.
+const waysAround = [
+  "app-name",
+  "app-nav-link",
+  "menu-item",
+  "side-item",
+  "band-name",
+  "skill-name",
+];
+
+it("draws every button as a button", async () => {
+  const vueFiles = await readdir(rendererSrcDir, { recursive: true });
+  const known = new RegExp(
+    `(?<![\\w-])(?:${[...buttonLooks, ...waysAround].join("|")})(?![\\w-])`
+  );
+  const plain: string[] = [];
+  for (const file of vueFiles.filter((name) => name.endsWith(".vue"))) {
+    const source = await readFile(join(rendererSrcDir, file), "utf8");
+    for (const [tag] of source.matchAll(/<button\b(?:[^>"]|"[^"]*")*>/g))
+      if (!known.test(tag)) plain.push(`${file}: ${tag}`);
+  }
+  expect(plain).toEqual([]);
+});
+
 describe("renderer stylesheet coverage", () => {
   it("defines a CSS selector in styles.css for every class referenced in renderer .vue files", async () => {
     const [css, vueFiles] = await Promise.all([

@@ -357,37 +357,6 @@ it("alerts on failure three, ignoring skips and manual failures, until a schedul
   window.emit("closed");
 });
 
-it("opens the affected Skills after three interrupted scheduled checks", async () => {
-  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
-  await sandbox.installSkill("acme/slides", slidesFiles, []);
-  sandbox.github.publish("acme/tools", { files: pdfToolsFiles, private: true });
-  const { request } = sandbox.account;
-  sandbox.account.request = async (url, init) => {
-    if (url.includes("/slides/branches/")) throw new Error("Offline");
-    return request(url, init);
-  };
-  let now = Date.now();
-  const { window, send } = testWindow();
-  const destinations: unknown[] = [];
-  registerWindowUpdateChecks(
-    window,
-    sandbox.launchEngine(undefined, () => now),
-    {
-      background: () => true,
-      notify: (_body, destination) => destinations.push(destination),
-    }
-  );
-  for (let i = 1; i <= 3; i++) {
-    now += 15 * 60_000;
-    powerMonitor.emit("resume");
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(i));
-  }
-  window.emit("closed");
-  expect(destinations).toMatchObject([
-    { kind: "affected", skills: [{ name: "pdf-tools" }] },
-  ]);
-});
-
 it("checks periodically while open and stops polling and responding to wake after close", async () => {
   await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
   const completed = await sandbox.launchEngine().checkForUpdates();

@@ -76,74 +76,77 @@ const files = computed(() =>
 <template>
   <li
     ref="element"
-    class="skill-row managed-skill-row pending-skill"
+    class="skill-row pending-skill"
     :aria-label="
-      (state === 'failed' ? 'Failed to install ' : 'Installing ') +
-      row.skill.name
+      (state === 'failed' ? 'Failed to add ' : 'Adding ') + row.skill.name
     "
     :aria-describedby="statusId"
     :data-state="state"
     :data-skill="row.skill.name"
   >
-    <div class="skill-header">
-      <span class="skill-disclosure">
-        <OutlineIcon v-if="state === 'queued'" name="clock" />
-        <OutlineIcon v-else-if="state === 'downloaded'" name="success" />
-        <OutlineIcon v-else-if="state === 'failed'" name="error" />
-        <OutlineIcon v-else name="refresh" class="spinning" />
+    <div class="pending-line">
+      <span class="skill-words">
+        <span class="skill-name">{{ row.skill.name }}</span>
+        <span class="skill-about">{{ row.skill.description }}</span>
       </span>
-      <span class="skill-name">{{ row.skill.name }}</span>
-      <span :id="statusId" class="skill-coverage">
+      <span :id="statusId" class="skill-status">
         <template v-if="state === 'downloading'">
           <progress
             :aria-label="'Files downloaded for ' + row.skill.name"
             :value="files"
             :max="row.skill.files.length"
           />
-          <span>Downloading</span>
-          <b>{{ Math.floor((files * 100) / row.skill.files.length) }}%</b>
+          {{ Math.floor((files * 100) / row.skill.files.length) }}%
         </template>
-        <template v-else-if="state === 'queued'">Queued</template>
+        <template v-else-if="state === 'queued'">Waiting</template>
         <template v-else-if="state === 'downloaded'">Downloaded</template>
         <template v-else-if="state === 'placing'">{{
           savingLabel(row.job.batch)
         }}</template>
-        <template v-else-if="state === 'refreshing'"
-          >Updating Library…</template
-        >
-        <template v-else-if="state === 'failed'"
-          >Failed
-          <button
-            type="button"
-            class="secondary-button"
-            :aria-label="'Review ' + row.skill.name"
-            :aria-disabled="busy || undefined"
-            @click="!busy && $emit('review', row.job)"
-          >
-            Review
-          </button></template
-        >
-        <template v-else>Preparing…</template>
+        <template v-else-if="state === 'refreshing'">Almost done…</template>
+        <template v-else-if="state === 'failed'">Couldn’t add it</template>
+        <template v-else>Starting…</template>
       </span>
+      <OutlineIcon
+        v-if="state === 'failed'"
+        name="error"
+        class="pending-failed"
+      />
+      <OutlineIcon
+        v-else-if="state !== 'queued' && state !== 'downloaded'"
+        name="refresh"
+        class="spinning"
+      />
     </div>
-    <p
+    <div
       v-if="stage.kind === 'failed' && first"
       :role="announceFailure ? 'alert' : undefined"
       class="error-message"
     >
-      {{ stage.message }}
-      <button
-        type="button"
-        class="secondary-button"
-        :aria-label="
-          'Dismiss failed install of ' +
-          row.job.batch.skills.map((skill) => skill.name).join(', ')
-        "
-        :aria-disabled="busy || undefined"
-        @click="!busy && $emit('dismiss', row.job)"
-      >
-        Dismiss
-      </button>
-    </p>
+      <p>{{ stage.message }}</p>
+      <div class="notice-actions">
+        <button
+          type="button"
+          class="secondary-button small-button"
+          :aria-label="'Try again: ' + row.skill.name"
+          :aria-disabled="busy || undefined"
+          @click="!busy && $emit('review', row.job)"
+        >
+          Try again
+        </button>
+        <button
+          type="button"
+          class="secondary-button small-button"
+          :aria-label="
+            'Dismiss: ' +
+            row.job.batch.skills.map((skill) => skill.name).join(', ')
+          "
+          :aria-disabled="busy || undefined"
+          @click="!busy && $emit('dismiss', row.job)"
+        >
+          Dismiss
+        </button>
+      </div>
+    </div>
   </li>
 </template>

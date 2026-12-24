@@ -1,10 +1,12 @@
 import { nextTick, watch } from "vue";
 
-// A check can disable and blur the trigger before the dialog mounts.
-// Remember it through consecutive questions and any queued refresh.
+// For the questions on one screen. A check can disable and blur the trigger
+// before the dialog mounts. Remember it through consecutive questions and any
+// queued refresh.
 export function useDialogFocusRestoration(
   phase: () => "idle" | "working" | "choosing",
-  focusFallback?: () => void
+  shown: () => boolean,
+  focusFallback: () => void
 ) {
   let pending:
     | {
@@ -34,14 +36,18 @@ export function useDialogFocusRestoration(
     const restore = pending;
     pending = undefined;
     if (
+      shown() &&
       restore?.asked &&
       restore.trigger instanceof HTMLElement &&
       (previous === "choosing" ||
         document.activeElement === document.body ||
         document.activeElement === restore.focusAfterClose)
     ) {
-      if (restore.trigger.isConnected) restore.trigger.focus();
-      else focusFallback?.();
+      const { trigger } = restore;
+      // Its page can stay in the DOM, hidden, after the user leaves it.
+      if (trigger.isConnected && trigger.checkVisibility?.() !== false)
+        trigger.focus();
+      else focusFallback();
     }
   });
 }

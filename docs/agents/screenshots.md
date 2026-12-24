@@ -23,7 +23,7 @@ The command uploads each file to the public repository and prints its name and a
 
 ### Upload from GitHub or its CLI
 
-Drag the PNGs into GitHub's description editor or use [GitHub CLI attachments](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli). For example, put the full updated description in a temporary `body.md` beside the PNGs, with references such as `![Library with Target filters](./after.png)`. Run this from that directory, replacing `PR_NUMBER` with the actual number.
+Drag the PNGs into GitHub's description editor or use [GitHub CLI attachments](https://docs.github.com/en/github-cli/github-cli/attaching-files-with-github-cli). For example, put the full updated description in a temporary `body.md` beside the PNGs, with references such as `![An AI tool's Skills](./after.png)`. Run this from that directory, replacing `PR_NUMBER` with the actual number.
 
 ```sh
 gh pr edit PR_NUMBER --repo c-eg/loadout --body-file body.md --attach ./before.png --attach ./after.png
@@ -35,11 +35,11 @@ GitHub CLI replaces matching image paths in place and appends unreferenced files
 
 - **Full content** — Loadout scrolls inside the shell. A plain Playwright full-page screenshot stops at the window height. The capture script temporarily expands the shell, so measure viewport layout before that expansion.
 - **Native controls on Windows** — Web screenshots omit the overlay. Use `--native-window` for an idle, viewport-only capture. The fixture shows a non-focusable window off every display and off the taskbar so Windows can paint it for `PrintWindow`. Synthetic pointer moves cannot hold native hover or pressed states.
-- **Full Target paths** — Rows shorten long Skills Folder paths in the middle. Use `--temp-root C:\lt` (`tempRoot` for `launchCaptureSession`) and `--full-target-paths` to fail the capture if any visible path is shortened. Closing the session removes its folder and any part of the root it created. In scenario scripts, expand **Other supported AI tools** if needed and call `revealTargetPath(page, "Claude Code")` to show a specific path. Use `assertFullTargetPaths(page)` to check all visible rows or `truncatedTargetPaths(page)` to list shortened paths.
+- **Skills Folder paths** — The page of a Skill added outside Loadout shows full paths, which wrap. Use `--temp-root C:\lt` (`tempRoot` for `launchCaptureSession`) to keep them short. Closing the session removes its folder and any part of the root it created.
 - **Zoom and DPI** — Page zoom changes the available layout space. Display scale changes the number of device pixels per DIP. Vary them independently. At 100% display scale the idle Windows caption cells should measure 46 × 32 pixels with centred glyphs.
 
 ## Reproduce a scenario
 
 Use `withCaptureSession` and the UI helpers from `e2e/loadout-ui.ts` against the temporary profile. Wait for the visible result of each action before capturing. Use a fake GitHub account for account screens so requests stay local and credentials stay out of the real keychain.
 
-For comparisons use `withBuiltRef` and seed both builds through the UI so storage schema changes do not affect the comparison. Keep Windows worktree paths short to avoid path-length failures during installation and cleanup.
+For comparisons use `withBuiltRef` and seed both builds through the UI so storage schema changes do not affect the comparison. The UI helpers drive the current layout. For a base from before **Updates** was a page of the **Library**, seed through `window.loadout` instead. Keep Windows worktree paths short to avoid path-length failures during installation and cleanup.

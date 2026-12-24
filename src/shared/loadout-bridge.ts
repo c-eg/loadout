@@ -13,10 +13,17 @@ export type ZoomAction = "in" | "out" | "reset";
 
 export const screens = [
   { id: "library", label: "Library" },
-  { id: "targets", label: "AI Tools" },
   { id: "settings", label: "Settings" },
 ] as const;
 export type ScreenId = (typeof screens)[number]["id"];
+
+// Where the tray and notifications lead. Updates is a page of the Library.
+export const destinations = [
+  { id: "library", label: "Library" },
+  { id: "updates", label: "Updates" },
+  { id: "settings", label: "Settings" },
+] as const;
+export type Destination = (typeof destinations)[number]["id"];
 
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
@@ -32,10 +39,6 @@ export type CheckEvent =
   | ScheduledCheckResult
   | BackgroundCheck
   | { kind: "manual"; result: CheckOutcome };
-export type LibraryDestination =
-  | { kind: "all" | "updates" }
-  | { kind: "affected"; skills: CompletedUpdateCheck["skills"] };
-export type NavigationDestination = ScreenId | LibraryDestination;
 
 export interface MissingPublicRepository {
   kind: "missing-public-repository";
@@ -82,9 +85,7 @@ export interface LoadoutOperations extends Omit<
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
   getZoomFactor(): number;
-  onNavigate(
-    listener: (destination: NavigationDestination) => void
-  ): () => void;
+  onNavigate(listener: (destination: Destination) => void): () => void;
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
 }
 
@@ -103,6 +104,8 @@ export const loadoutBridgeChannels = {
   openTargetSkillsFolder: "loadout:open-target-skills-folder",
   setTargetEnabled: "loadout:set-target-enabled",
   removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",
+  turnOnSkills: "loadout:turn-on-skills",
+  turnOffSkills: "loadout:turn-off-skills",
   previewSource: "loadout:preview-source",
   installSkills: "loadout:install-skills",
   getAppearance: "loadout:get-appearance",
@@ -120,6 +123,7 @@ export const loadoutBridgeChannels = {
   getLibraryOverview: "loadout:get-library-overview",
   listLibrarySkills: "loadout:list-library-skills",
   setSkillActiveInTarget: "loadout:set-skill-active-in-target",
+  setSkillActiveInTargets: "loadout:set-skill-active-in-targets",
   removeSkillFromLibrary: "loadout:remove-skill-from-library",
   restoreTargetCopy: "loadout:restore-target-copy",
   stopManagingTargetCopy: "loadout:stop-managing-target-copy",

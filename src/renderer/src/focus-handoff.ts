@@ -17,3 +17,23 @@ export async function handOffLostFocus(
   )
     fallback();
 }
+
+// For a list whose rows can go away. Continue with the row that takes the lost
+// one's place or, at the end of the list, the one before it.
+export function handOffRowFocus(
+  container: Element | null,
+  rows: string,
+  isShown: () => boolean,
+  fallback: () => void
+) {
+  const row = document.activeElement?.closest(rows);
+  const nearest = [row, row?.nextElementSibling, row?.previousElementSibling];
+  return handOffLostFocus(container, () => {
+    if (!isShown()) return;
+    const control = nearest
+      .find((item) => item?.isConnected)
+      ?.querySelector<HTMLElement>("button, input");
+    if (control) control.focus();
+    else fallback();
+  });
+}

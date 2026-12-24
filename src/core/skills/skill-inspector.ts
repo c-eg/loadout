@@ -101,6 +101,17 @@ function parseFrontmatter(block: string): FrontmatterParse {
   }
 }
 
+// A Skill Loadout didn't install can have anything in its SKILL.md.
+export function findDescription(markdown: string): string | undefined {
+  const block = frontmatterBlockOf(markdown);
+  const frontmatter = block === undefined ? undefined : parseFrontmatter(block);
+  if (!frontmatter?.parsed) return undefined;
+  const { description } = frontmatter.fields;
+  return typeof description === "string"
+    ? description.trim().slice(0, maxDescriptionLength) || undefined
+    : undefined;
+}
+
 export function inspectSkill(
   filePaths: string[],
   entryPoint: Uint8Array | undefined

@@ -1,26 +1,31 @@
 import { computed, shallowReactive, watch } from "vue";
 import type {
-  BuiltInTargetId,
   InstallProgress,
   InstallSkillRequest,
   LibrarySkill,
   SkillPreview,
   SourcePreview,
-  Target,
+  TargetReference,
 } from "../../../shared/loadout-bridge";
 import { messageOf } from "../../../shared/error-message";
 import { useAnnouncement } from "../announcements";
+import { joinNames } from "../join-names";
 import { useToasts } from "../toasts";
 import { useLoadoutBridge } from "../loadout-bridge";
+
+// Everything Add Skills needs to pick up where the user left off.
+export interface AddDraft {
+  repository: string;
+  preview: SourcePreview;
+  // The chosen Skills, each with the folder to take it from.
+  chosen: ReadonlyMap<string, string>;
+}
 
 export interface InstallBatch {
   skills: SkillPreview[];
   requests: InstallSkillRequest[];
-  preview: SourcePreview;
-  enabledTargets: Target[];
-  sourceInput: string;
-  folderChoices: Map<string, string | null>;
-  targetIds: BuiltInTargetId[];
+  targets: TargetReference[];
+  draft: AddDraft;
 }
 type Stage =
   | { kind: "refreshing" }
@@ -39,18 +44,17 @@ export interface PendingSkill {
   index: number;
   offset: number;
 }
-const conjunction = new Intl.ListFormat("en", { type: "conjunction" });
 export function installFailure(skills: SkillPreview[], error: unknown) {
-  const names = conjunction.format(skills.map((skill) => skill.name));
+  const names = joinNames(skills.map((skill) => skill.name));
   return "Loadout couldn't install " + names + ": " + messageOf(error);
 }
-export function savingLabel({ enabledTargets, requests }: InstallBatch) {
-  const targets = enabledTargets.filter((t) =>
-    requests.some((r) => r.targetIds.includes(t.id))
+export function savingLabel({ targets, requests }: InstallBatch) {
+  const saving = targets.filter((target) =>
+    requests.some((request) => request.targetIds.includes(target.id))
   );
   return (
     "Saving to " +
-    conjunction.format(["Library", ...targets.map((t) => t.name)]) +
+    joinNames(["Library", ...saving.map(({ name }) => name)]) +
     "…"
   );
 }
@@ -163,10 +167,9 @@ export function useSkillInstalls(
     const current = skills[job.stage.skillIndex]!;
     if (canSeeLibrary() && job.visible.has(current.name)) return;
     const total = skills.reduce((sum, skill) => sum + skill.files.length, 0);
-    const label =
-      skills.length === 1 ? current.name : skills.length + " Skills";
     return {
-      label: "Installing " + label,
+      // Its rail shows how far along it is.
+      label: "Installing " + (skills.length === 1 ? current.name : "Skills"),
       total,
       files: job.stage.downloadedFiles,
     };

@@ -21,14 +21,13 @@ function environment(home, github, visible) {
   // Inherit only the OS settings Electron needs, never tokens or Node hooks.
   const env = Object.fromEntries(
     Object.entries(isolated).filter(([key]) =>
-      /^(HOME|USERPROFILE|APPDATA|LOADOUT_REAL_TARGETS|SystemRoot|WINDIR|SystemDrive|COMSPEC|PATH|PATHEXT|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)$/i.test(
+      /^(HOME|USERPROFILE|APPDATA|LOCALAPPDATA|LOADOUT_REAL_TARGETS|SystemRoot|WINDIR|SystemDrive|COMSPEC|PATH|PATHEXT|LANG|LC_ALL|DISPLAY|WAYLAND_DISPLAY|XAUTHORITY|XDG_RUNTIME_DIR|DBUS_SESSION_BUS_ADDRESS)$/i.test(
         key
       )
     )
   );
   return {
     ...env,
-    LOCALAPPDATA: join(home, "AppData", "Local"),
     TEMP: home,
     TMP: home,
     TMPDIR: home,

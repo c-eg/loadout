@@ -1,17 +1,32 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Target, UnmanagedSkill } from "../api";
 import {
   isPlacedIn,
   type LibraryManifest,
 } from "../library/library-manifest-file";
-import { findEntry, findObstacle } from "./placement-check";
+import { looksLikeSkill } from "../skills/skill-folder";
+import { findDescription } from "../skills/skill-inspector";
+import { isMissingPathError } from "../storage/missing-path";
+import { isToolOwnedFolder } from "./built-in-target-presets";
+import { findEntry } from "./placement-check";
 
+// No folder is an empty one. One that can't be read isn't.
 async function listFolderEntryNames(folder: string): Promise<string[]> {
   try {
     return await readdir(folder);
+  } catch (error) {
+    if (isMissingPathError(error)) return [];
+    throw error;
+  }
+}
+
+// Follows a linked folder, as the AI tool does. Reading can't change it.
+async function readDescription(folder: string): Promise<string | undefined> {
+  try {
+    return findDescription(await readFile(join(folder, "SKILL.md"), "utf8"));
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -36,7 +51,8 @@ async function placementNameOf(
   skillsFolder: string
 ): Promise<string> {
   const placementName = entryName.toLowerCase();
-  return !entryNames.includes(placementName) &&
+  return placementName !== entryName &&
+    !entryNames.includes(placementName) &&
     (await findEntry(join(skillsFolder, placementName)))
     ? placementName
     : entryName;
@@ -45,22 +61,42 @@ async function placementNameOf(
 export async function findUnmanagedSkills(
   target: Target,
   manifest: LibraryManifest
-): Promise<UnmanagedSkill[]> {
+): Promise<{
+  skills: UnmanagedSkill[];
+  // The names of folders Loadout can't look into just now.
+  unseen: string[];
+}> {
+  const { id, name: targetName, skillsFolder } = target;
   const managedNames = managedSkillNamesIn(target, manifest);
-  const entryNames = await listFolderEntryNames(target.skillsFolder);
+  const entryNames = await listFolderEntryNames(skillsFolder);
+  const unseen: string[] = [];
   const found = await Promise.all(
     entryNames.toSorted().map(async (name) => {
       const placementName = await placementNameOf(
         name,
         entryNames,
-        target.skillsFolder
+        skillsFolder
       );
       if (managedNames.has(placementName)) return [];
-      const obstacle = await findObstacle(target, placementName);
-      if (obstacle?.kind !== "unmanaged-skill") return [];
-      const folder = join(target.skillsFolder, name);
-      return [{ name, folder, target: { id: target.id, name: target.name } }];
+      if (isToolOwnedFolder(id, placementName)) return [];
+      const folder = join(skillsFolder, name);
+      try {
+        if (!(await looksLikeSkill(folder))) return [];
+      } catch {
+        unseen.push(placementName);
+        return [];
+      }
+      const description = await readDescription(folder);
+      return [
+        {
+          name,
+          ...(placementName !== name && { placementName }),
+          ...(description && { description }),
+          folder,
+          target: { id, name: targetName },
+        },
+      ];
     })
   );
-  return found.flat();
+  return { skills: found.flat(), unseen };
 }

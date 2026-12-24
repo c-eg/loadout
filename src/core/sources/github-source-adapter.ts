@@ -10,10 +10,10 @@ import {
   type LinkedSource,
   type SkillSource,
 } from "../api";
+import { skillEntryPoint } from "../skills/folder-contents";
 import {
   assertSafeSkillFilePath,
   isSafeSkillFilePath,
-  skillEntryPoint,
   unsafeSkillFilePathMessage,
 } from "../skills/skill-folder";
 import { inspectSkill } from "../skills/skill-inspector";

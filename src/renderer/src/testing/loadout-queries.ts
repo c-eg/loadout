@@ -1,5 +1,5 @@
-import userEvent, { type UserEvent } from "@testing-library/user-event";
-import { screen, waitFor, within } from "@testing-library/vue";
+import type { UserEvent } from "@testing-library/user-event";
+import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { expect, vi } from "vitest";
 
 export function findDismissNotification() {
@@ -14,61 +14,83 @@ export async function expectToast(message: string) {
   expect(within(screen.getByRole("main")).queryByText(message)).toBeNull();
 }
 
-export async function findSkill(user: UserEvent, sourceInput: string) {
-  await user.click(
-    await screen.findByRole("button", {
-      name: /^Add (Skill|your first Skill|to Library)$/,
-    })
+export function tab(name: "Library" | "Settings" | "Menu") {
+  return within(screen.getByRole("navigation", { name: "Main" })).getByRole(
+    "button",
+    { name: new RegExp(`^${name}`) }
   );
-  await user.type(
-    screen.getByRole("textbox", { name: "GitHub repository" }),
-    sourceInput
-  );
-  await user.click(screen.getByRole("button", { name: "Find Skill" }));
 }
 
-export async function reviewInstallation(user: UserEvent) {
-  const review = await waitFor(() => {
-    const button = screen.getByRole("button", {
-      name: /^Review (installation|folders)$/,
-    });
+// The side list, where each name is followed by how many Skills it has.
+export async function findPlace(name: string) {
+  const side = await screen.findByRole("navigation", {
+    name: "Skills by AI tool",
+  });
+  return within(side).findByRole("button", { name: new RegExp(`^${name}`) });
+}
+
+export async function openTool(user: UserEvent, name: string) {
+  await user.click(await findPlace(name));
+}
+
+// Updates is a page of the Library. Without a user, it leaves timers alone.
+export async function showUpdates(user?: UserEvent) {
+  const click = (button: HTMLElement) =>
+    user ? user.click(button) : fireEvent.click(button);
+  if (tab("Library").getAttribute("aria-current") !== "page")
+    await click(tab("Library"));
+  await click(await findPlace("Updates"));
+}
+
+// Rows on Add Skills and Updates carry the same names.
+export function findSkillRow(name: string) {
+  return waitFor(() => {
+    const row = screen
+      .getAllByRole("listitem", { name })
+      .find((item) => item.dataset.skill === name);
+    expect(row).toBeVisible();
+    return row!;
+  });
+}
+
+export async function openSkill(user: UserEvent, name: string) {
+  const [row] = await screen.findAllByRole("listitem", {
+    name: new RegExp(`^${name}(, added outside Loadout)?$`),
+  });
+  await user.click(
+    within(row!).getByRole("button", { name: new RegExp(`^${name}`) })
+  );
+  return screen.findByRole("article", { name });
+}
+
+// A first launch asks for the repository on its own page.
+export async function findSkills(user: UserEvent, repository: string) {
+  const start = await screen.findByRole("button", {
+    name: /^(Add Skills|Skip for now)$/,
+  });
+  if (start.textContent.includes("Add Skills")) await user.click(start);
+  await user.type(
+    screen.getByRole("textbox", {
+      name: /^(GitHub repository|2\. Find your first Skills)$/,
+    }),
+    repository
+  );
+  await user.click(screen.getByRole("button", { name: "Find Skills" }));
+}
+
+// The folders in every AI tool are checked before anything can be added.
+export function findAddButton(name: string | RegExp = /^Add \d+ Skill/) {
+  return waitFor(() => {
+    const button = screen.getByRole("button", { name });
     expect(button).toBeEnabled();
     expect(button).not.toHaveAttribute("aria-disabled", "true");
     return button;
   });
-  await user.click(review);
 }
 
 /**
- * Scoped to the Library's Managed Skills because the Add Skill picker also
- * labels its choices with Skill names.
- */
-export async function findManagedSkillRow(name: string) {
-  return within(
-    await screen.findByRole("group", { name: "Managed Skills" })
-  ).findByRole("listitem", { name });
-}
-
-export async function expandManagedSkillRow(name: string) {
-  const row = await findManagedSkillRow(name);
-  await userEvent.click(
-    within(row).getByRole("button", { name: `Expand ${name}` })
-  );
-  return row;
-}
-
-export function managedSkillDetails(disclosure: HTMLElement) {
-  const id = disclosure.getAttribute("aria-controls");
-  if (!id) throw new Error("Skill disclosure is missing aria-controls");
-  const details = document.getElementById(id);
-  if (!details)
-    throw new Error(`Skill disclosure references missing details #${id}`);
-  return details;
-}
-
-/**
- * Target switches snap back on click and flip only once the change reloads,
- * so the switch reaching `state` marks the change as landed.
+ * Switches snap back on click and flip only once the change reloads, so the
+ * switch reaching `state` marks the change as landed.
  */
 export async function waitForSwitch(
   name: string,
@@ -76,11 +98,8 @@ export async function waitForSwitch(
   container: HTMLElement = document.body
 ) {
   await vi.waitFor(() => {
-    const targetSwitch = within(container).getByRole("switch", { name });
-    if (state === "on") {
-      expect(targetSwitch).toBeChecked();
-    } else {
-      expect(targetSwitch).not.toBeChecked();
-    }
+    const toggle = within(container).getByRole("switch", { name });
+    if (state === "on") expect(toggle).toBeChecked();
+    else expect(toggle).not.toBeChecked();
   });
 }

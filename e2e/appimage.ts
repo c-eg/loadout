@@ -65,7 +65,7 @@ test("the downloaded AppImage starts fresh and leaves earlier copies Unmanaged",
   await setTargetEnabled(page, "Claude Code", true);
   await openLibrary(page);
   await expect(
-    page.getByRole("listitem", { name: "slides in Claude Code" })
+    page.getByRole("listitem", { name: "slides, added outside Loadout" })
   ).toBeVisible();
   await app.close();
   expect(await filesIn(folder)).toEqual(unmanaged);
@@ -112,10 +112,10 @@ test("replacing, removing and reinstalling the AppImage preserves the Library an
     const reopened = await app.firstWindow();
     await openLibrary(reopened);
     await expect(
-      libraryRow(reopened, "pdf-tools").getByText("Modified")
+      libraryRow(reopened, "pdf-tools").getByText("Edited in Claude Code")
     ).toBeVisible();
     await expect(
-      reopened.getByRole("listitem", { name: "slides in Claude Code" })
+      reopened.getByRole("listitem", { name: "slides, added outside Loadout" })
     ).toBeVisible();
     expect(
       await reopened.evaluate(() => window.loadout.listLibrarySkills())

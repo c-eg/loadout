@@ -259,13 +259,7 @@ describe("applying updates", () => {
     await linkFolder(join(sandbox.dataDir, "library"), folder);
     await sandbox.seedTargetFolder("cursor", "pdf-tools", { local: "mine" });
     await expect(
-      engine.updateSkills([
-        {
-          skillName: "pdf-tools",
-          commitSha,
-          modifiedCopies: { cursor: "skip" },
-        },
-      ])
+      engine.updateSkills([{ skillName: "pdf-tools", commitSha }])
     ).rejects.toThrow(/overlaps.*data folder/);
     expect(
       (await engine.listTargets()).find((target) => target.id === "cursor")
@@ -292,13 +286,15 @@ describe("applying updates", () => {
     );
     await removePath(copy);
     await linkFolder(linked, copy);
-    const request = { skillName: "pdf-tools", commitSha };
-    await expect(engine.updateSkills([request])).rejects.toThrow(
-      /changes made outside/
-    );
+    const update = { skillName: "pdf-tools", commitSha };
+    expect(await engine.updateSkills([update])).toEqual({ kind: "undecided" });
     expect((await lstat(copy)).isSymbolicLink()).toBe(true);
+    const version = await sandbox.editsIn("cursor", "pdf-tools");
     await engine.updateSkills([
-      { ...request, modifiedCopies: { cursor: "overwrite" } },
+      {
+        ...update,
+        edits: { answer: "replace", copies: [{ targetId: "cursor", version }] },
+      },
     ]);
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
     expect(await filesIn(copy)).toEqual(revised);
@@ -337,52 +333,45 @@ describe("applying updates", () => {
       ).toEqual(pdfToolsFiles);
     }
   );
-  it("requires a decision for each Modified copy and applies Update All only after those decisions", async () => {
-    await sandbox.enableTargets("cursor", "claude-code");
+  it("leaves Modified copies alone during an automatic update, until their edits are undone or replaced", async () => {
+    await sandbox.enableTargets("cursor", "claude-code", "codex");
     await sandbox.installSkill(repository, pdfToolsFiles, [
       "cursor",
       "claude-code",
+      "codex",
     ]);
-    await sandbox.installSkill(
-      "z/other",
-      { "SKILL.md": files["other/SKILL.md"] },
-      []
-    );
     const engine = sandbox.launchEngine();
-    const pdf = sandbox.github.publish(repository, { files: revised });
-    const other = sandbox.github.publish("z/other", {
-      files: { "SKILL.md": files["other/SKILL.md"], guide: "updated" },
-    });
-    await engine.checkForUpdates();
+    sandbox.github.publish(repository, { files: revised });
     const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
-    const first = { skillName: "other", commitSha: other.commitSha };
-    const second = { skillName: "pdf-tools", commitSha: pdf.commitSha };
-    await expect(engine.updateSkills([first, second])).rejects.toThrow(
-      /changes made outside/
-    );
-    expect(await filesIn(join(sandbox.dataDir, "library", "other"))).toEqual({
-      "SKILL.md": files["other/SKILL.md"],
+    await engine.setUpdateSettings({
+      frequency: "daily",
+      autoApplyUpdates: true,
     });
+    expect(await engine.checkForUpdatesIfDue()).toMatchObject({ applied: 1 });
+    expect(await filesIn(sandbox.skillFolderIn("codex", "pdf-tools"))).toEqual(
+      revised
+    );
+    expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
     expect(await filesIn(claude)).toEqual({
       ...pdfToolsFiles,
       local: "also mine",
     });
-    await engine.updateSkills([
-      first,
-      {
-        ...second,
-        modifiedCopies: { cursor: "skip", "claude-code": "overwrite" },
-      },
-    ]);
+
+    await engine.restoreTargetCopy({
+      skillName: "pdf-tools",
+      targetId: "claude-code",
+      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
+    });
     expect(await filesIn(claude)).toEqual(revised);
-    expect(await filesIn(cursor)).toEqual({ ...pdfToolsFiles, local: "mine" });
-    expect(await sandbox.launchEngine().listLibrarySkills()).toMatchObject([
-      { source: { commitSha: other.commitSha } },
-      {
-        source: { commitSha: pdf.commitSha },
-        activeTargets: [{ copy: "synced" }, { copy: "modified" }],
-      },
+    // Without its edits, a copy catches up by itself.
+    await removePath(join(cursor, "local"));
+    const [skill] = await engine.listLibrarySkills();
+    expect(skill?.activeTargets.map(({ copy }) => copy)).toEqual([
+      "synced",
+      "synced",
+      "synced",
     ]);
+    expect(await filesIn(cursor)).toEqual(revised);
   });
   it("replaces the Library and enabled copies with the reviewed revision and records their new hashes", async () => {
     await sandbox.enableTargets("cursor", "claude-code");

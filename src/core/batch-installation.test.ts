@@ -1,11 +1,15 @@
 // oxlint-disable-next-line no-restricted-imports -- `rename` is only read as the mock below.
-import { readdir, readFile, rename, unlink } from "node:fs/promises";
+import { readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InstallProgress, InstallSkillRequest } from "./api";
 import { useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
-import { pdfToolsSkill, skillMarkdown } from "./testing/skill-fixtures";
+import {
+  namedSkillFiles,
+  pdfToolsSkill,
+  skillMarkdown,
+} from "./testing/skill-fixtures";
 
 // Keep real staging, placement and manifest I/O, injecting failures only at
 // the filesystem's rename boundary.
@@ -38,11 +42,12 @@ async function prepareBatch() {
   });
   const engine = sandbox.launchEngine();
   const preview = await engine.previewSource("acme/skills");
+  const version = await sandbox.versionOf("cursor", "pdf-tools");
   const requests = preview.skills.map(
     ({ source, name }): InstallSkillRequest => ({
       source,
       targetIds: ["cursor"],
-      overwriteUnmanagedSkillIn: name === "pdf-tools" ? ["cursor"] : [],
+      replacing: name === "pdf-tools" ? { cursor: version } : {},
     })
   );
   return { original, engine, requests };
@@ -74,7 +79,7 @@ async function failSecondPlacement(failRestore: boolean) {
     );
   let backup = "";
   vi.mocked(rename).mockImplementation(async (from, to) => {
-    if (from === original) backup = String(to);
+    if (from === original) backup ||= String(to);
     if (to === second) throw new Error("second placement failed");
     if (failRestore && from === backup) throw new Error("restore failed");
     return fs.rename(from, to);
@@ -179,6 +184,59 @@ describe("batch placement", () => {
     expect(exposed).toBe(false);
   });
 
+  it("keeps edits made to a new copy before a later one in the batch fails", async () => {
+    await sandbox.enableTargets("cursor");
+    for (const name of ["alpha", "beta"])
+      await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
+    const engine = sandbox.launchEngine();
+    const alpha = sandbox.skillFolderIn("cursor", "alpha");
+    const beta = sandbox.skillFolderIn("cursor", "beta");
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (to !== beta) return fs.rename(from, to);
+      await writeFile(join(alpha, "mine.md"), "personal notes");
+      throw new Error("beta is locked");
+    });
+    const result = engine.turnOnSkills({
+      targetId: "cursor",
+      skillNames: ["alpha", "beta"],
+    });
+    await expect(result).rejects.toThrow("beta is locked");
+    await expect(result).rejects.toThrow(
+      `Recovery incomplete for ${alpha} (The new copy was edited, so it was kept.)`
+    );
+    expect(await filesIn(alpha)).toEqual({
+      ...namedSkillFiles("alpha"),
+      "mine.md": "personal notes",
+    });
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["alpha"]);
+  });
+
+  it("keeps edits made to a replacement, and the folder it replaced, when a later copy fails", async () => {
+    const { original, engine, requests } = await prepareBatch();
+    const second = sandbox.skillFolderIn("cursor", "release-notes");
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    let backup = "";
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (from === original) backup ||= String(to);
+      if (to !== second) return fs.rename(from, to);
+      await writeFile(join(original, "mine.md"), "personal notes");
+      throw new Error("release-notes is locked");
+    });
+    await expect(engine.installSkills(requests)).rejects.toThrow(backup);
+    expect(await filesIn(original)).toEqual({
+      "SKILL.md": pdfToolsSkill,
+      "mine.md": "personal notes",
+    });
+    expect(await filesIn(backup)).toEqual(originalFiles);
+  });
+
   it("honors a Target disabled during the last download", async () => {
     const { original, engine, requests } = await prepareBatch();
     duringSecondDownload(async () => {
@@ -228,6 +286,51 @@ describe("batch placement", () => {
     expect(await engine.listLibrarySkills()).toEqual([]);
   });
 
+  it.each(["a file was edited", "another folder took its place"])(
+    "won't replace a folder the user agreed to replace once %s",
+    async (change) => {
+      const { original, engine, requests } = await prepareBatch();
+      const later = { ...originalFiles, "notes.txt": "written since" };
+      duringSecondDownload(async () => {
+        if (change !== "a file was edited") await removePath(original);
+        await sandbox.seedTargetFolder("cursor", "pdf-tools", later);
+      });
+      await expect(engine.installSkills(requests)).rejects.toThrow(
+        "Cursor's folder named pdf-tools changed after you chose to replace it"
+      );
+      expect(await filesIn(original)).toEqual(later);
+      expect(await engine.listLibrarySkills()).toEqual([]);
+    }
+  );
+
+  it("puts a folder back if it was edited in the moment before it was replaced", async () => {
+    const { original, engine, requests } = await prepareBatch();
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (from === original)
+        await writeFile(join(original, "notes.txt"), "written since");
+      return fs.rename(from, to);
+    });
+    await expect(engine.installSkills(requests)).rejects.toThrow(
+      "changed after you chose to replace it"
+    );
+    expect(await filesIn(original)).toEqual({
+      ...originalFiles,
+      "notes.txt": "written since",
+    });
+    expect(await engine.listLibrarySkills()).toEqual([]);
+  });
+
+  it("still replaces a folder the file manager only looked at", async () => {
+    const { original, engine, requests } = await prepareBatch();
+    await writeFile(join(original, "desktop.ini"), "[.ShellClassInfo]");
+    await engine.installSkills(requests);
+    expect(await filesIn(original)).toEqual({ "SKILL.md": pdfToolsSkill });
+  });
+
   it("rechecks the folder moved during replacement and restores it if its entry point disappeared", async () => {
     const { original, engine, requests } = await prepareBatch();
     const fs =
@@ -239,7 +342,7 @@ describe("batch placement", () => {
       return fs.rename(from, to);
     });
     await expect(engine.installSkills(requests)).rejects.toThrow(
-      "no longer a Skill"
+      "changed after you chose to replace it"
     );
     expect(await filesIn(original)).toEqual({ "notes.txt": "keep me" });
     expect(await engine.listLibrarySkills()).toEqual([]);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
 import type { Appearance } from "../../../shared/loadout-bridge";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import ZoomSetting from "./ZoomSetting.vue";
@@ -10,6 +10,7 @@ import { useSavedPreference } from "./saved-preference";
 const { visible } = defineProps<{ visible: boolean }>();
 const bridge = useLoadoutBridge();
 const announce = useAnnouncement();
+const labelId = useId();
 const labels = {
   system: "System",
   light: "Light",
@@ -34,15 +35,16 @@ const selected = computed(() => {
 </script>
 
 <template>
-  <section class="settings-panel" aria-labelledby="appearance-heading">
-    <h2 id="appearance-heading">Appearance</h2>
-    <div class="appearance-setting">
-      <span id="theme-label">Theme</span>
+  <div class="card">
+    <div class="set-row">
+      <div class="set-label">
+        <b :id="labelId">Theme</b>
+      </div>
       <div
         v-if="selected"
-        class="appearance-options"
+        class="segments"
         role="radiogroup"
-        aria-labelledby="theme-label"
+        :aria-labelledby="labelId"
       >
         <label v-for="(label, choice) in labels" :key="choice">
           <input
@@ -50,7 +52,8 @@ const selected = computed(() => {
             name="appearance"
             :value="choice"
             :checked="selected === choice"
-            :disabled="state.kind === 'saving' && selected !== choice"
+            :aria-disabled="state.kind === 'saving' || undefined"
+            @click="state.kind === 'saving' && $event.preventDefault()"
             @change="save(choice, $event)"
           />
           <span>{{ label }}</span>
@@ -71,5 +74,5 @@ const selected = computed(() => {
       {{ state.error }}
     </p>
     <ZoomSetting />
-  </section>
+  </div>
 </template>

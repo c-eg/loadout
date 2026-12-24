@@ -11,7 +11,7 @@ import {
   type Ref,
 } from "vue";
 
-interface Announcement {
+export interface Announcement {
   source: symbol;
   id: symbol;
   message: string;

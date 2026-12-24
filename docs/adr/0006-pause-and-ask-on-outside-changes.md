@@ -10,4 +10,10 @@ When something changed outside Loadout stops it from working normally, Loadout n
 ## Consequences
 
 - The first use is detecting **Built-in Targets** whose **Skills Folders** clash because of environment variables.
+- How Loadout replaces files without losing anyone's edits is in [ADR-0020](0020-save-the-library-before-deleting-old-files.md).
+- If the **Library**'s own files were changed outside Loadout, it doesn't copy them to any **Target**.
+- A copy that can't be brought up to date, such as in a locked folder, stays as it was while the others catch up. The notification doesn't say which or why, because Loadout tries again by itself at every look. Locked copies go last and share a few seconds, because Windows takes that long to give up on each.
+- None of that stops the **Library** from opening, because the user needs it to turn the **AI Tool** off.
+- Turning an **AI Tool** on again brings all of its copies up to date or none, because the choice is undone if that fails. Only a **Skill** its drive can't store is left out.
+- Loadout refuses a **Skill** with files a drive can't tell apart, such as `Docs` and `docs`, because its copies would look **Modified** from the start. An update like that doesn't hold up the others and is offered again after each check, because turning the **Skill** off in one **AI Tool** can be enough.
 - A paused **Target** resumes by itself once the outside cause is gone (after restarting Loadout if the cause was an environment variable, since OS processes read environment variables at launch). The user is never forced to act inside Loadout to undo a change they made elsewhere.
