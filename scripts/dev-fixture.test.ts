@@ -89,6 +89,21 @@ describe("the test data that pnpm dev opens", () => {
     },
     { what: "the installed app's profile", from: installedApp, to: profile },
     {
+      what: "the usual development sandbox",
+      from: () => join(profiles(), "Loadout Development Targets"),
+      to: () => join(fixture(), "Loadout Development Targets"),
+    },
+    {
+      what: "one Skill in a real Skills Folder",
+      from: () => join(claudeSkills(), "notes"),
+      to: () => join(profile(), "library", "notes"),
+    },
+    {
+      what: "the installed app's Library",
+      from: () => join(installedApp(), "library"),
+      to: () => join(profile(), "library"),
+    },
+    {
       what: "a Skills Folder around the whole checkout",
       from: () => join(home(), ".cursor", "skills"),
       to: checkout,

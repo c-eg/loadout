@@ -16,7 +16,7 @@ import {
   type FakeFile,
 } from "../src/core/testing/fake-github";
 
-// Where Electron keeps the profiles of every Loadout the developer runs.
+// Everything any Loadout the developer runs keeps outside Skills Folders.
 function profilesOf(host: HostEnvironment): string[] {
   const { platform, homeDir, env } = host;
   const paths = hostPaths(host);
@@ -24,12 +24,28 @@ function profilesOf(host: HostEnvironment): string[] {
     win32: env.APPDATA ?? paths.join(homeDir, "AppData", "Roaming"),
     darwin: paths.join(homeDir, "Library", "Application Support"),
   }[platform as string];
-  return ["Loadout Desktop", "Loadout Development", "loadout"].map((name) =>
+  return [
+    "Loadout Desktop",
+    "Loadout Development",
+    "Loadout Development Targets",
+    "loadout",
+  ].map((name) =>
     paths.join(
       parent ?? env.XDG_CONFIG_HOME ?? paths.join(homeDir, ".config"),
       name
     )
   );
+}
+
+// A folder that isn't there has none.
+async function findLinksIn(folder: string): Promise<string[]> {
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isSymbolicLink())
+    .map((entry) => join(entry.parentPath, entry.name));
 }
 
 // A launch with test data writes only inside its folder. So nothing in there
@@ -42,11 +58,10 @@ export async function checkDevFixture(
   const root = join(await realpath(dirname(folder)), basename(folder));
   if ((await lstat(root)).isSymbolicLink())
     throw new Error(`${root} is a link. Replace it with a folder.`);
-  const entries = await readdir(root, { recursive: true, withFileTypes: true });
-  const link = entries.find((entry) => entry.isSymbolicLink());
+  const [link] = await findLinksIn(root);
   if (link)
     throw new Error(
-      `${join(link.parentPath, link.name)} is a link. Remove it, because test data can't lead to other folders.`
+      `${link} is a link. Remove it, because test data can't lead to other folders.`
     );
 
   const locations = await createFolderLocationResolver(host);
@@ -55,7 +70,8 @@ export async function checkDevFixture(
     ...resolveBuiltInTargets(host).map(({ paths }) => paths.skillsFolder),
     ...profilesOf(host),
   ];
-  for (const path of own)
+  const links = await Promise.all(own.map(findLinksIn));
+  for (const path of [...own, ...links.flat()])
     if (
       keysOverlap(
         (await locations.resolve(path)).realKey,
