@@ -207,8 +207,6 @@ export type SkillUpdateOutcome =
       kind: "updated";
       // No longer managed, because the user kept the edits there.
       keptModifiedCopies: TargetReference[];
-      // Left as they were after all, because something was still saving edits.
-      leftModified: TargetReference[];
     };
 
 export interface LibrarySkill {
@@ -291,12 +289,21 @@ export interface UnmanagedSkill {
   target: TargetReference;
 }
 
+// What is left of a copy that Loadout replaced, because something saved to it,
+// or held on to it, just as Loadout deleted it.
+export interface LeftoverFiles {
+  skillName: string;
+  target: TargetReference;
+  folder: string;
+}
+
 export interface LibraryOverview {
   skills: LibrarySkill[];
   targets: Target[];
   unmanagedSkills: UnmanagedSkill[];
   // Set while every Skill is the newest one the last check found.
   upToDate?: true;
+  leftovers?: LeftoverFiles[];
 }
 
 export interface UnmanagedSkillReference {

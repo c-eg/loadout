@@ -5,10 +5,10 @@ import {
   type ManagedSkill,
   type SkillPlacement,
 } from "../library/library-manifest-file";
+import { isAsPlaced, type PlacedFiles } from "../skills/folder-contents";
 import {
   checkCopyFolder,
   removeFolderIf,
-  type PlacedFiles,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
 import { isAsReviewed, reviewedVersion } from "./placement-check";
@@ -36,8 +36,8 @@ export function updateTargetCopy(
   placed: PlacedFiles
 ): SkillFolderPlacementMode {
   return {
-    async verifyDisplaced(folder) {
-      if ((await checkCopyFolder(folder, placed)) !== "synced")
+    verifyDisplaced(contents) {
+      if (!isAsPlaced(contents, placed))
         throw new Error(
           `${skillName} changed during the update. Review its copies and try again.`
         );
@@ -72,8 +72,8 @@ export function removeTargetCopy(
   return removeFolderIf(
     target.skillsFolder,
     skill.name,
-    async (folder) =>
-      (await checkCopyFolder(folder, placement)) === "synced" ||
-      isAsReviewed(folder, agreedEdits, skill)
+    (contents) =>
+      isAsPlaced(contents, placement) ||
+      isAsReviewed(contents, agreedEdits, skill)
   );
 }

@@ -209,10 +209,25 @@ function createLibrary(shell: Shell) {
     setQuestion(currentPlace.value);
   }
 
+  // Said once each. The files stay until the user deletes them.
+  const mentioned = new Set<string>();
+  function mentionLeftovers({ leftovers = [] }: LibraryOverview) {
+    for (const { skillName, target, folder } of leftovers) {
+      if (mentioned.has(folder)) continue;
+      mentioned.add(folder);
+      notify({
+        id: `leftover:${folder}`,
+        kind: "warning",
+        message: `Something was still using the old ${skillName} in ${target.name}, so Loadout couldn't delete all of it. The rest is in ${folder}.`,
+      });
+    }
+  }
+
   function showOverview(
     next: LibraryOverview,
     shown: Activity = { kind: "idle" }
   ) {
+    mentionLeftovers(next);
     state.value = { view: "loaded", overview: next, activity: shown };
     questions.value = Object.fromEntries(
       Object.entries(questions.value).map(([screen, choice]) => [
@@ -223,6 +238,13 @@ function createLibrary(shell: Shell) {
   }
 
   const readOverview = () => bridge.getLibraryOverview();
+  // Reads again if something newer has arrived by then, such as Skills that were
+  // added meanwhile.
+  async function readLatest(): Promise<LibraryOverview> {
+    const shown = state.value;
+    const next = await readOverview();
+    return state.value === shown ? next : readLatest();
+  }
 
   const checks = useUpdateCheckFeedback({
     skills: () => overview.value?.skills,
@@ -232,7 +254,7 @@ function createLibrary(shell: Shell) {
       const shown = state.value;
       const next = await readOverview();
       return {
-        skills: next.skills,
+        ...next,
         apply() {
           if (state.value !== shown) return false;
           if (shown.view === "loaded") showOverview(next);
@@ -260,7 +282,7 @@ function createLibrary(shell: Shell) {
   async function load(problem?: { screen: Destination; message: string }) {
     background.clearPending();
     try {
-      showOverview(await readOverview());
+      showOverview(await readLatest());
     } catch (error) {
       state.value = {
         view: "failed",
@@ -368,7 +390,7 @@ function createLibrary(shell: Shell) {
 
   // For a question about how things are now, while a change is under way.
   async function rereadOverview() {
-    const next = await readOverview();
+    const next = await readLatest();
     showOverview(next, activity.value);
     return next;
   }
@@ -592,15 +614,11 @@ function createLibrary(shell: Shell) {
             return question;
           }
           for (const skill of some) keepFromUndo(skill, editedIn(skill));
-          const { keptModifiedCopies: kept, leftModified: left } = outcome;
+          const { keptModifiedCopies: kept } = outcome;
           const message = [`Updated ${skillSummary(names)}.`];
           if (kept.length)
             message.push(
               `Loadout no longer updates the ${kept.length === 1 ? "copy" : "copies"} in ${namesOf(kept)}.`
-            );
-          if (left.length)
-            message.push(
-              `Something was still saving to the ${left.length === 1 ? "copy" : "copies"} in ${namesOf(left)}, so Loadout left ${left.length === 1 ? "it" : "them"} alone.`
             );
           completed(message.join(" "));
         } finally {

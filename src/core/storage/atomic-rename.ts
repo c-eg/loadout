@@ -1,6 +1,4 @@
-import { constants } from "node:fs";
 import {
-  copyFile,
   link,
   lstat,
   readlink,
@@ -29,29 +27,33 @@ async function defaultPathExists(path: string): Promise<boolean> {
   }
 }
 
-// A plain rename can replace a file that has turned up at the new name, or a
-// link outside Windows. A folder can't replace one outside Windows either.
-async function renameWithoutReplacing(from: string, to: string): Promise<void> {
+// Gives a file or link a second name, which fails if that name is taken.
+async function nameAgain(from: string, to: string): Promise<boolean> {
   const entry = await lstat(from);
-  if (entry.isFile()) {
-    await link(from, to).catch((error: NodeJS.ErrnoException) => {
-      if (error.code === "EEXIST" || error.code === "ENOENT") throw error;
-      // Not every filesystem has hard links.
-      return copyFile(from, to, constants.COPYFILE_EXCL);
-    });
-    return unlink(from);
-  }
-  if (process.platform === "win32") {
-    // Nothing here refuses by itself, so look at the last moment.
-    if (await defaultPathExists(to))
-      throw Object.assign(new Error(`EEXIST: ${to} already exists.`), {
-        code: "EEXIST",
-      });
-    return rename(from, to);
-  }
-  if (!entry.isSymbolicLink()) return rename(from, to);
+  if (entry.isFile())
+    return link(from, to).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "EEXIST" || error.code === "ENOENT") throw error;
+        // Not every filesystem has hard links.
+        return false;
+      }
+    );
+  if (!entry.isSymbolicLink() || process.platform === "win32") return false;
   await symlink(await readlink(from), to);
-  return unlink(from);
+  return true;
+}
+
+// A plain rename can replace whatever has turned up at the new name.
+async function renameWithoutReplacing(from: string, to: string): Promise<void> {
+  if (await nameAgain(from, to))
+    return retryOnTransientLock(() => unlink(from));
+  // Nothing here refuses by itself, so look at the last moment.
+  if (await defaultPathExists(to))
+    throw Object.assign(new Error(`EEXIST: ${to} already exists.`), {
+      code: "EEXIST",
+    });
+  return rename(from, to);
 }
 
 export async function renameWithTransientLockRetry(
@@ -70,4 +72,15 @@ export async function renameWithTransientLockRetry(
     shouldRetry: async () =>
       options.overwrite !== "forbid" || !(await pathExistsFn(to)),
   });
+}
+
+// Moves whatever is at a path to a name nothing else uses. In one step, so it
+// can't take a file that was saved there since.
+export function moveAside(from: string, to: string): Promise<void> {
+  return renameWithTransientLockRetry(from, to, { overwrite: "replace" });
+}
+
+// Moves something to where the user may have saved a file meanwhile.
+export function moveBack(from: string, to: string): Promise<void> {
+  return renameWithTransientLockRetry(from, to, { overwrite: "forbid" });
 }

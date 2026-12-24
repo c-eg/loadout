@@ -17,6 +17,7 @@ import type {
   CompletedUpdateCheck,
   BackgroundCheck,
   CheckOutcome,
+  LibraryOverview,
   LibrarySkill,
   UpdateCheckInterruption,
   UpdateCheckResult,
@@ -88,7 +89,6 @@ function currentOutcomes(
   const current = matchingSkills(skills, result.skills);
   const affected = remainingFailures(current, failed);
   return {
-    current,
     affected,
     available: Math.min(
       result.available,
@@ -109,11 +109,13 @@ type Notice =
   | { kind: "failure"; applied: number; interruption?: UpdateCheckInterruption }
   | ResultNotice;
 
+type Checked = Pick<LibraryOverview, "skills" | "upToDate">;
+
 interface Library {
   skills: () => LibrarySkill[] | undefined;
   idle: () => boolean;
   // Shows what it read, unless something newer is there by then.
-  readOverview: () => Promise<{ skills: LibrarySkill[]; apply(): boolean }>;
+  readOverview: () => Promise<Checked & { apply(): boolean }>;
   scheduledError: (message?: string) => void;
   signIn: () => void;
   openUpdates: () => void;
@@ -396,7 +398,7 @@ export function useUpdateCheckFeedback(library: Library) {
   }
 
   function showCheckResult(
-    skills: LibrarySkill[],
+    { skills, upToDate }: Checked,
     result: CompletedUpdateCheck,
     previous?: ResultNotice
   ) {
@@ -404,7 +406,7 @@ export function useUpdateCheckFeedback(library: Library) {
     // A Library refresh can only shrink this warning. A new scheduled result
     // owns a fresh action even when its counts and message are identical.
     const refreshing = previous?.result === result;
-    const { current, affected, available, unavailable } = currentOutcomes(
+    const { affected, available, unavailable } = currentOutcomes(
       skills,
       result,
       refreshing ? previous.affected : undefined
@@ -438,13 +440,7 @@ export function useUpdateCheckFeedback(library: Library) {
       return;
     }
 
-    if (
-      !skills.length ||
-      checked !== result.skills.length ||
-      current.length !== skills.length ||
-      result.available ||
-      skills.some((skill) => skill.update)
-    ) {
+    if (!upToDate) {
       // A Skill may have been added or replaced while this check was running.
       publish({ kind: "info", message: "Update check finished." });
     } else {
@@ -465,7 +461,7 @@ export function useUpdateCheckFeedback(library: Library) {
         if (owner?.action) publish({ ...owner, action: undefined }, current);
         return;
       }
-      showCheckResult(skills, current.result, current);
+      showCheckResult({ skills }, current.result, current);
     } else if (
       skills &&
       current?.kind === "failure" &&
@@ -529,7 +525,7 @@ export function useUpdateCheckFeedback(library: Library) {
         }
       } else if (result.kind === "completed") {
         if (manual) {
-          showCheckResult(overview.skills, {
+          showCheckResult(overview, {
             ...result,
             applied: check.manualApplied,
           });
@@ -537,7 +533,7 @@ export function useUpdateCheckFeedback(library: Library) {
           const previous = currentNotice();
           if (previous?.kind === "result" && previous.affected.length) {
             showCheckResult(
-              overview.skills,
+              overview,
               {
                 ...result,
                 applied: previous.result.applied,

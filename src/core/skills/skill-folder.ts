@@ -1,38 +1,35 @@
-import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { randomUUID } from "node:crypto";
 import {
   lstat,
   mkdir,
   readdir,
   readFile,
-  readlink,
   stat,
   writeFile,
 } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
 import { messageOf } from "../../shared/error-message";
-import type { FolderVersion, TargetCopyState } from "../api";
+import type { TargetCopyState } from "../api";
 import type { SkillFile } from "../sources/source-adapter";
-import { renameWithTransientLockRetry } from "../storage/atomic-rename";
+import { moveAside, moveBack } from "../storage/atomic-rename";
 import { isMissingPathError } from "../storage/missing-path";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
-import { hashSkillFiles, isOsMetadataFile } from "./skill-content-hash";
+import {
+  deleteContents,
+  isAsPlaced,
+  placedFilesIn,
+  readContents,
+  type FolderContents,
+  type PlacedFiles,
+} from "./folder-contents";
+import { hashSkillFiles } from "./skill-content-hash";
 
 export const skillEntryPoint = "SKILL.md";
 
 // "restore" swaps out Loadout's own copy in the Library. Anything else that is
 // swapped out is checked first, in the state it was moved in.
 export type SkillFolderPlacementMode =
-  "create" | "restore" | { verifyDisplaced(folder: string): Promise<void> };
-
-// What tells a copy as Loadout placed it from one changed since. Which files
-// can run is read back after placing them, because not every filesystem keeps
-// that. On Windows none can.
-export interface PlacedFiles {
-  contentHash: string;
-  // Who can run each file that anyone can, by its path.
-  executeBits?: Record<string, number>;
-}
+  "create" | "restore" | { verifyDisplaced(contents: FolderContents): void };
 
 export interface SkillFolderPlacement {
   folder: string;
@@ -40,9 +37,9 @@ export interface SkillFolderPlacement {
   displacedFolder?: string;
   // A program that had a file open can still save to it after the move.
   verifyAgain?(): Promise<void>;
-  // Deletes what was replaced. False if that changed at the last moment, so it
-  // is back in its place instead.
-  commit(): Promise<boolean>;
+  // Deletes what was replaced, once the change is on record. False if some of
+  // it is still there, because it was saved since or can't be deleted.
+  finish(): Promise<boolean>;
   rollBack(): Promise<void>;
 }
 
@@ -131,35 +128,6 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
   );
 }
 
-async function readExecuteBits(
-  folder: string
-): Promise<Record<string, number>> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  const bits: Record<string, number> = {};
-  for (const path of entries
-    .filter((entry) => entry.isFile() && !isOsMetadataFile(entry.name))
-    .map((entry) => join(entry.parentPath, entry.name))
-    .toSorted()) {
-    const { mode } = await stat(path);
-    if (mode & anyExecuteBit)
-      bits[relative(folder, path).split(sep).join("/")] = mode & anyExecuteBit;
-  }
-  return bits;
-}
-
-// Loadout only ever places real files and folders, so anything else (such as a
-// folder link) means the copy was changed outside Loadout.
-async function holdsOnlyFilesAndFolders(folder: string): Promise<boolean> {
-  const entries = await readdir(folder, {
-    recursive: true,
-    withFileTypes: true,
-  });
-  return entries.every((entry) => entry.isFile() || entry.isDirectory());
-}
-
 export async function checkCopyFolder(
   folder: string,
   placed: PlacedFiles
@@ -167,66 +135,12 @@ export async function checkCopyFolder(
   // A copy Loadout can't read, or one replaced by a file or link, can't be shown
   // to match the Library, so it counts as modified and is never deleted unasked.
   try {
-    if (!(await lstat(folder)).isDirectory()) {
-      return "modified";
-    }
+    await lstat(folder);
   } catch (error) {
     return isMissingPathError(error) ? "missing" : "modified";
   }
-  try {
-    if (!(await holdsOnlyFilesAndFolders(folder))) {
-      return "modified";
-    }
-    const files = await readSkillFolder(folder);
-    if (hashSkillFiles(files) !== placed.contentHash) return "modified";
-    return !placed.executeBits ||
-      JSON.stringify(await readExecuteBits(folder)) ===
-        JSON.stringify(placed.executeBits)
-      ? "synced"
-      : "modified";
-  } catch {
-    return "modified";
-  }
-}
-
-async function describeEntry(path: string): Promise<string[]> {
-  const entry = await lstat(path);
-  if (entry.isSymbolicLink()) return ["link", await readlink(path)];
-  if (entry.isDirectory()) return ["folder"];
-  if (!entry.isFile()) return ["other"];
-  const contents = createHash("sha256");
-  for await (const chunk of createReadStream(path)) contents.update(chunk);
-  return ["file", contents.digest("hex"), `${entry.mode & anyExecuteBit}`];
-}
-
-// Covers everything the user could lose, whatever is at the path. It reads the
-// files, because their sizes and times can stay the same after a change. Moving
-// the folder changes nothing here. A link counts by where it leads, because
-// replacing or deleting it leaves the linked files alone.
-export async function folderVersion(path: string): Promise<FolderVersion> {
-  const described = [await describeEntry(path)];
-  if (described[0]![0] === "folder") {
-    const entries = await readdir(path, {
-      recursive: true,
-      withFileTypes: true,
-    });
-    for (const entry of entries) {
-      if (entry.isFile() && isOsMetadataFile(entry.name)) continue;
-      const inside = join(entry.parentPath, entry.name);
-      described.push([
-        relative(path, inside),
-        ...(await describeEntry(inside)),
-      ]);
-    }
-  }
-  return createHash("sha256")
-    .update(
-      described
-        .map((entry) => JSON.stringify(entry))
-        .toSorted()
-        .join("\n")
-    )
-    .digest("hex");
+  const contents = await readContents(folder).catch(() => undefined);
+  return contents && isAsPlaced(contents, placed) ? "synced" : "modified";
 }
 
 export async function removeSkillFolder(folder: string): Promise<void> {
@@ -241,39 +155,61 @@ function workingFolderFor(
   return join(parentFolder, `.${skillName}.${randomUUID()}.loadout-${purpose}`);
 }
 
-function moveFolder(from: string, to: string): Promise<void> {
-  return renameWithTransientLockRetry(from, to, { overwrite: "forbid" });
+// Deletes a folder that was moved aside, if it holds what is expected. False if
+// any of it is left.
+async function deleteIf(
+  folder: string,
+  isExpected: (contents: FolderContents) => boolean
+): Promise<boolean> {
+  const contents = await readContents(folder).catch(() => undefined);
+  return (
+    !!contents &&
+    isExpected(contents) &&
+    (await deleteContents(folder, contents))
+  );
 }
 
 // Deletes a folder only if it holds what is expected. Moves it aside to look
-// again, so nothing saved during Windows lock retries is lost.
+// again, so nothing saved during Windows lock retries is lost. Whatever is left
+// goes back to where it was.
 export async function removeFolderIf(
   parentFolder: string,
   name: string,
-  isExpected: (folder: string) => Promise<boolean>
+  isExpected: (contents: FolderContents) => boolean
 ): Promise<"removed" | "kept" | "missing"> {
   const liveFolder = join(parentFolder, name);
   const displacedFolder = workingFolderFor(parentFolder, name, "displaced");
   if (await lstat(liveFolder).then(() => false, isMissingPathError))
     return "missing";
-  if (!(await isExpected(liveFolder))) return "kept";
+  const contents = await readContents(liveFolder).catch(() => undefined);
+  if (!contents || !isExpected(contents)) return "kept";
   try {
-    await moveFolder(liveFolder, displacedFolder);
+    await moveAside(liveFolder, displacedFolder);
   } catch (error) {
     if (isMissingPathError(error)) return "missing";
     throw error;
   }
-  if (await isExpected(displacedFolder)) {
-    await removeSkillFolder(displacedFolder);
-    return "removed";
+  let failure: unknown;
+  try {
+    if (await deleteIf(displacedFolder, isExpected)) return "removed";
+  } catch (error) {
+    failure = error;
   }
   try {
-    await moveFolder(displacedFolder, liveFolder);
+    await moveBack(displacedFolder, liveFolder);
   } catch (error) {
     if (isMissingPathError(error)) return "missing";
     throw new Error(
       `Could not put back ${liveFolder} (${messageOf(error)}). Original preserved at ${displacedFolder}.`,
       { cause: error }
+    );
+  }
+  if (failure) {
+    // The rest of it names files as they were called while being deleted.
+    const [reason] = messageOf(failure).split(", ");
+    throw new Error(
+      `Some files in ${liveFolder} can't be deleted (${reason}).`,
+      { cause: failure }
     );
   }
   return "kept";
@@ -293,15 +229,15 @@ export async function placeSkillFolder(
   // Move it out of the live path before checking, so nothing changes after.
   async function takeBack() {
     try {
-      await moveFolder(skillFolder, stagingFolder);
+      await moveAside(skillFolder, stagingFolder);
     } catch (error) {
       if (isMissingPathError(error)) return;
       throw error;
     }
-    if ((await checkCopyFolder(stagingFolder, placed)) === "synced")
-      return removeSkillFolder(stagingFolder);
+    if (await deleteIf(stagingFolder, (found) => isAsPlaced(found, placed)))
+      return;
     try {
-      await moveFolder(stagingFolder, skillFolder);
+      await moveBack(stagingFolder, skillFolder);
     } catch (error) {
       throw new Error(`Edits to the new copy preserved at ${stagingFolder}.`, {
         cause: error,
@@ -311,13 +247,23 @@ export async function placeSkillFolder(
   }
   try {
     await writeFilesInto(stagingFolder, files);
-    placed.executeBits = await readExecuteBits(stagingFolder);
+    const staged = await readContents(stagingFolder);
+    const { contentHash, executeBits } = placedFilesIn(staged);
+    // Two names can be one to this drive, such as Docs and docs. The copy would
+    // look edited from the start.
+    if (contentHash !== placed.contentHash) {
+      const lost = files.find(({ path }) => !staged.has(path));
+      throw new Error(
+        `This drive can't keep every file in ${skillName} under its own name${lost ? `, such as ${lost.path}` : ""}.`
+      );
+    }
+    placed.executeBits = executeBits;
     if (mode === "create") {
-      await moveFolder(stagingFolder, skillFolder);
+      await moveBack(stagingFolder, skillFolder);
       return {
         folder: skillFolder,
         placed,
-        commit: () => Promise.resolve(true),
+        finish: () => Promise.resolve(true),
         rollBack: takeBack,
       };
     }
@@ -333,14 +279,21 @@ export async function placeSkillFolder(
       ? skillName
       : (names.find((name) => name.toLowerCase() === skillName) ?? skillName);
     const originalFolder = join(parentFolder, originalName);
-    await moveFolder(skillFolder, displacedFolder);
+    let verified: FolderContents | undefined;
+    async function verify() {
+      if (typeof mode !== "object") return;
+      const contents = await readContents(displacedFolder);
+      mode.verifyDisplaced(contents);
+      verified = contents;
+    }
+    await moveAside(skillFolder, displacedFolder);
     try {
       // Verify the folder we actually moved, including changes during rename retries.
-      if (typeof mode === "object") await mode.verifyDisplaced(displacedFolder);
-      await moveFolder(stagingFolder, skillFolder);
+      await verify();
+      await moveBack(stagingFolder, skillFolder);
     } catch (error) {
       try {
-        await moveFolder(displacedFolder, originalFolder);
+        await moveBack(displacedFolder, originalFolder);
       } catch (recoveryError) {
         throw new Error(
           `${messageOf(error)} Recovery incomplete for ${originalFolder} (${messageOf(recoveryError)}). Original preserved at ${displacedFolder}.`,
@@ -349,30 +302,22 @@ export async function placeSkillFolder(
       }
       throw error;
     }
-    async function verifyAgain() {
-      if (typeof mode === "object") await mode.verifyDisplaced(displacedFolder);
-    }
-    async function rollBack() {
-      await takeBack();
-      await moveFolder(displacedFolder, originalFolder);
-    }
     return {
       folder: originalFolder,
       placed,
       displacedFolder,
-      verifyAgain,
-      async commit() {
-        try {
-          await verifyAgain();
-        } catch {
-          await rollBack();
-          return false;
-        }
-        // Whatever can't be deleted now is out of the way.
+      verifyAgain: verify,
+      async finish() {
+        if (verified)
+          return deleteContents(displacedFolder, verified).catch(() => false);
+        // Loadout's own copy in the Library. Nobody misses what can't be deleted.
         await removeSkillFolder(displacedFolder).catch(() => {});
         return true;
       },
-      rollBack,
+      async rollBack() {
+        await takeBack();
+        await moveBack(displacedFolder, originalFolder);
+      },
     };
   } catch (error) {
     try {

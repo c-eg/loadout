@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { messageOf } from "../shared/error-message";
@@ -35,15 +36,14 @@ import {
 import { assertNewToLibrary } from "./library/library-status";
 import {
   createLibraryTurns,
+  libraryCopyChanged,
   type LibraryWriter,
   type PlannedCopy,
 } from "./library/library-turns";
 import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings-file";
-import { hashSkillFiles } from "./skills/skill-content-hash";
 import {
-  readSkillFolder,
   removeFolderIf,
   removeSkillFolder,
   type SkillFolderPlacementMode,
@@ -205,6 +205,66 @@ async function isOnIn(skill: ManagedSkill, target: Target): Promise<boolean> {
   );
 }
 
+async function planLibraryCopy(
+  skill: ManagedSkill,
+  target: Target,
+  mode: SkillFolderPlacementMode,
+  library: LibraryWriter
+): Promise<{ copy: PlannedCopy; placed: ManagedSkill }> {
+  const files = await library.readLibraryCopy(skill).catch((error: unknown) => {
+    throw new Error(
+      `Loadout couldn't read ${skill.name} in your Library: ${messageOf(error)}`,
+      { cause: error }
+    );
+  });
+  if (!files) throw libraryCopyChanged(skill);
+  const placement = { targetId: target.id, contentHash: skill.contentHash };
+  const others = skill.placements.filter(
+    ({ targetId }) => targetId !== target.id
+  );
+  return {
+    copy: {
+      targetId: target.id,
+      parentFolder: target.skillsFolder,
+      skillName: skill.name,
+      files,
+      mode,
+    },
+    placed: { ...skill, placements: [...others, placement] },
+  };
+}
+
+// Places every copy together, so a failure turns none of them on.
+async function turnOn(
+  places: Place[],
+  library: LibraryWriter
+): Promise<{ turnedOn: Place[]; leftAlone: PlacementConflict[] }> {
+  const copies: PlannedCopy[] = [];
+  const placedSkills = new Map<string, ManagedSkill>();
+  const turnedOn: Place[] = [];
+  const leftAlone: PlacementConflict[] = [];
+  for (const place of places) {
+    const { skill, target, agreedVersion } = place;
+    if (await isOnIn(skill, target)) continue;
+    const plan = await planPlacement(target, skill.name, agreedVersion, skill);
+    if (plan.conflict) {
+      leftAlone.push(plan.conflict);
+      continue;
+    }
+    const { copy, placed } = await planLibraryCopy(
+      placedSkills.get(skill.name) ?? skill,
+      target,
+      plan.mode,
+      library
+    );
+    copies.push(copy);
+    placedSkills.set(skill.name, placed);
+    turnedOn.push(place);
+  }
+  if (copies.length) await library.place(copies, [...placedSkills.values()]);
+  return { turnedOn, leftAlone };
+}
+
 async function turnOff(
   skills: ManagedSkill[],
   target: Target,
@@ -320,86 +380,6 @@ export function createCoreEngine({
     return requireSkill(await turns.readManifest(), skillName);
   }
 
-  async function planLibraryCopy(
-    skill: ManagedSkill,
-    target: Target,
-    mode: SkillFolderPlacementMode
-  ): Promise<{ copy: PlannedCopy; placed: ManagedSkill }> {
-    const files = await readSkillFolder(
-      join(turns.libraryFolder, skill.name)
-    ).catch((error: unknown) => {
-      throw new Error(
-        `Loadout couldn't read ${skill.name} in your Library: ${messageOf(error)}`,
-        { cause: error }
-      );
-    });
-    const contentHash = hashSkillFiles(files);
-    // Whoever agreed to lose a folder was promised this version instead.
-    if (mode !== "create" && contentHash !== skill.contentHash)
-      throw new Error(
-        `The Library copy of ${skill.name} changed outside Loadout. Check its files and try again.`
-      );
-    const placement = { targetId: target.id, contentHash };
-    const others = skill.placements.filter(
-      ({ targetId }) => targetId !== target.id
-    );
-    return {
-      copy: {
-        targetId: target.id,
-        parentFolder: target.skillsFolder,
-        skillName: skill.name,
-        files,
-        mode,
-      },
-      placed: { ...skill, placements: [...others, placement] },
-    };
-  }
-
-  // Places every copy together, so a failure turns none of them on.
-  async function turnOn(
-    places: Place[],
-    library: LibraryWriter
-  ): Promise<{ turnedOn: Place[]; leftAlone: PlacementConflict[] }> {
-    const copies: PlannedCopy[] = [];
-    const placedSkills = new Map<string, ManagedSkill>();
-    const turnedOn: Place[] = [];
-    const leftAlone: PlacementConflict[] = [];
-    for (const place of places) {
-      const { skill, target, agreedVersion } = place;
-      if (await isOnIn(skill, target)) continue;
-      const plan = await planPlacement(
-        target,
-        skill.name,
-        agreedVersion,
-        skill
-      );
-      if (plan.conflict) {
-        leftAlone.push(plan.conflict);
-        continue;
-      }
-      const { copy, placed } = await planLibraryCopy(
-        placedSkills.get(skill.name) ?? skill,
-        target,
-        plan.mode
-      );
-      copies.push(copy);
-      placedSkills.set(skill.name, placed);
-      turnedOn.push(place);
-    }
-    if (!copies.length) return { turnedOn, leftAlone };
-    const leftOut = await library.place(copies, [...placedSkills.values()]);
-    const isOut = ({ skill, target }: Place) =>
-      leftOut.some(
-        ({ skillName, targetId }) =>
-          skillName === skill.name && targetId === target.id
-      );
-    for (const { skill, target } of turnedOn.filter(isOut)) {
-      const conflict = await findConflict(target, skill.name, skill);
-      if (conflict) leftAlone.push(conflict);
-    }
-    return { turnedOn: turnedOn.filter((place) => !isOut(place)), leftAlone };
-  }
-
   async function describeLibrarySkills(
     skills: ManagedSkill[],
     enabledTargets: readonly Target[]
@@ -501,15 +481,9 @@ export function createCoreEngine({
         });
         keptModifiedCopies.push(...kept);
       }
-      const leftOut = await library.place(copies, skills);
+      await library.place(copies, skills);
       for (const { name } of skills) updates.forget(name);
-      return {
-        kind: "updated",
-        keptModifiedCopies,
-        leftModified: targets
-          .filter(({ id }) => leftOut.some(({ targetId }) => targetId === id))
-          .map(({ id, name }) => ({ id, name })),
-      };
+      return { kind: "updated", keptModifiedCopies };
     });
   }
 
@@ -682,7 +656,6 @@ export function createCoreEngine({
     },
 
     async installSkills(requests, onProgress) {
-      const updates = await libraryUpdates;
       // Downloads can take minutes. Let Target choices and other Library
       // changes finish while waiting, then plan against the latest state.
       const downloads: DownloadedSkill[] = [];
@@ -703,7 +676,7 @@ export function createCoreEngine({
         }
       });
       onProgress?.({ kind: "placing" });
-      const added = await turns.changeLibrary(async (snapshot, library) => {
+      return turns.changeLibrary(async (snapshot, library) => {
         const skills: ManagedSkill[] = [];
         const plannedCopies: PlannedCopy[] = [];
         for (const {
@@ -765,6 +738,7 @@ export function createCoreEngine({
             name,
             description,
             source,
+            installation: randomUUID(),
             contentHash,
             placements: targets.map((target) => ({
               targetId: target.id,
@@ -773,15 +747,11 @@ export function createCoreEngine({
           });
         }
         await library.place(plannedCopies, skills);
-        // Even a Skill that was here before may have changed at its Source.
-        updates.uncover(skills.map(({ name }) => name));
         return describeLibrarySkills(
           skills,
           await listEnabledTargets(snapshot)
         );
       });
-      await updates.save();
-      return added;
     },
 
     async getUpdateCheckState() {
@@ -830,11 +800,14 @@ export function createCoreEngine({
     getLibraryOverview() {
       return turns.look(async (snapshot, enabledTargets) => {
         const { manifest } = snapshot;
-        const [skills, targets, unmanagedSkills] = await Promise.all([
-          describeLibrarySkills(manifest.listSkills(), enabledTargets),
-          describeTargets(snapshot),
-          scanUnmanagedSkills(enabledTargets, manifest),
-        ]);
+        const [skills, targets, unmanagedSkills, leftovers] = await Promise.all(
+          [
+            describeLibrarySkills(manifest.listSkills(), enabledTargets),
+            describeTargets(snapshot),
+            scanUnmanagedSkills(enabledTargets, manifest),
+            turns.findLeftovers(),
+          ]
+        );
         const upToDate = (await libraryUpdates).isUpToDate(
           manifest.listSkills()
         );
@@ -843,6 +816,12 @@ export function createCoreEngine({
           targets,
           unmanagedSkills,
           ...(upToDate && { upToDate }),
+          ...(leftovers.length && {
+            leftovers: leftovers.map(({ targetId: id, ...leftover }) => ({
+              ...leftover,
+              target: { id, name: targets.find((t) => t.id === id)!.name },
+            })),
+          }),
         };
       });
     },
@@ -979,14 +958,10 @@ export function createCoreEngine({
           const { copy, placed } = await planLibraryCopy(
             skill,
             target,
-            replaceAsReviewed(target, skill.name, version, skill)
+            replaceAsReviewed(target, skill.name, version, skill),
+            library
           );
-          const leftOut = await library.place([copy], [placed]);
-          if (leftOut.length)
-            return {
-              kind: "modified-copy",
-              version: await requireEditsVersion(skill, target),
-            };
+          await library.place([copy], [placed]);
         }
         return {
           kind: "changed",

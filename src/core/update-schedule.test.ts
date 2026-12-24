@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import type { CoreEngine } from "./api";
@@ -9,7 +9,12 @@ import {
   previewOnlySkill,
   useCoreSandbox,
 } from "./testing/core-sandbox";
-import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
+import { gate } from "./testing/gate";
+import {
+  namedSkillFiles,
+  pdfToolsFiles,
+  skillMarkdown,
+} from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
@@ -687,6 +692,66 @@ it("only calls the Library up to date while a check covers every Skill in it", a
   expect(await upToDate(offline)).toBe(false);
   expect(await upToDate()).toBe(false);
 });
+
+it.each([
+  // Trying again looks at it again.
+  { problem: "was interrupted", update: "available" },
+  { problem: "is still running", update: undefined },
+  { problem: "couldn't be saved", update: undefined },
+])(
+  "never counts a Skill as checked once it is added again, if the check $problem",
+  async ({ problem, update }) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await sandbox.installSkill("acme/slides", namedSkillFiles("slides"), []);
+    // The other Skill's Source answers last.
+    const reached = gate();
+    const answer = gate();
+    let offline = problem === "was interrupted";
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      if (!url.includes("acme/slides/branches/")) return request(url, init);
+      if (offline) throw new Error("Offline");
+      reached.release();
+      await answer.waiting;
+      return request(url, init);
+    };
+    let now = 0;
+    const launch = () => sandbox.launchEngine(undefined, () => now);
+    const engine = launch();
+    const { source } = await previewOnlySkill(engine, repository);
+    const history = join(sandbox.dataDir, "update-history.json");
+    const addAgain = async () => {
+      await engine.removeSkillFromLibrary("pdf-tools");
+      sandbox.github.publish(repository, { files: revised });
+      await engine.installSkills([{ source, targetIds: [] }]);
+    };
+    const check = engine.checkForUpdates().then(
+      () => "finished",
+      () => "interrupted"
+    );
+    if (problem === "is still running") {
+      await reached.waiting;
+      await addAgain();
+    }
+    answer.release();
+    expect(await check).toBe(offline ? "interrupted" : "finished");
+    if (problem !== "is still running") {
+      const saved = await readFile(history, "utf8");
+      await addAgain();
+      if (problem === "couldn't be saved") await writeFile(history, saved);
+    }
+    if (offline) {
+      offline = false;
+      now += minute;
+      await engine.checkForUpdates();
+    }
+    for (const current of [engine, launch()]) {
+      const overview = await current.getLibraryOverview();
+      expect(overview).not.toHaveProperty("upToDate");
+      expect(overview.skills[0]?.update?.kind).toBe(update);
+    }
+  }
+);
 
 it("keeps warnings across restart but retries when every Source was unavailable", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);

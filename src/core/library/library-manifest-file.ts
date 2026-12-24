@@ -1,6 +1,6 @@
 import type { BuiltInTargetId, SkillSource } from "../api";
 import { createSerialQueue } from "../serial-queue";
-import type { PlacedFiles } from "../skills/skill-folder";
+import type { PlacedFiles } from "../skills/folder-contents";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
 export interface SkillPlacement extends PlacedFiles {
@@ -10,11 +10,14 @@ export interface SkillPlacement extends PlacedFiles {
   treeSha?: string;
 }
 
-export interface ManagedSkill {
+// Its files are the Library's own copy.
+export interface ManagedSkill extends PlacedFiles {
   name: string;
   description: string;
   source: SkillSource;
-  contentHash: string;
+  // Tells it from an earlier one of the same name that was removed. Skills added
+  // by earlier versions have none.
+  installation?: string;
   placements: SkillPlacement[];
 }
 
@@ -58,10 +61,10 @@ type PlacementKey = "targets" | "sandboxTargets";
 type PlacementJson = Omit<SkillPlacement, "targetId">;
 type PlacementsJson = Partial<Record<BuiltInTargetId, PlacementJson>>;
 
-interface ManagedSkillJson {
+interface ManagedSkillJson extends PlacedFiles {
   description: string;
   source: SkillSourceJson;
-  contentHash: string;
+  installation?: string;
   targets: PlacementsJson;
   sandboxTargets?: PlacementsJson;
 }
@@ -92,7 +95,9 @@ function toManagedSkillJson(
     ...previous,
     description: skill.description,
     source: toSkillSourceJson(skill.source),
+    installation: skill.installation,
     contentHash: skill.contentHash,
+    executeBits: skill.executeBits,
     [key]: Object.fromEntries(
       skill.placements.map(
         ({ targetId, contentHash, treeSha, executeBits }) => [
@@ -101,6 +106,14 @@ function toManagedSkillJson(
         ]
       )
     ),
+  };
+}
+
+// Files placed by earlier versions have no record of who can run them.
+function toPlacedFiles({ contentHash, executeBits }: PlacedFiles): PlacedFiles {
+  return {
+    contentHash,
+    ...(typeof executeBits === "object" && { executeBits }),
   };
 }
 
@@ -115,13 +128,9 @@ function toManagedSkill(
         ? [
             {
               targetId: targetId as BuiltInTargetId,
-              contentHash: placed.contentHash,
-              // Placements recorded by earlier versions have neither.
+              ...toPlacedFiles(placed),
               ...(typeof placed.treeSha === "string" && {
                 treeSha: placed.treeSha,
-              }),
-              ...(typeof placed.executeBits === "object" && {
-                executeBits: placed.executeBits,
               }),
             },
           ]
@@ -131,7 +140,10 @@ function toManagedSkill(
     name,
     description: json.description,
     source: toSkillSource(json.source),
-    contentHash: json.contentHash,
+    ...(typeof json.installation === "string" && {
+      installation: json.installation,
+    }),
+    ...toPlacedFiles(json),
     placements,
   };
 }

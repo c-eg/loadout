@@ -22,8 +22,8 @@ import {
 import type { LibraryManifest, ManagedSkill } from "./library-manifest-file";
 import { sameRevision } from "../../shared/source-location";
 import type {
+  CheckedSkill,
   LastCheck,
-  NewestRevision,
   SkillProgress,
   UpdateHistoryFile,
 } from "./update-history-file";
@@ -83,15 +83,27 @@ function outcomes(
   };
 }
 
+// A Skill that was removed and added again is another one, even at the same
+// revision. Its Source may have changed before that.
+function isSameInstall(
+  known: Pick<CheckedSkill, "source" | "installation">,
+  skill: ManagedSkill
+) {
+  return (
+    known.installation === skill.installation &&
+    sameRevision(known.source, skill.source)
+  );
+}
+
 function newestRevisions(
   progress: ReadonlyMap<string, SkillProgress>
-): NewestRevision[] {
+): CheckedSkill[] {
   return [...progress.values()].flatMap((entry) => {
-    const { name, source } = entry;
+    const { name, source, installation } = entry;
     if (entry.kind === "unavailable") return [];
     // An update nobody has applied yet is newer than what is installed.
     const { commitSha, treeSha } = "commitSha" in entry ? entry : source;
-    return [{ name, source: { ...source, commitSha, treeSha } }];
+    return [{ name, installation, source: { ...source, commitSha, treeSha } }];
   });
 }
 
@@ -122,9 +134,9 @@ export async function createLibraryUpdates(
   const checked = saved.checked;
   let state: CheckState = { kind: "idle" };
 
-  function resultFor({ name, source }: ManagedSkill) {
-    const entry = checked.get(name);
-    if (entry && sameRevision(entry.installed, source)) {
+  function resultFor(skill: ManagedSkill) {
+    const entry = checked.get(skill.name);
+    if (entry && isSameInstall({ ...entry, source: entry.installed }, skill)) {
       return entry.result;
     }
   }
@@ -132,6 +144,7 @@ export async function createLibraryUpdates(
   function markUnavailable(skill: ManagedSkill, error: SourceUnavailableError) {
     checked.set(skill.name, {
       installed: skill.source,
+      installation: skill.installation,
       result: { kind: "unavailable", reason: error.message },
     });
   }
@@ -148,8 +161,9 @@ export async function createLibraryUpdates(
     const progress = new Map<string, SkillProgress>();
     const byName = new Map(entries.map((entry) => [entry.name, entry]));
     for (const skill of skills) {
-      const previous = byName.get(skill.name);
-      if (!previous) continue;
+      const { name, source, installation } = skill;
+      const previous = byName.get(name);
+      if (!previous || previous.installation !== installation) continue;
       // A manual Update can install the exact pending revision during a wait.
       // It completes this Skill without counting as an automatic update.
       if (
@@ -160,24 +174,20 @@ export async function createLibraryUpdates(
             commitSha: previous.commitSha,
             treeSha: previous.treeSha,
           },
-          skill.source
+          source
         )
       ) {
-        progress.set(skill.name, {
-          name: skill.name,
-          source: skill.source,
-          kind: "unchanged",
-        });
+        progress.set(name, { name, source, installation, kind: "unchanged" });
         continue;
       }
-      if (!sameRevision(previous.source, skill.source)) continue;
+      if (!sameRevision(previous.source, source)) continue;
       const kind = resultFor(skill)?.kind ?? "unchanged";
       if (
         previous.kind === kind ||
         (previous.kind === "pending" && kind === "available") ||
         (previous.kind === "applied" && kind === "unchanged")
       )
-        progress.set(skill.name, previous);
+        progress.set(name, previous);
     }
     return progress;
   }
@@ -197,7 +207,7 @@ export async function createLibraryUpdates(
     const check = checkAdapter.createUpdateCheck();
     const skills = (await readManifest()).listSkills();
     if (!skills.length) return;
-    let newest: NewestRevision[] | undefined;
+    let newest: CheckedSkill[] | undefined;
     const previous = lastCheck?.interruption;
     // An independently due schedule must not start a pending manual download.
     // Keep its own coverage so a failed schedule can't erase manual progress.
@@ -222,9 +232,10 @@ export async function createLibraryUpdates(
     try {
       allowance.preflight(budget, branches.size);
       async function lookup(skill: ManagedSkill) {
-        const { name, source } = skill;
+        const { name, source, installation } = skill;
         const result = await check(source);
-        if (result) checked.set(name, { installed: source, result });
+        if (result)
+          checked.set(name, { installed: source, installation, result });
         else checked.delete(name);
         progress.set(
           name,
@@ -233,9 +244,10 @@ export async function createLibraryUpdates(
                 ...result,
                 name,
                 source,
+                installation,
                 kind: autoApplyUpdates ? "pending" : "available",
               }
-            : { name, source, kind: "unchanged" }
+            : { name, source, installation, kind: "unchanged" }
         );
         return result;
       }
@@ -245,6 +257,7 @@ export async function createLibraryUpdates(
         progress.set(skill.name, {
           name: skill.name,
           source: skill.source,
+          installation: skill.installation,
           kind: "unavailable",
           reason: error.message,
           account: budget.key,
@@ -263,7 +276,7 @@ export async function createLibraryUpdates(
       if (autoApplyUpdates) {
         for (const skill of skills) {
           if (isQuitting()) return;
-          const { name, source } = skill;
+          const { name, source, installation } = skill;
           const pending = progress.get(name);
           if (
             pending?.kind !== "pending" ||
@@ -283,6 +296,7 @@ export async function createLibraryUpdates(
             progress.set(name, {
               name,
               source: { ...source, commitSha, treeSha },
+              installation,
               kind: "applied",
             });
           } catch (error) {
@@ -449,13 +463,13 @@ export async function createLibraryUpdates(
     // A Skill added since the last check, or one it couldn't reach, isn't covered.
     isUpToDate(skills: ManagedSkill[]) {
       const newest = new Map(
-        (lastCheck?.newest ?? []).map(({ name, source }) => [name, source])
+        (lastCheck?.newest ?? []).map((found) => [found.name, found])
       );
       return (
         skills.length > 0 &&
-        skills.every(({ name, source }) => {
-          const found = newest.get(name);
-          return !!found && sameRevision(found, source);
+        skills.every((skill) => {
+          const found = newest.get(skill.name);
+          return !!found && isSameInstall(found, skill);
         })
       );
     },
@@ -492,17 +506,6 @@ export async function createLibraryUpdates(
     requireUpdate,
     forget(name: string) {
       checked.delete(name);
-    },
-    // Nobody can say these are the newest until another check.
-    uncover(names: string[]) {
-      if (lastCheck?.newest)
-        lastCheck = {
-          ...lastCheck,
-          newest: lastCheck.newest.filter(({ name }) => !names.includes(name)),
-        };
-    },
-    async save() {
-      if (lastCheck) await history.save(lastCheck, checked).catch(() => {});
     },
     async download(
       requests: SkillUpdateRequest[],

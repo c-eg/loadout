@@ -5,12 +5,14 @@ import type { HostEnvironment } from "../host-environment";
 import { createSerialQueue } from "../serial-queue";
 import { hashSkillFiles } from "../skills/skill-content-hash";
 import {
+  checkCopyFolder,
   placeSkillFolder,
   readSkillFolder,
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
 import type { SkillFile } from "../sources/source-adapter";
+import { findEntry } from "../targets/placement-check";
 import { detectSkillsFolderClashes } from "../targets/skills-folder-clashes";
 import { checkPlacedCopy, updateTargetCopy } from "../targets/target-copies";
 import type { TargetSettingsFile } from "../targets/target-settings-file";
@@ -36,16 +38,29 @@ export interface PlannedCopy {
   mode: SkillFolderPlacementMode;
 }
 
+// Files something saved to a copy, or held on to, just as Loadout deleted it.
+export interface Leftover {
+  skillName: string;
+  targetId: BuiltInTargetId;
+  folder: string;
+}
+
+export function libraryCopyChanged({ name }: ManagedSkill): Error {
+  return new Error(
+    `The Library copy of ${name} changed outside Loadout. Check its files and try again.`
+  );
+}
+
 // Brings a Target's outdated copies up to date with the Library.
 type CatchUp = (target: Target) => Promise<void>;
 
 // How an operation writes the Library manifest. Only changeLibrary hands it out.
 export interface LibraryWriter {
   catchUp: CatchUp;
-  // Places every copy and records the Skills, or puts everything back. Returns
-  // the copies left out after all, because what they replaced changed as it was
-  // being deleted. That is back in place, recorded as it was before.
-  place(copies: PlannedCopy[], skills: ManagedSkill[]): Promise<PlannedCopy[]>;
+  // Places every copy and records the Skills, or puts everything back.
+  place(copies: PlannedCopy[], skills: ManagedSkill[]): Promise<void>;
+  // Undefined if its files changed outside Loadout.
+  readLibraryCopy(skill: ManagedSkill): Promise<SkillFile[] | undefined>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
   removeSkill(skillName: string): Promise<void>;
 }
@@ -56,6 +71,8 @@ export interface LibraryTurns {
   readonly libraryFolder: string;
   // Reads the manifest without waiting for a turn.
   readManifest(): Promise<LibraryManifest>;
+  // What is still there of the copies replaced since Loadout opened.
+  findLeftovers(): Promise<Leftover[]>;
   // Catches enabled Targets up before looking at them. The working folders of
   // an earlier change are gone by then, so they never look like Skills.
   look<T>(
@@ -78,22 +95,6 @@ export interface LibraryTurns {
   afterChanges<T>(work: () => Promise<T>): Promise<T>;
 }
 
-function describeFailures(
-  placements: SkillFolderPlacement[],
-  results: PromiseSettledResult<unknown>[]
-): string[] {
-  return results.flatMap((result, index) => {
-    if (result.status === "fulfilled") {
-      return [];
-    }
-    const { folder, displacedFolder } = placements[index]!;
-    const original = displacedFolder
-      ? ` Original preserved at ${displacedFolder}.`
-      : "";
-    return [`${folder} (${messageOf(result.reason)})${original}`];
-  });
-}
-
 async function placeCopies(
   plannedCopies: PlannedCopy[],
   recordPlacements: (placements: SkillFolderPlacement[]) => Promise<void>
@@ -105,16 +106,23 @@ async function placeCopies(
         await placeSkillFolder(parentFolder, skillName, files, mode)
       );
     }
-    // Placing the rest took time. Nothing is deleted until this passes.
+    // Placing the rest took time.
     for (const { verifyAgain } of placements) await verifyAgain?.();
     await recordPlacements(placements);
   } catch (error) {
-    const failures = describeFailures(
-      placements,
-      await Promise.allSettled(
-        placements.map((placement) => placement.rollBack())
-      )
+    const results = await Promise.allSettled(
+      placements.map((placement) => placement.rollBack())
     );
+    const failures = results.flatMap((result, index) => {
+      if (result.status === "fulfilled") {
+        return [];
+      }
+      const { folder, displacedFolder } = placements[index]!;
+      const original = displacedFolder
+        ? ` Original preserved at ${displacedFolder}.`
+        : "";
+      return [`${folder} (${messageOf(result.reason)})${original}`];
+    });
     if (failures.length > 0) {
       throw new Error(
         `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
@@ -141,6 +149,7 @@ export function createLibraryTurns({
   );
   const libraryFolder = join(dataDir, "library");
   const takeTurn = createSerialQueue();
+  const leftovers: Leftover[] = [];
 
   async function readSnapshot(): Promise<TargetSnapshot> {
     const resolvedTargets = resolveBuiltInTargets(host);
@@ -153,53 +162,43 @@ export function createLibraryTurns({
   }
 
   // Brings the Skills it is given up to date too, because the snapshot of the
-  // turn can share them.
+  // turn can share them. Once the manifest is saved, the change is made. Nothing
+  // is put back after that.
   async function place(copies: PlannedCopy[], skills: ManagedSkill[]) {
-    const before = await manifestFile.read();
-    function eachPlaced(
-      change: (skill: ManagedSkill, copy: PlannedCopy, index: number) => void
-    ) {
-      for (const [index, copy] of copies.entries()) {
-        const skill = skills.find(({ name }) => name === copy.skillName);
-        if (skill && copy.targetId) change(skill, copy, index);
-      }
-    }
     const placements = await placeCopies(copies, (placed) => {
-      eachPlaced((skill, { targetId }, index) => {
-        Object.assign(placementIn(skill, targetId!)!, placed[index]!.placed, {
-          treeSha: skill.source.treeSha,
-        });
-      });
+      for (const [index, { skillName, targetId }] of copies.entries()) {
+        const skill = skills.find(({ name }) => name === skillName)!;
+        const files = placed[index]!.placed;
+        if (targetId)
+          Object.assign(placementIn(skill, targetId)!, files, {
+            treeSha: skill.source.treeSha,
+          });
+        else Object.assign(skill, files);
+      }
       return manifestFile.saveSkills(skills);
     });
-    const commits = await Promise.allSettled(
-      placements.map((placement) => placement.commit())
-    );
-    const leftOut = copies.filter((_, index) => {
-      const commit = commits[index]!;
-      return commit.status === "fulfilled" && !commit.value;
-    });
-    if (leftOut.length) {
-      eachPlaced((skill, copy) => {
-        if (!leftOut.includes(copy)) return;
-        const earlier = before.findSkill(skill.name);
-        skill.placements = [
-          ...skill.placements.filter(
-            ({ targetId }) => targetId !== copy.targetId
-          ),
-          ...(earlier?.placements.filter(
-            ({ targetId }) => targetId === copy.targetId
-          ) ?? []),
-        ];
-      });
-      await manifestFile.saveSkills(skills);
+    for (const [index, { skillName, targetId }] of copies.entries()) {
+      const { displacedFolder, finish } = placements[index]!;
+      if (!(await finish()))
+        leftovers.push({
+          skillName,
+          targetId: targetId!,
+          folder: displacedFolder!,
+        });
     }
-    const failures = describeFailures(placements, commits);
-    if (failures.length)
-      throw new Error(
-        `Something was still saving to files as Loadout replaced them. Recovery incomplete for ${failures.join(", ")}`
-      );
-    return leftOut;
+  }
+
+  // Undefined if its files changed outside Loadout. Nobody chose those, so they
+  // never spread to a Target.
+  async function readLibraryCopy(
+    skill: ManagedSkill
+  ): Promise<SkillFile[] | undefined> {
+    const folder = join(libraryFolder, skill.name);
+    const files = await readSkillFolder(folder);
+    return hashSkillFiles(files) === skill.contentHash &&
+      (await checkCopyFolder(folder, skill)) === "synced"
+      ? files
+      : undefined;
   }
 
   // A disabled, paused or undetected Target keeps its last placement hash.
@@ -224,12 +223,10 @@ export function createLibraryTurns({
       )
         continue;
       if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
-      const files = await readSkillFolder(join(libraryFolder, skill.name));
-      if (hashSkillFiles(files) !== skill.contentHash) {
+      const files = await readLibraryCopy(skill);
+      if (!files) {
         if (unverifiedLibraryCopy === "skip") continue;
-        throw new Error(
-          `The Library copy of ${skill.name} changed outside Loadout. Check its files and try again.`
-        );
+        throw libraryCopyChanged(skill);
       }
       copies.push({
         targetId: target.id,
@@ -246,6 +243,12 @@ export function createLibraryTurns({
   return {
     libraryFolder,
     readManifest: manifestFile.read,
+    async findLeftovers() {
+      const found = [];
+      for (const leftover of leftovers)
+        if (await findEntry(leftover.folder)) found.push(leftover);
+      return found;
+    },
     // Targets also become available again without a choice in Loadout, such as
     // when a clash is resolved or an AI tool comes back. A Skill whose Library
     // copy can't be verified stays as placed until a later look.
@@ -267,6 +270,7 @@ export function createLibraryTurns({
         return work(snapshot, {
           catchUp: (target) => catchUp(snapshot, target, "skip"),
           place,
+          readLibraryCopy,
           removePlacement: manifestFile.removePlacement,
           removeSkill: manifestFile.removeSkill,
         });

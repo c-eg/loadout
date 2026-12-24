@@ -8,7 +8,11 @@ import type {
 } from "../api";
 import type { ManagedSkill } from "../library/library-manifest-file";
 import {
-  folderVersion,
+  readContents,
+  versionOf,
+  type FolderContents,
+} from "../skills/folder-contents";
+import {
   isSkillFolder,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
@@ -58,27 +62,31 @@ export async function findObstacle(
 }
 
 // An answer covers what the user gives up and, for a Skill already in the
-// Library, the version of it they get instead. Undefined if Loadout can't read
-// it all, because nobody could tell later whether it is still what they saw.
+// Library, the version of it they get instead.
+function versionToReview(
+  contents: FolderContents,
+  replacement?: Pick<ManagedSkill, "source">
+): FolderVersion {
+  const version = versionOf(contents);
+  return replacement ? `${version}+${replacement.source.treeSha}` : version;
+}
+
+// Undefined if Loadout can't read it all, because nobody could tell later
+// whether it is still what they saw.
 export async function reviewedVersion(
   folder: string,
   replacement?: Pick<ManagedSkill, "source">
 ): Promise<FolderVersion | undefined> {
-  const version = await folderVersion(folder).catch(() => undefined);
-  return version && replacement
-    ? `${version}+${replacement.source.treeSha}`
-    : version;
+  const contents = await readContents(folder).catch(() => undefined);
+  return contents && versionToReview(contents, replacement);
 }
 
-export async function isAsReviewed(
-  folder: string,
+export function isAsReviewed(
+  contents: FolderContents,
   agreed: FolderVersion | undefined,
   replacement?: Pick<ManagedSkill, "source">
-): Promise<boolean> {
-  return (
-    agreed !== undefined &&
-    (await reviewedVersion(folder, replacement)) === agreed
-  );
+): boolean {
+  return versionToReview(contents, replacement) === agreed;
 }
 
 export async function findConflict(
@@ -109,8 +117,8 @@ export function replaceAsReviewed(
   replacement?: ManagedSkill
 ): SkillFolderPlacementMode {
   return {
-    async verifyDisplaced(folder) {
-      if (!(await isAsReviewed(folder, agreed, replacement)))
+    verifyDisplaced(contents) {
+      if (!isAsReviewed(contents, agreed, replacement))
         throw changedSinceAgreed(target, skillName);
     },
   };
