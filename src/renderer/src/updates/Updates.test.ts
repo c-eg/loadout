@@ -419,33 +419,73 @@ describe("new versions", () => {
     });
   });
 
-  it("says once where the rest of an old copy is, if something was still using it", async () => {
-    await sandbox.enableTargets("cursor");
-    const real = await installOutdated(["alpha"], ["cursor"]);
-    let leftovers: LibraryOverview["leftovers"];
-    const { engine, comeBack } = watchReads({
-      ...real,
-      async updateSkills(requests) {
-        const target = { id: "cursor", name: "Cursor" } as const;
-        leftovers = [{ skillName: "alpha", target, folder: "C:/skills/.old" }];
-        return real.updateSkills(requests);
-      },
-      getLibraryOverview: async () => ({
-        ...(await real.getLibraryOverview()),
-        leftovers,
-      }),
-    });
-    const { user, click } = await openUpdates(engine);
-    await click("Update alpha");
-    await expectToast("Updated alpha.");
-    const message =
-      "Something was still using the old alpha in Cursor, so Loadout couldn't delete all of it. The rest is in C:/skills/.old.";
-    await expectToast(message);
-    await click(`Dismiss notification: ${message}`);
-    await comeBack();
-    await openTool(user, "All Skills");
-    expect(screen.queryByText(message)).toBeNull();
-  });
+  it.each([
+    {
+      what: "the rest of an old copy is, if something was still using it",
+      notes: {
+        leftovers: [
+          {
+            skillName: "alpha",
+            target: { id: "cursor", name: "Cursor" },
+            folder: "C:/skills/.old",
+          },
+        ],
+      } satisfies Partial<LibraryOverview>,
+      message:
+        "Something was still using the old alpha in Cursor, so Loadout couldn't delete all of it. The rest is in C:/skills/.old.",
+    },
+    {
+      what: "copies stay out of date, and why",
+      notes: {
+        outdated: [
+          {
+            skillNames: ["alpha", "beta"],
+            target: { id: "cursor", name: "Cursor" },
+            reason: "EACCES: permission denied",
+          },
+        ],
+      } satisfies Partial<LibraryOverview>,
+      message:
+        "Loadout couldn't bring 2 Skills up to date in Cursor: EACCES: permission denied",
+    },
+    {
+      what: "a save was lost",
+      notes: { warnings: ["Something was saved to notes.md. It is lost."] },
+      message: "Something was saved to notes.md. It is lost.",
+    },
+  ])(
+    "says once where $what, for as long as it's true",
+    async ({ notes, message }) => {
+      await sandbox.enableTargets("cursor");
+      const real = await installOutdated(["alpha"], ["cursor"]);
+      let now: Partial<LibraryOverview> = {};
+      const { engine, comeBack } = watchReads({
+        ...real,
+        getLibraryOverview: async () => ({
+          ...(await real.getLibraryOverview()),
+          ...now,
+        }),
+      });
+      const { user, click } = await openUpdates(engine);
+      now = notes;
+      await comeBack();
+      await expectToast(message);
+      await click(`Dismiss notification: ${message}`);
+      await comeBack();
+      await openTool(user, "All Skills");
+      expect(screen.queryByText(message)).toBeNull();
+      // Once it happens again, it is news again. Until it is over.
+      now = {};
+      await comeBack();
+      await openTool(user, "Updates");
+      now = notes;
+      await comeBack();
+      await expectToast(message);
+      now = {};
+      await comeBack();
+      await waitFor(() => expect(screen.queryByText(message)).toBeNull());
+    }
+  );
 
   it.each([
     { names: ["alpha"], ask: "Update alpha", agree: "Use the new version" },

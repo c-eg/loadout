@@ -109,6 +109,10 @@ function question() {
   });
 }
 
+function ownVersions() {
+  return screen.queryByRole("region", { name: /its own version/ });
+}
+
 // The filter says how many there are of each.
 function findFilter(name: string) {
   return screen.findByRole("radio", { name });
@@ -693,6 +697,29 @@ describe("when the AI tool already has its own version of a Skill", () => {
     expect(await filesIn(sandbox.skillFolderIn("cursor", "beta"))).toEqual(
       ownFiles
     );
+  });
+
+  it("still asks after a look that couldn't reach the AI tool's folder", async () => {
+    await installInClaude();
+    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    const engine = sandbox.launchEngine();
+    let reachable = true;
+    const { user } = await turnOnEverything("Turn on 2 Skills", {
+      ...engine,
+      async getLibraryOverview() {
+        const overview = await engine.getLibraryOverview();
+        return reachable ? overview : { ...overview, unmanagedSkills: [] };
+      },
+    });
+    await vi.waitFor(() => expect(ownVersions()).toBeVisible());
+    await openTool(user, "All Skills");
+    reachable = false;
+    await fireEvent.focus(window);
+    await openTool(user, "Cursor");
+    await vi.waitFor(() => expect(ownVersions()).toBeNull());
+    reachable = true;
+    await fireEvent.focus(window);
+    await vi.waitFor(() => expect(ownVersions()).toBeVisible());
   });
 
   it("turns on no more than it said, even if a folder has gone since", async () => {

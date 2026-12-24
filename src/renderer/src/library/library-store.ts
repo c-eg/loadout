@@ -30,7 +30,7 @@ import { countLabel } from "../count-label";
 import { useModalOpen } from "../dialogs/modal-state";
 import { joinNames } from "../join-names";
 import { useLoadoutBridge } from "../loadout-bridge";
-import { useToasts } from "../toasts";
+import { useToasts, type Toast } from "../toasts";
 import { useUpdateCheckFeedback } from "../updates/update-check-feedback";
 import {
   askAboutUpdating,
@@ -209,17 +209,39 @@ function createLibrary(shell: Shell) {
     setQuestion(currentPlace.value);
   }
 
-  // Said once each. The files stay until the user deletes them.
-  const mentioned = new Set<string>();
-  function mentionLeftovers({ leftovers = [] }: LibraryOverview) {
-    for (const { skillName, target, folder } of leftovers) {
-      if (mentioned.has(folder)) continue;
-      mentioned.add(folder);
-      notify({
+  // Said once each, for as long as they are true.
+  const said = new Set<string>();
+  function mention({
+    leftovers = [],
+    outdated = [],
+    warnings = [],
+  }: LibraryOverview) {
+    const notes: Pick<Toast, "id" | "kind" | "message">[] = [
+      ...leftovers.map(({ skillName, target, folder }) => ({
         id: `leftover:${folder}`,
-        kind: "warning",
+        kind: "warning" as const,
         message: `Something was still using the old ${skillName} in ${target.name}, so Loadout couldn't delete all of it. The rest is in ${folder}.`,
-      });
+      })),
+      ...outdated.map(({ skillNames, target, reason }) => ({
+        id: `outdated:${target.id}/${skillNames.join("/")}`,
+        kind: "warning" as const,
+        message: `Loadout couldn't bring ${skillSummary(skillNames)} up to date in ${target.name}: ${reason}`,
+      })),
+      ...warnings.map((message) => ({
+        id: `files:${message}`,
+        kind: "error" as const,
+        message,
+      })),
+    ];
+    for (const old of said)
+      if (!notes.some(({ id }) => id === old)) {
+        said.delete(old);
+        dismiss(old);
+      }
+    for (const note of notes) {
+      if (said.has(note.id)) continue;
+      said.add(note.id);
+      notify(note);
     }
   }
 
@@ -227,7 +249,7 @@ function createLibrary(shell: Shell) {
     next: LibraryOverview,
     shown: Activity = { kind: "idle" }
   ) {
-    mentionLeftovers(next);
+    mention(next);
     state.value = { view: "loaded", overview: next, activity: shown };
     questions.value = Object.fromEntries(
       Object.entries(questions.value).map(([screen, choice]) => [
@@ -235,14 +257,15 @@ function createLibrary(shell: Shell) {
         choice && reviseChoice(choice, next),
       ])
     );
-    // What the user no longer has to decide doesn't come back later.
+    // What the user has settled doesn't come back later. A folder that isn't
+    // there may only have been out of reach for a moment.
     leftAlone.value = Object.fromEntries(
       Object.entries(leftAlone.value).map(([id, versions]) => [
         id,
-        versions.filter(
-          ({ skillName, target }) =>
-            next.skills.some(({ name }) => name === skillName) &&
-            ownVersionIn(next.unmanagedSkills, skillName, target)
+        versions.filter(({ skillName, target }) =>
+          next.skills.some(
+            (skill) => skill.name === skillName && !copyIn(skill, target)
+          )
         ),
       ])
     );
@@ -658,7 +681,9 @@ function createLibrary(shell: Shell) {
   }
   // The ones left alone that the user still has to decide about.
   function ownVersionsIn(target: Target) {
-    return leftAlone.value[target.id] ?? [];
+    return (leftAlone.value[target.id] ?? []).filter(({ skillName }) =>
+      hasOwnVersion(skillName, target)
+    );
   }
 
   // What the user has since decided about one Skill is no longer Undo's.
