@@ -662,7 +662,8 @@ describe("when the AI tool already has its own version of a Skill", () => {
   it("stops asking about one that has left the Library", async () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
-    const { user, click } = await turnOnEverything("Turn on 2 Skills");
+    const engine = sandbox.launchEngine();
+    const { user, click } = await turnOnEverything("Turn on 2 Skills", engine);
     expect(
       await screen.findByRole("region", { name: /its own version/ })
     ).toBeVisible();
@@ -680,6 +681,15 @@ describe("when the AI tool already has its own version of a Skill", () => {
         screen.queryByRole("region", { name: /its own version/ })
       ).toBeNull()
     );
+    // Nor does it ask again once the Skill is back, unless the user wants it there.
+    const { skills } = await engine.previewSource("acme/tools");
+    const { source } = skills.find(({ name }) => name === "beta")!;
+    await engine.installSkills([{ source, targetIds: [] }]);
+    await fireEvent.focus(window);
+    expect(await findFilter("Off 1")).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: /its own version/ })
+    ).toBeNull();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "beta"))).toEqual(
       ownFiles
     );

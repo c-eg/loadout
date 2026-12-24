@@ -235,6 +235,17 @@ function createLibrary(shell: Shell) {
         choice && reviseChoice(choice, next),
       ])
     );
+    // What the user no longer has to decide doesn't come back later.
+    leftAlone.value = Object.fromEntries(
+      Object.entries(leftAlone.value).map(([id, versions]) => [
+        id,
+        versions.filter(
+          ({ skillName, target }) =>
+            next.skills.some(({ name }) => name === skillName) &&
+            ownVersionIn(next.unmanagedSkills, skillName, target)
+        ),
+      ])
+    );
   }
 
   const readOverview = () => bridge.getLibraryOverview();
@@ -242,8 +253,10 @@ function createLibrary(shell: Shell) {
   // added meanwhile.
   async function readLatest(): Promise<LibraryOverview> {
     const shown = state.value;
-    const next = await readOverview();
-    return state.value === shown ? next : readLatest();
+    const next = await readOverview().catch((error: unknown) => {
+      if (state.value === shown) throw error;
+    });
+    return next && state.value === shown ? next : readLatest();
   }
 
   const checks = useUpdateCheckFeedback({
@@ -645,11 +658,7 @@ function createLibrary(shell: Shell) {
   }
   // The ones left alone that the user still has to decide about.
   function ownVersionsIn(target: Target) {
-    return (leftAlone.value[target.id] ?? []).filter(
-      ({ skillName }) =>
-        skills.value.some(({ name }) => name === skillName) &&
-        hasOwnVersion(skillName, target)
-    );
+    return leftAlone.value[target.id] ?? [];
   }
 
   // What the user has since decided about one Skill is no longer Undo's.
@@ -812,11 +821,10 @@ function createLibrary(shell: Shell) {
         );
         if (!enabled && updated.enabled) {
           const { skills: now } = await rereadOverview();
-          return {
-            kind: "stop-managing",
-            target: updated,
-            skillNames: namesOn(now, updated),
-          };
+          const skillNames = namesOn(now, updated);
+          if (!skillNames.length)
+            throw new Error("Its Skills changed at the same time. Try again.");
+          return { kind: "stop-managing", target: updated, skillNames };
         }
         announceChange(
           `Loadout ${updated.enabled ? "started" : "stopped"} managing Skills for ${updated.name}.`

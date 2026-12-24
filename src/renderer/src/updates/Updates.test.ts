@@ -93,6 +93,33 @@ function watchReads(engine: CoreEngine) {
   };
 }
 
+// The update finds edits made since the page was read. The user is on another
+// screen by then, so its question waits for them.
+async function askWhileAway(
+  engine: CoreEngine,
+  button: string,
+  edit: () => Promise<unknown>
+) {
+  const pending = gate();
+  const { engine: watched, comeBack } = watchReads({
+    ...engine,
+    async updateSkills(requests) {
+      await pending.waiting;
+      return engine.updateSkills(requests);
+    },
+  });
+  const page = await openUpdates(watched);
+  await edit();
+  await page.click(button);
+  await page.user.click(tab("Settings"));
+  pending.release();
+  const manage = screen.getByRole("switch", {
+    name: "Manage Skills for Cursor",
+  });
+  await waitFor(() => expect(manage).not.toHaveAttribute("aria-disabled"));
+  return { ...page, comeBack };
+}
+
 function codexFiles() {
   return filesIn(sandbox.skillFolderIn("codex", "pdf-tools"));
 }
@@ -230,8 +257,7 @@ describe("new versions", () => {
     const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
     for (const name of ["alpha", "beta"])
       await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
-    const { engine: watched, comeBack } = watchReads(engine);
-    const { user, click } = await openUpdates(watched);
+    const { click } = await openUpdates(engine);
     await click("Update all 2…");
     const dialog = within(
       await screen.findByRole("alertdialog", {
@@ -241,9 +267,18 @@ describe("new versions", () => {
     expect(
       dialog.getAllByRole("button").map(({ textContent }) => textContent.trim())
     ).toEqual(["Cancel", "Update all 2"]);
+  });
 
-    // Undoing the edits to one of them makes it one of the others.
-    await user.click(tab("Settings"));
+  it("offers one without its edits as one of the others, once they are undone", async () => {
+    await sandbox.enableTargets("cursor");
+    const { user, click, comeBack } = await askWhileAway(
+      await installOutdated(["alpha", "beta"], ["cursor"]),
+      "Update all 2",
+      async () => {
+        for (const name of ["alpha", "beta"])
+          await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
+      }
+    );
     await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));
     await comeBack();
     await user.click(tab("Library"));
@@ -256,13 +291,11 @@ describe("new versions", () => {
 
   it("asks about edits to another Skill that were made while it waited", async () => {
     await sandbox.enableTargets("cursor");
-    const { engine, comeBack } = watchReads(
-      await installOutdated(["alpha", "beta"], ["cursor"])
+    const { user, click, comeBack } = await askWhileAway(
+      await installOutdated(["alpha", "beta"], ["cursor"]),
+      "Update all 2",
+      () => sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" })
     );
-    await sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" });
-    const { user, click } = await openUpdates(engine);
-    await click("Update all 2…");
-    await user.click(tab("Settings"));
     const beta = await sandbox.seedTargetFolder("cursor", "beta", {
       notes: "also mine",
     });
@@ -278,15 +311,16 @@ describe("new versions", () => {
   });
 
   it("drops the question once nothing has edits any more", async () => {
-    const { engine, cursor, claude } = await installWithEdits(["slides"]);
-    const { user, click } = await openUpdates(engine);
-    await click("Update all 2…");
-    await screen.findByRole("alertdialog");
-    for (const copy of [cursor, claude]) await removePath(join(copy, "local"));
-    await fireEvent.click(tab("Settings"));
-    await fireEvent.focus(window);
+    await sandbox.enableTargets("cursor");
+    const { user, comeBack } = await askWhileAway(
+      await installOutdated(["alpha", "beta"], ["cursor"]),
+      "Update all 2",
+      () => sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" })
+    );
+    await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));
+    await comeBack();
     await waitFor(() => expect(screen.queryByText(/^Edited in/)).toBeNull());
-    await showUpdates(user);
+    await user.click(tab("Library"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(
       await screen.findByRole("button", { name: "Update all 2" })
@@ -414,20 +448,19 @@ describe("new versions", () => {
   });
 
   it.each([
-    { others: [], ask: "Update… pdf-tools", agree: "Use the new version" },
-    { others: ["slides"], ask: "Update all 2…", agree: "Update all 2" },
+    { names: ["alpha"], ask: "Update alpha", agree: "Use the new version" },
+    { names: ["alpha", "beta"], ask: "Update all 2", agree: "Update all 2" },
   ])(
     "only covers the edits there were when it asked: $ask",
-    async ({ others, ask, agree }) => {
-      const { cursor } = await installWithEdits(others);
-      const { engine, comeBack } = watchReads(sandbox.launchEngine());
-      const { user, click } = await openUpdates(engine);
-      await click(ask);
-      await screen.findByRole("alertdialog");
-      await user.click(tab("Settings"));
-      await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-        "later.md": "written since",
-      });
+    async ({ names, ask, agree }) => {
+      await sandbox.enableTargets("cursor");
+      const { user, click, comeBack } = await askWhileAway(
+        await installOutdated(names, ["cursor"]),
+        ask,
+        () => sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" })
+      );
+      const later = { notes: "mine", "later.md": "written since" };
+      const alpha = await sandbox.seedTargetFolder("cursor", "alpha", later);
       await comeBack();
       await user.click(tab("Library"));
       const dialog = await screen.findByRole("alertdialog");
@@ -438,29 +471,27 @@ describe("new versions", () => {
           /^The files have changed since you were asked\. /
         )
       );
-      expect(await filesIn(cursor)).toMatchObject({
-        local: "mine",
-        "later.md": "written since",
-      });
+      expect(await filesIn(alpha)).toMatchObject(later);
       await click(agree);
       await expectToast(
-        others.length ? "Updated 2 Skills." : "Updated pdf-tools."
+        names.length > 1 ? "Updated 2 Skills." : "Updated alpha."
       );
-      expect(await filesIn(cursor)).toEqual(revisedPdfToolsFiles);
+      expect(await filesIn(alpha)).toEqual(revisedFiles("alpha"));
     }
   );
 
   it("says so if a newer version arrives while it waits for an answer", async () => {
-    await installWithEdits();
+    await sandbox.enableTargets("cursor");
+    await installOutdated(["alpha"], ["cursor"]);
     let now = Date.now();
-    const { engine, comeBack } = watchReads(
-      sandbox.launchEngine(undefined, () => now)
+    const engine = sandbox.launchEngine(undefined, () => now);
+    const { user, click, comeBack } = await askWhileAway(
+      engine,
+      "Update alpha",
+      () => sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" })
     );
-    const { user, click } = await openUpdates(engine);
-    await click("Update… pdf-tools");
-    await user.click(tab("Settings"));
-    const newest = { ...revisedPdfToolsFiles, "newest.md": "newest" };
-    sandbox.github.publish("acme/pdf-tools", { files: newest });
+    const newest = { ...revisedFiles("alpha"), "newest.md": "newest" };
+    sandbox.github.publish("acme/alpha", { files: newest });
     now += 120_000;
     await engine.checkForUpdates();
     await comeBack();
@@ -471,8 +502,10 @@ describe("new versions", () => {
       )
     );
     await click("Use the new version");
-    await expectToast("Updated pdf-tools.");
-    expect(await codexFiles()).toEqual(newest);
+    await expectToast("Updated alpha.");
+    expect(await filesIn(sandbox.skillFolderIn("cursor", "alpha"))).toEqual(
+      newest
+    );
   });
 
   it("asks again about edits saved while the update was downloading, wherever the user is", async () => {

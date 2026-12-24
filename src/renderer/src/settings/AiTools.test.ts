@@ -419,6 +419,33 @@ describe("stopping Loadout from managing an AI tool", () => {
     expect(screen.getByRole("switch", { name: manageClaude })).toBeChecked();
   });
 
+  it("doesn't ask about Skills that are gone by the time it would", async () => {
+    await sandbox.enableTargets("claude-code");
+    const engine = sandbox.launchEngine();
+    let gone = false;
+    const { user } = await openAiTools({
+      ...engine,
+      async setTargetEnabled(...change) {
+        const target = await engine.setTargetEnabled(...change);
+        if (!gone)
+          await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
+        gone = true;
+        return target;
+      },
+    });
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
+      "claude-code",
+    ]);
+    await user.click(screen.getByRole("switch", { name: manageClaude }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't save your choice for Claude Code: Its Skills changed at the same time. Try again."
+    );
+    expect(gone).toBe(true);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await user.click(screen.getByRole("switch", { name: manageClaude }));
+    await waitForSwitch(manageClaude, "off");
+  });
+
   it("refuses to delete a Skill that arrived while it asked", async () => {
     await sandbox.enableTargets("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [

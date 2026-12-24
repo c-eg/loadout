@@ -260,46 +260,50 @@ describe("Skills on their way into the Library", () => {
     expect(await findSkillRow("pdf-tools")).toBeVisible();
   });
 
-  it("keeps one that arrives while an older look at the Library is still under way", async () => {
-    await sandbox.enableTargets("cursor");
-    await sandbox.installSkill("acme/slides", slidesFiles, []);
-    publishOne("acme/pdf-tools", pdfToolsFiles);
-    const engine = sandbox.launchEngine();
-    const installing = gate();
-    // The look after turning a Skill on, and the one after the Skill arrives.
-    const first = { reached: gate(), answer: gate() };
-    const last = { reached: gate(), answer: gate() };
-    let looks: number | undefined;
-    const user = openLoadout({
-      ...engine,
-      async installSkills(requests) {
-        await installing.waiting;
-        return engine.installSkills(requests);
-      },
-      async getLibraryOverview() {
-        const overview = await engine.getLibraryOverview();
-        if (looks === undefined || ++looks === 2) return overview;
-        const look = looks === 1 ? first : last;
-        look.reached.release();
-        await look.answer.waiting;
-        return overview;
-      },
-    });
-    await add(user, "acme/pdf-tools");
-    await openSkill(user, "slides");
-    looks = 0;
-    await user.click(screen.getByRole("switch", { name: "Cursor" }));
-    await first.reached.waiting;
-    installing.release();
-    await expectToast("Added pdf-tools to your Library.");
-    first.answer.release();
-    await last.reached.waiting;
-    await user.click(screen.getByRole("button", { name: "All Skills" }));
-    expect(await findSkillRow("pdf-tools")).toBeVisible();
-    last.answer.release();
-    await openSkill(user, "slides");
-    await waitForSwitch("Cursor", "on");
-  });
+  it.each(["ends well", "fails"])(
+    "keeps one that arrives while an older look at the Library is under way, which then %s",
+    async (what) => {
+      await sandbox.enableTargets("cursor");
+      await sandbox.installSkill("acme/slides", slidesFiles, []);
+      publishOne("acme/pdf-tools", pdfToolsFiles);
+      const engine = sandbox.launchEngine();
+      const installing = gate();
+      // The look after turning a Skill on, and the one after the Skill arrives.
+      const first = { reached: gate(), answer: gate() };
+      const last = { reached: gate(), answer: gate() };
+      let looks: number | undefined;
+      const user = openLoadout({
+        ...engine,
+        async installSkills(requests) {
+          await installing.waiting;
+          return engine.installSkills(requests);
+        },
+        async getLibraryOverview() {
+          const overview = await engine.getLibraryOverview();
+          if (looks === undefined || ++looks === 2) return overview;
+          const look = looks === 1 ? first : last;
+          look.reached.release();
+          await look.answer.waiting;
+          if (look === first && what === "fails") throw new Error("busy");
+          return overview;
+        },
+      });
+      await add(user, "acme/pdf-tools");
+      await openSkill(user, "slides");
+      looks = 0;
+      await user.click(screen.getByRole("switch", { name: "Cursor" }));
+      await first.reached.waiting;
+      installing.release();
+      await expectToast("Added pdf-tools to your Library.");
+      first.answer.release();
+      await last.reached.waiting;
+      await user.click(screen.getByRole("button", { name: "All Skills" }));
+      expect(await findSkillRow("pdf-tools")).toBeVisible();
+      last.answer.release();
+      await openSkill(user, "slides");
+      await waitForSwitch("Cursor", "on");
+    }
+  );
 });
 
 describe("when Skills can't be added", () => {

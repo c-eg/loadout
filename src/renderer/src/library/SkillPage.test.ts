@@ -386,38 +386,53 @@ describe("a copy edited outside Loadout", () => {
     expect(await cursorFiles()).toEqual(editedFiles);
   });
 
-  it("only covers the edits there were when it asked, even after a detour", async () => {
+  it("asks again about newer edits, however often there are more", async () => {
     await installInClaudeAndCursor();
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     const engine = sandbox.launchEngine();
+    const pending = gate();
     const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
       engine.getLibraryOverview
     );
     const { user, within: page } = await openPdfTools({
       ...engine,
       getLibraryOverview,
+      async restoreTargetCopy(request) {
+        await pending.waiting;
+        return engine.restoreTargetCopy(request);
+      },
     });
+    const write = (notes: string) =>
+      sandbox.seedTargetFolder("cursor", "pdf-tools", { "later.md": notes });
+    const askedAgain = () =>
+      vi.waitFor(() =>
+        expect(
+          screen.getByRole("alertdialog", { name: edited })
+        ).toHaveAccessibleDescription(
+          /^The files have changed since you were asked\. /
+        )
+      );
     await user.click(page.getByRole("button", { name: resolveCursor }));
-    await screen.findByRole("alertdialog", { name: edited });
+    await answer(user, edited, "Use the Library version");
     await user.click(tab("Settings"));
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-      "later.md": "written since",
+    await write("while it was busy");
+    pending.release();
+    const manage = screen.getByRole("switch", {
+      name: "Manage Skills for Cursor",
     });
+    await vi.waitFor(() => expect(manage).not.toHaveAttribute("aria-disabled"));
+    // More edits while the question waits, which the window notices.
+    await write("while it waited");
     getLibraryOverview.mockClear();
     await fireEvent.focus(window);
     await vi.waitFor(() => expect(getLibraryOverview).toHaveResolved());
     await user.click(tab("Library"));
+    await askedAgain();
     await answer(user, edited, "Use the Library version");
-    await vi.waitFor(() =>
-      expect(
-        screen.getByRole("alertdialog", { name: edited })
-      ).toHaveAccessibleDescription(
-        /^The files have changed since you were asked\. /
-      )
-    );
+    await askedAgain();
     expect(await cursorFiles()).toEqual({
       ...editedFiles,
-      "later.md": "written since",
+      "later.md": "while it waited",
     });
     await answer(user, edited, "Use the Library version");
     await expectToast(
