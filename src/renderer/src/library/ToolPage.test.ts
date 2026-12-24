@@ -712,7 +712,21 @@ describe("when the AI tool already has its own version of a Skill", () => {
     async (what) => {
       await installInClaude();
       const folder = await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
-      const { user, click } = await turnOnEverything("Turn on 2 Skills");
+      const seedAnother = () =>
+        sandbox.seedTargetFolder("cursor", "beta", {
+          ...ownFiles,
+          "later.md": "another one",
+        });
+      const engine = sandbox.launchEngine();
+      const { user, click } = await turnOnEverything("Turn on 2 Skills", {
+        ...engine,
+        async removeUnmanagedSkill(request) {
+          const outcome = await engine.removeUnmanagedSkill(request);
+          // It can be there before Loadout looks again.
+          if (outcome.kind === "removed") await seedAnother();
+          return outcome;
+        },
+      });
       await vi.waitFor(() => expect(ownVersions()).toBeVisible());
       const steps = {
         "deletes it here": async () => {
@@ -727,7 +741,6 @@ describe("when the AI tool already has its own version of a Skill", () => {
             within(dialog).getByRole("button", { name: "Delete" })
           );
           await expectToast("Deleted beta from Cursor.");
-          await vi.waitFor(() => expect(own).not.toBeInTheDocument());
         },
         "deletes it outside Loadout": async () => {
           await removePath(folder);
@@ -744,10 +757,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
         },
       };
       await steps[what as keyof typeof steps]();
-      await sandbox.seedTargetFolder("cursor", "beta", {
-        ...ownFiles,
-        "later.md": "another one",
-      });
+      await seedAnother();
       await fireEvent.focus(window);
       await user.click(tab("Library"));
       await openTool(user, "All Skills");
@@ -761,30 +771,46 @@ describe("when the AI tool already has its own version of a Skill", () => {
     }
   );
 
-  it("still asks after a look that couldn't reach the AI tool's folder", async () => {
-    await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
-    const engine = sandbox.launchEngine();
-    let reachable = true;
-    const { user } = await turnOnEverything("Turn on 2 Skills", {
-      ...engine,
-      async getLibraryOverview() {
-        const overview = await engine.getLibraryOverview();
-        return reachable
-          ? overview
-          : { ...overview, unmanagedSkills: [], unseen: ["cursor"] };
-      },
-    });
-    await vi.waitFor(() => expect(ownVersions()).toBeVisible());
-    await openTool(user, "All Skills");
-    reachable = false;
-    await fireEvent.focus(window);
-    await openTool(user, "Cursor");
-    await vi.waitFor(() => expect(ownVersions()).toBeNull());
-    reachable = true;
-    await fireEvent.focus(window);
-    await vi.waitFor(() => expect(ownVersions()).toBeVisible());
-  });
+  it.each([
+    { what: "the AI tool's folder", unseen: [{ targetId: "cursor" as const }] },
+    {
+      what: "that Skill's folder",
+      unseen: [{ targetId: "cursor" as const, skillName: "beta" }],
+    },
+  ])(
+    "goes on asking, answer and all, while Loadout can't look into $what",
+    async ({ unseen }) => {
+      await installInClaude();
+      await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+      const engine = sandbox.launchEngine();
+      const looks: string[] = [];
+      const { user } = await turnOnEverything("Turn on 2 Skills", {
+        ...engine,
+        async getLibraryOverview() {
+          const overview = await engine.getLibraryOverview();
+          if (!looks.length) return overview;
+          return {
+            ...overview,
+            // Show that this look has arrived.
+            warnings: [...looks],
+            ...(looks.at(-1) === "It failed." && {
+              unmanagedSkills: [],
+              unseen,
+            }),
+          };
+        },
+      });
+      await vi.waitFor(() => expect(ownVersions()).toBeVisible());
+      await user.click(screen.getByRole("radio", { name: "Replace it" }));
+      for (const look of ["It failed.", "It worked."]) {
+        looks.push(look);
+        await fireEvent.focus(window);
+        await expectToast(look);
+        expect(ownVersions()).toBeVisible();
+        expect(screen.getByRole("radio", { name: "Replace it" })).toBeChecked();
+      }
+    }
+  );
 
   it("turns on no more than it said, even if a folder has gone since", async () => {
     await installInClaude();

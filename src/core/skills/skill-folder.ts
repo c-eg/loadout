@@ -131,16 +131,22 @@ async function writeFilesInto(
   }
 }
 
-export async function isSkillFolder(folder: string): Promise<boolean> {
+// Throws if Loadout can't tell.
+export async function looksLikeSkill(folder: string): Promise<boolean> {
   try {
     const names = await readdir(folder);
     return (
       names.includes(skillEntryPoint) &&
       (await stat(join(folder, skillEntryPoint))).isFile()
     );
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingPathError(error)) return false;
+    throw error;
   }
+}
+
+export async function isSkillFolder(folder: string): Promise<boolean> {
+  return looksLikeSkill(folder).catch(() => false);
 }
 
 export async function readSkillFolder(folder: string): Promise<SkillFile[]> {

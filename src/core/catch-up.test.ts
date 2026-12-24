@@ -104,7 +104,7 @@ it("leaves a copy alone that is edited just then, without a word about it", asyn
   expect(await copyIn("cursor", "beta")).toEqual(after("beta"));
 });
 
-it("doesn't hold up the Library for long if many copies are locked", async () => {
+it("doesn't hold up the Library for long over locked copies, or keep the others waiting", async () => {
   const engine = await comeBackOutOfDate("cursor");
   const { rename: move } = await realFs();
   let now = Date.now();
@@ -123,6 +123,27 @@ it("doesn't hold up the Library for long if many copies are locked", async () =>
     },
   ]);
   expect(await copyIn("cursor", "beta")).toEqual(before("beta"));
+
+  // The locked one goes last this time.
+  expect((await engine.getLibraryOverview()).outdated).toMatchObject([
+    { skillNames: ["alpha"], reason: "EPERM" },
+  ]);
+  expect(await copyIn("cursor", "beta")).toEqual(after("beta"));
+});
+
+it("catches up on a slow drive too, however long that takes", async () => {
+  const engine = await comeBackOutOfDate("cursor");
+  const { rename: move } = await realFs();
+  let now = Date.now();
+  // Every look at the clock is much later.
+  vi.spyOn(Date, "now").mockImplementation(() => (now += 60_000));
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    now += 60_000;
+    return move(from, to);
+  });
+  expect(await engine.getLibraryOverview()).not.toHaveProperty("outdated");
+  for (const name of names)
+    expect(await copyIn("cursor", name)).toEqual(after(name));
 });
 
 it("doesn't record a copy that was put back as caught up", async () => {

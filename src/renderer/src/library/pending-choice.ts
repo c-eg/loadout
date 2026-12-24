@@ -10,6 +10,7 @@ import {
   copyIn,
   editedIn,
   isEdited,
+  isUnseen,
   mayHaveOwnVersion,
   namesOn,
 } from "./skill-places";
@@ -64,7 +65,7 @@ export function reviseChoice(
   choice: PendingChoice,
   overview: LibraryOverview
 ): PendingChoice | undefined {
-  const { skills, targets, unmanagedSkills, unseen } = overview;
+  const { skills, targets, unmanagedSkills } = overview;
   const target =
     "target" in choice
       ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
@@ -102,7 +103,8 @@ export function reviseChoice(
     );
   }
   if (choice.kind === "delete-unmanaged-skill") {
-    if (unseen?.includes(choice.skill.target.id)) return choice;
+    const { name, placementName = name, target: place } = choice.skill;
+    if (isUnseen(overview, placementName, place)) return choice;
     const skill = unmanagedSkills.find(
       (other) =>
         other.name === choice.skill.name &&

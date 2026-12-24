@@ -1,4 +1,4 @@
-import { readdir } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { messageOf } from "../../shared/error-message";
 import type { BuiltInTargetId, OutdatedCopies, Target } from "../api";
@@ -16,6 +16,7 @@ import {
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
 import type { SkillFile } from "../sources/source-adapter";
+import { isMissingPathError } from "../storage/missing-path";
 import { findEntry } from "../targets/placement-check";
 import { detectSkillsFolderClashes } from "../targets/skills-folder-clashes";
 import { checkPlacedCopy, updateTargetCopy } from "../targets/target-copies";
@@ -54,9 +55,9 @@ interface OutdatedCopy {
   mode: SkillFolderPlacementMode;
 }
 
-// How long catching a Target up can hold up the Library. Windows locks take
-// seconds each to give up on.
-const catchUpLimitMs = 10_000;
+// How long copies that can't catch up may hold up the Library. Windows locks
+// take seconds each to give up on. Copies that do catch up take what they need.
+const stuckLimitMs = 10_000;
 
 // The Library's own copy of a Skill can't be read, or isn't as Loadout placed it.
 class LibraryCopyError extends Error {}
@@ -195,6 +196,8 @@ export function createLibraryTurns({
   const takeTurn = createSerialQueue();
   const leftovers: Leftover[] = [];
   const warnings: string[] = [];
+  // Copies that couldn't catch up at the last look, by Target and Skill.
+  const stuck = new Set<string>();
 
   async function readSnapshot(): Promise<TargetSnapshot> {
     const resolvedTargets = resolveBuiltInTargets(host);
@@ -292,19 +295,30 @@ export function createLibraryTurns({
     const left = new Map<string, string[]>();
     const leave = (reason: string, skillName: string) =>
       left.set(reason, [...(left.get(reason) ?? []), skillName]);
-    const giveUpAt = Date.now() + catchUpLimitMs;
-    for (const outdated of await findOutdated(snapshot, target)) {
+    // The ones that were stuck go last, so they can't keep the others waiting at
+    // every look.
+    const key = ({ skill }: OutdatedCopy) => `${id}/${skill.name}`;
+    const all = await findOutdated(snapshot, target);
+    let stuckMs = 0;
+    for (const outdated of [
+      ...all.filter((copy) => !stuck.has(key(copy))),
+      ...all.filter((copy) => stuck.has(key(copy))),
+    ]) {
       const { skill } = outdated;
-      if (Date.now() > giveUpAt) {
+      if (stuckMs > stuckLimitMs) {
         leave(
           "other copies there took too long. It tries again later.",
           skill.name
         );
         continue;
       }
+      const startedAt = Date.now();
       try {
         await place([await planCatchUp(outdated, target)], [skill]);
+        stuck.delete(key(outdated));
       } catch (error) {
+        stuckMs += Date.now() - startedAt;
+        stuck.add(key(outdated));
         if (error instanceof IncompleteRecoveryError) {
           warnings.push(
             `Loadout couldn't bring ${skill.name} up to date in ${name}. ${error.message}`
@@ -361,12 +375,16 @@ export function createLibraryTurns({
       const found = [];
       for (const leftover of leftovers) {
         const { folder } = leftover;
-        const entry = await findEntry(folder);
-        // Nothing is left in an empty folder. A link counts, wherever it leads.
+        const isGone = await lstat(folder).then(
+          () => false,
+          isMissingPathError
+        );
+        // Nothing is left in an empty folder. A link counts, wherever it leads,
+        // and so does whatever Loadout can't look into.
         const isEmpty =
-          entry === "folder" &&
+          (await findEntry(folder)) === "folder" &&
           (await readdir(folder).catch(() => [folder])).length === 0;
-        if (entry && !isEmpty) found.push(leftover);
+        if (!isGone && !isEmpty) found.push(leftover);
       }
       return found;
     },

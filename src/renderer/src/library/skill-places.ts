@@ -62,19 +62,32 @@ export function isEdited(skill: LibrarySkill) {
   return editedIn(skill).length > 0;
 }
 
-// Whether the user still has to choose between a Skill and the one of that name
-// the AI tool has. Until Loadout can look there again, they may.
-export function mayHaveOwnVersion(
-  { skills, unmanagedSkills, unseen }: LibraryOverview,
+// Whether Loadout couldn't look at what an AI tool has under that name just now.
+export function isUnseen(
+  { unseen = [] }: LibraryOverview,
   skillName: string,
   { id }: Pick<Target, "id">
 ) {
-  const skill = skills.find(({ name }) => name === skillName);
+  return unseen.some(
+    (place) =>
+      place.targetId === id &&
+      (place.skillName === undefined || place.skillName === skillName)
+  );
+}
+
+// Whether the user still has to choose between a Skill and the one of that name
+// the AI tool has. Until Loadout can look there again, they may.
+export function mayHaveOwnVersion(
+  overview: LibraryOverview,
+  skillName: string,
+  target: Pick<Target, "id">
+) {
+  const skill = overview.skills.find(({ name }) => name === skillName);
   return (
     !!skill &&
-    !isOn(skill, { id }) &&
-    (!!unseen?.includes(id) ||
-      !!ownVersionIn(unmanagedSkills, skillName, { id }))
+    !isOn(skill, target) &&
+    (isUnseen(overview, skillName, target) ||
+      !!ownVersionIn(overview.unmanagedSkills, skillName, target))
   );
 }
 

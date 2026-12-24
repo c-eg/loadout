@@ -272,30 +272,40 @@ async function updateWhileCursorIsAway() {
 }
 
 describe("while a copy in another Target can't catch up with the Library", () => {
-  it("says so if it can't look into a Skills Folder, instead of calling it empty", async () => {
-    await sandbox.enableTargets("claude-code", "cursor");
-    for (const id of ["claude-code", "cursor"] as const)
-      await sandbox.seedTargetFolder(id, "notes", {
-        "SKILL.md": "my notes Skill",
+  it.each([
+    { what: "a Skills Folder", inside: "", unseen: [{ targetId: "cursor" }] },
+    {
+      what: "one folder in it",
+      inside: "notes",
+      unseen: [{ targetId: "cursor", skillName: "notes" }],
+    },
+  ])(
+    "says so if it can't look into $what, instead of calling it empty",
+    async ({ inside, unseen }) => {
+      await sandbox.enableTargets("claude-code", "cursor");
+      for (const id of ["claude-code", "cursor"] as const)
+        await sandbox.seedTargetFolder(id, "notes", {
+          "SKILL.md": "my notes Skill",
+        });
+      const engine = sandbox.launchEngine();
+      const fs =
+        await vi.importActual<typeof import("node:fs/promises")>(
+          "node:fs/promises"
+        );
+      vi.mocked(readdir).mockImplementation(((path: string, options: object) =>
+        path === join(sandbox.skillsFolderOf("cursor"), inside)
+          ? Promise.reject(new Error("EBUSY"))
+          : fs.readdir(path, options)) as typeof readdir);
+      expect(await engine.getLibraryOverview()).toMatchObject({
+        unmanagedSkills: [{ name: "notes", target: claudeCode }],
+        unseen,
       });
-    const engine = sandbox.launchEngine();
-    const fs =
-      await vi.importActual<typeof import("node:fs/promises")>(
-        "node:fs/promises"
-      );
-    vi.mocked(readdir).mockImplementation(((folder: string, options: object) =>
-      folder === sandbox.skillsFolderOf("cursor")
-        ? Promise.reject(new Error("EBUSY"))
-        : fs.readdir(folder, options)) as typeof readdir);
-    expect(await engine.getLibraryOverview()).toMatchObject({
-      unmanagedSkills: [{ name: "notes", target: claudeCode }],
-      unseen: ["cursor"],
-    });
-    await resetFsMocks();
-    const overview = await engine.getLibraryOverview();
-    expect(overview.unmanagedSkills).toHaveLength(2);
-    expect(overview).not.toHaveProperty("unseen");
-  });
+      await resetFsMocks();
+      const overview = await engine.getLibraryOverview();
+      expect(overview.unmanagedSkills).toHaveLength(2);
+      expect(overview).not.toHaveProperty("unseen");
+    }
+  );
 
   it("says where the old copy is if it can't be put back", async () => {
     await sandbox.enableTargets("cursor");

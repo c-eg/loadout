@@ -123,7 +123,7 @@ async function findUnmanagedSkill(
   snapshot: TargetSnapshot
 ): Promise<UnmanagedSkill> {
   const target = await requireEnabledTarget(targetId, snapshot);
-  const skills = await findUnmanagedSkills(target, snapshot.manifest);
+  const { skills } = await findUnmanagedSkills(target, snapshot.manifest);
   const skill = skills.find((candidate) => candidate.name === name);
   if (!skill) {
     throw new Error(
@@ -174,14 +174,22 @@ async function scanUnmanagedSkills(
   targets: readonly Target[],
   manifest: LibraryManifest
 ): Promise<Pick<LibraryOverview, "unmanagedSkills" | "unseen">> {
-  const unseen: Target["id"][] = [];
+  const unseen: NonNullable<LibraryOverview["unseen"]> = [];
   const found = await Promise.all(
-    targets.map((target) =>
-      findUnmanagedSkills(target, manifest).catch(() => {
-        unseen.push(target.id);
+    targets.map(async (target) => {
+      const targetId = target.id;
+      try {
+        const { skills, unseen: names } = await findUnmanagedSkills(
+          target,
+          manifest
+        );
+        unseen.push(...names.map((skillName) => ({ targetId, skillName })));
+        return skills;
+      } catch {
+        unseen.push({ targetId });
         return [];
-      })
-    )
+      }
+    })
   );
   return { unmanagedSkills: found.flat(), ...(unseen.length && { unseen }) };
 }

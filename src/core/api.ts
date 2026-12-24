@@ -309,8 +309,9 @@ export interface LibraryOverview {
   skills: LibrarySkill[];
   targets: Target[];
   unmanagedSkills: UnmanagedSkill[];
-  // Where Loadout couldn't look just now, so nobody knows about those.
-  unseen?: BuiltInTargetId[];
+  // Where Loadout couldn't look just now, so nobody knows about those. All of
+  // an AI tool's folder, or one in it.
+  unseen?: { targetId: BuiltInTargetId; skillName?: string }[];
   // Set while every Skill is the newest one the last check found.
   upToDate?: true;
   leftovers?: LeftoverFiles[];

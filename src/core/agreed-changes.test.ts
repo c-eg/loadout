@@ -1,5 +1,6 @@
 import {
   chmod,
+  lstat,
   mkdir,
   open,
   readdir,
@@ -37,6 +38,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     unlink: vi.fn<typeof fs.unlink>(fs.unlink),
     open: vi.fn<typeof fs.open>(fs.open),
     writeFile: vi.fn<typeof fs.writeFile>(fs.writeFile),
+    lstat: vi.fn<typeof fs.lstat>(fs.lstat),
   };
 });
 afterEach(() => {
@@ -44,6 +46,7 @@ afterEach(() => {
   vi.mocked(unlink).mockReset();
   vi.mocked(open).mockReset();
   vi.mocked(writeFile).mockReset();
+  vi.mocked(lstat).mockReset();
 });
 
 const sandbox = useCoreSandbox();
@@ -155,12 +158,19 @@ async function saveOnAFullDrive(
     writeFile: write,
     open: openFile,
   } = await realFs();
+  let doomed: unknown;
   vi.mocked(open).mockImplementation(async (path, ...rest) => {
     const file = await openFile(path, ...rest);
     if (unreadable) file.readFile = () => Promise.reject(new Error("EIO"));
+    // Closing it fails too, which says nothing about the save.
+    const close = file.close.bind(file);
+    file.close = async () => {
+      file.close = close;
+      await close();
+      if (path === doomed) throw new Error("EIO: close");
+    };
     return file;
   });
-  let doomed: unknown;
   let tries = 0;
   vi.mocked(rename).mockImplementation(async (from, to) => {
     await move(from, to);
@@ -425,6 +435,20 @@ describe("an answer that deletes files", () => {
       expect((warnings ?? []).join()).toMatch(said);
     }
   );
+
+  it("mentions what is left even while it can't look at it", async () => {
+    const { engine } = await prepareLinkedFolders();
+    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    const stop = await saveDuringDeletion("a new file");
+    await engine.restoreTargetCopy({ ...claudeCopy, replacing });
+    stop();
+    const { lstat: look } = await realFs();
+    vi.mocked(lstat).mockImplementation(((path: string, options: object) =>
+      path.endsWith(".loadout-displaced")
+        ? Promise.reject(new Error("EIO: i/o error"))
+        : look(path, options)) as typeof lstat);
+    expect((await engine.getLibraryOverview()).leftovers).toHaveLength(1);
+  });
 
   it("mentions a link it can't delete, wherever that leads", async () => {
     await installEditedCopies();

@@ -175,7 +175,8 @@ async function deleteFile(
     }
     return false;
   } finally {
-    await file.close();
+    // What happened to a save matters more than this.
+    await file.close().catch(() => {});
   }
 }
 

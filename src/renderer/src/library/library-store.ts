@@ -611,6 +611,14 @@ function createLibrary(shell: Shell) {
             version: outcome.version,
             again: agreedVersion !== undefined,
           };
+        // Whatever turns up under that name later is another one.
+        const { id } = skill.target;
+        leftAlone.value = {
+          ...leftAlone.value,
+          [id]: (leftAlone.value[id] ?? []).filter(
+            ({ skillName }) => skillName !== (skill.placementName ?? skill.name)
+          ),
+        };
         completed(`Deleted ${skill.name} from ${skill.target.name}.`);
       },
       (message) =>
@@ -688,9 +696,7 @@ function createLibrary(shell: Shell) {
   }
   // The ones left alone that the user still has to decide about.
   function ownVersionsIn(target: Target) {
-    return (leftAlone.value[target.id] ?? []).filter(({ skillName }) =>
-      hasOwnVersion(skillName, target)
-    );
+    return leftAlone.value[target.id] ?? [];
   }
 
   // What the user has since decided about one Skill is no longer Undo's.
