@@ -338,13 +338,12 @@ async function find() {
     field.value?.focus();
 }
 
-onMounted(() => {
-  if (review) {
-    void nextTick(() => focusScreenHeading(heading.value));
-  } else {
-    field.value?.focus();
-    if (repository) void find();
-  }
+onMounted(async () => {
+  if (repository && !review) void find();
+  // After setup, what this page is in shows up later than the page itself.
+  await nextTick();
+  if (review) focusScreenHeading(heading.value);
+  else field.value?.focus();
 });
 function signIn() {
   account.signIn("Your search will run again by itself.");

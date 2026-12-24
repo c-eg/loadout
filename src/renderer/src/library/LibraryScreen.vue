@@ -79,8 +79,8 @@ const found = computed(() => {
     ? unmanagedSkills.value.filter(({ name }) => name === value.name)
     : [];
 });
-const browsing = computed(() =>
-  ["list", "updates", "skill", "unmanaged"].includes(place.value.kind)
+const browsing = computed(
+  () => place.value.kind !== "opening" && place.value.kind !== "setup"
 );
 watchEffect(() => {
   library.listShown.value = place.value.kind === "list";
@@ -251,28 +251,32 @@ defineExpose({
       @find="add"
       @skip="leaveAdding()"
     />
-    <!-- Keep a draft through anything that happens to the Library meanwhile. -->
-    <AddSkillsPage
-      v-if="adding"
-      v-show="place.kind === 'adding'"
-      ref="addPage"
-      :key="addPageKey"
-      :visible="visible && place.kind === 'adding'"
-      :from="from"
-      :repository="adding.repository"
-      :review="adding.review"
-      @install="install"
-      @leave="leaveAdding(shownTargetId)"
-      @show-settings="emit('showSettings')"
-    />
     <!-- Hidden rather than removed, so search and open groups survive. -->
-    <div v-show="browsing && state.view === 'loaded'" class="shelf">
+    <div
+      v-show="browsing && (state.view === 'loaded' || place.kind === 'adding')"
+      class="shelf"
+    >
       <SideList
+        v-show="state.view === 'loaded'"
         :current="place.kind === 'updates' ? 'updates' : target?.id"
         @show="showList"
         @show-updates="showUpdates"
       />
-      <div class="view">
+      <!-- Keeps a draft through anything that happens to the Library meanwhile. -->
+      <AddSkillsPage
+        v-if="adding"
+        v-show="place.kind === 'adding'"
+        ref="addPage"
+        :key="addPageKey"
+        :visible="visible && place.kind === 'adding'"
+        :from="from"
+        :repository="adding.repository"
+        :review="adding.review"
+        @install="install"
+        @leave="leaveAdding(shownTargetId)"
+        @show-settings="emit('showSettings')"
+      />
+      <div v-show="place.kind !== 'adding'" class="view">
         <p
           v-if="
             state.view === 'loaded' &&

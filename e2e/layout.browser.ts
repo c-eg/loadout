@@ -14,6 +14,7 @@ import {
   libraryRow,
   openLibrary,
   openSettings,
+  openSkill,
   openUpdates,
   waitForFontsAndFrame,
 } from "./loadout-ui";
@@ -343,6 +344,13 @@ test("a page's heading is where the last page had it", async ({
     expect(await corner("Updates")).toEqual(place);
     await openSettings(page);
     expect(await corner("Settings")).toEqual(place);
+    // These have a button above it.
+    await openSkill(page, "one");
+    const below = await corner("one");
+    expect(below.x).toBe(place.x);
+    await openLibrary(page);
+    await page.getByRole("button", { name: "Add Skills" }).click();
+    expect(await corner("Add Skills")).toEqual(below);
   }
 });
 

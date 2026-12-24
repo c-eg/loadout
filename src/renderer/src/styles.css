@@ -126,12 +126,13 @@ h2 {
 .app-shell {
   --toast-bottom: 16px;
   --side-width: 208px;
+  --page-gutter: 32px;
   --column-width: 812px;
   /* Every page starts here, so its heading stays put when the user goes to
      another one. In the middle of the window if the side list leaves room,
      whether or not the page has one or scrolls. */
   --column-start: max(
-    var(--side-width) + 32px,
+    var(--side-width) + var(--page-gutter),
     (100vw - var(--column-width)) / 2
   );
   /* Windows and Linux report where their window controls leave room. */
@@ -838,9 +839,7 @@ input[type="radio"] {
   flex-direction: column;
   gap: 18px;
   width: 100%;
-  max-width: 980px;
-  margin-inline: auto;
-  padding: 24px 24px 40px;
+  padding: 24px var(--page-gutter) 40px;
 }
 
 :is(.page, .updates-page) :is(p, ul) {
@@ -1135,12 +1134,19 @@ ul {
   font-variant-numeric: tabular-nums;
 }
 
-.view {
+/* What is beside the side list */
+.view,
+.add-page {
+  --view-start: calc(var(--column-start) - var(--side-width));
   min-width: 0;
-  padding: 24px 32px 48px calc(var(--column-start) - var(--side-width));
 }
 
-.view > * {
+.view {
+  padding: 24px var(--page-gutter) 48px var(--view-start);
+}
+
+.view > *,
+.add-page > .page > * {
   max-width: var(--column-width);
 }
 
@@ -1553,7 +1559,7 @@ button.skill-name::after {
 }
 
 .detail > .back {
-  margin-bottom: -6px;
+  margin-bottom: -10px;
 }
 
 .detail p {
@@ -1635,14 +1641,15 @@ button.skill-name::after {
 
 /* Add Skills */
 .add-page {
-  flex: 1;
+  /* Stays in its place while the side list is hidden. */
+  grid-column: -2;
   display: flex;
   flex-direction: column;
 }
 
 .add-page > .page {
   flex: 1;
-  max-width: none;
+  padding-left: var(--view-start);
   padding-bottom: 28px;
 }
 
@@ -1677,7 +1684,7 @@ button.skill-name::after {
 
 .add-columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 324px;
+  grid-template-columns: minmax(0, 1fr) 260px;
   gap: 16px;
   align-items: start;
 }
@@ -1820,7 +1827,10 @@ button.skill-name::after {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding: 12px 24px;
+  /* Its button ends where the column does. */
+  padding: 12px
+    max(var(--page-gutter), 100% - var(--view-start) - var(--column-width)) 12px
+    var(--view-start);
   border-top: 1px solid var(--border);
   background: var(--surface-raised);
 }
@@ -1850,7 +1860,8 @@ button.skill-name::after {
 
 /* First launch */
 .setup-page {
-  max-width: 640px;
+  max-width: 656px;
+  margin-inline: auto;
   gap: 26px;
   padding-top: 40px;
 }
@@ -1932,9 +1943,10 @@ button.skill-name::after {
 /* Settings */
 .settings-page {
   gap: 20px;
-  max-width: calc(var(--column-start) + var(--column-width) + 32px);
-  margin-inline: 0;
-  padding-inline: var(--column-start) 32px;
+  max-width: calc(
+    var(--column-start) + var(--column-width) + var(--page-gutter)
+  );
+  padding-left: var(--column-start);
 }
 
 .page .settings-group {
@@ -2244,8 +2256,20 @@ li.set-row .set-label {
   margin-left: auto;
 }
 
+/* Skills to add need the room more than the AI tools beside them. */
+@media (max-width: 900px) {
+  .add-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* The side list becomes a menu in place of the heading. */
 @media (max-width: 760px) {
+  .app-shell {
+    --side-width: 0px;
+    --page-gutter: 16px;
+  }
+
   .shelf {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2256,7 +2280,7 @@ li.set-row .set-label {
 
   .view,
   .page {
-    padding: 16px 16px 32px;
+    padding-block: 16px 32px;
   }
 
   .view-head h1 {
@@ -2288,7 +2312,6 @@ li.set-row .set-label {
     outline-offset: 2px;
   }
 
-  .add-columns,
   .page .settings-group {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2299,10 +2322,6 @@ li.set-row .set-label {
 
   .settings-group > :first-child {
     padding-top: 6px;
-  }
-
-  .add-foot {
-    padding-inline: 16px;
   }
 }
 
@@ -2438,10 +2457,8 @@ li.set-row .set-label {
 
 /* The smallest window at high zoom. Only 128 × 96 CSS pixels at 500%. */
 @media (max-width: 300px) {
-  .view,
-  .page,
-  .add-foot {
-    padding-inline: 8px;
+  .app-shell {
+    --page-gutter: 8px;
   }
 
   .segments {

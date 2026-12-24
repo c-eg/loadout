@@ -110,6 +110,23 @@ describe("finding Skills in a repository", () => {
     expect(field).toHaveFocus();
   });
 
+  it("keeps what it found while the user looks at an AI tool", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
+    sandbox.github.publish("acme/tools", { files: pdfToolsFiles });
+    const user = await find("acme/tools");
+    await user.click(
+      await screen.findByRole("checkbox", { name: "pdf-tools" })
+    );
+    await openTool(user, "Cursor");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Cursor" })
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Add Skills" }));
+    expect(repositoryField()).toHaveValue("acme/tools");
+    expect(checkbox("pdf-tools")).toBeChecked();
+  });
+
   it("searches once at a time and announces what it found", async () => {
     sandbox.github.publish("acme/tools", {
       files: collectionFiles(["alpha", "beta"]),

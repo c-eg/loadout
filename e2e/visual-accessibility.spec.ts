@@ -170,7 +170,10 @@ for (const theme of ["light", "dark"]) {
         const source = page.getByRole("textbox", { name: "GitHub repository" });
         await expectContrast(source, "border");
         await expectContrast(source, "placeholder");
-        const back = page.getByRole("button", { name: "Claude Code" });
+        const back = page.getByRole("button", {
+          name: "Claude Code",
+          exact: true,
+        });
         await expectContrast(back, "border");
         await expectContrast(back);
         await back.hover();
