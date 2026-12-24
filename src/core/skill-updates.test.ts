@@ -286,13 +286,19 @@ describe("applying updates", () => {
     );
     await removePath(copy);
     await linkFolder(linked, copy);
-    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-    expect((await lstat(copy)).isSymbolicLink()).toBe(true);
-    await engine.restoreTargetCopy({
-      skillName: "pdf-tools",
-      targetId: "cursor",
-      overwriteModifiedCopy: true,
+    const update = { skillName: "pdf-tools", commitSha };
+    expect(await engine.updateSkills([update])).toMatchObject({
+      updated: [],
+      undecided: ["pdf-tools"],
     });
+    expect((await lstat(copy)).isSymbolicLink()).toBe(true);
+    const version = await sandbox.editsIn("cursor", "pdf-tools");
+    await engine.updateSkills([
+      {
+        ...update,
+        edits: { answer: "replace", copies: [{ targetId: "cursor", version }] },
+      },
+    ]);
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
     expect(await filesIn(copy)).toEqual(revised);
     expect(await filesIn(linked)).toEqual(pdfToolsFiles);
@@ -330,7 +336,7 @@ describe("applying updates", () => {
       ).toEqual(pdfToolsFiles);
     }
   );
-  it("leaves Modified copies alone until their edits are undone or discarded", async () => {
+  it("leaves Modified copies alone during an automatic update, until their edits are undone or replaced", async () => {
     await sandbox.enableTargets("cursor", "claude-code", "codex");
     await sandbox.installSkill(repository, pdfToolsFiles, [
       "cursor",
@@ -338,12 +344,13 @@ describe("applying updates", () => {
       "codex",
     ]);
     const engine = sandbox.launchEngine();
-    const { commitSha } = sandbox.github.publish(repository, {
-      files: revised,
-    });
-    await engine.checkForUpdates();
+    sandbox.github.publish(repository, { files: revised });
     const { cursor, claude } = await sandbox.modifyBothCopies("pdf-tools");
-    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    await engine.setUpdateSettings({
+      frequency: "daily",
+      autoApplyUpdates: true,
+    });
+    expect(await engine.checkForUpdatesIfDue()).toMatchObject({ applied: 1 });
     expect(await filesIn(sandbox.skillFolderIn("codex", "pdf-tools"))).toEqual(
       revised
     );
@@ -356,7 +363,7 @@ describe("applying updates", () => {
     await engine.restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      overwriteModifiedCopy: true,
+      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
     });
     expect(await filesIn(claude)).toEqual(revised);
     // Without its edits, a copy catches up by itself.

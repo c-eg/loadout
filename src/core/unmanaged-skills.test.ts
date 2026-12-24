@@ -1,6 +1,7 @@
 import { lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { CoreEngine, UnmanagedSkillReference } from "./api";
 import { renameWithTransientLockRetry } from "./storage/atomic-rename";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
@@ -116,6 +117,21 @@ describe("finding Unmanaged Skills", () => {
   });
 });
 
+// Agrees to delete it as it is now.
+async function deleteUnmanagedSkill(
+  engine: CoreEngine,
+  skill: UnmanagedSkillReference
+) {
+  const asked = await engine.removeUnmanagedSkill(skill);
+  if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+  expect(
+    await engine.removeUnmanagedSkill({
+      ...skill,
+      agreedVersion: asked.version,
+    })
+  ).toEqual({ kind: "removed" });
+}
+
 describe("acting on an Unmanaged Skill", () => {
   it("opens an Unmanaged Skill's folder in the OS file manager", async () => {
     await sandbox.enableTargets("claude-code");
@@ -144,7 +160,7 @@ describe("acting on an Unmanaged Skill", () => {
     });
     const engine = sandbox.launchEngine();
 
-    await engine.removeUnmanagedSkill({
+    await deleteUnmanagedSkill(engine, {
       targetId: "claude-code",
       name: "notes",
     });
@@ -180,7 +196,7 @@ describe("acting on an Unmanaged Skill", () => {
       },
     ]);
 
-    await engine.removeUnmanagedSkill({
+    await deleteUnmanagedSkill(engine, {
       targetId: "claude-code",
       name: "notes",
     });
@@ -290,7 +306,7 @@ describe("acting on an Unmanaged Skill", () => {
       ).not.toHaveProperty("placementName");
       // The managed copy is gone, so nothing else answers to its name.
       await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
-      await engine.removeUnmanagedSkill({
+      await deleteUnmanagedSkill(engine, {
         targetId: "claude-code",
         name: "PDF-Tools",
       });

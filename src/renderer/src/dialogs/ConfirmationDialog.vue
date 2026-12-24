@@ -4,6 +4,8 @@ import { useModalDialog, wrapTab } from "./modal-state";
 
 const { cancelLabel = "Cancel" } = defineProps<{
   title: string;
+  // Their last answer was about files that have changed.
+  again?: boolean;
   confirmLabel: string;
   cancelLabel?: string;
   alternativeLabel?: string;
@@ -34,6 +36,9 @@ useModalDialog(dialog);
   >
     <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
     <div :id="messageId" class="dialog-message">
+      <p v-if="again">
+        The files changed after you answered, so Loadout is asking again.
+      </p>
       <slot />
     </div>
     <div class="dialog-actions">

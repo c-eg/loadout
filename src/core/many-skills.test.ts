@@ -16,9 +16,12 @@ const everySkill = {
   skillNames: ["charts", "pdf-tools", "slides"],
 };
 
-async function cursorTarget() {
-  const targets = await sandbox.launchEngine().listTargets();
-  return targets.find(({ id }) => id === "cursor");
+async function onInCursor() {
+  return (await sandbox.launchEngine().listLibrarySkills())
+    .filter(({ activeTargets }) =>
+      activeTargets.some(({ id }) => id === "cursor")
+    )
+    .map(({ name }) => name);
 }
 
 async function installThreeSkills() {
@@ -47,7 +50,7 @@ describe("turning on several Skills in one Target", () => {
       "pdf-tools",
       "slides",
     ]);
-    expect(await cursorTarget()).toMatchObject({ managedSkillCount: 2 });
+    expect(await onInCursor()).toEqual(["pdf-tools", "slides"]);
   });
 
   it("leaves folders that are already in the way alone and turns on the rest", async () => {
@@ -79,7 +82,7 @@ describe("turning on several Skills in one Target", () => {
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       ownFiles
     );
-    expect(await cursorTarget()).toMatchObject({ managedSkillCount: 1 });
+    expect(await onInCursor()).toEqual(["charts"]);
   });
 
   it("turns nothing on when one Skill can't be copied", async () => {
@@ -90,7 +93,7 @@ describe("turning on several Skills in one Target", () => {
       sandbox.launchEngine().turnOnSkills(everySkill)
     ).rejects.toThrow("Loadout couldn't read slides in your Library");
 
-    expect(await cursorTarget()).toMatchObject({ managedSkillCount: 0 });
+    expect(await onInCursor()).toEqual([]);
     await expect(readdir(sandbox.skillsFolderOf("cursor"))).rejects.toThrow(
       "ENOENT"
     );
@@ -207,6 +210,6 @@ describe("turning off several Skills in one Target", () => {
       "charts",
       "slides",
     ]);
-    expect(await cursorTarget()).toMatchObject({ managedSkillCount: 2 });
+    expect(await onInCursor()).toEqual(["charts", "slides"]);
   });
 });

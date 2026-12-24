@@ -23,6 +23,7 @@ import {
   openTool,
   showUpdates,
   tab,
+  waitForSwitch,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 
@@ -298,19 +299,56 @@ describe("new versions", () => {
     expect(await filesIn(cursor)).toMatchObject({ local: "mine" });
   });
 
-  it("leaves alone edits made since the page was read", async () => {
+  it("asks about edits made since the page was read, after updating the rest", async () => {
     await sandbox.enableTargets("cursor");
-    const engine = await installOutdated(["alpha"], ["cursor"]);
+    const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
     const { click } = await openUpdates(engine);
     const copy = await sandbox.seedTargetFolder("cursor", "alpha", {
       notes: "mine",
     });
-    await click("Update alpha");
-    await expectToast("Updated alpha.");
+    await click("Update all 2");
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "alpha was edited in Cursor",
+    });
+    expect(dialog).toHaveAccessibleDescription(/^Keep the edits and Cursor/);
     expect(await filesIn(copy)).toEqual({
       ...namedSkillFiles("alpha"),
       notes: "mine",
     });
+    await click("Cancel");
+    await expectToast("Updated beta.");
+    expect(screen.queryByRole("listitem", { name: "beta" })).toBeNull();
+    expect(
+      within(row("alpha")).getByRole("button", { name: "Update… alpha" })
+    ).toBeVisible();
+  });
+
+  it("asks again about edits saved while the update was downloading", async () => {
+    const { engine, cursor, claude } = await installWithEdits();
+    const saved = vi.fn<typeof engine.updateSkills>(async (requests) => {
+      if (saved.mock.calls.length === 1)
+        await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+          "later.md": "written since",
+        });
+      return engine.updateSkills(requests);
+    });
+    const { click } = await openUpdates({ ...engine, updateSkills: saved });
+    await click("Update… pdf-tools");
+    await click("Use the new version");
+    await waitFor(() =>
+      expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
+        /^The files changed after you answered, so Loadout is asking again\. /
+      )
+    );
+    expect(await filesIn(cursor)).toMatchObject({
+      local: "mine",
+      "later.md": "written since",
+    });
+    expect(await filesIn(claude)).toMatchObject({ local: "also mine" });
+    expect(await codexFiles()).toEqual(pdfToolsFiles);
+    await click("Use the new version");
+    await expectToast("Updated pdf-tools.");
+    expect(await filesIn(cursor)).toEqual(revisedPdfToolsFiles);
   });
 
   it("says nothing about copies deleted outside Loadout and leaves them off", async () => {
@@ -328,7 +366,9 @@ describe("new versions", () => {
   });
 
   it("explains an update that couldn't be made, on this screen only", async () => {
-    const engine = await installOutdated(["alpha"], []);
+    await sandbox.enableTargets("cursor");
+    const engine = await installOutdated(["alpha", "beta"], []);
+    await engine.turnOnSkills({ targetId: "cursor", skillNames: ["beta"] });
     const { user, click } = await openUpdates({
       ...engine,
       updateSkills: () => Promise.reject(new Error("the disk is full")),
@@ -339,6 +379,14 @@ describe("new versions", () => {
     );
     await openTool(user, "All Skills");
     expect(screen.queryByRole("alert")).toBeNull();
+
+    // Doing something else there leaves it for when the user comes back.
+    await openTool(user, "Cursor");
+    await click("acme/alpha");
+    await user.click(screen.getByRole("switch", { name: "alpha in Cursor" }));
+    await waitForSwitch("alpha in Cursor", "on");
+    await showUpdates(user);
+    expect(screen.getByRole("alert")).toHaveTextContent("the disk is full");
   });
 });
 
@@ -350,6 +398,39 @@ describe("when there is nothing to decide", () => {
     expect(
       await screen.findByRole("heading", { name: "Nothing needs a decision" })
     ).toBeVisible();
+  });
+
+  it("takes that back as soon as a Skill arrives that nobody has checked", async () => {
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    let stale = false;
+    await openUpdates({
+      ...engine,
+      getUpdateCheckState: () =>
+        stale ? new Promise(() => {}) : engine.getUpdateCheckState(),
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Everything is up to date" })
+    ).toBeVisible();
+    stale = true;
+    await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
+    await fireEvent.focus(window);
+    expect(
+      await screen.findByRole("heading", { name: "Nothing needs a decision" })
+    ).toBeVisible();
+  });
+
+  it("keeps saying how long ago the last check was", async () => {
+    await sandbox.installSkill("acme/slides", slidesFiles, []);
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    vi.setSystemTime(Date.now() + 90_000);
+    await openUpdates(engine);
+    expect(await screen.findByText("Last checked 1 minute ago")).toBeVisible();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(await screen.findByText("Last checked 3 minutes ago")).toBeVisible();
   });
 
   it("has nothing to check in an empty Library", async () => {
@@ -379,6 +460,9 @@ describe("when there is nothing to decide", () => {
       await screen.findByRole("heading", { name: "Couldn’t check" })
     ).toBeVisible();
     expect(row("pdf-tools")).toHaveTextContent(/no folder at stable/);
+    expect(screen.getByRole("button", { name: "Check now" })).toHaveClass(
+      "primary-button"
+    );
     expect(
       screen.queryByRole("heading", { name: "Everything is up to date" })
     ).toBeNull();

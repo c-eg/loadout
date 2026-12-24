@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTemplateRef } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import { useLibrary } from "./library-store";
 
@@ -10,12 +11,14 @@ const emit = defineEmits<{
   showUpdates: [];
 }>();
 const { enabledTargets, newVersionCount } = useLibrary();
+const menu = useTemplateRef("menu");
+defineExpose({ focus: () => menu.value?.focus() });
 
 function jump(event: Event) {
-  const menu = event.target as HTMLSelectElement;
-  const place = menu.value as Place | "";
+  const select = event.target as HTMLSelectElement;
+  const place = select.value as Place | "";
   // The page being left may be shown again.
-  menu.value = current ?? "";
+  select.value = current ?? "";
   if (place === "updates") emit("showUpdates");
   else emit("show", place || undefined);
 }
@@ -24,6 +27,7 @@ function jump(event: Event) {
 <!-- Stands in for the side list when the window is too narrow for it. -->
 <template>
   <select
+    ref="menu"
     class="jump"
     aria-label="Show Skills for"
     :value="current ?? ''"

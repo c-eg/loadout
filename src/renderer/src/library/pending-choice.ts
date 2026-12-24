@@ -1,44 +1,60 @@
 import type {
+  ActiveTarget,
   FolderVersion,
   LibraryOverview,
   LibrarySkill,
   Target,
-  TargetReference,
   UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import {
   copyIn,
   countOn,
-  editsAmong,
+  editedIn,
+  isEdited,
   isOn,
-  type SkillEdits,
+  ownVersionIn,
 } from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 
-export type PendingChoice =
+export type PendingChoice = (
   | {
       kind: "replace-own-version";
       skill: LibrarySkill;
       target: Target;
       version: FolderVersion;
     }
-  | { kind: "turn-off-edited"; skill: LibrarySkill; target: Target }
   | {
-      kind: "resolve-edits";
+      kind: "turn-off-edited";
       skill: LibrarySkill;
-      targets: TargetReference[];
-      // Asked because the user is updating the Skill, which follows.
-      updating?: boolean;
+      target: Target;
+      version: FolderVersion;
     }
-  | {
-      kind: "update-all";
-      skills: UpdatableSkill[];
-      edits: SkillEdits[];
-    }
+  | { kind: "resolve-edits"; skill: LibrarySkill; copy: ActiveTarget }
+  // Each edited Skill says what the user would lose by updating it.
+  | { kind: "update-edited"; skill: UpdatableSkill }
+  | { kind: "update-all"; skills: UpdatableSkill[] }
   | { kind: "remove-from-library"; skill: LibrarySkill }
-  | { kind: "delete-unmanaged-skill"; skill: UnmanagedSkill }
+  | {
+      kind: "delete-unmanaged-skill";
+      skill: UnmanagedSkill;
+      version: FolderVersion;
+    }
   | { kind: "turn-off-skills"; target: Target; skillNames: string[] }
-  | { kind: "stop-managing"; target: Target };
+  | { kind: "stop-managing"; target: Target }
+) & {
+  // Asked again, because their last answer was about files that have changed.
+  again?: boolean;
+};
+
+// Nothing to ask about unless some have edits.
+export function askAboutUpdating(
+  skills: UpdatableSkill[]
+): PendingChoice | undefined {
+  if (!skills.some(isEdited)) return undefined;
+  return skills.length > 1
+    ? { kind: "update-all", skills }
+    : { kind: "update-edited", skill: skills[0]! };
+}
 
 // A question can wait on another screen while things change. This is the same
 // question about how they are now, or nothing once it no longer applies.
@@ -62,16 +78,14 @@ export function reviseChoice(
       .filter((name) => choice.skillNames.includes(name));
     return skillNames.length ? { ...choice, target, skillNames } : undefined;
   }
-  if (choice.kind === "update-all") {
-    const updatable = skills
-      .filter(hasAvailableUpdate)
-      .filter(({ name }) => choice.skills.some((skill) => skill.name === name));
-    const edits = editsAmong(
-      updatable,
-      targets.filter(({ enabled }) => enabled)
+  if (choice.kind === "update-all")
+    return askAboutUpdating(
+      skills
+        .filter(hasAvailableUpdate)
+        .filter(({ name }) =>
+          choice.skills.some((skill) => skill.name === name)
+        )
     );
-    return edits.length ? { ...choice, skills: updatable, edits } : undefined;
-  }
   if (choice.kind === "delete-unmanaged-skill") {
     const skill = unmanagedSkills.find(
       (other) =>
@@ -86,18 +100,19 @@ export function reviseChoice(
     case "remove-from-library":
       return { ...choice, skill };
     case "resolve-edits": {
-      if (choice.updating && !hasAvailableUpdate(skill)) return undefined;
-      const edited = choice.targets.filter(
-        (place) => copyIn(skill, place) === "modified"
-      );
-      return edited.length ? { ...choice, skill, targets: edited } : undefined;
+      const copy = editedIn(skill).find(({ id }) => id === choice.copy.id);
+      return copy && { ...choice, skill, copy };
     }
+    case "update-edited":
+      return hasAvailableUpdate(skill) ? askAboutUpdating([skill]) : undefined;
     case "turn-off-edited":
       return target && copyIn(skill, target) === "modified"
         ? { ...choice, skill, target }
         : undefined;
     case "replace-own-version":
-      return target && !isOn(skill, target)
+      return target &&
+        !isOn(skill, target) &&
+        ownVersionIn(unmanagedSkills, skill.name, target)
         ? { ...choice, skill, target }
         : undefined;
   }

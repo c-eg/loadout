@@ -22,7 +22,10 @@ const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
     engine.setSkillActiveInTarget({ ...slidesCopy, active: true }),
   "turn a Skill off": (engine) =>
     engine.setSkillActiveInTarget({ ...pdfToolsCopy, active: false }),
-  "restore a Missing copy": (engine) => engine.restoreTargetCopy(pdfToolsCopy),
+  "put a Missing copy back": (engine) =>
+    engine.setSkillActiveInTarget({ ...pdfToolsCopy, active: true }),
+  "replace a Modified copy": (engine) =>
+    engine.restoreTargetCopy({ ...pdfToolsCopy, replacing: "any version" }),
   "stop managing a copy": (engine) =>
     engine.stopManagingTargetCopy(pdfToolsCopy),
   "remove a Skill from the Library": (engine) =>
@@ -51,7 +54,7 @@ describe.each(Object.entries(linkedFolders))(
         "claude-code",
       ]);
       await sandbox.installSkill("acme/slides", slidesFiles, []);
-      if (name === "restore a Missing copy")
+      if (name === "put a Missing copy back")
         await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
       await sandbox.installAiTool("cursor");
       await linkFolder(linkedFolder(), sandbox.skillsFolderOf("cursor"));

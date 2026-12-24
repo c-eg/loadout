@@ -13,7 +13,7 @@ import ResolveEdits from "./ResolveEdits.vue";
 import {
   copyIn,
   describeSharing,
-  editedIn,
+  isEdited,
   isOn,
   namesOf,
   placesWith,
@@ -43,7 +43,6 @@ watch(
 );
 
 const sourceUrl = computed(() => gitHubSourceUrl(skill.source));
-const edited = computed(() => editedIn(skill, enabledTargets.value));
 
 const places = computed(() =>
   enabledTargets.value.map((target) => {
@@ -126,7 +125,7 @@ function update() {
         :aria-disabled="busy || checks.checking.value || undefined"
         @click="update"
       >
-        {{ edited.length ? "Update…" : "Update" }}
+        {{ isEdited(skill) ? "Update…" : "Update" }}
       </button>
     </div>
     <p v-else-if="skill.update?.kind === 'unavailable'" class="muted">
@@ -165,7 +164,7 @@ function update() {
       </div>
       <ul class="places">
         <li
-          v-for="{ target, on, edited: isEdited, mark } in places"
+          v-for="{ target, on, edited, mark } in places"
           :key="target.id"
           class="place skill-place"
         >
@@ -176,11 +175,11 @@ function update() {
               v-if="mark"
               :id="`${headingId}-${target.id}`"
               class="skill-status"
-              :data-tone="isEdited ? 'edited' : undefined"
+              :data-tone="edited ? 'edited' : undefined"
               >{{ mark }}</span
             >
           </label>
-          <ResolveEdits v-if="isEdited" :skill="skill" :target="target" />
+          <ResolveEdits :skill="skill" :target="target" />
           <input
             :id="`${headingId}-${target.id}-switch`"
             type="checkbox"

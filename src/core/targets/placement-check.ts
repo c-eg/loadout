@@ -6,9 +6,10 @@ import type {
   PlacementObstacle,
   Target,
 } from "../api";
+import type { ManagedSkill } from "../library/library-manifest-file";
 import {
+  folderVersion,
   isSkillFolder,
-  skillFolderVersion,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
 import { isToolOwnedFolder } from "./built-in-target-presets";
@@ -56,17 +57,41 @@ export async function findObstacle(
   return { kind: "unmanaged-skill" };
 }
 
+// An answer covers what the user gives up and, for a Skill already in the
+// Library, the version of it they get instead. Undefined if Loadout can't read
+// it all, because nobody could tell later whether it is still what they saw.
+export async function reviewedVersion(
+  folder: string,
+  replacement?: Pick<ManagedSkill, "contentHash">
+): Promise<FolderVersion | undefined> {
+  const version = await folderVersion(folder).catch(() => undefined);
+  return version && replacement
+    ? `${version}+${replacement.contentHash}`
+    : version;
+}
+
+export async function isAsReviewed(
+  folder: string,
+  agreed: FolderVersion | undefined,
+  replacement?: Pick<ManagedSkill, "contentHash">
+): Promise<boolean> {
+  return (
+    agreed !== undefined &&
+    (await reviewedVersion(folder, replacement)) === agreed
+  );
+}
+
 export async function findConflict(
   target: Target,
-  skillName: string
+  skillName: string,
+  skill?: ManagedSkill
 ): Promise<PlacementConflict | undefined> {
   const obstacle = await findObstacle(target, skillName);
   if (!obstacle) return undefined;
   const conflict = { skillName, target: { id: target.id, name: target.name } };
   if (obstacle.kind === "blocked") return { ...obstacle, ...conflict };
   const folder = join(target.skillsFolder, skillName);
-  // Without one, nobody could tell later whether it is still what they saw.
-  const version = await skillFolderVersion(folder).catch(() => undefined);
+  const version = await reviewedVersion(folder, skill);
   if (version === undefined)
     return {
       kind: "blocked",
@@ -76,14 +101,16 @@ export async function findConflict(
   return { kind: "unmanaged-skill", version, ...conflict };
 }
 
-// Replaces an Unmanaged Skill only as the user saw it when they agreed.
-export function replaceAgreedFolder(
-  { target, skillName }: Pick<PlacementConflict, "target" | "skillName">,
-  version: FolderVersion
+// Replaces a folder only as the user saw it when they agreed.
+export function replaceAsReviewed(
+  target: Pick<Target, "name">,
+  skillName: string,
+  agreed: FolderVersion,
+  replacement?: ManagedSkill
 ): SkillFolderPlacementMode {
   return {
     async verifyDisplaced(folder) {
-      if ((await skillFolderVersion(folder).catch(() => "")) !== version)
+      if (!(await isAsReviewed(folder, agreed, replacement)))
         throw changedSinceAgreed(target, skillName);
     },
   };

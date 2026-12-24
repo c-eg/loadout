@@ -2,6 +2,7 @@
 import { computed, ref, useId } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
+import { useLibrary } from "./library-store";
 import { repositoryKey, repositorySections } from "./skill-sections";
 
 const { target, skills, busy } = defineProps<{
@@ -12,6 +13,7 @@ const { target, skills, busy } = defineProps<{
 }>();
 const emit = defineEmits<{ turnOn: [skillNames: string[]]; pick: [] }>();
 
+const library = useLibrary();
 // Undefined until the user answers. Loadout never guesses.
 const kind = ref<"every" | "repositories" | "picked">();
 const chosen = ref<string[]>([]);
@@ -27,11 +29,15 @@ const turningOn = computed(() => {
 const answered = computed(
   () => kind.value === "picked" || turningOn.value.length > 0
 );
+// Those the AI tool has its own version of need an answer each, afterwards.
+const ready = computed(() =>
+  turningOn.value.filter(({ name }) => !library.hasOwnVersion(name, target))
+);
 const help = computed(() => {
-  if (!kind.value) return "Choose one to continue.";
-  return answered.value
-    ? "You can change this later."
-    : "Tick at least one repository.";
+  if (answered.value) return "";
+  return kind.value
+    ? "Tick at least one repository."
+    : "Choose one to continue.";
 });
 
 function submit() {
@@ -102,12 +108,12 @@ function submit() {
         :aria-disabled="busy || undefined"
       >
         {{
-          turningOn.length
-            ? `Turn on ${countLabel(turningOn.length, "Skill")}`
+          ready.length
+            ? `Turn on ${countLabel(ready.length, "Skill")}`
             : "Continue"
         }}
       </button>
-      <span class="small muted">{{ help }}</span>
+      <span v-if="help" class="small muted">{{ help }}</span>
     </div>
   </form>
 </template>

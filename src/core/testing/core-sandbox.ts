@@ -50,6 +50,8 @@ export interface CoreSandbox {
   hideAiTool(targetId: SandboxTargetId): Promise<HiddenAiTool>;
   // What the user would be agreeing to replace.
   versionOf(targetId: SandboxTargetId, skillName: string): Promise<string>;
+  // The same for a copy edited outside Loadout.
+  editsIn(targetId: SandboxTargetId, skillName: string): Promise<string>;
   enableTargets(...targetIds: SandboxTargetId[]): Promise<void>;
   modifyBothCopies(
     skillName: string
@@ -278,6 +280,15 @@ export function useCoreSandbox(): CoreSandbox {
       if (conflict?.kind !== "unmanaged-skill")
         throw new Error(`Nothing to replace at ${skillName}.`);
       return conflict.version;
+    },
+    async editsIn(targetId, skillName) {
+      const skills = await sandbox.launchEngine().listLibrarySkills();
+      const copy = skills
+        .find(({ name }) => name === skillName)
+        ?.activeTargets.find(({ id }) => id === targetId);
+      if (!copy?.version)
+        throw new Error(`${skillName} has no edits in ${targetId}.`);
+      return copy.version;
     },
     async enableTargets(...targetIds) {
       const engine = sandbox.launchEngine();

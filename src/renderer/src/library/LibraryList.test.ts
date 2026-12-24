@@ -226,7 +226,10 @@ describe("every Skill in the Library", () => {
       screen.getByRole("heading", { level: 1, name: "Updates" })
     ).toBeVisible();
     expect(jumpMenu()).toHaveDisplayValue("Updates (1)");
+    // Each page has its own, and the keyboard stays on whichever is shown.
+    expect(jumpMenu()).toHaveFocus();
     await user.selectOptions(jumpMenu(), "Cursor");
+    expect(jumpMenu()).toHaveFocus();
     expect(
       screen.getByRole("heading", { level: 1, name: "Cursor" })
     ).toBeVisible();
@@ -326,9 +329,6 @@ describe("searching", () => {
       screen.getByRole("heading", {
         name: "No Skills match “<b>xyz</b> & notes”",
       })
-    ).toBeVisible();
-    expect(
-      screen.getByText("Search by name, description or GitHub repository.")
     ).toBeVisible();
     expect(search).toHaveFocus();
     const main = within(screen.getByRole("main"));

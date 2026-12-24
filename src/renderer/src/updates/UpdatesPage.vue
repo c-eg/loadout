@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, shallowRef, useId, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
-import { handOffLostFocus } from "../focus-handoff";
+import { handOffRowFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
-import { editedIn, statusEverywhere } from "../library/skill-places";
+import { isEdited, statusEverywhere } from "../library/skill-places";
 import { hasAvailableUpdate } from "../library/skill-status";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "./ChangesLink.vue";
@@ -15,26 +15,19 @@ import { reserveMessage } from "./update-check-feedback";
 const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ show: [targetId: Target["id"] | undefined] }>();
 const library = useLibrary();
-const { state, skills, enabledTargets, busy, checks } = library;
-const {
-  wait,
-  lastCheckedAt,
-  upToDate,
-  showProgress,
-  checkUnavailable,
-  checking,
-} = checks;
+const { state, skills, upToDate, enabledTargets, busy, checks } = library;
+const { wait, lastCheckedAt, showProgress, checkUnavailable, checking } =
+  checks;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
+const jump = useTemplateRef("jump");
 const idPrefix = useId();
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
-defineExpose({ focusHeading });
+defineExpose({ focusHeading, focusJump: () => jump.value?.focus() });
 
 const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
-const isEdited = (skill: LibrarySkill) =>
-  editedIn(skill, enabledTargets.value).length > 0;
 // With an ellipsis, it asks about the edits first.
 const updateLabel = (skill: LibrarySkill) =>
   isEdited(skill) ? "Update…" : "Update";
@@ -58,11 +51,18 @@ const allClearTitle = computed(() => {
 });
 
 const now = shallowRef(Date.now());
+function readClock() {
+  now.value = Date.now();
+}
 watch(
   () => [visible, lastCheckedAt.value, wait.value.kind],
-  () => {
-    if (visible) now.value = Date.now();
-  }
+  (_, _previous, onCleanup) => {
+    if (!visible) return;
+    readClock();
+    const timer = window.setInterval(readClock, 60_000);
+    onCleanup(() => window.clearInterval(timer));
+  },
+  { immediate: true }
 );
 const checkLine = computed(() => {
   if (wait.value.kind === "waiting") return wait.value.announcement;
@@ -78,32 +78,28 @@ const waitReason = computed(() => {
     : "GitHub's rate limit is preventing more checks.";
 });
 
-// Updating a Skill removes its row. Continue with the one that takes its place.
-watch(newVersions, () => {
-  const row = document.activeElement?.closest(".update-row");
-  const next = row?.nextElementSibling;
-  void handOffLostFocus(root.value, () => {
-    if (!visible) return;
-    const stop = [row, next].find((item) => item?.isConnected);
-    const control = stop?.querySelector<HTMLElement>("button");
-    if (control) control.focus();
-    else focusHeading();
-  });
-});
+// Updating a Skill removes its row.
+watch(newVersions, () =>
+  handOffRowFocus(root.value, ".update-row", () => visible, focusHeading)
+);
 </script>
 
 <template>
   <div ref="root" class="updates-page">
     <header class="view-head">
       <h1 ref="heading">Updates</h1>
-      <JumpSelect current="updates" @show="(id) => emit('show', id)" />
+      <JumpSelect
+        ref="jump"
+        current="updates"
+        @show="(id) => emit('show', id)"
+      />
       <template v-if="state.view === 'loaded'">
         <p v-if="skills.length" :id="`${idPrefix}-line`" class="small muted">
           {{ checkLine }}
         </p>
         <button
           type="button"
-          :class="allClear ? 'primary-button' : 'secondary-button'"
+          :class="newVersions.length ? 'secondary-button' : 'primary-button'"
           :disabled="!skills.length"
           :aria-disabled="busy || checkUnavailable || undefined"
           :aria-describedby="`${idPrefix}-line`"

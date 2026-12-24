@@ -85,6 +85,8 @@ async function placeCopies(
         await placeSkillFolder(parentFolder, skillName, files, mode)
       );
     }
+    // Placing the rest took time. Nothing is deleted until this passes.
+    for (const { verifyAgain } of placements) await verifyAgain?.();
     await recordPlacement();
   } catch (error) {
     const results = await Promise.allSettled(

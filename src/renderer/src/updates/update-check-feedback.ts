@@ -109,25 +109,22 @@ type Notice =
   | { kind: "failure"; applied: number; interruption?: UpdateCheckInterruption }
   | ResultNotice;
 
-interface Library<Overview> {
+interface Library {
   skills: () => LibrarySkill[] | undefined;
   idle: () => boolean;
-  readOverview: () => Promise<Overview>;
-  applyOverview: (overview: Overview) => void;
+  // Shows what it read, unless something newer is there by then.
+  readOverview: () => Promise<{ skills: LibrarySkill[]; apply(): boolean }>;
   scheduledError: (message?: string) => void;
   signIn: () => void;
   openUpdates: () => void;
 }
 
-export function useUpdateCheckFeedback<
-  Overview extends { skills: LibrarySkill[] },
->(library: Library<Overview>) {
+export function useUpdateCheckFeedback(library: Library) {
   const bridge = useLoadoutBridge();
   const { notify, dismiss, getToast } = useToasts();
   const {
     wait,
     lastCheckedAt,
-    upToDate,
     refreshWait: readWait,
     afterCheck,
   } = useUpdateCheckWait();
@@ -512,8 +509,7 @@ export function useUpdateCheckFeedback<
         library.readOverview(),
         result.kind === "error" ? result.interruption : undefined,
       ]);
-      if (stale) return;
-      library.applyOverview(overview);
+      if (stale || !overview.apply()) return;
       if (result.kind !== "skipped") library.scheduledError();
       if (result.kind === "skipped" && manual === "tray") {
         publish({
@@ -564,7 +560,6 @@ export function useUpdateCheckFeedback<
   return {
     wait,
     lastCheckedAt,
-    upToDate,
     refreshWait,
     checking,
     refreshingCheck,

@@ -142,6 +142,7 @@ watch(
           v-if="action"
           type="button"
           class="secondary-button small-button toast-action"
+          :aria-label="action.name"
           :aria-disabled="action.disabled?.() || undefined"
           :tabindex="action.disabled?.() ? -1 : undefined"
           @click="act(action)"

@@ -3,6 +3,7 @@ import type {
   LibrarySkill,
   Target,
   TargetReference,
+  UnmanagedSkill,
 } from "../../../shared/loadout-bridge";
 import { joinNames } from "../join-names";
 
@@ -46,33 +47,45 @@ export function placesWith(
   return targets.filter((target) => copyIn(skill, target) === copy);
 }
 
-export function editedIn(skill: LibrarySkill, targets: Target[]) {
-  return placesWith(skill, targets, "modified");
+// Loadout only knows about edits in the AI tools it manages. Each says what the
+// user would lose there.
+export function editedIn(skill: LibrarySkill) {
+  return skill.activeTargets.filter(({ copy }) => copy === "modified");
 }
 
-export interface SkillEdits {
-  skill: LibrarySkill;
-  targets: TargetReference[];
+export function isEdited(skill: LibrarySkill) {
+  return editedIn(skill).length > 0;
 }
 
-export function editsAmong(
-  skills: LibrarySkill[],
-  targets: Target[]
-): SkillEdits[] {
-  return skills
-    .map((skill) => ({ skill, targets: editedIn(skill, targets) }))
-    .filter((edits) => edits.targets.length);
+// Another Skill of the same name that the AI tool already has.
+export function ownVersionIn(
+  unmanagedSkills: UnmanagedSkill[],
+  skillName: string,
+  { id }: Pick<Target, "id">
+) {
+  return unmanagedSkills.find(
+    ({ name, placementName = name, target }) =>
+      placementName === skillName && target.id === id
+  );
 }
 
-// Which other AI tools on this computer can use a lender's copy, from a folder
-// they share. That includes ones Loadout doesn't manage.
+// The other AI tools on this computer that can use a lender's copies, from a
+// folder they share. That includes ones Loadout doesn't manage.
+function readersOf(lender: Target, targets: Target[]) {
+  return targets.filter(
+    ({ id, detected }) =>
+      detected && lender.alsoReadBy?.some((reader) => reader.id === id)
+  );
+}
+
+function lendersTo(target: Target, targets: Target[]) {
+  return targets.filter((lender) => readersOf(lender, [target]).length);
+}
+
 export function describeSharing(lenders: Target[], targets: Target[]) {
   return lenders.flatMap((lender) => {
-    const readers = targets.filter(
-      ({ id, detected }) =>
-        detected &&
-        lender.alsoReadBy?.some((reader) => reader.id === id) &&
-        !lenders.some((other) => other.id === id)
+    const readers = readersOf(lender, targets).filter(
+      ({ id }) => !lenders.some((other) => other.id === id)
     );
     return readers.length
       ? [
@@ -85,6 +98,19 @@ export function describeSharing(lenders: Target[], targets: Target[]) {
   });
 }
 
+export function describeFolderSharing(
+  target: Target,
+  enabledTargets: Target[],
+  targets: Target[]
+) {
+  const readers = readersOf(target, targets);
+  if (readers.length) return `${namesOf(readers)} can use these too.`;
+  const [lender] = lendersTo(target, enabledTargets);
+  return lender
+    ? `${target.name} can also use the Skills you turn on for ${lender.name}.`
+    : "";
+}
+
 function shortly(targets: TargetReference[]) {
   return targets.length > 2 ? `${targets.length} tools` : namesOf(targets);
 }
@@ -94,7 +120,7 @@ export function statusEverywhere(
   skill: LibrarySkill,
   targets: Target[]
 ): PlaceStatus {
-  const edited = editedIn(skill, targets);
+  const edited = editedIn(skill);
   if (edited.length)
     return { text: `Edited in ${shortly(edited)}`, tone: "edited" };
   const on = placesWith(skill, targets, "synced");
@@ -123,9 +149,8 @@ export function statusIn(
     return { text: "Edited outside Loadout", tone: "edited" };
   if (isOn(skill, target)) return;
   if (hasOwnVersion) return { text: `${target.name} has its own` };
-  const lender = enabledTargets.find(
-    (other) =>
-      other.alsoReadBy?.some(({ id }) => id === target.id) && isOn(skill, other)
+  const lender = lendersTo(target, enabledTargets).find((other) =>
+    isOn(skill, other)
   );
   return lender && { text: `Available through ${lender.name}` };
 }

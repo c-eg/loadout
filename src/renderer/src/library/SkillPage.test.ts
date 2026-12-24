@@ -460,6 +460,95 @@ describe("a copy edited outside Loadout", () => {
   });
 });
 
+async function expectAskedAgain(title: string) {
+  await vi.waitFor(() =>
+    expect(
+      screen.getByRole("alertdialog", { name: title })
+    ).toHaveAccessibleDescription(
+      /^The files changed after you answered, so Loadout is asking again\. /
+    )
+  );
+}
+
+describe("an answer about files that have changed since", () => {
+  const later = { "later.md": "written since" };
+  it.each([
+    {
+      ask: "Resolve… pdf-tools in Cursor",
+      role: "button",
+      title: "pdf-tools was edited in Cursor",
+      agree: "Use the Library version",
+      left: pdfToolsFiles,
+    },
+    {
+      ask: "Cursor",
+      role: "switch",
+      title: "Turn off pdf-tools in Cursor?",
+      agree: "Delete and turn off",
+      left: undefined,
+    },
+  ])(
+    "keeps the newer edits and asks again after “$agree”",
+    async ({ ask, role, title, agree, left }) => {
+      await installInClaudeAndCursor();
+      await sandbox.seedTargetFolder(
+        "cursor",
+        "pdf-tools",
+        pdfToolsLocalChange
+      );
+      const { user, within: page } = await openPdfTools();
+      await user.click(page.getByRole(role, { name: ask }));
+      await screen.findByRole("alertdialog", { name: title });
+      await sandbox.seedTargetFolder("cursor", "pdf-tools", later);
+      await answer(user, title, agree);
+
+      await expectAskedAgain(title);
+      expect(await cursorFiles()).toEqual({ ...editedFiles, ...later });
+
+      await answer(user, title, agree);
+      await vi.waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).toBeNull()
+      );
+      await vi.waitFor(async () =>
+        expect(await cursorFiles().catch(() => undefined)).toEqual(left)
+      );
+    }
+  );
+
+  it("keeps the newer files of a Skill added outside Loadout and asks again", async () => {
+    const { user, page } = await openNotes();
+    const title = "Delete notes from Cursor?";
+    await user.click(
+      within(page).getByRole("button", { name: "Delete… notes from Cursor" })
+    );
+    await screen.findByRole("alertdialog", { name: title });
+    const notes = await sandbox.seedTargetFolder("cursor", "notes", later);
+    await answer(user, title, "Delete");
+    await expectAskedAgain(title);
+    expect(await filesIn(notes)).toEqual({ ...slidesFiles, ...later });
+    await answer(user, title, "Delete");
+    await expectToast("Deleted notes from Cursor.");
+    expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
+  });
+
+  it("won't remove a Skill that is now on somewhere else too", async () => {
+    await installInClaudeAndCursor();
+    await sandbox.launchEngine().setTargetEnabled("cursor", false);
+    const { user, page } = await openPdfTools();
+    const title = "Remove pdf-tools from your Library?";
+    await user.click(
+      within(page).getByRole("button", { name: /^Remove from Library/ })
+    );
+    await screen.findByRole("alertdialog", { name: title });
+    await sandbox.launchEngine().setTargetEnabled("cursor", true);
+    await answer(user, title, "Remove from Library");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't remove pdf-tools from your Library: That would now delete its copy in Cursor too."
+    );
+    expect(await cursorFiles()).toEqual(pdfToolsFiles);
+  });
+});
+
 describe("a copy deleted outside Loadout", () => {
   it("is simply off, and is put back by its switch", async () => {
     await installInClaudeAndCursor();
@@ -619,7 +708,12 @@ describe("a Skill added outside Loadout", () => {
     await answer(user, title, "Delete");
     await expectToast("Deleted notes from Cursor.");
     await vi.waitFor(() => expect(trigger).not.toBeInTheDocument());
-    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    // The row that is left takes over from the one that went.
+    expect(
+      within(page).getByRole("button", {
+        name: "Open folder for notes in Claude Code",
+      })
+    ).toHaveFocus();
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
 
     await user.click(remove("Claude Code"));

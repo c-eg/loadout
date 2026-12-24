@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, useId, useTemplateRef } from "vue";
+import { computed, useId, useTemplateRef, watch } from "vue";
 import type { UnmanagedSkill } from "../../../shared/loadout-bridge";
+import { handOffRowFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { focusScreenHeading } from "../screen-heading";
@@ -15,16 +16,26 @@ const emit = defineEmits<{ back: [] }>();
 
 const library = useLibrary();
 const { busy } = library;
+const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const headingId = useId();
-defineExpose({ focusHeading: () => focusScreenHeading(heading.value) });
+function focusHeading() {
+  focusScreenHeading(heading.value);
+}
+defineExpose({ focusHeading });
+// Deleting it from one AI tool, here or elsewhere, removes that row.
+watch(
+  () => found,
+  () =>
+    handOffRowFocus(root.value, ".place", () => found.length > 0, focusHeading)
+);
 const description = computed(
   () => found.find((skill) => skill.description)?.description
 );
 </script>
 
 <template>
-  <article class="detail" :aria-labelledby="headingId">
+  <article ref="root" class="detail" :aria-labelledby="headingId">
     <button
       type="button"
       class="secondary-button small-button back"
@@ -36,7 +47,6 @@ const description = computed(
       <h1 :id="headingId" ref="heading">{{ found[0]!.name }}</h1>
       <p v-if="description">{{ description }}</p>
     </header>
-    <p class="muted">Loadout didn’t add this Skill, so it never changes it.</p>
     <section :aria-labelledby="`${headingId}-found`">
       <h2 :id="`${headingId}-found`">Found in</h2>
       <ul class="places">
@@ -64,9 +74,7 @@ const description = computed(
             class="secondary-button small-button destructive"
             :aria-label="`Delete… ${skill.name} from ${skill.target.name}`"
             :aria-disabled="busy || undefined"
-            @click="
-              !busy && library.ask({ kind: 'delete-unmanaged-skill', skill })
-            "
+            @click="library.deleteUnmanagedSkill(skill)"
           >
             Delete…
           </button>

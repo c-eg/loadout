@@ -113,6 +113,17 @@ async function showUpdates() {
     await go({ kind: "updates" });
 }
 
+// The dropdown belongs to the page it leaves, so the next page's takes over.
+async function jump(to?: TargetId | "updates") {
+  if (to === "updates") {
+    await showUpdates();
+    updates.value?.focusJump();
+  } else {
+    await showList(to);
+    shelf.value?.focusJump();
+  }
+}
+
 async function open(chosen: { kind: "skill" | "unmanaged"; name: string }) {
   await go({ ...chosen, targetId: shownTargetId.value });
   page.value?.focusHeading();
@@ -165,7 +176,15 @@ async function install(batch: InstallBatch, review?: InstallJob) {
       ));
   if (retried) installs.remove(review);
   installs.enqueue(batch);
-  await leaveAdding();
+  // The last look at the folders can finish after the user has gone elsewhere.
+  if (place.value.kind === "adding") await leaveAdding();
+  else adding.value = undefined;
+}
+
+// The button goes away while the Library is read again.
+function retry() {
+  library.retry();
+  focusScreenHeading(scroller() ?? null);
 }
 
 function reviewInstall(job: InstallJob) {
@@ -216,7 +235,7 @@ defineExpose({
       <button
         type="button"
         class="secondary-button small-button"
-        @click="library.retry"
+        @click="retry"
       >
         Try again
       </button>
@@ -273,8 +292,8 @@ defineExpose({
           :visible="visible && place.kind === 'list'"
           :target="target"
           @open="open"
-          @show="showList"
-          @show-updates="showUpdates"
+          @show="jump"
+          @show-updates="jump('updates')"
           @add="add()"
           @review="reviewInstall"
         />
@@ -283,7 +302,7 @@ defineExpose({
           v-show="place.kind === 'updates'"
           ref="updates"
           :visible="visible && place.kind === 'updates'"
-          @show="showList"
+          @show="jump"
         />
         <SkillPage
           v-if="skill"

@@ -20,7 +20,7 @@ const name = useId();
         type="radio"
         :name="name"
         :value="value"
-        :disabled="!count"
+        :disabled="!count && value !== chosen"
       />
       <span>{{ label }} {{ count }}</span>
     </label>

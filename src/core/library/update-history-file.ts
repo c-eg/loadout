@@ -60,7 +60,8 @@ export type LastCheck = {
   at: number;
   // When a check last reached the end. Later ones may have failed.
   finishedAt?: number;
-  // The newest revision that check found of each Skill it could reach.
+  // The newest revision found of each Skill the last check could reach. Absent
+  // once a later one fails.
   newest?: NewestRevision[];
   interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });

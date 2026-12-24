@@ -10,12 +10,14 @@ import {
 } from "vue";
 import { messageOf } from "../../../shared/error-message";
 import type {
+  ActiveTarget,
   FolderVersion,
   LibraryOverview,
   LibrarySkill,
   PlacementConflict,
   Destination,
   ScreenId,
+  SkillUpdateRequest,
   Target,
   TargetCleanup,
   TargetReference,
@@ -30,20 +32,26 @@ import { joinNames } from "../join-names";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { useToasts } from "../toasts";
 import { useUpdateCheckFeedback } from "../updates/update-check-feedback";
-import { reviseChoice, type PendingChoice } from "./pending-choice";
+import {
+  askAboutUpdating,
+  reviseChoice,
+  type PendingChoice,
+} from "./pending-choice";
 import { useSkillInstalls } from "./skill-installs";
-import { countOn, editsAmong, namesOf, type SkillEdits } from "./skill-places";
+import {
+  copyIn,
+  countOn,
+  editedIn,
+  isEdited,
+  isOn,
+  namesOf,
+  ownVersionIn,
+} from "./skill-places";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 import { describeTurnedOnSkills } from "./turned-on-skills";
 
-// Shown where the change started.
-interface Problem {
-  screen: Destination;
-  message: string;
-}
-
 type Activity =
-  | { kind: "idle"; problem?: Problem }
+  | { kind: "idle" }
   | { kind: "working"; screen: Destination; progress?: string };
 
 type LibraryState =
@@ -76,7 +84,7 @@ function describeBulkFailure(target: Target) {
 
 const undoToast = (targetId: Target["id"]) => `turned-on:${targetId}`;
 
-function describeStillOn(skill: LibrarySkill, places: Target[]) {
+function describeStillOn(skill: LibrarySkill, places: TargetReference[]) {
   return `${skill.name} is still on in ${namesOf(places)} because it was edited there.`;
 }
 
@@ -129,8 +137,10 @@ function createLibrary(shell: Shell) {
   );
   // Why the last scheduled check failed, until another one finishes.
   const scheduledProblem = shallowRef("");
-  // Asked on the screen where the change started, once the user is there.
+  // Asked on the screen where the change started, once the user is there. What
+  // went wrong stays there too, until they do something else on that screen.
   const questions = shallowRef<Partial<Record<Destination, PendingChoice>>>({});
+  const problems = shallowRef<Partial<Record<Destination, string>>>({});
   // Skills left alone because the AI tool already has its own version.
   const leftAlone = shallowRef<Partial<Record<Target["id"], OwnVersion[]>>>({});
   // AI tools whose page lists the Skills even while none is on, because the user
@@ -180,10 +190,12 @@ function createLibrary(shell: Shell) {
 
   function problemOn(screen: Destination) {
     if (state.value.view === "failed") return state.value.message;
-    const { value } = activity;
-    if (value.kind === "idle" && value.problem?.screen === screen)
-      return value.problem.message;
+    const problem = problems.value[screen];
+    if (problem) return problem;
     return screen === "updates" ? scheduledProblem.value : "";
+  }
+  function setProblem(screen: Destination, message?: string) {
+    problems.value = { ...problems.value, [screen]: message };
   }
 
   function completed(message: string) {
@@ -197,11 +209,11 @@ function createLibrary(shell: Shell) {
     setQuestion(currentPlace.value);
   }
 
-  function showOverview(next: LibraryOverview, problem?: Problem) {
+  function showOverview(next: LibraryOverview) {
     state.value = {
       view: "loaded",
       overview: next,
-      activity: { kind: "idle", problem },
+      activity: { kind: "idle" },
     };
     questions.value = Object.fromEntries(
       Object.entries(questions.value).map(([screen, choice]) => [
@@ -210,20 +222,24 @@ function createLibrary(shell: Shell) {
       ])
     );
   }
-  // Refreshes what is on screen without withdrawing a problem shown there.
-  function refreshOverview(next: LibraryOverview) {
-    const { value } = activity;
-    showOverview(next, value.kind === "idle" ? value.problem : undefined);
-  }
 
   const readOverview = () => bridge.getLibraryOverview();
 
   const checks = useUpdateCheckFeedback({
     skills: () => overview.value?.skills,
     idle,
-    readOverview,
-    applyOverview(next) {
-      if (state.value.view === "loaded") refreshOverview(next);
+    // Whatever else has arrived since the read began is newer.
+    async readOverview() {
+      const shown = state.value;
+      const next = await readOverview();
+      return {
+        skills: next.skills,
+        apply() {
+          if (state.value !== shown) return false;
+          if (shown.view === "loaded") showOverview(next);
+          return true;
+        },
+      };
     },
     scheduledError(message = "") {
       scheduledProblem.value = message;
@@ -238,13 +254,15 @@ function createLibrary(shell: Shell) {
         ? state.value
         : undefined,
     readOverview,
-    (_, next) => refreshOverview(next)
+    (_, next) => showOverview(next)
   );
 
-  async function load(problem?: Problem) {
+  // What went wrong is only explained once the user can do something about it.
+  async function load(problem?: { screen: Destination; message: string }) {
     background.clearPending();
     try {
-      showOverview(await readOverview(), problem);
+      showOverview(await readOverview());
+      if (problem) setProblem(problem.screen, problem.message);
     } catch (error) {
       state.value = {
         view: "failed",
@@ -284,7 +302,7 @@ function createLibrary(shell: Shell) {
     const shown = state.value;
     try {
       const next = await readOverview();
-      if (state.value === shown && idle()) refreshOverview(next);
+      if (state.value === shown && idle()) showOverview(next);
       else reconcileLater(added);
     } catch {
       reconcileLater(added);
@@ -305,16 +323,19 @@ function createLibrary(shell: Shell) {
       if (missing.length)
         state.value = {
           ...state.value,
-          overview: { ...current, skills: [...current.skills, ...missing] },
+          overview: {
+            ...current,
+            skills: [...current.skills, ...missing],
+            upToDate: undefined,
+          },
         };
     }
     background.request();
   }
 
   function ask(choice: PendingChoice) {
-    if (state.value.view !== "loaded" || !idle()) return;
-    // Starting something else answers a problem.
-    state.value = { ...state.value, activity: { kind: "idle" } };
+    if (!idle()) return;
+    setProblem(currentPlace.value);
     setQuestion(currentPlace.value, choice);
   }
 
@@ -326,11 +347,12 @@ function createLibrary(shell: Shell) {
     if (state.value.view !== "loaded" || busy.value) return;
     const screen = currentPlace.value;
     setQuestion(screen);
+    setProblem(screen);
     state.value = {
       ...state.value,
       activity: { kind: "working", screen, progress },
     };
-    let problem: Problem | undefined;
+    let problem: Parameters<typeof load>[0];
     try {
       const choice = await change();
       if (choice) {
@@ -345,6 +367,14 @@ function createLibrary(shell: Shell) {
     await load(problem);
   }
 
+  // For a question about how things are now, while a change is under way.
+  async function rereadOverview() {
+    const next = await readOverview();
+    if (state.value.view === "loaded")
+      state.value = { ...state.value, overview: next };
+    return next;
+  }
+
   // The change says when it needs a choice, so nothing can alter the files
   // between a check and the change itself.
   function setSkillActive(
@@ -352,8 +382,9 @@ function createLibrary(shell: Shell) {
     target: Target,
     change:
       | { active: true; replacing?: FolderVersion }
-      | { active: false; deleteModifiedCopy?: boolean }
+      | { active: false; deleting?: FolderVersion }
   ) {
+    const again = !!(change.active ? change.replacing : change.deleting);
     void runChange(
       async () => {
         const outcome = await bridge.setSkillActiveInTarget({
@@ -361,14 +392,16 @@ function createLibrary(shell: Shell) {
           targetId: target.id,
           ...change,
         });
-        if (outcome.kind === "modified-copy")
-          return { kind: "turn-off-edited", skill, target };
-        if (outcome.kind === "unmanaged-skill")
+        if (outcome.kind !== "changed")
           return {
-            kind: "replace-own-version",
+            kind:
+              outcome.kind === "modified-copy"
+                ? "turn-off-edited"
+                : "replace-own-version",
             skill,
             target,
             version: outcome.version,
+            again,
           };
         keepFromUndo(skill, [target]);
         announceChange(
@@ -392,74 +425,81 @@ function createLibrary(shell: Shell) {
   ) {
     void runChange(
       async () => {
-        const skipped: Target[] = [];
-        for (const target of places) {
-          const outcome = await bridge.setSkillActiveInTarget({
-            skillName: skill.name,
-            targetId: target.id,
-            active,
-          });
-          if (outcome.kind === "changed") keepFromUndo(skill, [target]);
-          else skipped.push(target);
-        }
-        if (skipped.length < places.length)
+        const { leftAlone: conflicts } = await bridge.setSkillActiveInTargets({
+          skillName: skill.name,
+          targetIds: places.map(({ id }) => id),
+          active,
+        });
+        const skipped = conflicts.map(({ target }) => target);
+        const changed = places.filter(
+          (place) => !skipped.some(({ id }) => id === place.id)
+        );
+        keepFromUndo(skill, changed);
+        if (changed.length)
           announceChange(
-            `${skill.name} ${active ? "on" : "off"} in ${countLabel(places.length - skipped.length, "AI tool")}.`
+            `${skill.name} ${active ? "on" : "off"} in ${countLabel(changed.length, "AI tool")}.`
+          );
+        const explanations = conflicts.flatMap((conflict) =>
+          conflict.kind === "blocked" ? [conflict.explanation] : []
+        );
+        const own = conflicts
+          .filter(({ kind }) => kind === "unmanaged-skill")
+          .map(({ target }) => target);
+        if (own.length)
+          explanations.unshift(
+            `${namesOf(own)} already ${own.length === 1 ? "has its" : "have their"} own ${skill.name}, so Loadout left it alone.`
           );
         if (skipped.length)
           reportSkipped(
             skill,
-            active
-              ? `${namesOf(skipped)} already ${skipped.length === 1 ? "has its" : "have their"} own ${skill.name}, so Loadout left it alone.`
-              : describeStillOn(skill, skipped)
+            active ? explanations.join(" ") : describeStillOn(skill, skipped)
           );
       },
       (message) => `Loadout couldn't change ${skill.name}: ${message}`
     );
   }
 
-  async function discardEdits(
-    { name }: LibrarySkill,
-    places: TargetReference[]
-  ) {
-    for (const { id } of places)
-      await bridge.restoreTargetCopy({
-        skillName: name,
-        targetId: id,
-        overwriteModifiedCopy: true,
-      });
-  }
-
-  async function stopManagingCopies(
-    { name }: LibrarySkill,
-    places: TargetReference[]
-  ) {
-    for (const { id } of places)
-      await bridge.stopManagingTargetCopy({ skillName: name, targetId: id });
-  }
-
-  function replaceEdits(skill: LibrarySkill, places: TargetReference[]) {
+  function replaceEdits(skill: LibrarySkill, copy: ActiveTarget) {
     void runChange(
       async () => {
-        await discardEdits(skill, places);
-        keepFromUndo(skill, places);
-        completed(
-          `Replaced ${skill.name} in ${namesOf(places)} with the version in your Library.`
-        );
+        const outcome = await bridge.restoreTargetCopy({
+          skillName: skill.name,
+          targetId: copy.id,
+          replacing: copy.version,
+        });
+        if (outcome.kind !== "changed") {
+          const { version } = outcome;
+          return {
+            kind: "resolve-edits",
+            skill,
+            copy: { ...copy, version },
+            again: true,
+          };
+        }
+        keepFromUndo(skill, [copy]);
+        // The user may have deleted it by now, or undone the edits.
+        if (isOn(outcome.skill, copy))
+          completed(
+            `Replaced ${skill.name} in ${copy.name} with the version in your Library.`
+          );
       },
       (message) =>
-        `Loadout couldn't replace ${skill.name} in ${namesOf(places)}: ${message}`
+        `Loadout couldn't replace ${skill.name} in ${copy.name}: ${message}`
     );
   }
 
-  function keepEdits(skill: LibrarySkill, places: TargetReference[]) {
+  function keepEdits(skill: LibrarySkill, copy: ActiveTarget) {
     void runChange(
       async () => {
-        await stopManagingCopies(skill, places);
-        keepFromUndo(skill, places);
-        completed(
-          `Kept the edits to ${skill.name} in ${namesOf(places)}. Loadout no longer updates ${places.length === 1 ? "that copy" : "those copies"}.`
-        );
+        const kept = await bridge.stopManagingTargetCopy({
+          skillName: skill.name,
+          targetId: copy.id,
+        });
+        keepFromUndo(skill, [copy]);
+        if (!copyIn(kept, copy))
+          completed(
+            `Kept the edits to ${skill.name} in ${copy.name}. Loadout no longer updates that copy.`
+          );
       },
       (message) =>
         `Loadout couldn't keep the edits to ${skill.name}: ${message}`
@@ -470,7 +510,12 @@ function createLibrary(shell: Shell) {
     void runChange(
       async () => {
         const { keptModifiedCopies: kept } =
-          await bridge.removeSkillFromLibrary(skill.name);
+          await bridge.removeSkillFromLibrary(
+            skill.name,
+            skill.activeTargets
+              .filter(({ copy }) => copy === "synced")
+              .map(({ id }) => id)
+          );
         keepFromUndo(skill, targets.value);
         completed(
           `Removed ${skill.name} from your Library.` +
@@ -484,13 +529,25 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  function deleteUnmanagedSkill(skill: UnmanagedSkill) {
+  // Asks first, about the folder as it is at that moment.
+  function deleteUnmanagedSkill(
+    skill: UnmanagedSkill,
+    agreedVersion?: FolderVersion
+  ) {
     void runChange(
       async () => {
-        await bridge.removeUnmanagedSkill({
+        const outcome = await bridge.removeUnmanagedSkill({
           targetId: skill.target.id,
           name: skill.name,
+          agreedVersion,
         });
+        if (outcome.kind !== "removed")
+          return {
+            kind: "delete-unmanaged-skill",
+            skill,
+            version: outcome.version,
+            again: agreedVersion !== undefined,
+          };
         completed(`Deleted ${skill.name} from ${skill.target.name}.`);
       },
       (message) =>
@@ -498,27 +555,54 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  // Never touches edited copies. What happens to those comes afterwards, so a
-  // failed update can't cost anyone their edits.
+  // Skills with edits the user hasn't decided about stay as they are. That can
+  // be news to them, if the edits are newer than what is on screen.
   function installUpdates(
     some: UpdatableSkill[],
-    settleEdits?: () => Promise<string | void>
+    answer?: NonNullable<SkillUpdateRequest["edits"]>["answer"]
   ) {
     void runChange(
       async () => {
         try {
-          await bridge.updateSkills(
-            some.map(({ name, update: { commitSha } }) => ({
-              skillName: name,
-              commitSha,
+          const {
+            updated,
+            undecided,
+            keptModifiedCopies: kept,
+          } = await bridge.updateSkills(
+            some.map((skill) => ({
+              skillName: skill.name,
+              commitSha: skill.update.commitSha,
+              ...(answer &&
+                isEdited(skill) && {
+                  edits: {
+                    answer,
+                    copies: editedIn(skill).map(({ id, version }) => ({
+                      targetId: id,
+                      version,
+                    })),
+                  },
+                }),
             }))
           );
-          const settled = await settleEdits?.();
-          completed(
-            [`Updated ${skillSummary(some.map(({ name }) => name))}.`, settled]
-              .filter(Boolean)
-              .join(" ")
+          for (const skill of some)
+            if (updated.includes(skill.name))
+              keepFromUndo(skill, editedIn(skill));
+          if (updated.length)
+            completed(
+              `Updated ${skillSummary(updated)}.` +
+                (kept.length
+                  ? ` Loadout no longer updates the ${kept.length === 1 ? "copy" : "copies"} in ${namesOf(kept)}.`
+                  : "")
+            );
+          if (!undecided.length) return;
+          // The update went through, so a failed read isn't about that.
+          const next = await rereadOverview().catch(() => undefined);
+          const question = askAboutUpdating(
+            (next?.skills ?? [])
+              .filter(hasAvailableUpdate)
+              .filter(({ name }) => undecided.includes(name))
           );
+          return question && { ...question, again: !!answer };
         } finally {
           void checks.refreshWait();
         }
@@ -530,37 +614,13 @@ function createLibrary(shell: Shell) {
 
   function updateSkills(some: UpdatableSkill[]) {
     if (busy.value || checks.checking.value || !some.length) return;
-    const edits = editsAmong(some, enabledTargets.value);
-    if (!edits.length) installUpdates(some);
-    else if (some.length > 1) ask({ kind: "update-all", skills: some, edits });
-    else ask({ kind: "resolve-edits", ...edits[0]!, updating: true });
+    const question = askAboutUpdating(some);
+    if (question) ask(question);
+    else installUpdates(some);
   }
 
-  function updateReplacingEdits(some: UpdatableSkill[], edits: SkillEdits[]) {
-    installUpdates(some, async () => {
-      for (const { skill, targets: places } of edits) {
-        await discardEdits(skill, places);
-        keepFromUndo(skill, places);
-      }
-    });
-  }
-
-  function updateKeepingEdits(
-    skill: UpdatableSkill,
-    places: TargetReference[]
-  ) {
-    installUpdates([skill], async () => {
-      await stopManagingCopies(skill, places);
-      keepFromUndo(skill, places);
-      return `Loadout no longer updates the ${places.length === 1 ? "copy" : "copies"} in ${namesOf(places)}.`;
-    });
-  }
-
-  function hasOwnVersion(skillName: string, { id }: Pick<Target, "id">) {
-    return unmanagedSkills.value.some(
-      ({ name, placementName = name, target }) =>
-        placementName === skillName && target.id === id
-    );
+  function hasOwnVersion(skillName: string, target: Pick<Target, "id">) {
+    return !!ownVersionIn(unmanagedSkills.value, skillName, target);
   }
   function leaveAlone(target: Target, versions: OwnVersion[]) {
     leftAlone.value = { ...leftAlone.value, [target.id]: versions };
@@ -607,6 +667,7 @@ function createLibrary(shell: Shell) {
           undo && turnedOn.length
             ? {
                 label: "Undo",
+                name: `Undo turning on Skills in ${target.name}`,
                 disabled: () => !idle(),
                 run: undo,
               }
@@ -668,7 +729,7 @@ function createLibrary(shell: Shell) {
         notify({
           id: `changed-since:${target.id}`,
           kind: "info",
-          message: `${target.name}’s own ${joinNames(changed)} changed since you chose, so Loadout left ${changed.length === 1 ? "it" : "them"} alone. Choose again.`,
+          message: `${joinNames(changed)} changed since you chose, so Loadout left ${target.name}’s own ${changed.length === 1 ? "version" : "versions"} alone. Choose again.`,
         });
       answered = true;
     });
@@ -715,9 +776,7 @@ function createLibrary(shell: Shell) {
           enabled || keepCopies ? undefined : { onlyIfEmpty: true }
         );
         if (!enabled && updated.enabled) {
-          const next = await readOverview();
-          if (state.value.view === "loaded")
-            state.value = { ...state.value, overview: next };
+          await rereadOverview();
           return { kind: "stop-managing", target: updated };
         }
         announceChange(
@@ -755,7 +814,9 @@ function createLibrary(shell: Shell) {
         const cleanup = await bridge.removeManagedSkillsFromTarget({
           targetId: target.id,
           disableTarget: true,
-          expectedManagedSkillCount: target.managedSkillCount,
+          expectedSkills: skills.value
+            .filter((skill) => isOn(skill, target))
+            .map(({ name }) => name),
         });
         notify({
           id: `cleanup:${target.id}`,
@@ -817,6 +878,7 @@ function createLibrary(shell: Shell) {
   return {
     state,
     skills,
+    upToDate: computed(() => !!overview.value?.upToDate),
     targets,
     enabledTargets,
     unmanagedSkills,
@@ -843,9 +905,7 @@ function createLibrary(shell: Shell) {
     removeFromLibrary,
     deleteUnmanagedSkill,
     updateSkills,
-    updateUnedited: (some: UpdatableSkill[]) => installUpdates(some),
-    updateReplacingEdits,
-    updateKeepingEdits,
+    installUpdates,
     pickedByHand,
     pickByHand,
     turnOnSkills,

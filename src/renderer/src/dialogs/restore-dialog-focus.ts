@@ -43,7 +43,10 @@ export function useDialogFocusRestoration(
         document.activeElement === document.body ||
         document.activeElement === restore.focusAfterClose)
     ) {
-      if (restore.trigger.isConnected) restore.trigger.focus();
+      const { trigger } = restore;
+      // Its page can stay in the DOM, hidden, after the user leaves it.
+      if (trigger.isConnected && trigger.checkVisibility?.() !== false)
+        trigger.focus();
       else focusFallback();
     }
   });

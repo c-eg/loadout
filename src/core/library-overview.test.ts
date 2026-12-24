@@ -47,7 +47,7 @@ it("shows a returning Target's new placements alongside Modified, Missing and Un
 
   const overview = await engine.getLibraryOverview();
   expect(overview.targets.filter(({ enabled }) => enabled)).toMatchObject([
-    { id: "cursor", enabled: true, managedSkillCount: 3 },
+    { id: "cursor", enabled: true },
   ]);
   expect(overview.skills).toMatchObject([
     { name: "charts", activeTargets: [{ id: "cursor", copy: "synced" }] },

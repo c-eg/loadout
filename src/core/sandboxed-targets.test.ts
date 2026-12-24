@@ -23,7 +23,7 @@ it("reports a missing Skills Folder when a file blocks its parent directory", as
   await writeFile(join(root, "cursor"), "not a directory");
   await expect(
     launchDevelopment().openTargetSkillsFolder("cursor")
-  ).rejects.toThrow("The folder doesn't exist yet.");
+  ).rejects.toThrow("There's no folder at");
   expect(sandbox.openedFolders).toEqual([]);
 });
 
@@ -183,7 +183,6 @@ it("keeps the development Library across mode changes without claiming a matchin
     expect.objectContaining({
       id: "cursor",
       enabled: false,
-      managedSkillCount: 0,
     })
   );
   await optedIn.setTargetEnabled("cursor", true);

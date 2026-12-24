@@ -17,7 +17,7 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import { countLabel } from "../count-label";
-import { handOffLostFocus } from "../focus-handoff";
+import { handOffRowFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { requestedState } from "../requested-state";
@@ -31,6 +31,8 @@ import SkillFilter, { type SkillFilterChoice } from "./SkillFilter.vue";
 import type { InstallJob, PendingSkill } from "./skill-installs";
 import {
   copyIn,
+  countOn,
+  describeFolderSharing,
   isInUse,
   isOn,
   namesOf,
@@ -59,6 +61,7 @@ const library = useLibrary();
 const { skills, enabledTargets, unmanagedSkills, installs, busy } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
+const jump = useTemplateRef("jump");
 const search = useTemplateRef("search");
 const query = ref("");
 const filter = ref<SkillFilterChoice>("all");
@@ -80,13 +83,14 @@ const asking = computed(
   () =>
     target &&
     shownSkills.value.length > 0 &&
-    !target.managedSkillCount &&
+    !countOn(skills.value, target) &&
     !library.pickedByHand.value.has(target.id)
 );
 // Its list stays, even if the user goes on to turn off the last one.
 watch(
-  () => target,
-  (shown) => shown?.managedSkillCount && library.pickByHand(shown.id),
+  [() => target, skills],
+  ([shown, some]) =>
+    shown && countOn(some, shown) && library.pickByHand(shown.id),
   { immediate: true }
 );
 
@@ -96,6 +100,11 @@ function matches(...fields: (string | undefined)[]) {
   return (
     !words.value ||
     fields.some((field) => field?.toUpperCase().includes(words.value))
+  );
+}
+function matching(some: LibrarySkill[]) {
+  return some.filter(({ name, description, source }) =>
+    matches(name, description, source.repository)
   );
 }
 
@@ -110,17 +119,22 @@ const off = computed(() =>
 const filtered = computed(
   () => ({ all: shownSkills, on, off })[filter.value].value
 );
+// A search counts here too, which shows when the filter hides a match.
 const filters = computed(() => [
-  { value: "all" as const, label: "All", count: shownSkills.value.length },
+  {
+    value: "all" as const,
+    label: "All",
+    count: matching(shownSkills.value).length,
+  },
   {
     value: "on" as const,
     label: target ? "On" : "In use",
-    count: on.value.length,
+    count: matching(on.value).length,
   },
   {
     value: "off" as const,
     label: target ? "Off" : "Not in use",
-    count: off.value.length,
+    count: matching(off.value).length,
   },
 ]);
 const filterLabel = computed(
@@ -131,11 +145,7 @@ const narrowed = computed(() => filter.value !== "all");
 watch(filtered, (some) => {
   if (!some.length) filter.value = "all";
 });
-const listed = computed(() =>
-  filtered.value.filter((skill) =>
-    matches(skill.name, skill.description, skill.source.repository)
-  )
-);
+const listed = computed(() => matching(filtered.value));
 const incoming = computed(() =>
   narrowed.value
     ? []
@@ -200,19 +210,20 @@ function describeAction(shown: LibrarySkill[], ready: number) {
   // One Skill has its switch to turn it off.
   if (turningOff.value)
     return ready > 1 ? `Turn off ${describeMany(shown, ready)}…` : "";
-  if (ready === 1)
-    return shown.length === 1 ? "Turn it on" : "Turn on the other one";
+  if (ready === 1 && shown.length === 1) return "Turn it on";
+  if (ready === 1 && target && shown.some((skill) => isOn(skill, target)))
+    return "Turn on the other one";
   return ready ? `Turn on ${describeMany(shown, ready)}` : "";
 }
 function describeTally(total: number, inUse: number, ready: number) {
   if (!total) return "";
   if (inUse === total) return `All ${total} on`;
-  if (!inUse) return ready ? "" : `None of ${total} on`;
+  if (!inUse) return ready === total ? "" : `None of ${total} on`;
   return `${inUse} of ${total} on`;
 }
 function countShown(shown: number, total: number) {
   if (!total) return "";
-  return `${narrowed.value ? `${shown} of ` : ""}${countLabel(total, "Skill")}`;
+  return `${looking.value ? `${shown} of ` : ""}${countLabel(total, "Skill")}`;
 }
 
 const unmanagedRows = computed(() => {
@@ -257,19 +268,11 @@ watch(incomingNames, (_, previous) => {
   for (const row of added) toggled.set(placeKey(repositoryKey(row)), true);
 });
 
-const sharing = computed(() => {
-  if (!target) return "";
-  const readers = (target.alsoReadBy ?? []).filter(({ id }) =>
-    library.targets.value.some((other) => other.id === id && other.detected)
-  );
-  if (readers.length) return `${namesOf(readers)} can use these too.`;
-  const lender = enabledTargets.value.find((other) =>
-    other.alsoReadBy?.some(({ id }) => id === target.id)
-  );
-  return lender
-    ? `${target.name} can also use the Skills you turn on for ${lender.name}.`
-    : "";
-});
+const sharing = computed(() =>
+  target
+    ? describeFolderSharing(target, enabledTargets.value, library.targets.value)
+    : ""
+);
 // Several repositories have something to change, so offer them together.
 const everything = computed(() => {
   const ready = changeable(listed.value);
@@ -282,6 +285,17 @@ const everything = computed(() => {
 });
 const ownVersions = computed(() =>
   target ? library.ownVersionsIn(target) : []
+);
+// An answer is about their files and the Library version that replaces them.
+const ownVersionsKey = computed(() =>
+  JSON.stringify([
+    target?.id,
+    ...ownVersions.value.map(({ skillName, version }) => [
+      skillName,
+      version,
+      skills.value.find(({ name }) => name === skillName)?.source.commitSha,
+    ]),
+  ])
 );
 
 function statusOf(skill: LibrarySkill): PlaceStatus | undefined {
@@ -335,18 +349,9 @@ function searchEverySkill() {
 }
 
 // A switch, a button or a whole row can go away once its change lands.
-watch([listed, sections, asking, ownVersions, everything], () => {
-  const focused = document.activeElement;
-  const row = focused?.closest(".skill-row");
-  const next = row?.nextElementSibling;
-  void handOffLostFocus(root.value, () => {
-    if (!visible) return;
-    const stop = [row, next].find((item) => item?.isConnected);
-    const control = stop?.querySelector<HTMLElement>("button, input");
-    if (control) control.focus();
-    else focusHeading();
-  });
-});
+watch([listed, sections, asking, ownVersions, everything], () =>
+  handOffRowFocus(root.value, ".skill-row", () => visible, focusHeading)
+);
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
@@ -358,7 +363,11 @@ function focusSkill(name: string) {
   if (button) button.focus();
   else focusHeading();
 }
-defineExpose({ focusHeading, focusSkill });
+defineExpose({
+  focusHeading,
+  focusSkill,
+  focusJump: () => jump.value?.focus(),
+});
 
 const idPrefix = useId();
 </script>
@@ -371,6 +380,7 @@ const idPrefix = useId();
         <span>{{ target?.name ?? "All Skills" }}</span>
       </h1>
       <JumpSelect
+        ref="jump"
         :current="target?.id"
         @show="(id) => emit('show', id)"
         @show-updates="emit('showUpdates')"
@@ -431,7 +441,7 @@ const idPrefix = useId();
       </p>
       <OwnVersions
         v-if="target && ownVersions.length"
-        :key="JSON.stringify(ownVersions)"
+        :key="ownVersionsKey"
         :target="target"
         :versions="ownVersions"
         :busy="busy"
@@ -505,11 +515,7 @@ const idPrefix = useId();
                 :chevron="!target"
                 @open="emit('open', { kind: 'skill', name: row.name })"
               />
-              <ResolveEdits
-                v-if="target && copyIn(row, target) === 'modified'"
-                :skill="row"
-                :target="target"
-              />
+              <ResolveEdits v-if="target" :skill="row" :target="target" />
               <input
                 v-if="target"
                 type="checkbox"
@@ -585,12 +591,14 @@ const idPrefix = useId();
             Search every Skill
           </button>
         </template>
-        <template v-else>
-          <p class="muted">Search by name, description or GitHub repository.</p>
-          <button type="button" class="secondary-button" @click="clearSearch">
-            Clear search
-          </button>
-        </template>
+        <button
+          v-else
+          type="button"
+          class="secondary-button"
+          @click="clearSearch"
+        >
+          Clear search
+        </button>
       </div>
       <div v-else-if="!skills.length && !incoming.length" class="nothing">
         <h2>Your Library is empty</h2>

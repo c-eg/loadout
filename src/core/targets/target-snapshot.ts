@@ -6,10 +6,7 @@ import type {
   TargetReference,
 } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
-import {
-  isPlacedIn,
-  type LibraryManifest,
-} from "../library/library-manifest-file";
+import type { LibraryManifest } from "../library/library-manifest-file";
 import {
   builtInTargetPresets,
   type ResolvedBuiltInTarget,
@@ -96,19 +93,15 @@ function referTo(targetId: BuiltInTargetId): TargetReference {
 
 export async function describeTarget(
   entry: ResolvedBuiltInTarget,
-  { settings, manifest, clashes }: TargetSnapshot
+  { settings, clashes }: Pick<TargetSnapshot, "settings" | "clashes">
 ): Promise<Target> {
   const { preset, paths } = entry;
   const detected = await isDetected(entry);
-  const managedSkillCount = manifest
-    .listSkills()
-    .filter((skill) => isPlacedIn(skill, preset.id)).length;
   const base = {
     id: preset.id,
     name: preset.name,
     skillsFolder: paths.skillsFolder,
     detected,
-    managedSkillCount,
     ...(preset.alsoReadBy && !paths.realSkillsFolder
       ? { alsoReadBy: preset.alsoReadBy.map(referTo) }
       : {}),

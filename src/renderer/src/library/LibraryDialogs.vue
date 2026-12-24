@@ -9,9 +9,7 @@ import { countLabel } from "../count-label";
 import ConfirmationDialog from "../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../dialogs/restore-dialog-focus";
 import { useLibrary } from "./library-store";
-import type { PendingChoice } from "./pending-choice";
-import { countOn, namesOf } from "./skill-places";
-import { hasAvailableUpdate } from "./skill-status";
+import { countOn, editedIn, isEdited, namesOf } from "./skill-places";
 import StopManagingDialog from "./StopManagingDialog.vue";
 
 const { screen, focusFallback } = defineProps<{
@@ -28,14 +26,31 @@ for (const { id } of destinations)
   );
 const choice = computed(() => library.choiceOn(screen));
 
-function unedited({
-  skills,
-  edits,
-}: Extract<PendingChoice, { kind: "update-all" }>) {
-  return skills.filter(
-    ({ name }) => !edits.some(({ skill }) => skill.name === name)
-  );
-}
+// The same question, whether or not an update follows.
+const aboutEdits = computed(() => {
+  const { value } = choice;
+  if (value?.kind === "resolve-edits") {
+    const { skill, copy } = value;
+    return {
+      skill,
+      copies: [copy],
+      confirmLabel: "Use the Library version",
+      replacing: "go back to the version in your Library",
+      replace: () => library.replaceEdits(skill, copy),
+      keep: () => library.keepEdits(skill, copy),
+    };
+  }
+  if (value?.kind !== "update-edited") return undefined;
+  const { skill } = value;
+  return {
+    skill,
+    copies: editedIn(skill),
+    confirmLabel: "Use the new version",
+    replacing: "use the new version",
+    replace: () => library.installUpdates([skill], "replace"),
+    keep: () => library.installUpdates([skill], "keep"),
+  };
+});
 function describeOthers(count: number) {
   if (!count) return undefined;
   return `Update the other ${count === 1 ? "one" : count}`;
@@ -68,6 +83,7 @@ function explainRemoval(skill: LibrarySkill) {
   <ConfirmationDialog
     v-if="choice?.kind === 'replace-own-version'"
     :title="`${choice.target.name} already has its own ${choice.skill.name}`"
+    :again="choice.again"
     confirm-label="Replace it"
     cancel-label="Keep it"
     @confirm="
@@ -86,11 +102,12 @@ function explainRemoval(skill: LibrarySkill) {
   <ConfirmationDialog
     v-else-if="choice?.kind === 'turn-off-edited'"
     :title="`Turn off ${choice.skill.name} in ${choice.target.name}?`"
+    :again="choice.again"
     confirm-label="Delete and turn off"
     @confirm="
       library.setSkillActive(choice.skill, choice.target, {
         active: false,
-        deleteModifiedCopy: true,
+        deleting: choice.version,
       })
     "
     @cancel="library.settle"
@@ -101,51 +118,40 @@ function explainRemoval(skill: LibrarySkill) {
     </p>
   </ConfirmationDialog>
   <ConfirmationDialog
-    v-else-if="choice?.kind === 'resolve-edits'"
-    :title="`${choice.skill.name} was edited in ${namesOf(choice.targets)}`"
-    :confirm-label="
-      choice.updating ? 'Use the new version' : 'Use the Library version'
-    "
+    v-else-if="aboutEdits"
+    :title="`${aboutEdits.skill.name} was edited in ${namesOf(aboutEdits.copies)}`"
+    :again="choice?.again"
+    :confirm-label="aboutEdits.confirmLabel"
     alternative-label="Keep the edits"
-    @confirm="
-      choice.updating && hasAvailableUpdate(choice.skill)
-        ? library.updateReplacingEdits([choice.skill], [choice])
-        : library.replaceEdits(choice.skill, choice.targets)
-    "
-    @alternative="
-      choice.updating && hasAvailableUpdate(choice.skill)
-        ? library.updateKeepingEdits(choice.skill, choice.targets)
-        : library.keepEdits(choice.skill, choice.targets)
-    "
+    @confirm="aboutEdits.replace"
+    @alternative="aboutEdits.keep"
     @cancel="library.settle"
   >
     <p>
-      Keep the edits and {{ namesOf(choice.targets) }}
-      {{ choice.targets.length === 1 ? "goes" : "go" }} on using them. Loadout
-      stops managing
-      {{ choice.targets.length === 1 ? "that copy" : "those copies" }}.
+      Keep the edits and {{ namesOf(aboutEdits.copies) }}
+      {{ aboutEdits.copies.length === 1 ? "goes" : "go" }} on using them.
+      Loadout stops managing
+      {{ aboutEdits.copies.length === 1 ? "that copy" : "those copies" }}.
     </p>
-    <p>
-      Or
-      {{
-        choice.updating
-          ? "use the new version"
-          : "go back to the version in your Library"
-      }}, which deletes the edits for good.
-    </p>
+    <p>Or {{ aboutEdits.replacing }}, which deletes the edits for good.</p>
   </ConfirmationDialog>
   <ConfirmationDialog
     v-else-if="choice?.kind === 'update-all'"
-    :title="`${countLabel(choice.edits.length, 'Skill')} ${choice.edits.length === 1 ? 'was' : 'were'} edited outside Loadout`"
+    :title="`${countLabel(choice.skills.filter(isEdited).length, 'Skill')} ${choice.skills.filter(isEdited).length === 1 ? 'was' : 'were'} edited outside Loadout`"
+    :again="choice.again"
     :confirm-label="`Update all ${choice.skills.length}`"
-    :alternative-label="describeOthers(unedited(choice).length)"
-    @confirm="library.updateReplacingEdits(choice.skills, choice.edits)"
-    @alternative="library.updateUnedited(unedited(choice))"
+    :alternative-label="
+      describeOthers(choice.skills.filter((skill) => !isEdited(skill)).length)
+    "
+    @confirm="library.installUpdates(choice.skills, 'replace')"
+    @alternative="
+      library.installUpdates(choice.skills.filter((skill) => !isEdited(skill)))
+    "
     @cancel="library.settle"
   >
     <ul class="dialog-list">
-      <li v-for="{ skill, targets } in choice.edits" :key="skill.name">
-        <b>{{ skill.name }}</b> in {{ namesOf(targets) }}
+      <li v-for="skill in choice.skills.filter(isEdited)" :key="skill.name">
+        <b>{{ skill.name }}</b> in {{ namesOf(editedIn(skill)) }}
       </li>
     </ul>
     <p>Updating all {{ choice.skills.length }} deletes those edits for good.</p>
@@ -162,8 +168,9 @@ function explainRemoval(skill: LibrarySkill) {
   <ConfirmationDialog
     v-else-if="choice?.kind === 'delete-unmanaged-skill'"
     :title="`Delete ${choice.skill.name} from ${choice.skill.target.name}?`"
+    :again="choice.again"
     confirm-label="Delete"
-    @confirm="library.deleteUnmanagedSkill(choice.skill)"
+    @confirm="library.deleteUnmanagedSkill(choice.skill, choice.version)"
     @cancel="library.settle"
   >
     <p>

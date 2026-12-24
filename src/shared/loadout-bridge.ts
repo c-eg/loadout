@@ -123,6 +123,7 @@ export const loadoutBridgeChannels = {
   getLibraryOverview: "loadout:get-library-overview",
   listLibrarySkills: "loadout:list-library-skills",
   setSkillActiveInTarget: "loadout:set-skill-active-in-target",
+  setSkillActiveInTargets: "loadout:set-skill-active-in-targets",
   removeSkillFromLibrary: "loadout:remove-skill-from-library",
   restoreTargetCopy: "loadout:restore-target-copy",
   stopManagingTargetCopy: "loadout:stop-managing-target-copy",

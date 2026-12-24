@@ -1,6 +1,7 @@
 import type {
   CompletedUpdateCheck,
   LibrarySkill,
+  SkillSource,
   SkillUpdateRequest,
   UpdateCheckResult,
   UpdateCheckProgress,
@@ -37,6 +38,10 @@ type AutoApply = (
   mode: "automatic",
   adapter: SourceAdapter
 ) => Promise<number>;
+export type SkillUpdateDownload = Awaited<ReturnType<typeof downloadSkill>> & {
+  request: SkillUpdateRequest;
+  source: SkillSource;
+};
 type CheckRun = { trigger: CheckTrigger; result: CompletedUpdateCheck };
 type CheckState =
   | { kind: "idle" }
@@ -349,17 +354,18 @@ export async function createLibraryUpdates(
           };
         } else {
           // A manual failure leaves an existing schedule intact. Without a
-          // previous check, start the normal interval instead of retrying on focus.
+          // previous check, start the normal interval instead of retrying on
+          // focus. Either way, what the last one covered may be out of date.
           const schedule = due
             ? {
                 at,
                 finishedAt: lastCheck?.finishedAt,
-                newest: lastCheck?.newest,
                 outcome: "retry" as const,
               }
             : (lastCheck ?? { at, outcome: "completed" as const });
           lastCheck = {
             ...schedule,
+            newest: undefined,
             interruption,
           };
         }
@@ -433,24 +439,25 @@ export async function createLibraryUpdates(
         current.kind !== "waiting" && state.kind === "running"
           ? { kind: "running", interruption: current.interruption }
           : current;
-      const newest = new Map(
-        (lastCheck?.newest ?? []).map(({ name, source }) => [name, source])
-      );
-      // A Skill added since, or one the check couldn't reach, isn't covered.
-      const skills = newest.size ? (await readManifest()).listSkills() : [];
-      const upToDate =
-        skills.length > 0 &&
-        skills.every(({ name, source }) => {
-          const found = newest.get(name);
-          return !!found && sameRevision(found, source);
-        });
       return {
         ...progress,
         ...(lastCheck?.finishedAt !== undefined && {
           lastCheckedAt: lastCheck.finishedAt,
         }),
-        ...(upToDate && { upToDate }),
       };
+    },
+    // A Skill added since the last check, or one it couldn't reach, isn't covered.
+    isUpToDate(skills: ManagedSkill[]) {
+      const newest = new Map(
+        (lastCheck?.newest ?? []).map(({ name, source }) => [name, source])
+      );
+      return (
+        skills.length > 0 &&
+        skills.every(({ name, source }) => {
+          const found = newest.get(name);
+          return !!found && sameRevision(found, source);
+        })
+      );
     },
     async check(
       trigger: CheckTrigger,
@@ -490,11 +497,11 @@ export async function createLibraryUpdates(
       requests: SkillUpdateRequest[],
       mode: "manual" | "automatic",
       adapter: SourceAdapter
-    ) {
+    ): Promise<SkillUpdateDownload[]> {
       const installed = await readManifest();
       const check = mode === "manual" ? adapter.createUpdateCheck() : undefined;
       const seen = new Set<string>();
-      const downloads = [];
+      const downloads: SkillUpdateDownload[] = [];
       for (const request of requests) {
         const { skillName, commitSha } = request;
         const skill = installed.findSkill(skillName);

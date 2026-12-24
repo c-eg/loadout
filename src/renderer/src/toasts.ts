@@ -2,6 +2,8 @@ import { computed, inject, shallowReactive, type InjectionKey } from "vue";
 
 interface ToastAction {
   label: string;
+  // Says which one it is, if several with the same label can be on screen.
+  name?: string;
   run: () => void;
   disabled?: () => boolean;
   dismissOnRun?: boolean;

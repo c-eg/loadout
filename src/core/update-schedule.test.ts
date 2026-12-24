@@ -275,7 +275,6 @@ it("waits ten seconds after a manual network interruption and only retries expli
     reason: "cooldown",
     retryAt: 75_000,
     lastCheckedAt: 15_000,
-    upToDate: true,
   });
 });
 
@@ -364,7 +363,6 @@ it.each(triggers)(
       reason: "cooldown",
       retryAt: 65_000,
       lastCheckedAt,
-      upToDate: true,
     };
     expect(await engine.getUpdateCheckState()).toEqual(wait);
 
@@ -380,7 +378,6 @@ it.each(triggers)(
     expect(await reopened.getUpdateCheckState()).toEqual({
       kind: "idle",
       lastCheckedAt,
-      upToDate: true,
     });
     expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
     expect(await reopened.checkForUpdates()).toMatchObject({
@@ -624,7 +621,7 @@ it("only calls the Library up to date while a check covers every Skill in it", a
   let now = 0;
   const launch = () => sandbox.launchEngine(undefined, () => now);
   const upToDate = async (engine = launch()) =>
-    !!(await engine.getUpdateCheckState()).upToDate;
+    !!(await engine.getLibraryOverview()).upToDate;
   expect(await upToDate()).toBe(false);
   const engine = launch();
   await engine.checkForUpdates();
@@ -632,11 +629,10 @@ it("only calls the Library up to date while a check covers every Skill in it", a
   expect(await upToDate()).toBe(true);
 
   // Nobody has checked the new one yet.
-  await sandbox.installSkill(
-    "acme/slides",
-    { "SKILL.md": skillMarkdown("name: slides\ndescription: Make slides.") },
-    []
-  );
+  const slides = {
+    "SKILL.md": skillMarkdown("name: slides\ndescription: Make slides."),
+  };
+  await sandbox.installSkill("acme/slides", slides, []);
   expect(await upToDate(engine)).toBe(false);
   expect(await upToDate()).toBe(false);
   now += minute;
@@ -652,6 +648,27 @@ it("only calls the Library up to date while a check covers every Skill in it", a
   await reopened.updateSkills([{ skillName: "pdf-tools", commitSha }]);
   expect(await upToDate(reopened)).toBe(true);
   expect(await upToDate()).toBe(true);
+
+  // A check that fails, or can't reach any of them, leaves nobody sure.
+  sandbox.github.publish(repository, { files: revised, private: true });
+  sandbox.github.publish("acme/slides", { files: slides, private: true });
+  now += minute;
+  await reopened.checkForUpdates();
+  expect(await upToDate(reopened)).toBe(false);
+  expect(await upToDate()).toBe(false);
+  sandbox.github.publish(repository, { files: revised });
+  sandbox.github.publish("acme/slides", { files: slides });
+  now += minute;
+  await reopened.checkForUpdates();
+  expect(await upToDate(reopened)).toBe(true);
+  const reconnect = disconnectGitHub(sandbox);
+  now += minute;
+  const offline = launch();
+  expect(await upToDate(offline)).toBe(true);
+  await expect(offline.checkForUpdates()).rejects.toThrow(/connection/);
+  reconnect();
+  expect(await upToDate(offline)).toBe(false);
+  expect(await upToDate()).toBe(false);
 });
 
 it("keeps warnings across restart but retries when every Source was unavailable", async () => {

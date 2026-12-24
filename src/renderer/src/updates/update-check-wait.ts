@@ -22,7 +22,6 @@ export function useUpdateCheckWait() {
   const bridge = useLoadoutBridge();
   const wait = shallowRef<CheckWait>({ kind: "pending", origin: "silent" });
   const lastCheckedAt = shallowRef<number>();
-  const upToDate = shallowRef(false);
   let timer: number | undefined;
   let latest: Promise<UpdateCheckInterruption | undefined>;
   let disposed = false;
@@ -61,7 +60,6 @@ export function useUpdateCheckWait() {
           if (disposed) return;
           if (read !== latest) return latest;
           lastCheckedAt.value = state.lastCheckedAt;
-          upToDate.value = !!state.upToDate;
           if (state.kind === "waiting")
             displayWait(
               state.retryAt,
@@ -99,5 +97,5 @@ export function useUpdateCheckWait() {
     window.clearTimeout(timer);
     document.removeEventListener("visibilitychange", catchUp);
   });
-  return { wait, lastCheckedAt, upToDate, refreshWait, afterCheck };
+  return { wait, lastCheckedAt, refreshWait, afterCheck };
 }

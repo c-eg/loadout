@@ -24,9 +24,6 @@ export interface TargetPause {
 interface TargetDetails extends TargetReference {
   skillsFolder: string;
   detected: boolean;
-  // Managed Skills Loadout records as placed in this Target, whatever their
-  // copies look like now.
-  managedSkillCount: number;
   // Other AI tools that read this Skills Folder as well as their own.
   alsoReadBy?: TargetReference[];
 }
@@ -86,8 +83,9 @@ export class PublicRepositoryNotFound extends Error {
   }
 }
 
-// Tells a folder as it was from the same folder after a change. The user agrees
-// to replace what they were shown, so anything newer needs a new answer.
+// Tells what the user was asked about from anything newer. They agree to lose a
+// folder as it was then and, if a Library copy takes its place, to get the
+// version the Library had then. A change to either needs a new answer.
 export type FolderVersion = string;
 
 export interface InstallSkillRequest {
@@ -106,6 +104,9 @@ export type TargetCopyState = "synced" | "modified" | "missing";
 export interface ActiveTarget extends TargetReference {
   // Loadout only looks inside enabled Targets.
   copy: TargetCopyState | "not-checked";
+  // What the user would agree to lose. Only for a Modified copy, and absent if
+  // Loadout can't read all of it.
+  version?: FolderVersion;
 }
 
 export type Appearance = "system" | "light" | "dark";
@@ -146,8 +147,6 @@ export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
 export type UpdateCheckState = {
   // When a check last covered the whole Library.
   lastCheckedAt?: number;
-  // Set while every Skill in the Library is the newest one a check found.
-  upToDate?: true;
 } & UpdateCheckProgress;
 
 export type UpdateCheckProgress =
@@ -192,6 +191,21 @@ export interface AvailableUpdate {
 export interface SkillUpdateRequest {
   skillName: string;
   commitSha: string;
+  // What the user decided about its Modified copies. Keeping one stops managing
+  // it. Replacing one covers only the version they saw.
+  edits?: {
+    answer: "keep" | "replace";
+    copies: { targetId: BuiltInTargetId; version?: FolderVersion }[];
+  };
+}
+
+// The Skills are updated together, with their copies, or not at all.
+export interface SkillUpdateOutcome {
+  updated: string[];
+  // Left as they were, because of edits the user hasn't decided about.
+  undecided: string[];
+  // Where a copy is no longer managed, because the user kept its edits.
+  keptModifiedCopies: TargetReference[];
 }
 
 export interface LibrarySkill {
@@ -216,15 +230,15 @@ export interface TargetCleanupRequest {
   targetId: BuiltInTargetId;
   // Disables the Target once its Synced copies are gone.
   disableTarget?: boolean;
-  // When set, refuses to run unless the Target still holds this many Managed
-  // Skills, so a stale confirmation dialog never cleans up unexpected copies.
-  expectedManagedSkillCount?: number;
+  // When set, refuses to run unless exactly these Skills are still on in the
+  // Target, so a stale confirmation dialog never cleans up unexpected copies.
+  expectedSkills?: string[];
 }
 
 export interface TargetCleanup {
   target: Target;
-  // Names of the Managed Skills no longer placed in the Target, whether their
-  // copies were Synced and deleted or already Missing.
+  // Names of the Managed Skills whose Synced copies were deleted. Missing ones
+  // only come off the record.
   removedSkills: string[];
   // Names of the Managed Skills whose Modified copies stayed in the Target.
   keptModifiedCopies: string[];
@@ -278,6 +292,8 @@ export interface LibraryOverview {
   skills: LibrarySkill[];
   targets: Target[];
   unmanagedSkills: UnmanagedSkill[];
+  // Set while every Skill is the newest one the last check found.
+  upToDate?: true;
 }
 
 export interface UnmanagedSkillReference {
@@ -285,17 +301,30 @@ export interface UnmanagedSkillReference {
   name: string;
 }
 
+export interface UnmanagedSkillRemoval extends UnmanagedSkillReference {
+  // Nothing is deleted without the version the user agreed to.
+  agreedVersion?: FolderVersion;
+}
+
+export type UnmanagedSkillRemovalOutcome =
+  { kind: "removed" } | { kind: "unmanaged-skill"; version: FolderVersion };
+
 export interface TargetCopyReference {
   skillName: string;
   targetId: BuiltInTargetId;
 }
 
 export interface TargetCopyRestore extends TargetCopyReference {
-  overwriteModifiedCopy?: boolean;
+  // The Modified copy the user agreed to replace.
+  replacing?: FolderVersion;
 }
 
 export type SkillTargetChange =
-  | (TargetCopyReference & { active: false; deleteModifiedCopy?: boolean })
+  | (TargetCopyReference & {
+      active: false;
+      // The Modified copy the user agreed to delete.
+      deleting?: FolderVersion;
+    })
   | (TargetCopyReference & {
       active: true;
       // The Unmanaged Skill the user agreed to replace.
@@ -306,8 +335,24 @@ export type SkillTargetChange =
 // what happens to them before the change can go ahead.
 export type SkillTargetOutcome =
   | { kind: "changed"; skill: LibrarySkill }
-  | { kind: "modified-copy" }
+  | { kind: "modified-copy"; version: FolderVersion }
   | { kind: "unmanaged-skill"; version: FolderVersion };
+
+export interface SkillTargetsChange {
+  skillName: string;
+  targetIds: BuiltInTargetId[];
+  active: boolean;
+}
+
+// Copies are placed together or not at all. Whatever needs its own answer is
+// left alone.
+export interface SkillTargetsOutcome {
+  changed: BuiltInTargetId[];
+  leftAlone: (
+    | PlacementConflict
+    | { kind: "modified-copy"; skillName: string; target: TargetReference }
+  )[];
+}
 
 export type GitHubStatus =
   | { kind: "signed-out" }
@@ -363,19 +408,28 @@ export interface CoreEngine extends GitHubAccount {
   checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
   openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
-  updateSkills(requests: SkillUpdateRequest[]): Promise<void>;
+  updateSkills(requests: SkillUpdateRequest[]): Promise<SkillUpdateOutcome>;
   getLibraryOverview(): Promise<LibraryOverview>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(
     change: SkillTargetChange
   ): Promise<SkillTargetOutcome>;
-  removeSkillFromLibrary(skillName: string): Promise<LibraryRemoval>;
-  restoreTargetCopy(restore: TargetCopyRestore): Promise<LibrarySkill>;
+  setSkillActiveInTargets(
+    change: SkillTargetsChange
+  ): Promise<SkillTargetsOutcome>;
+  // Refuses if it would delete a copy anywhere but in the Targets expected.
+  removeSkillFromLibrary(
+    skillName: string,
+    expectedTargetIds?: BuiltInTargetId[]
+  ): Promise<LibraryRemoval>;
+  restoreTargetCopy(restore: TargetCopyRestore): Promise<SkillTargetOutcome>;
   stopManagingTargetCopy(copy: TargetCopyReference): Promise<LibrarySkill>;
   findPlacementConflicts(
     skillNames: string[],
     targetIds: BuiltInTargetId[]
   ): Promise<PlacementConflict[]>;
   openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
-  removeUnmanagedSkill(skill: UnmanagedSkillReference): Promise<void>;
+  removeUnmanagedSkill(
+    removal: UnmanagedSkillRemoval
+  ): Promise<UnmanagedSkillRemovalOutcome>;
 }
