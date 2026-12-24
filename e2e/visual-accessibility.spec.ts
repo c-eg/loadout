@@ -150,6 +150,10 @@ for (const theme of ["light", "dark"]) {
           name: "pdf-tools in Claude Code",
         });
         await expectSwitchContrast(toggle);
+        // The row the count is in is lighter while hovered.
+        const tally = page.getByText("All 1 on", { exact: true });
+        await tally.hover({ force: true });
+        await expectContrast(tally);
         await toggle.click();
         await expect(toggle).not.toBeChecked();
         await expect(toggle).toBeEnabled();
@@ -159,8 +163,10 @@ for (const theme of ["light", "dark"]) {
           exact: true,
         });
         await expectContrast(group);
+        const band = page.locator(".band", { has: group });
         await group.press("Enter");
-        await expectFocusRing(group);
+        await expect(group).toBeFocused();
+        await expect(band).toHaveCSS("outline-style", "solid");
         const filter = page.getByRole("radiogroup", { name: "Show" });
         await expectContrast(filter, "border");
         await expectContrast(filter.getByText(/^All /));

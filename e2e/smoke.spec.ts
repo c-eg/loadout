@@ -1321,6 +1321,39 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
   await expect(update).toBeFocused();
 });
 
+test("highlights and opens a repository from anywhere on its row", async () => {
+  await sandbox.installClaudeCode();
+  github.publish("acme/tools", { files: collectionFiles(["alpha", "beta"]) });
+  const app = await launchLoadout();
+  const page = await app.firstWindow();
+  await setTargetEnabled(page, "Claude Code", true);
+  await installSkills(page, "acme/tools", ["alpha", "beta"]);
+  await openTool(page, "Claude Code");
+  await page.getByRole("switch", { name: "alpha in Claude Code" }).click();
+  const name = page.getByRole("button", { name: "acme/tools", exact: true });
+  const band = page.locator(".band", { has: name });
+  const background = () =>
+    band.evaluate((el) => getComputedStyle(el).backgroundColor);
+  const tally = band.getByText("1 of 2 on");
+  await expect(tally).toBeVisible();
+  await page.mouse.move(0, 0);
+  const plain = await background();
+  await tally.hover({ force: true });
+  await expect.poll(background).not.toBe(plain);
+  await expect(name).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(name).toHaveAttribute("aria-expanded", "true");
+  await tally.click({ force: true });
+  await expect(name).toHaveAttribute("aria-expanded", "false");
+
+  // Its other button is on its own.
+  const rest = band.getByRole("button", { name: /^Turn on the other one/ });
+  await rest.hover();
+  await expect.poll(background).toBe(plain);
+  await rest.click();
+  await expect(band.getByText("All 2 on")).toBeVisible();
+  await expect(name).toHaveAttribute("aria-expanded", "false");
+});
+
 test("marks an edited copy in both themes", async () => {
   const { window } = await openWithMixedDrift();
   const skill = await openSkill(window, "pdf-tools");

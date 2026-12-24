@@ -1242,6 +1242,7 @@ ul {
 }
 
 .band {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px 14px;
@@ -1264,7 +1265,6 @@ ul {
   min-height: 36px;
   padding: 4px 8px;
   border: 0;
-  border-radius: 6px;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -1273,15 +1273,32 @@ ul {
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
-  scroll-margin-block: 6px;
+  scroll-margin-block: 10px;
 }
 
-.band-name:hover {
+/* The whole band is the target, apart from its other button. So it's the band
+   that shows the hover and the outline. */
+.band-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.band:has(.band-name:hover) {
   background: var(--badge-surface);
+
+  & .band-tally {
+    color: var(--text);
+  }
+}
+
+.band:has(.band-name:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .band-name:focus-visible {
-  outline-offset: 0;
+  outline: none;
 }
 
 .disclosure-icon {
@@ -1306,7 +1323,8 @@ ul {
 }
 
 .band .small-button {
-  min-width: 148px;
+  position: relative;
+  min-width: 156px;
 }
 
 .skill-row {
