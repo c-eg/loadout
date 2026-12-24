@@ -225,7 +225,7 @@ Launch again without the variable to return to the sandbox. Packaged Loadout alw
 
 ### Test data
 
-If a checkout has `.loadout-dev/repositories.json`, plain `pnpm dev` opens a copy of the profile, sandboxed Skills Folders and home folder in `.loadout-dev` instead. Every launch starts from the same data, and the copy is deleted when you stop it. The repositories in that file stand in for GitHub, so it works offline and never uses an account. Git ignores the folder. It can't contain links. To use the usual development profile, move the folder away, set `LOADOUT_REAL_TARGETS=1` or run `pnpm start`.
+If a checkout has `.loadout-dev/repositories.json`, plain `pnpm dev` opens a copy of the profile, sandboxed Skills Folders and home folder in `.loadout-dev` instead. Every launch starts from the same data, and the copy is deleted when you stop it. The repositories in that file stand in for the ones on GitHub, so they work offline. Any other public repository comes from GitHub itself. It never uses an account, so private ones can't be added. Git ignores the folder. It can't contain links. To use the usual development profile, move the folder away, set `LOADOUT_REAL_TARGETS=1` or run `pnpm start`.
 
 ### Layout
 

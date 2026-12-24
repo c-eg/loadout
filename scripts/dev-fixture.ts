@@ -41,15 +41,23 @@ export interface DevFixture {
   close(): Promise<void>;
 }
 
+const realGitHub = {
+  api: "https://api.github.com",
+  raw: "https://raw.githubusercontent.com",
+};
+
 // Starts a stand-in for GitHub in this process, and returns the environment to
-// launch Loadout in.
+// launch Loadout in. Whatever it doesn't have comes from the real one, so any
+// public repository can be added.
 export async function openDevFixture(folder: string): Promise<DevFixture> {
   // Replay commits in order, so installed revisions still resolve.
   const repositories = JSON.parse(
     await readFile(join(folder, "repositories.json"), "utf8")
   ) as { repository: string; files: Record<string, FakeFile> }[];
   const copy = await copyDevFixture(folder);
-  const github = await startFakeGitHub();
+  const github = await startFakeGitHub((area, path, request) =>
+    fetch(realGitHub[area] + path, request)
+  );
   async function close() {
     await github.close();
     await removeCopy(copy);

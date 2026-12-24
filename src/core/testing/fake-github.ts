@@ -131,6 +131,14 @@ function treeEntriesFor(
     .toSorted((a, b) => (a.path < b.path ? -1 : 1));
 }
 
+// Not true of an answer that is passed on, because its body is whole by then.
+const transferHeaders = new Set([
+  "connection",
+  "content-encoding",
+  "content-length",
+  "transfer-encoding",
+]);
+
 function sendJson(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, { "content-type": "application/json" });
   response.end(JSON.stringify(body));
@@ -144,7 +152,14 @@ function sendNotFound(response: ServerResponse) {
   });
 }
 
-export async function startFakeGitHub(): Promise<FakeGitHub> {
+// Without `elsewhere`, a repository that isn't published here doesn't exist.
+export async function startFakeGitHub(
+  elsewhere?: (
+    area: "api" | "raw",
+    path: string,
+    request: RequestInit
+  ) => Promise<Response>
+): Promise<FakeGitHub> {
   const branchRequests: FakeGitHub["branchRequests"] = [];
   const repositories = new Map<string, StoredRepository>();
   const commits = new Map<string, StoredCommit>();
@@ -286,6 +301,28 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
     response.end(file.content);
   }
 
+  async function passOn(
+    area: "api" | "raw",
+    path: string,
+    { headers }: IncomingMessage,
+    response: ServerResponse
+  ) {
+    try {
+      const answer = await elsewhere!(area, path, {
+        headers: Object.entries(headers).flatMap(([name, value]) =>
+          typeof value === "string" && name !== "host" ? [[name, value]] : []
+        ),
+      });
+      const body = Buffer.from(await answer.arrayBuffer());
+      for (const [name, value] of answer.headers)
+        if (!transferHeaders.has(name)) response.setHeader(name, value);
+      response.writeHead(answer.status).end(body);
+    } catch {
+      // As if there were no connection.
+      response.destroy();
+    }
+  }
+
   const server = createServer(
     async (request: IncomingMessage, response: ServerResponse) => {
       const url = new URL(request.url ?? "/", "http://fake-github");
@@ -298,7 +335,16 @@ export async function startFakeGitHub(): Promise<FakeGitHub> {
         .split("/")
         .filter(Boolean)
         .map(decodeURIComponent);
-      if (area === "api") {
+      const [owner = "", repo = ""] =
+        area === "api" ? segments.slice(1) : segments;
+      if (
+        elsewhere &&
+        (area === "api" || area === "raw") &&
+        !findRepository(owner, repo)
+      ) {
+        const path = request.url!.slice(area.length + 1);
+        await passOn(area, path, request, response);
+      } else if (area === "api") {
         serveApi(segments, url.searchParams, request, response);
       } else if (area === "raw") {
         serveRaw(segments, response);

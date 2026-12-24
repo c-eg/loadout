@@ -39,6 +39,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   await removePath(temp);
 });
 
@@ -57,6 +58,53 @@ describe("the test data that pnpm dev opens", () => {
       expect(await readdir(copies())).toEqual([]);
     }
     expect(await filesIn(fixture())).toEqual(before);
+  });
+
+  it("has its own repositories, and any other public one on GitHub", async () => {
+    await writeFile(
+      join(fixture(), "repositories.json"),
+      JSON.stringify([
+        { repository: "acme/tools", files: { "SKILL.md": "test data" } },
+      ])
+    );
+    const realFetch = fetch;
+    const asked = vi.fn<typeof fetch>(async (url) =>
+      String(url).endsWith("/gone")
+        ? Response.json({ message: "Not Found" }, { status: 404 })
+        : Response.json(
+            { full_name: "real/skills" },
+            { headers: { etag: "1" } }
+          )
+    );
+    vi.stubGlobal("fetch", asked);
+    const { env, close } = await openDevFixture(fixture());
+    const api = env.LOADOUT_GITHUB_API_URL!;
+    try {
+      const own = await realFetch(`${api}/repos/Acme/tools`);
+      expect(await own.json()).toMatchObject({ full_name: "acme/tools" });
+      expect(asked).not.toHaveBeenCalled();
+
+      const real = await realFetch(`${api}/repos/real/skills?page=1`, {
+        headers: { "If-None-Match": "0" },
+      });
+      expect(await real.json()).toEqual({ full_name: "real/skills" });
+      expect(real.headers.get("etag")).toBe("1");
+      const [url, request] = asked.mock.calls[0]!;
+      expect(url).toBe("https://api.github.com/repos/real/skills?page=1");
+      expect(new Headers(request?.headers).get("if-none-match")).toBe("0");
+      expect((await realFetch(`${api}/repos/real/gone`)).status).toBe(404);
+      await realFetch(`${env.LOADOUT_GITHUB_RAW_URL}/real/skills/1/SKILL.md`);
+      expect(asked).toHaveBeenLastCalledWith(
+        "https://raw.githubusercontent.com/real/skills/1/SKILL.md",
+        expect.anything()
+      );
+      asked.mockRejectedValue(new TypeError("fetch failed"));
+      await expect(realFetch(`${api}/repos/real/skills`)).rejects.toThrow(
+        "fetch failed"
+      );
+    } finally {
+      await close();
+    }
   });
 
   it("can't be changed through a Skills Folder that leads into the checkout", async () => {
