@@ -11,7 +11,11 @@ const { target, skills, busy } = defineProps<{
   skills: LibrarySkill[];
   busy: boolean;
 }>();
-const emit = defineEmits<{ turnOn: [skillNames: string[]]; pick: [] }>();
+const emit = defineEmits<{
+  // Those the AI tool has its own version of need an answer each, afterwards.
+  turnOn: [skillNames: string[], asking: string[]];
+  pick: [];
+}>();
 
 const library = useLibrary();
 // Undefined until the user answers. Loadout never guesses.
@@ -29,9 +33,9 @@ const turningOn = computed(() => {
 const answered = computed(
   () => kind.value === "picked" || turningOn.value.length > 0
 );
-// Those the AI tool has its own version of need an answer each, afterwards.
+const names = computed(() => turningOn.value.map(({ name }) => name));
 const ready = computed(() =>
-  turningOn.value.filter(({ name }) => !library.hasOwnVersion(name, target))
+  names.value.filter((name) => !library.hasOwnVersion(name, target))
 );
 const help = computed(() => {
   if (answered.value) return "";
@@ -46,7 +50,8 @@ function submit() {
   else
     emit(
       "turnOn",
-      turningOn.value.map(({ name }) => name)
+      ready.value,
+      names.value.filter((name) => !ready.value.includes(name))
     );
 }
 </script>

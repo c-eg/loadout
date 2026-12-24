@@ -48,12 +48,13 @@ export type PendingChoice = (
 
 // Nothing to ask about unless some have edits.
 export function askAboutUpdating(
-  skills: UpdatableSkill[]
+  skills: UpdatableSkill[],
+  again?: boolean
 ): PendingChoice | undefined {
   if (!skills.some(isEdited)) return undefined;
   return skills.length > 1
-    ? { kind: "update-all", skills }
-    : { kind: "update-edited", skill: skills[0]! };
+    ? { kind: "update-all", skills, again }
+    : { kind: "update-edited", skill: skills[0]!, again };
 }
 
 // A question can wait on another screen while things change. This is the same
@@ -84,7 +85,8 @@ export function reviseChoice(
         .filter(hasAvailableUpdate)
         .filter(({ name }) =>
           choice.skills.some((skill) => skill.name === name)
-        )
+        ),
+      choice.again
     );
   if (choice.kind === "delete-unmanaged-skill") {
     const skill = unmanagedSkills.find(
@@ -104,7 +106,9 @@ export function reviseChoice(
       return copy && { ...choice, skill, copy };
     }
     case "update-edited":
-      return hasAvailableUpdate(skill) ? askAboutUpdating([skill]) : undefined;
+      return hasAvailableUpdate(skill)
+        ? askAboutUpdating([skill], choice.again)
+        : undefined;
     case "turn-off-edited":
       return target && copyIn(skill, target) === "modified"
         ? { ...choice, skill, target }

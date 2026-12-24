@@ -478,18 +478,23 @@ describe("an answer about files that have changed since", () => {
       role: "button",
       title: "pdf-tools was edited in Cursor",
       agree: "Use the Library version",
-      left: pdfToolsFiles,
+      done: () =>
+        expectToast(
+          "Replaced pdf-tools in Cursor with the version in your Library."
+        ),
+      left: { "pdf-tools": pdfToolsFiles },
     },
     {
       ask: "Cursor",
       role: "switch",
       title: "Turn off pdf-tools in Cursor?",
       agree: "Delete and turn off",
-      left: undefined,
+      done: () => waitForSwitch("Cursor", "off"),
+      left: {},
     },
   ])(
     "keeps the newer edits and asks again after “$agree”",
-    async ({ ask, role, title, agree, left }) => {
+    async ({ ask, role, title, agree, done, left }) => {
       await installInClaudeAndCursor();
       await sandbox.seedTargetFolder(
         "cursor",
@@ -506,12 +511,18 @@ describe("an answer about files that have changed since", () => {
       expect(await cursorFiles()).toEqual({ ...editedFiles, ...later });
 
       await answer(user, title, agree);
-      await vi.waitFor(() =>
-        expect(screen.queryByRole("alertdialog")).toBeNull()
-      );
-      await vi.waitFor(async () =>
-        expect(await cursorFiles().catch(() => undefined)).toEqual(left)
-      );
+      await done();
+      const skillsFolder = sandbox.skillsFolderOf("cursor");
+      expect(
+        Object.fromEntries(
+          await Promise.all(
+            (await readdir(skillsFolder)).map(async (name) => [
+              name,
+              await filesIn(join(skillsFolder, name)),
+            ])
+          )
+        )
+      ).toEqual(left);
     }
   );
 

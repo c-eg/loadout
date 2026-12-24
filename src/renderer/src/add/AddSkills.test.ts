@@ -282,11 +282,7 @@ describe("choosing what to add", () => {
     await user.click(
       await screen.findByRole("checkbox", { name: "release-notes" })
     );
-    expect(
-      screen.getByText(
-        "It goes in your Library only. You can turn it on later."
-      )
-    ).toBeVisible();
+    expect(screen.getByText("It goes in your Library only.")).toBeVisible();
     await user.click(checkbox("Claude Code"));
     expect(
       screen.getByText("It’ll be on in Claude Code. Cursor won’t get it.")
@@ -637,10 +633,6 @@ describe("the AI tools to turn them on in", () => {
     await fireEvent.focus(window);
     await vi.waitFor(() => expect(cursor).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Add 1 Skill" })).toHaveFocus();
-    expect(
-      screen.getByText(
-        "It goes in your Library only. You can turn it on later."
-      )
-    ).toBeVisible();
+    expect(screen.getByText("It goes in your Library only.")).toBeVisible();
   });
 });

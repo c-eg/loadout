@@ -42,8 +42,10 @@ type CatchUp = (target: Target) => Promise<void>;
 // How an operation writes the Library manifest. Only changeLibrary hands it out.
 export interface LibraryWriter {
   catchUp: CatchUp;
-  // Places every copy and records the Skills, or puts everything back.
-  place(copies: PlannedCopy[], skills: ManagedSkill[]): Promise<void>;
+  // Places every copy and records the Skills, or puts everything back. Returns
+  // the copies left out after all, because what they replaced changed as it was
+  // being deleted. That is back in place, recorded as it was before.
+  place(copies: PlannedCopy[], skills: ManagedSkill[]): Promise<PlannedCopy[]>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
   removeSkill(skillName: string): Promise<void>;
 }
@@ -76,10 +78,26 @@ export interface LibraryTurns {
   afterChanges<T>(work: () => Promise<T>): Promise<T>;
 }
 
+function describeFailures(
+  placements: SkillFolderPlacement[],
+  results: PromiseSettledResult<unknown>[]
+): string[] {
+  return results.flatMap((result, index) => {
+    if (result.status === "fulfilled") {
+      return [];
+    }
+    const { folder, displacedFolder } = placements[index]!;
+    const original = displacedFolder
+      ? ` Original preserved at ${displacedFolder}.`
+      : "";
+    return [`${folder} (${messageOf(result.reason)})${original}`];
+  });
+}
+
 async function placeCopies(
   plannedCopies: PlannedCopy[],
   recordPlacements: (placements: SkillFolderPlacement[]) => Promise<void>
-): Promise<void> {
+): Promise<SkillFolderPlacement[]> {
   const placements: SkillFolderPlacement[] = [];
   try {
     for (const { parentFolder, skillName, files, mode } of plannedCopies) {
@@ -91,19 +109,12 @@ async function placeCopies(
     for (const { verifyAgain } of placements) await verifyAgain?.();
     await recordPlacements(placements);
   } catch (error) {
-    const results = await Promise.allSettled(
-      placements.map((placement) => placement.rollBack())
+    const failures = describeFailures(
+      placements,
+      await Promise.allSettled(
+        placements.map((placement) => placement.rollBack())
+      )
     );
-    const failures = results.flatMap((result, index) => {
-      if (result.status === "fulfilled") {
-        return [];
-      }
-      const { folder, displacedFolder } = placements[index]!;
-      const original = displacedFolder
-        ? ` Original preserved at ${displacedFolder}.`
-        : "";
-      return [`${folder} (${messageOf(result.reason)})${original}`];
-    });
     if (failures.length > 0) {
       throw new Error(
         `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
@@ -112,7 +123,7 @@ async function placeCopies(
     }
     throw error;
   }
-  await Promise.allSettled(placements.map((placement) => placement.commit()));
+  return placements;
 }
 
 export function createLibraryTurns({
@@ -141,21 +152,54 @@ export function createLibraryTurns({
     return { resolvedTargets, settings, manifest, clashes };
   }
 
-  function place(copies: PlannedCopy[], skills: ManagedSkill[]) {
-    return placeCopies(copies, (placements) =>
-      manifestFile.saveSkills(
-        skills.map((skill) => ({
-          ...skill,
-          placements: skill.placements.map((placement) => {
-            const index = copies.findIndex(
-              ({ skillName, targetId }) =>
-                skillName === skill.name && targetId === placement.targetId
-            );
-            return { ...placement, ...placements[index]?.placed };
-          }),
-        }))
-      )
+  // Brings the Skills it is given up to date too, because the snapshot of the
+  // turn can share them.
+  async function place(copies: PlannedCopy[], skills: ManagedSkill[]) {
+    const before = await manifestFile.read();
+    function eachPlaced(
+      change: (skill: ManagedSkill, copy: PlannedCopy, index: number) => void
+    ) {
+      for (const [index, copy] of copies.entries()) {
+        const skill = skills.find(({ name }) => name === copy.skillName);
+        if (skill && copy.targetId) change(skill, copy, index);
+      }
+    }
+    const placements = await placeCopies(copies, (placed) => {
+      eachPlaced((skill, { targetId }, index) => {
+        Object.assign(placementIn(skill, targetId!)!, placed[index]!.placed, {
+          treeSha: skill.source.treeSha,
+        });
+      });
+      return manifestFile.saveSkills(skills);
+    });
+    const commits = await Promise.allSettled(
+      placements.map((placement) => placement.commit())
     );
+    const leftOut = copies.filter((_, index) => {
+      const commit = commits[index]!;
+      return commit.status === "fulfilled" && !commit.value;
+    });
+    if (leftOut.length) {
+      eachPlaced((skill, copy) => {
+        if (!leftOut.includes(copy)) return;
+        const earlier = before.findSkill(skill.name);
+        skill.placements = [
+          ...skill.placements.filter(
+            ({ targetId }) => targetId !== copy.targetId
+          ),
+          ...(earlier?.placements.filter(
+            ({ targetId }) => targetId === copy.targetId
+          ) ?? []),
+        ];
+      });
+      await manifestFile.saveSkills(skills);
+    }
+    const failures = describeFailures(placements, commits);
+    if (failures.length)
+      throw new Error(
+        `Something was still saving to files as Loadout replaced them. Recovery incomplete for ${failures.join(", ")}`
+      );
+    return leftOut;
   }
 
   // A disabled, paused or undetected Target keeps its last placement hash.
@@ -172,7 +216,13 @@ export function createLibraryTurns({
     const refreshed: ManagedSkill[] = [];
     for (const skill of snapshot.manifest.listSkills()) {
       const placement = placementIn(skill, target.id);
-      if (!placement || placement.contentHash === skill.contentHash) continue;
+      if (!placement) continue;
+      const { treeSha = skill.source.treeSha } = placement;
+      if (
+        placement.contentHash === skill.contentHash &&
+        treeSha === skill.source.treeSha
+      )
+        continue;
       if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
       const files = await readSkillFolder(join(libraryFolder, skill.name));
       if (hashSkillFiles(files) !== skill.contentHash) {
@@ -188,8 +238,6 @@ export function createLibraryTurns({
         files,
         mode: updateTargetCopy(skill.name, { ...placement }),
       });
-      placement.contentHash = skill.contentHash;
-      delete placement.executables;
       refreshed.push(skill);
     }
     if (copies.length > 0) await place(copies, refreshed);

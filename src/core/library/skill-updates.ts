@@ -38,7 +38,7 @@ type AutoApply = (
   mode: "automatic",
   adapter: SourceAdapter
 ) => Promise<number>;
-export type SkillUpdateDownload = Awaited<ReturnType<typeof downloadSkill>> & {
+type SkillUpdateDownload = Awaited<ReturnType<typeof downloadSkill>> & {
   request: SkillUpdateRequest;
   source: SkillSource;
 };
@@ -492,6 +492,17 @@ export async function createLibraryUpdates(
     requireUpdate,
     forget(name: string) {
       checked.delete(name);
+    },
+    // Nobody can say these are the newest until another check.
+    uncover(names: string[]) {
+      if (lastCheck?.newest)
+        lastCheck = {
+          ...lastCheck,
+          newest: lastCheck.newest.filter(({ name }) => !names.includes(name)),
+        };
+    },
+    async save() {
+      if (lastCheck) await history.save(lastCheck, checked).catch(() => {});
     },
     async download(
       requests: SkillUpdateRequest[],

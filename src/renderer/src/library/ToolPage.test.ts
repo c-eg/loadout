@@ -437,6 +437,21 @@ describe("turning on many Skills in one AI tool", () => {
     expect(await findFilter("All 4")).toBeChecked();
   });
 
+  it("counts matches added outside Loadout too, which the filter hides", async () => {
+    await installUnevenly();
+    await sandbox.seedTargetFolder("cursor", "note-taker", ownFiles);
+    const { user } = await openCursor();
+    await user.click(await findFilter("On 1"));
+    await user.type(screen.getByRole("searchbox"), "note");
+    expect(await findFilter("On 1")).toBeChecked();
+    await user.click(await findFilter("All 2"));
+    expect(
+      screen.getByRole("listitem", {
+        name: "note-taker, added outside Loadout",
+      })
+    ).toBeVisible();
+  });
+
   it("starts each AI tool on all of its Skills", async () => {
     await installUnevenly();
     const { user } = await openCursor();
@@ -571,6 +586,12 @@ describe("turning on many Skills in one AI tool", () => {
     const { user } = await openCursor();
     const tools = within(screen.getByRole("region", { name: "acme/tools" }));
     expect(tools.getByText("None of 2 on")).toBeVisible();
+    const search = screen.getByRole("searchbox");
+    await user.type(search, "acme");
+    expect(
+      tools.getByRole("button", { name: "Turn on 1 from acme/tools" })
+    ).toBeVisible();
+    await user.clear(search);
     await user.click(
       tools.getByRole("button", { name: "Turn on 1 from acme/tools" })
     );
@@ -637,6 +658,21 @@ describe("when the AI tool already has its own version of a Skill", () => {
     );
     // Replacing deleted files, so there is nothing to undo.
     expect(screen.queryByRole("button", { name: undoInCursor })).toBeNull();
+  });
+
+  it("turns on no more than it said, even if a folder has gone since", async () => {
+    await installInClaude();
+    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    const { choose, click } = await openCursor();
+    await choose(/^Every Skill/);
+    await removePath(sandbox.skillFolderIn("cursor", "beta"));
+    await click("Turn on 2 Skills");
+    await expectToast("Turned on 2 Skills in Cursor.");
+    expect(await findFilter("Off 1")).toBeVisible();
+    expect(
+      screen.queryByRole("region", { name: /its own version/ })
+    ).toBeNull();
+    expect(await skillsInCursor()).toEqual(["alpha", "slides"]);
   });
 
   it("answers for all of them at once and changes nothing when they're kept", async () => {
@@ -803,6 +839,44 @@ describe("when the AI tool already has its own version of a Skill", () => {
     expect(
       screen.getByRole("switch", { name: "slides in Cursor" })
     ).not.toHaveAccessibleDescription();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("drops that question however the Library is read again", async () => {
+    await installUnevenly();
+    await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+    sandbox.github.publish("studio/notes", {
+      files: { ...namedSkillFiles("notes"), "new.md": "new" },
+    });
+    const engine = sandbox.launchEngine();
+    await engine.checkForUpdates();
+    const pending = gate();
+    const { user, click } = await openCursor({
+      ...engine,
+      async setSkillActiveInTarget(change) {
+        const outcome = await engine.setSkillActiveInTarget(change);
+        await pending.waiting;
+        return outcome;
+      },
+    });
+    await user.click(screen.getByRole("button", { name: "studio/slides" }));
+    await user.click(screen.getByRole("switch", { name: "slides in Cursor" }));
+    await openTool(user, "Updates");
+    pending.release();
+    await removePath(sandbox.skillFolderIn("cursor", "slides"));
+    await sandbox.seedTargetFolder("cursor", "notes", { "local.md": "mine" });
+    // This update finds edits, and reads the Library to ask about them.
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Update notes" })
+      ).not.toHaveAttribute("aria-disabled")
+    );
+    await click("Update notes");
+    await screen.findByRole("alertdialog", {
+      name: "notes was edited in Cursor",
+    });
+    await click("Cancel");
+    await openTool(user, "Cursor");
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 

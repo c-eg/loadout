@@ -2039,7 +2039,7 @@ test("chooses between folders with the same Skill by keyboard at 200% zoom, then
   await tool.press("Space");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(confirm).toHaveAccessibleDescription(
-    "It goes in your Library only. You can turn it on later."
+    "It goes in your Library only."
   );
   await confirm.press("Enter");
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();

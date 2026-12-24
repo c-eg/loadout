@@ -6,13 +6,18 @@ import {
   // oxlint-disable-next-line no-restricted-imports -- Only read as the mock below.
   rename,
   stat,
+  unlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreEngine, SkillUpdateRequest } from "./api";
-import { useCoreSandbox, type SandboxTargetId } from "./testing/core-sandbox";
+import {
+  delayBranchResponse,
+  useCoreSandbox,
+  type SandboxTargetId,
+} from "./testing/core-sandbox";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
   namedSkillFiles,
@@ -22,10 +27,15 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...fs, rename: vi.fn<typeof fs.rename>(fs.rename) };
+  return {
+    ...fs,
+    rename: vi.fn<typeof fs.rename>(fs.rename),
+    unlink: vi.fn<typeof fs.unlink>(fs.unlink),
+  };
 });
 afterEach(() => {
   vi.mocked(rename).mockReset();
+  vi.mocked(unlink).mockReset();
 });
 
 const sandbox = useCoreSandbox();
@@ -35,12 +45,8 @@ const claudeFolder = () => sandbox.skillFolderIn("claude-code", "pdf-tools");
 const libraryFolder = () => join(sandbox.dataDir, "library", "pdf-tools");
 const edits = { "notes.md": "mine" };
 
-async function realRename() {
-  const fs =
-    await vi.importActual<typeof import("node:fs/promises")>(
-      "node:fs/promises"
-    );
-  return fs.rename;
+function realFs() {
+  return vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 }
 
 async function installEditedCopies(...edited: SandboxTargetId[]) {
@@ -96,6 +102,11 @@ describe("an answer that deletes files", () => {
       await removePath(link);
       await linkFolder(join(sandbox.rootDir, "two"), link);
     },
+    "a new link named like one of the OS's own files": (folder) =>
+      linkFolder(
+        join(sandbox.rootDir, "two"),
+        join(folder, process.platform === "win32" ? "desktop.ini" : ".DS_Store")
+      ),
     "different files under the same name": async (folder) => {
       await removePath(folder);
       await mkdir(folder);
@@ -149,7 +160,7 @@ describe("an answer that deletes files", () => {
     await installEditedCopies("claude-code");
     const engine = sandbox.launchEngine();
     const deleting = await sandbox.editsIn("claude-code", "pdf-tools");
-    const move = await realRename();
+    const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       if (from === claudeFolder())
         await writeFile(join(claudeFolder(), "later.md"), "later");
@@ -202,6 +213,20 @@ describe("an answer that deletes files", () => {
     });
     expect(await filesIn(sandbox.skillFolderIn("codex", "pdf-tools"))).toEqual({
       "SKILL.md": "my own version",
+    });
+  });
+
+  it("only gets the version it was told about, not one changed by hand in the Library", async () => {
+    await installEditedCopies("claude-code");
+    const engine = sandbox.launchEngine();
+    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    await writeFile(join(libraryFolder(), "by-hand.md"), "surprise");
+    await expect(
+      engine.restoreTargetCopy({ ...claudeCopy, replacing })
+    ).rejects.toThrow("The Library copy of pdf-tools changed outside Loadout.");
+    expect(await filesIn(claudeFolder())).toEqual({
+      ...pdfToolsFiles,
+      ...edits,
     });
   });
 
@@ -259,6 +284,9 @@ describe.skipIf(process.platform === "win32")(
     it("counts as an edit, which an update leaves alone and only an answer undoes", async () => {
       const engine = await installScript();
       expect(await copyState(engine, "claude-code")).toBe("synced");
+      // Only the user can't run it any more.
+      await chmod(script(), 0o655);
+      expect(await copyState(engine, "claude-code")).toBe("modified");
       await chmod(script(), 0o644);
       expect(await copyState(engine, "claude-code")).toBe("modified");
 
@@ -285,11 +313,61 @@ describe.skipIf(process.platform === "win32")(
       expect(await copyState(engine, "claude-code")).toBe("synced");
     });
 
+    it("is noticed in every tool that came back at the same time", async () => {
+      await sandbox.enableTargets("claude-code", "cursor");
+      await sandbox.installSkill(repository, withScript, [
+        "claude-code",
+        "cursor",
+      ]);
+      const engine = sandbox.launchEngine();
+      const away = [
+        await sandbox.hideAiTool("claude-code"),
+        await sandbox.hideAiTool("cursor"),
+      ];
+      const { commitSha } = sandbox.github.publish(repository, {
+        files: { ...withScript, "new.md": "new" },
+      });
+      await engine.checkForUpdates();
+      await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+      for (const tool of away) await tool.restore();
+      expect(await copyState(engine, "claude-code")).toBe("synced");
+      await chmod(script(), 0o644);
+      expect(await copyState(engine, "claude-code")).toBe("modified");
+    });
+
+    it("can be all that an update changes", async () => {
+      const engine = await installScript();
+      await sandbox.installAiTool("codex");
+      await engine.setTargetEnabled("codex", true);
+      await sandbox.seedTargetFolder("codex", "pdf-tools", {
+        "SKILL.md": "my own version",
+      });
+      const own = await sandbox.versionOf("codex", "pdf-tools");
+      const away = await sandbox.hideAiTool("claude-code");
+      const { commitSha } = sandbox.github.publish(repository, {
+        files: { ...withScript, "scripts/fill.sh": "echo fill" },
+      });
+      await engine.checkForUpdates();
+      await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+
+      // The user agreed to get the version before it.
+      expect(
+        await engine.turnOnSkills({
+          targetId: "codex",
+          skillNames: ["pdf-tools"],
+          replacing: [{ skillName: "pdf-tools", version: own }],
+        })
+      ).toMatchObject({ turnedOn: [] });
+      await away.restore();
+      expect(await copyState(engine, "claude-code")).toBe("synced");
+      expect((await stat(script())).mode & 0o111).toBe(0);
+    });
+
     it("isn't held against a copy placed before Loadout kept track of it", async () => {
       const engine = await installScript();
       const manifest = join(sandbox.dataDir, "library.json");
       const saved = JSON.parse(await readFile(manifest, "utf8"));
-      delete saved.skills["pdf-tools"].targets["claude-code"].executables;
+      delete saved.skills["pdf-tools"].targets["claude-code"].executeBits;
       await writeFile(manifest, JSON.stringify(saved));
       await chmod(script(), 0o644);
       expect(await copyState(engine, "claude-code")).toBe("synced");
@@ -309,7 +387,7 @@ describe("updating a Skill with Modified copies", () => {
       await engine.updateSkills([
         { ...update, edits: { answer: "replace", copies } },
       ])
-    ).toMatchObject({ updated: ["pdf-tools"], undecided: [] });
+    ).toMatchObject({ kind: "updated" });
     for (const targetId of ["claude-code", "cursor"] as const) {
       expect(await copyState(engine, targetId)).toBe("synced");
       expect(
@@ -330,9 +408,9 @@ describe("updating a Skill with Modified copies", () => {
         },
       ])
     ).toEqual({
-      updated: ["pdf-tools"],
-      undecided: [],
+      kind: "updated",
       keptModifiedCopies: [{ id: "claude-code", name: "Claude Code" }],
+      leftModified: [],
     });
     expect(await copyState(later, "claude-code")).toBeUndefined();
     expect(await filesIn(claudeFolder())).toEqual({
@@ -344,7 +422,7 @@ describe("updating a Skill with Modified copies", () => {
     );
   });
 
-  it("leaves a Skill alone until the user has decided about edits as they are now", async () => {
+  it("updates nothing, and downloads nothing, until the user has decided about edits as they are now", async () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/slides", namedSkillFiles("slides"), []);
     await installEditedCopies("claude-code");
@@ -357,6 +435,7 @@ describe("updating a Skill with Modified copies", () => {
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
       "later.md": "later",
     });
+    const requests = sandbox.github.branchRequests.length;
 
     expect(
       await engine.updateSkills([
@@ -369,24 +448,35 @@ describe("updating a Skill with Modified copies", () => {
           },
         },
       ])
-    ).toMatchObject({ updated: ["slides"], undecided: ["pdf-tools"] });
+    ).toEqual({ kind: "undecided" });
 
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
     expect(await filesIn(claudeFolder())).toEqual({
       ...pdfToolsFiles,
       ...edits,
       "later.md": "later",
     });
     expect(await filesIn(libraryFolder())).toEqual(pdfToolsFiles);
-    const [pdfTools] = await engine.listLibrarySkills();
-    expect(pdfTools?.update).toMatchObject({ kind: "available" });
+    expect(await engine.listLibrarySkills()).toMatchObject([
+      { name: "pdf-tools", update: { kind: "available" } },
+      { name: "slides", update: { kind: "available" } },
+    ]);
   });
 
-  it("doesn't put back a copy deleted while the update was downloading", async () => {
+  it("puts back a copy that something is still saving to as it is deleted", async () => {
     await installEditedCopies("claude-code");
     const engine = sandbox.launchEngine();
     const update = await findRevision(engine);
     const version = await sandbox.editsIn("claude-code", "pdf-tools");
-    await removePath(claudeFolder());
+    const { rename: move } = await realFs();
+    let displaced = "";
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      await move(from, to);
+      if (from === claudeFolder()) displaced ||= String(to);
+      // Everything has been checked and recorded by now.
+      if (to === join(sandbox.dataDir, "library.json"))
+        await writeFile(join(displaced, "later.md"), "later").catch(() => {});
+    });
 
     expect(
       await engine.updateSkills([
@@ -398,10 +488,103 @@ describe("updating a Skill with Modified copies", () => {
           },
         },
       ])
-    ).toMatchObject({ updated: ["pdf-tools"], undecided: [] });
-    expect(await copyState(engine, "claude-code")).toBe("missing");
-    expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
+    ).toEqual({
+      kind: "updated",
+      keptModifiedCopies: [],
+      leftModified: [{ id: "claude-code", name: "Claude Code" }],
+    });
+    vi.mocked(rename).mockReset();
+
+    expect(await filesIn(claudeFolder())).toEqual({
+      ...pdfToolsFiles,
+      ...edits,
+      "later.md": "later",
+    });
+    expect(await copyState(sandbox.launchEngine(), "claude-code")).toBe(
+      "modified"
+    );
+    expect(await copyState(engine, "cursor")).toBe("synced");
+    expect(await filesIn(libraryFolder())).toEqual(revisedPdfToolsFiles);
+    // Undoing the edits brings it up to date, like any other copy.
+    for (const name of ["notes.md", "later.md"])
+      await removePath(join(claudeFolder(), name));
+    expect(await copyState(engine, "claude-code")).toBe("synced");
+    expect(await filesIn(claudeFolder())).toEqual(revisedPdfToolsFiles);
   });
+
+  it("keeps both files if one is saved where it was putting the other back", async () => {
+    await installEditedCopies();
+    await removePath(claudeFolder());
+    await writeFile(claudeFolder(), "all in one file");
+    const engine = sandbox.launchEngine();
+    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    const { unlink: remove } = await realFs();
+    vi.mocked(unlink).mockImplementation(async (path) => {
+      await remove(path);
+      if (path === claudeFolder())
+        await writeFile(claudeFolder(), "saved just now", { flag: "wx" });
+    });
+
+    const result = engine.restoreTargetCopy({ ...claudeCopy, replacing });
+    await expect(result).rejects.toThrow(/Original preserved at/);
+
+    expect(await readFile(claudeFolder(), "utf8")).toBe("saved just now");
+    const preserved = (
+      await readdir(sandbox.skillsFolderOf("claude-code"))
+    ).find((name) => name.endsWith(".loadout-displaced"));
+    expect(
+      await readFile(
+        join(sandbox.skillsFolderOf("claude-code"), preserved!),
+        "utf8"
+      )
+    ).toBe("all in one file");
+  });
+
+  it.each(["deletes", "edits"])(
+    "goes by the copy as it is after the download, if the user %s it meanwhile",
+    async (what) => {
+      await installEditedCopies("claude-code");
+      const update = await findRevision(sandbox.launchEngine());
+      const version = await sandbox.editsIn("claude-code", "pdf-tools");
+      const download = delayBranchResponse(sandbox);
+      const engine = sandbox.launchEngine();
+      const updating = engine.updateSkills([
+        {
+          ...update,
+          edits: {
+            answer: "replace",
+            copies: [{ targetId: "claude-code", version }],
+          },
+        },
+      ]);
+      await download.started;
+      if (what === "deletes") await removePath(claudeFolder());
+      else await writeFile(join(claudeFolder(), "later.md"), "later");
+      download.release();
+
+      const deleted = what === "deletes";
+      expect(await updating).toMatchObject({
+        kind: deleted ? "updated" : "undecided",
+      });
+      expect(await copyState(engine, "claude-code")).toBe(
+        deleted ? "missing" : "modified"
+      );
+      expect(await filesIn(sandbox.skillsFolderOf("claude-code"))).toEqual(
+        deleted
+          ? {}
+          : Object.fromEntries(
+              Object.entries({
+                ...pdfToolsFiles,
+                ...edits,
+                "later.md": "later",
+              }).map(([path, content]) => [`pdf-tools/${path}`, content])
+            )
+      );
+      expect(await filesIn(libraryFolder())).toEqual(
+        deleted ? revisedPdfToolsFiles : pdfToolsFiles
+      );
+    }
+  );
 
   it.each(["a later copy can't be replaced", "a file is saved after the move"])(
     "puts everything back if %s",
@@ -418,7 +601,7 @@ describe("updating a Skill with Modified copies", () => {
           version: await sandbox.editsIn(targetId, "pdf-tools"),
         }))
       );
-      const move = await realRename();
+      const { rename: move } = await realFs();
       let displaced = "";
       vi.mocked(rename).mockImplementation(async (from, to) => {
         if (from === claudeFolder()) displaced ||= String(to);
@@ -478,7 +661,7 @@ describe("turning one Skill on or off in several Targets", () => {
       ...everywhere,
       targetIds: [...everywhere.targetIds, "codex" as const],
     };
-    const move = await realRename();
+    const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       if (to === cursorFolder) throw new Error("Cursor is busy");
       return move(from, to);

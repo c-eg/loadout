@@ -393,6 +393,22 @@ describe("when Skills can't be added", () => {
     ]);
   });
 
+  it("doesn't count it among the ones a repository has in the Library", async () => {
+    await sandbox.installSkill("acme/skills", namedSkillFiles("alpha"), []);
+    sandbox.github.publish("acme/skills", {
+      files: collectionFiles(["alpha", "gamma"]),
+    });
+    const user = openLoadout({
+      ...sandbox.launchEngine(),
+      installSkills: () => Promise.reject(new Error("Folder unavailable")),
+    });
+    await add(user, "acme/skills");
+    await pendingRow("Failed to add gamma");
+    await user.type(screen.getByRole("searchbox"), "acme");
+    expect(rowNames()).toEqual(["alpha", "Failed to add gamma"]);
+    expect(screen.getByText("1 of 1 Skill")).toBeVisible();
+  });
+
   it("leaves a folder that arrived during the download alone and retries the same version", async () => {
     await sandbox.enableTargets("cursor");
     publishOne("acme/pdf-tools", pdfToolsFiles);

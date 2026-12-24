@@ -415,8 +415,7 @@ const summary = computed(() => {
   const one = picked.value.length === 1;
   const [getting, them] = one ? ["It’ll", "it"] : ["They’ll", "them"];
   const inLibrary = `${one ? "It goes" : "They go"} in your Library only`;
-  if (!ticked.value.length)
-    return `${inLibrary}. You can turn ${them} on later.`;
+  if (!ticked.value.length) return `${inLibrary}.`;
   const without = keptOut.value;
   const on = receiving.value;
   if (!on.length)

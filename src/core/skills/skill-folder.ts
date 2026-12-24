@@ -16,11 +16,7 @@ import type { SkillFile } from "../sources/source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { isMissingPathError } from "../storage/missing-path";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
-import {
-  hashSkillFiles,
-  isOsMetadataFile,
-  listExecutables,
-} from "./skill-content-hash";
+import { hashSkillFiles, isOsMetadataFile } from "./skill-content-hash";
 
 export const skillEntryPoint = "SKILL.md";
 
@@ -34,16 +30,19 @@ export type SkillFolderPlacementMode =
 // that. On Windows none can.
 export interface PlacedFiles {
   contentHash: string;
-  executables?: string[];
+  // Who can run each file that anyone can, by its path.
+  executeBits?: Record<string, number>;
 }
 
 export interface SkillFolderPlacement {
   folder: string;
   placed: PlacedFiles;
   displacedFolder?: string;
-  // A program that had a file open can still write to it after the move.
+  // A program that had a file open can still save to it after the move.
   verifyAgain?(): Promise<void>;
-  commit(): Promise<void>;
+  // Deletes what was replaced. False if that changed at the last moment, so it
+  // is back in its place instead.
+  commit(): Promise<boolean>;
   rollBack(): Promise<void>;
 }
 
@@ -132,6 +131,25 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
   );
 }
 
+async function readExecuteBits(
+  folder: string
+): Promise<Record<string, number>> {
+  const entries = await readdir(folder, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const bits: Record<string, number> = {};
+  for (const path of entries
+    .filter((entry) => entry.isFile() && !isOsMetadataFile(entry.name))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .toSorted()) {
+    const { mode } = await stat(path);
+    if (mode & anyExecuteBit)
+      bits[relative(folder, path).split(sep).join("/")] = mode & anyExecuteBit;
+  }
+  return bits;
+}
+
 // Loadout only ever places real files and folders, so anything else (such as a
 // folder link) means the copy was changed outside Loadout.
 async function holdsOnlyFilesAndFolders(folder: string): Promise<boolean> {
@@ -160,9 +178,10 @@ export async function checkCopyFolder(
       return "modified";
     }
     const files = await readSkillFolder(folder);
-    const canRun = JSON.stringify(listExecutables(files));
-    return hashSkillFiles(files) === placed.contentHash &&
-      (!placed.executables || canRun === JSON.stringify(placed.executables))
+    if (hashSkillFiles(files) !== placed.contentHash) return "modified";
+    return !placed.executeBits ||
+      JSON.stringify(await readExecuteBits(folder)) ===
+        JSON.stringify(placed.executeBits)
       ? "synced"
       : "modified";
   } catch {
@@ -177,11 +196,7 @@ async function describeEntry(path: string): Promise<string[]> {
   if (!entry.isFile()) return ["other"];
   const contents = createHash("sha256");
   for await (const chunk of createReadStream(path)) contents.update(chunk);
-  return [
-    "file",
-    contents.digest("hex"),
-    ...(entry.mode & anyExecuteBit ? ["executable"] : []),
-  ];
+  return ["file", contents.digest("hex"), `${entry.mode & anyExecuteBit}`];
 }
 
 // Covers everything the user could lose, whatever is at the path. It reads the
@@ -196,7 +211,7 @@ export async function folderVersion(path: string): Promise<FolderVersion> {
       withFileTypes: true,
     });
     for (const entry of entries) {
-      if (!entry.isDirectory() && isOsMetadataFile(entry.name)) continue;
+      if (entry.isFile() && isOsMetadataFile(entry.name)) continue;
       const inside = join(entry.parentPath, entry.name);
       described.push([
         relative(path, inside),
@@ -296,13 +311,13 @@ export async function placeSkillFolder(
   }
   try {
     await writeFilesInto(stagingFolder, files);
-    placed.executables = listExecutables(await readSkillFolder(stagingFolder));
+    placed.executeBits = await readExecuteBits(stagingFolder);
     if (mode === "create") {
       await moveFolder(stagingFolder, skillFolder);
       return {
         folder: skillFolder,
         placed,
-        commit: () => Promise.resolve(),
+        commit: () => Promise.resolve(true),
         rollBack: takeBack,
       };
     }
@@ -334,18 +349,30 @@ export async function placeSkillFolder(
       }
       throw error;
     }
+    async function verifyAgain() {
+      if (typeof mode === "object") await mode.verifyDisplaced(displacedFolder);
+    }
+    async function rollBack() {
+      await takeBack();
+      await moveFolder(displacedFolder, originalFolder);
+    }
     return {
       folder: originalFolder,
       placed,
       displacedFolder,
-      ...(typeof mode === "object" && {
-        verifyAgain: () => mode.verifyDisplaced(displacedFolder),
-      }),
-      commit: () => removeSkillFolder(displacedFolder),
-      async rollBack() {
-        await takeBack();
-        await moveFolder(displacedFolder, originalFolder);
+      verifyAgain,
+      async commit() {
+        try {
+          await verifyAgain();
+        } catch {
+          await rollBack();
+          return false;
+        }
+        // Whatever can't be deleted now is out of the way.
+        await removeSkillFolder(displacedFolder).catch(() => {});
+        return true;
       },
+      rollBack,
     };
   } catch (error) {
     try {

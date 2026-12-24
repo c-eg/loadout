@@ -287,10 +287,7 @@ describe("applying updates", () => {
     await removePath(copy);
     await linkFolder(linked, copy);
     const update = { skillName: "pdf-tools", commitSha };
-    expect(await engine.updateSkills([update])).toMatchObject({
-      updated: [],
-      undecided: ["pdf-tools"],
-    });
+    expect(await engine.updateSkills([update])).toEqual({ kind: "undecided" });
     expect((await lstat(copy)).isSymbolicLink()).toBe(true);
     const version = await sandbox.editsIn("cursor", "pdf-tools");
     await engine.updateSkills([

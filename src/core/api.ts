@@ -200,13 +200,16 @@ export interface SkillUpdateRequest {
 }
 
 // The Skills are updated together, with their copies, or not at all.
-export interface SkillUpdateOutcome {
-  updated: string[];
-  // Left as they were, because of edits the user hasn't decided about.
-  undecided: string[];
-  // Where a copy is no longer managed, because the user kept its edits.
-  keptModifiedCopies: TargetReference[];
-}
+export type SkillUpdateOutcome =
+  // Some have edits the user hasn't decided about, so none were.
+  | { kind: "undecided" }
+  | {
+      kind: "updated";
+      // No longer managed, because the user kept the edits there.
+      keptModifiedCopies: TargetReference[];
+      // Left as they were after all, because something was still saving edits.
+      leftModified: TargetReference[];
+    };
 
 export interface LibrarySkill {
   update?: AvailableUpdate | { kind: "unavailable"; reason: string };

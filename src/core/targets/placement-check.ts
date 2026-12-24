@@ -62,18 +62,18 @@ export async function findObstacle(
 // it all, because nobody could tell later whether it is still what they saw.
 export async function reviewedVersion(
   folder: string,
-  replacement?: Pick<ManagedSkill, "contentHash">
+  replacement?: Pick<ManagedSkill, "source">
 ): Promise<FolderVersion | undefined> {
   const version = await folderVersion(folder).catch(() => undefined);
   return version && replacement
-    ? `${version}+${replacement.contentHash}`
+    ? `${version}+${replacement.source.treeSha}`
     : version;
 }
 
 export async function isAsReviewed(
   folder: string,
   agreed: FolderVersion | undefined,
-  replacement?: Pick<ManagedSkill, "contentHash">
+  replacement?: Pick<ManagedSkill, "source">
 ): Promise<boolean> {
   return (
     agreed !== undefined &&

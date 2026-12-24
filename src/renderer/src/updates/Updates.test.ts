@@ -5,6 +5,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreEngine } from "../../../core/api";
 import {
+  delayBranchResponse,
   useCoreSandbox,
   type SandboxTargetId,
 } from "../../../core/testing/core-sandbox";
@@ -299,7 +300,7 @@ describe("new versions", () => {
     expect(await filesIn(cursor)).toMatchObject({ local: "mine" });
   });
 
-  it("asks about edits made since the page was read, after updating the rest", async () => {
+  it("asks about edits made since the page was read, before updating any", async () => {
     await sandbox.enableTargets("cursor");
     const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
     const { click } = await openUpdates(engine);
@@ -307,34 +308,78 @@ describe("new versions", () => {
       notes: "mine",
     });
     await click("Update all 2");
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "alpha was edited in Cursor",
-    });
-    expect(dialog).toHaveAccessibleDescription(/^Keep the edits and Cursor/);
+    const title = { name: "1 Skill was edited outside Loadout" };
+    expect(
+      await screen.findByRole("alertdialog", title)
+    ).toHaveAccessibleDescription(
+      "alpha in Cursor Updating all 2 deletes those edits for good."
+    );
+    await click("Cancel");
+    expect(await engine.listLibrarySkills()).toMatchObject([
+      { name: "alpha", update: { kind: "available" } },
+      { name: "beta", update: { kind: "available" } },
+    ]);
+
+    await click("Update all 2…");
+    await click("Update the other one");
+    await expectToast("Updated beta.");
+    await waitFor(() =>
+      expect(screen.queryByRole("listitem", { name: "beta" })).toBeNull()
+    );
+    expect(
+      within(row("alpha")).getByRole("button", { name: "Update… alpha" })
+    ).toBeVisible();
     expect(await filesIn(copy)).toEqual({
       ...namedSkillFiles("alpha"),
       notes: "mine",
     });
-    await click("Cancel");
-    await expectToast("Updated beta.");
-    expect(screen.queryByRole("listitem", { name: "beta" })).toBeNull();
-    expect(
-      within(row("alpha")).getByRole("button", { name: "Update… alpha" })
-    ).toBeVisible();
   });
 
-  it("asks again about edits saved while the update was downloading", async () => {
-    const { engine, cursor, claude } = await installWithEdits();
-    const saved = vi.fn<typeof engine.updateSkills>(async (requests) => {
-      if (saved.mock.calls.length === 1)
-        await sandbox.seedTargetFolder("cursor", "pdf-tools", {
-          "later.md": "written since",
-        });
-      return engine.updateSkills(requests);
+  it("says when something was still saving to a copy it meant to replace", async () => {
+    await sandbox.enableTargets("cursor");
+    const engine = await installOutdated(["alpha"], ["cursor"]);
+    const { click } = await openUpdates({
+      ...engine,
+      updateSkills: async () => ({
+        kind: "updated",
+        keptModifiedCopies: [],
+        leftModified: [{ id: "cursor", name: "Cursor" }],
+      }),
     });
-    const { click } = await openUpdates({ ...engine, updateSkills: saved });
+    await click("Update alpha");
+    const toast =
+      "Updated alpha. Something was still saving to the copy in Cursor, so Loadout left it alone.";
+    expect(await screen.findByText(toast)).toBeVisible();
+  });
+
+  it("asks again about edits saved while the update was downloading, wherever the user is", async () => {
+    const { cursor, claude } = await installWithEdits();
+    const download = delayBranchResponse(sandbox);
+    const engine = sandbox.launchEngine();
+    const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
+      engine.getLibraryOverview
+    );
+    const { user, click } = await openUpdates({
+      ...engine,
+      getLibraryOverview,
+    });
     await click("Update… pdf-tools");
     await click("Use the new version");
+    await download.started;
+    await user.click(tab("Settings"));
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+      "later.md": "written since",
+    });
+    download.release();
+    const manage = screen.getByRole("switch", {
+      name: "Manage Skills for Cursor",
+    });
+    await waitFor(() => expect(manage).not.toHaveAttribute("aria-disabled"));
+    // Reading the Library again doesn't make it a new question.
+    getLibraryOverview.mockClear();
+    await fireEvent.focus(window);
+    await waitFor(() => expect(getLibraryOverview).toHaveResolved());
+    await user.click(tab("Library"));
     await waitFor(() =>
       expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
         /^The files have changed since you were asked\. /
@@ -349,6 +394,58 @@ describe("new versions", () => {
     await click("Use the new version");
     await expectToast("Updated pdf-tools.");
     expect(await filesIn(cursor)).toEqual(revisedPdfToolsFiles);
+  });
+
+  it("explains an update that needs an answer when it can't read the Library to ask", async () => {
+    await sandbox.enableTargets("cursor");
+    const engine = await installOutdated(["alpha"], ["cursor"]);
+    let failing = false;
+    const { click } = await openUpdates({
+      ...engine,
+      async updateSkills(requests) {
+        failing = true;
+        return engine.updateSkills(requests);
+      },
+      async getLibraryOverview() {
+        if (!failing) return engine.getLibraryOverview();
+        failing = false;
+        throw new Error("busy");
+      },
+    });
+    await sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" });
+    await click("Update alpha");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't apply the update: busy"
+    );
+    await click("Update… alpha");
+    expect(await screen.findByRole("alertdialog")).toBeVisible();
+  });
+
+  it("still explains a failure once the Library can be read again", async () => {
+    const engine = await installOutdated(["alpha"], []);
+    let failing = false;
+    const { click } = await openUpdates({
+      ...engine,
+      async updateSkills() {
+        failing = true;
+        throw new Error("Original preserved at C:/somewhere");
+      },
+      getLibraryOverview: () =>
+        failing
+          ? Promise.reject(new Error("busy"))
+          : engine.getLibraryOverview(),
+    });
+    await click("Update alpha");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Loadout couldn't open your Library: busy"
+    );
+    failing = false;
+    await click("Try again");
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Original preserved at C:/somewhere"
+      )
+    );
   });
 
   it("says nothing about copies deleted outside Loadout and leaves them off", async () => {

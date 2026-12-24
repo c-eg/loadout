@@ -209,12 +209,11 @@ function createLibrary(shell: Shell) {
     setQuestion(currentPlace.value);
   }
 
-  function showOverview(next: LibraryOverview) {
-    state.value = {
-      view: "loaded",
-      overview: next,
-      activity: { kind: "idle" },
-    };
+  function showOverview(
+    next: LibraryOverview,
+    shown: Activity = { kind: "idle" }
+  ) {
+    state.value = { view: "loaded", overview: next, activity: shown };
     questions.value = Object.fromEntries(
       Object.entries(questions.value).map(([screen, choice]) => [
         screen,
@@ -262,13 +261,13 @@ function createLibrary(shell: Shell) {
     background.clearPending();
     try {
       showOverview(await readOverview());
-      if (problem) setProblem(problem.screen, problem.message);
     } catch (error) {
       state.value = {
         view: "failed",
         message: `Loadout couldn't open your Library: ${messageOf(error)}`,
       };
     }
+    if (problem) setProblem(problem.screen, problem.message);
   }
 
   // Load again at once, so another request can't start a second retry that
@@ -370,8 +369,7 @@ function createLibrary(shell: Shell) {
   // For a question about how things are now, while a change is under way.
   async function rereadOverview() {
     const next = await readOverview();
-    if (state.value.view === "loaded")
-      state.value = { ...state.value, overview: next };
+    showOverview(next, activity.value);
     return next;
   }
 
@@ -555,20 +553,17 @@ function createLibrary(shell: Shell) {
     );
   }
 
-  // Skills with edits the user hasn't decided about stay as they are. That can
-  // be news to them, if the edits are newer than what is on screen.
+  // Updates all of them, or none while some have edits the user hasn't decided
+  // about. Those can be newer than what is on screen.
   function installUpdates(
     some: UpdatableSkill[],
     answer?: NonNullable<SkillUpdateRequest["edits"]>["answer"]
   ) {
+    const names = some.map(({ name }) => name);
     void runChange(
       async () => {
         try {
-          const {
-            updated,
-            undecided,
-            keptModifiedCopies: kept,
-          } = await bridge.updateSkills(
+          const outcome = await bridge.updateSkills(
             some.map((skill) => ({
               skillName: skill.name,
               commitSha: skill.update.commitSha,
@@ -584,25 +579,30 @@ function createLibrary(shell: Shell) {
                 }),
             }))
           );
-          for (const skill of some)
-            if (updated.includes(skill.name))
-              keepFromUndo(skill, editedIn(skill));
-          if (updated.length)
-            completed(
-              `Updated ${skillSummary(updated)}.` +
-                (kept.length
-                  ? ` Loadout no longer updates the ${kept.length === 1 ? "copy" : "copies"} in ${namesOf(kept)}.`
-                  : "")
+          if (outcome.kind === "undecided") {
+            const now = (await rereadOverview()).skills.filter(({ name }) =>
+              names.includes(name)
             );
-          if (!undecided.length) return;
-          // The update went through, so a failed read isn't about that.
-          const next = await rereadOverview().catch(() => undefined);
-          const question = askAboutUpdating(
-            (next?.skills ?? [])
-              .filter(hasAvailableUpdate)
-              .filter(({ name }) => undecided.includes(name))
-          );
-          return question && { ...question, again: !!answer };
+            const question = askAboutUpdating(
+              now.filter(hasAvailableUpdate),
+              !!answer
+            );
+            if (!question)
+              throw new Error("The files changed at the same time. Try again.");
+            return question;
+          }
+          for (const skill of some) keepFromUndo(skill, editedIn(skill));
+          const { keptModifiedCopies: kept, leftModified: left } = outcome;
+          const message = [`Updated ${skillSummary(names)}.`];
+          if (kept.length)
+            message.push(
+              `Loadout no longer updates the ${kept.length === 1 ? "copy" : "copies"} in ${namesOf(kept)}.`
+            );
+          if (left.length)
+            message.push(
+              `Something was still saving to the ${left.length === 1 ? "copy" : "copies"} in ${namesOf(left)}, so Loadout left ${left.length === 1 ? "it" : "them"} alone.`
+            );
+          completed(message.join(" "));
         } finally {
           void checks.refreshWait();
         }
@@ -704,18 +704,32 @@ function createLibrary(shell: Shell) {
   async function turnOnSkills(
     target: Target,
     skillNames: string[],
-    replacing?: OwnVersion[]
+    {
+      replacing,
+      asking = [],
+    }: {
+      replacing?: OwnVersion[];
+      // Skills the user wants there that need an answer each, because the AI
+      // tool has its own. They stay off until then.
+      asking?: string[];
+    } = {}
   ) {
     let answered = false;
     await changeMany(target, async () => {
-      const outcome = await bridge.turnOnSkills({
-        targetId: target.id,
-        skillNames,
-        replacing: replacing?.map(({ skillName, version }) => ({
-          skillName,
-          version,
-        })),
-      });
+      const own = asking.length
+        ? await bridge.findPlacementConflicts(asking, [target.id])
+        : [];
+      const outcome: TurnedOnSkills = skillNames.length
+        ? await bridge.turnOnSkills({
+            targetId: target.id,
+            skillNames,
+            replacing: replacing?.map(({ skillName, version }) => ({
+              skillName,
+              version,
+            })),
+          })
+        : { turnedOn: [], leftAlone: [] };
+      outcome.leftAlone.push(...own);
       finishTurningOn(
         target,
         outcome,

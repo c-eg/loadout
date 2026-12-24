@@ -5,6 +5,9 @@ import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
 export interface SkillPlacement extends PlacedFiles {
   targetId: BuiltInTargetId;
+  // The revision it was placed from. An update can change which files can run
+  // and nothing else.
+  treeSha?: string;
 }
 
 export interface ManagedSkill {
@@ -52,7 +55,8 @@ interface SkillSourceJson {
 }
 
 type PlacementKey = "targets" | "sandboxTargets";
-type PlacementsJson = Partial<Record<BuiltInTargetId, PlacedFiles>>;
+type PlacementJson = Omit<SkillPlacement, "targetId">;
+type PlacementsJson = Partial<Record<BuiltInTargetId, PlacementJson>>;
 
 interface ManagedSkillJson {
   description: string;
@@ -90,10 +94,12 @@ function toManagedSkillJson(
     source: toSkillSourceJson(skill.source),
     contentHash: skill.contentHash,
     [key]: Object.fromEntries(
-      skill.placements.map(({ targetId, contentHash, executables }) => [
-        targetId,
-        { contentHash, executables },
-      ])
+      skill.placements.map(
+        ({ targetId, contentHash, treeSha, executeBits }) => [
+          targetId,
+          { contentHash, treeSha, executeBits },
+        ]
+      )
     ),
   };
 }
@@ -110,9 +116,12 @@ function toManagedSkill(
             {
               targetId: targetId as BuiltInTargetId,
               contentHash: placed.contentHash,
-              // Placements recorded by earlier versions don't have them.
-              ...(Array.isArray(placed.executables) && {
-                executables: placed.executables,
+              // Placements recorded by earlier versions have neither.
+              ...(typeof placed.treeSha === "string" && {
+                treeSha: placed.treeSha,
+              }),
+              ...(typeof placed.executeBits === "object" && {
+                executeBits: placed.executeBits,
               }),
             },
           ]

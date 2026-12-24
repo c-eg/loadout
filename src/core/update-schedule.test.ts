@@ -6,6 +6,7 @@ import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import {
   delayBranchResponse,
   disconnectGitHub,
+  previewOnlySkill,
   useCoreSandbox,
 } from "./testing/core-sandbox";
 import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
@@ -649,15 +650,31 @@ it("only calls the Library up to date while a check covers every Skill in it", a
   expect(await upToDate(reopened)).toBe(true);
   expect(await upToDate()).toBe(true);
 
+  // The same revision can be out of date by the time it is added again.
+  const { source } = await previewOnlySkill(reopened, "acme/slides");
+  await reopened.removeSkillFromLibrary("slides");
+  expect(await upToDate(reopened)).toBe(true);
+  const newerSlides = { ...slides, "new.md": "new" };
+  const newer = sandbox.github.publish("acme/slides", { files: newerSlides });
+  await reopened.installSkills([{ source, targetIds: [] }]);
+  expect(await upToDate(reopened)).toBe(false);
+  expect(await upToDate()).toBe(false);
+  now += minute;
+  await reopened.checkForUpdates();
+  await reopened.updateSkills([
+    { skillName: "slides", commitSha: newer.commitSha },
+  ]);
+  expect(await upToDate(reopened)).toBe(true);
+
   // A check that fails, or can't reach any of them, leaves nobody sure.
   sandbox.github.publish(repository, { files: revised, private: true });
-  sandbox.github.publish("acme/slides", { files: slides, private: true });
+  sandbox.github.publish("acme/slides", { files: newerSlides, private: true });
   now += minute;
   await reopened.checkForUpdates();
   expect(await upToDate(reopened)).toBe(false);
   expect(await upToDate()).toBe(false);
   sandbox.github.publish(repository, { files: revised });
-  sandbox.github.publish("acme/slides", { files: slides });
+  sandbox.github.publish("acme/slides", { files: newerSlides });
   now += minute;
   await reopened.checkForUpdates();
   expect(await upToDate(reopened)).toBe(true);

@@ -119,12 +119,15 @@ const off = computed(() =>
 const filtered = computed(
   () => ({ all: shownSkills, on, off })[filter.value].value
 );
-// A search counts here too, which shows when the filter hides a match.
+// A search counts here too, which shows when the filter hides a match. That can
+// be a Skill that is still arriving, or one added outside Loadout.
 const filters = computed(() => [
   {
     value: "all" as const,
     label: "All",
-    count: matching(shownSkills.value).length,
+    count:
+      matching(shownSkills.value).length +
+      (words.value ? incomingHere.value.length + outside.value.length : 0),
   },
   {
     value: "on" as const,
@@ -146,15 +149,14 @@ watch(filtered, (some) => {
   if (!some.length) filter.value = "all";
 });
 const listed = computed(() => matching(filtered.value));
-const incoming = computed(() =>
-  narrowed.value
-    ? []
-    : installs.rows.value.filter(
-        ({ skill, job, index }) =>
-          matches(skill.name, skill.description, skill.source.repository) &&
-          (!target || job.batch.requests[index]!.targetIds.includes(target.id))
-      )
+const incomingHere = computed(() =>
+  installs.rows.value.filter(
+    ({ skill, job, index }) =>
+      matches(skill.name, skill.description, skill.source.repository) &&
+      (!target || job.batch.requests[index]!.targetIds.includes(target.id))
+  )
 );
+const incoming = computed(() => (narrowed.value ? [] : incomingHere.value));
 const firstIncoming = computed(() => {
   const first = new Map<InstallJob, PendingSkill>();
   for (const row of incoming.value)
@@ -175,7 +177,7 @@ function changeable(some: LibrarySkill[]) {
   );
 }
 function describeMany(shown: LibrarySkill[], count: number) {
-  if (words.value) return `these ${count}`;
+  if (words.value && count > 1) return `these ${count}`;
   if (count === shown.length) return `all ${count}`;
   const rest = target && shown.some((skill) => isOn(skill, target));
   return rest && !turningOff.value ? `the other ${count}` : `${count}`;
@@ -200,7 +202,7 @@ const sections = computed(() =>
       ...section,
       tally: target
         ? describeTally(total.length, inUse, ready.length)
-        : countShown(section.skills.length, total.length),
+        : countShown(shown.length, total.length),
       action: describeAction(shown, ready.length),
       act: () => changeMany(ready),
     };
@@ -226,9 +228,9 @@ function countShown(shown: number, total: number) {
   return `${looking.value ? `${shown} of ` : ""}${countLabel(total, "Skill")}`;
 }
 
-const unmanagedRows = computed(() => {
+const outside = computed(() => {
   const byName = new Map<string, UnmanagedSkill[]>();
-  for (const skill of narrowed.value ? [] : unmanagedSkills.value) {
+  for (const skill of unmanagedSkills.value) {
     if (target && skill.target.id !== target.id) continue;
     if (!matches(skill.name, skill.description, skill.target.name)) continue;
     byName.set(skill.name, [...(byName.get(skill.name) ?? []), skill]);
@@ -241,6 +243,7 @@ const unmanagedRows = computed(() => {
       places: namesOf(found.map((skill) => skill.target)),
     }));
 });
+const unmanagedRows = computed(() => (narrowed.value ? [] : outside.value));
 
 // An AI tool with several repositories starts as an overview of them. Looking
 // for something opens them all. Closing one then lasts only as long as that.
@@ -420,7 +423,10 @@ const idPrefix = useId();
       :target="target"
       :skills="shownSkills"
       :busy="busy"
-      @turn-on="(skillNames) => library.turnOnSkills(target!, skillNames)"
+      @turn-on="
+        (skillNames, asking) =>
+          library.turnOnSkills(target!, skillNames, { asking })
+      "
       @pick="library.pickByHand(target.id)"
     />
     <template v-else>
@@ -450,7 +456,7 @@ const idPrefix = useId();
             library.turnOnSkills(
               target!,
               chosen.map(({ skillName }) => skillName),
-              chosen
+              { replacing: chosen }
             )
         "
         @done="library.keepOwnVersions(target)"
@@ -602,9 +608,6 @@ const idPrefix = useId();
       </div>
       <div v-else-if="!skills.length && !incoming.length" class="nothing">
         <h2>Your Library is empty</h2>
-        <p class="muted">
-          Add Skills from GitHub, then choose which AI tools use them.
-        </p>
         <button type="button" class="primary-button" @click="emit('add')">
           Add Skills
         </button>
