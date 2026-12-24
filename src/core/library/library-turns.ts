@@ -1,7 +1,7 @@
 import { lstat, readdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { messageOf } from "../../shared/error-message";
-import type { BuiltInTargetId, OutdatedCopies, Target } from "../api";
+import type { BuiltInTargetId, Target } from "../api";
 import type { HostEnvironment } from "../host-environment";
 import { createSerialQueue } from "../serial-queue";
 import { IncompleteRecoveryError } from "../skills/folder-contents";
@@ -10,7 +10,6 @@ import {
   checkCopyFolder,
   placeSkillFolder,
   readSkillFolder,
-  reasonOf,
   UnstorableSkillError,
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
@@ -59,9 +58,6 @@ interface OutdatedCopy {
 // take seconds each to give up on. Copies that do catch up take what they need.
 const stuckLimitMs = 10_000;
 
-// The Library's own copy of a Skill can't be read, or isn't as Loadout placed it.
-class LibraryCopyError extends Error {}
-
 // Brings a Target's outdated copies up to date with the Library.
 type CatchUp = (target: Target) => Promise<unknown>;
 
@@ -95,7 +91,7 @@ export interface LibraryTurns {
     work: (
       snapshot: TargetSnapshot,
       enabledTargets: Target[],
-      outdated: OutdatedCopies[]
+      outdated: boolean
     ) => Promise<T>
   ): Promise<T>;
   // Refuses while a Skills Folder overlaps Loadout's data folder, which also
@@ -251,7 +247,7 @@ export function createLibraryTurns({
   async function readLibraryCopy(skill: ManagedSkill): Promise<SkillFile[]> {
     const folder = join(libraryFolder, skill.name);
     const files = await readSkillFolder(folder).catch((error: unknown) => {
-      throw new LibraryCopyError(
+      throw new Error(
         `Loadout couldn't read ${skill.name} in your Library: ${messageOf(error)}`,
         { cause: error }
       );
@@ -267,7 +263,7 @@ export function createLibraryTurns({
           executable === Object.hasOwn(executeBits, path)
       );
     if (!asPlaced || (await checkCopyFolder(folder, skill)) !== "synced")
-      throw new LibraryCopyError(
+      throw new Error(
         `The Library copy of ${skill.name} changed outside Loadout. Check its files and try again.`
       );
     return files;
@@ -283,35 +279,26 @@ export function createLibraryTurns({
     } satisfies PlannedCopy;
   }
 
-  // Returns the copies that stay as placed until a later look. One of them never
-  // stops the others, or the Library from opening. During a data folder clash
-  // nothing changes, and a later look catches the Target up.
+  // Returns whether any copies stay as placed until a later look. One of them
+  // never stops the others, or the Library from opening. During a data folder
+  // clash nothing changes, and a later look catches the Target up.
   async function catchUp(
     snapshot: TargetSnapshot,
     target: Target
-  ): Promise<OutdatedCopies[]> {
-    if (findDataFolderClash(snapshot)) return [];
-    const { id, name } = target;
-    const left = new Map<string, string[]>();
-    const leave = (reason: string, skillName: string) =>
-      left.set(reason, [...(left.get(reason) ?? []), skillName]);
+  ): Promise<boolean> {
+    if (findDataFolderClash(snapshot)) return false;
     // The ones that were stuck go last, so they can't keep the others waiting at
     // every look.
-    const key = ({ skill }: OutdatedCopy) => `${id}/${skill.name}`;
+    const key = ({ skill }: OutdatedCopy) => `${target.id}/${skill.name}`;
     const all = await findOutdated(snapshot, target);
+    let isAnyLeft = false;
     let stuckMs = 0;
     for (const outdated of [
       ...all.filter((copy) => !stuck.has(key(copy))),
       ...all.filter((copy) => stuck.has(key(copy))),
     ]) {
+      if (stuckMs > stuckLimitMs) return true;
       const { skill } = outdated;
-      if (stuckMs > stuckLimitMs) {
-        leave(
-          "other copies there took too long. It tries again later.",
-          skill.name
-        );
-        continue;
-      }
       const startedAt = Date.now();
       try {
         await place([await planCatchUp(outdated, target)], [skill]);
@@ -321,28 +308,21 @@ export function createLibraryTurns({
         stuck.add(key(outdated));
         if (error instanceof IncompleteRecoveryError) {
           warnings.push(
-            `Loadout couldn't bring ${skill.name} up to date in ${name}. ${error.message}`
+            `Loadout couldn't bring ${skill.name} up to date in ${target.name}. ${error.message}`
           );
           continue;
         }
         // Edited just now, so it is left alone like any other edited copy.
-        if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
-        const isAboutSkill =
-          error instanceof UnstorableSkillError ||
-          error instanceof LibraryCopyError;
-        leave(isAboutSkill ? messageOf(error) : reasonOf(error), skill.name);
+        if ((await checkPlacedCopy(skill, target)) === "synced")
+          isAnyLeft = true;
       }
     }
-    return [...left].map(([reason, skillNames]) => ({
-      skillNames,
-      target: { id, name },
-      reason,
-    }));
+    return isAnyLeft;
   }
 
   // For a choice that is undone if this fails, so all of them change or none.
   // Only a Skill the Target's drive can't keep is left out, for a later look to
-  // explain.
+  // mention.
   async function catchUpTogether(snapshot: TargetSnapshot, target: Target) {
     if (findDataFolderClash(snapshot)) return;
     let plans: { skill: ManagedSkill; copy: PlannedCopy }[] = [];
@@ -394,9 +374,9 @@ export function createLibraryTurns({
       return takeTurn(async () => {
         const snapshot = await readSnapshot();
         const enabledTargets = await listEnabledTargets(snapshot);
-        const outdated: OutdatedCopies[] = [];
+        let outdated = false;
         for (const target of enabledTargets) {
-          outdated.push(...(await catchUp(snapshot, target)));
+          if (await catchUp(snapshot, target)) outdated = true;
         }
         return work(snapshot, enabledTargets, outdated);
       });

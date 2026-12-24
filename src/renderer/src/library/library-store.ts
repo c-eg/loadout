@@ -78,14 +78,6 @@ function skillSummary(names: string[]) {
   return names.length === 1 ? names[0]! : countLabel(names.length, "Skill");
 }
 
-function firstNames(names: string[]) {
-  return joinNames(
-    names.length > 5
-      ? [...names.slice(0, 4), `${names.length - 4} more`]
-      : names
-  );
-}
-
 function describeBulkFailure(target: Target) {
   return (message: string) =>
     `Loadout couldn't turn on Skills in ${target.name}: ${message}`;
@@ -222,7 +214,7 @@ function createLibrary(shell: Shell) {
   const said = new Set<string>();
   function mention({
     leftovers = [],
-    outdated = [],
+    outdated,
     warnings = [],
   }: LibraryOverview) {
     const notes: Pick<Toast, "id" | "kind" | "message">[] = [
@@ -231,11 +223,15 @@ function createLibrary(shell: Shell) {
         kind: "warning" as const,
         message: `Something was still using the old ${skillName} in ${target.name}, so Loadout couldn't delete all of it. The rest is in ${folder}.`,
       })),
-      ...outdated.map(({ skillNames, target, reason }) => ({
-        id: `outdated:${target.id}/${skillNames.join("/")}:${reason}`,
-        kind: "warning" as const,
-        message: `Loadout couldn't bring ${firstNames(skillNames)} up to date in ${target.name}: ${reason}`,
-      })),
+      ...(outdated
+        ? [
+            {
+              id: "outdated",
+              kind: "warning" as const,
+              message: "Some Skills couldn't be updated.",
+            },
+          ]
+        : []),
       // Two can say the same. They are never taken off the list.
       ...warnings.map((message, index) => ({
         id: `files:${index}`,

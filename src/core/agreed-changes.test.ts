@@ -982,12 +982,7 @@ it("lets the rest catch up if a returning tool's drive can't keep one Skill", as
 
   // Twice, because it stays that way until something changes.
   for (let look = 0; look < 2; look++) {
-    expect((await engine.getLibraryOverview()).outdated).toMatchObject([
-      {
-        skillNames: ["pdf-tools"],
-        reason: expect.stringContaining("This drive can't keep every file"),
-      },
-    ]);
+    expect((await engine.getLibraryOverview()).outdated).toBe(true);
     expect(await copyState(engine, "claude-code")).toBe("synced");
     expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
     expect(

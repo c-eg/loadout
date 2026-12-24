@@ -120,10 +120,6 @@ async function askWhileAway(
   return { ...page, comeBack };
 }
 
-function stuckBecause(reason: string) {
-  return `Loadout couldn't bring a, b, c, d, and 2 more up to date in Cursor: ${reason}`;
-}
-
 function codexFiles() {
   return filesIn(sandbox.skillFolderIn("codex", "pdf-tools"));
 }
@@ -425,7 +421,7 @@ describe("new versions", () => {
 
   it.each([
     {
-      what: "the rest of an old copy is, if something was still using it",
+      what: "where the rest of an old copy is, if something was still using it",
       notes: {
         leftovers: [
           {
@@ -439,18 +435,9 @@ describe("new versions", () => {
         "Something was still using the old alpha in Cursor, so Loadout couldn't delete all of it. The rest is in C:/skills/.old.",
     },
     {
-      what: "copies stay out of date, and why",
-      notes: {
-        outdated: [
-          {
-            skillNames: ["alpha", "beta"],
-            target: { id: "cursor", name: "Cursor" },
-            reason: "EACCES: permission denied",
-          },
-        ],
-      } satisfies Partial<LibraryOverview>,
-      message:
-        "Loadout couldn't bring alpha and beta up to date in Cursor: EACCES: permission denied",
+      what: "some copies stay out of date",
+      notes: { outdated: true } satisfies Partial<LibraryOverview>,
+      message: "Some Skills couldn't be updated.",
     },
     {
       what: "a save was lost",
@@ -458,7 +445,7 @@ describe("new versions", () => {
       message: "Something was saved to notes.md. It is lost.",
     },
   ])(
-    "says once where $what, for as long as it's true",
+    "says once $what, for as long as it's true",
     async ({ notes, message }) => {
       await sandbox.enableTargets("cursor");
       const real = await installOutdated(["alpha"], ["cursor"]);
@@ -552,39 +539,24 @@ describe("new versions", () => {
     );
   });
 
-  it("says it again if there is another reason, or another save is lost the same way", async () => {
+  it("says it again if another save is lost the same way", async () => {
     await sandbox.enableTargets("cursor");
     const real = await installOutdated(["alpha"], ["cursor"]);
     const lost = "Something was saved to notes.md. It is lost.";
-    const many = ["a", "b", "c", "d", "e", "f"];
-    const stuck = (reason: string) => ({
-      outdated: [
-        {
-          skillNames: many,
-          target: { id: "cursor" as const, name: "Cursor" },
-          reason,
-        },
-      ],
-    });
-    let now: Partial<LibraryOverview> = {
-      ...stuck("the drive is full"),
-      warnings: [lost],
-    };
+    let warnings = [lost];
     const { engine, comeBack } = watchReads({
       ...real,
       getLibraryOverview: async () => ({
         ...(await real.getLibraryOverview()),
-        ...now,
+        warnings,
       }),
     });
     const { click } = await openUpdates(engine);
-    await expectToast(stuckBecause("the drive is full"));
+    await expectToast(lost);
     await click(`Dismiss notification: ${lost}`);
     expect(screen.queryByText(lost)).toBeNull();
-    now = { ...stuck("it is locked"), warnings: [lost, lost] };
+    warnings = [lost, lost];
     await comeBack();
-    await expectToast(stuckBecause("it is locked"));
-    expect(screen.queryByText(stuckBecause("the drive is full"))).toBeNull();
     await expectToast(lost);
   });
 

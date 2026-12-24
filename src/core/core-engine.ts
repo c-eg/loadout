@@ -846,7 +846,7 @@ export function createCoreEngine({
           targets,
           ...outside,
           ...(upToDate && { upToDate }),
-          ...(outdated.length && { outdated }),
+          ...(outdated && { outdated }),
           ...(turns.warnings.length && { warnings: [...turns.warnings] }),
           ...(leftovers.length && {
             leftovers: leftovers.map(({ targetId: id, ...leftover }) => ({
