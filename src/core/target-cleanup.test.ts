@@ -251,32 +251,80 @@ describe("removing all Managed Skills from a Target", () => {
   );
 });
 
+async function updateWhileCursorIsAway() {
+  await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+  await sandbox.installSkill("acme/slides", slidesFiles, ["cursor"]);
+  const hiddenCursor = await sandbox.hideAiTool("cursor");
+  const engine = sandbox.launchEngine();
+  const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+    files: revisedPdfToolsFiles,
+  });
+  await engine.checkForUpdates();
+  await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+  await hiddenCursor.restore();
+  return {
+    engine,
+    cursorCopy: sandbox.skillFolderIn("cursor", "pdf-tools"),
+    fs: await vi.importActual<typeof import("node:fs/promises")>(
+      "node:fs/promises"
+    ),
+  };
+}
+
 describe("while a copy in another Target can't catch up with the Library", () => {
-  it("still opens an Unmanaged Skill's folder and finds what is in the way of a copy", async () => {
+  it("says where the old copy is if it can't be put back", async () => {
+    await sandbox.enableTargets("cursor");
+    const { engine, cursorCopy, fs } = await updateWhileCursorIsAway();
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (to === join(sandbox.dataDir, "library.json"))
+        throw new Error("ENOSPC: no space left on device");
+      if (to === cursorCopy && String(from).endsWith(".loadout-displaced"))
+        throw new Error("EIO: i/o error");
+      return fs.rename(from, to);
+    });
+    // It is still said after this look, which nobody may have waited for.
+    await engine.getLibraryOverview();
+    vi.mocked(rename).mockReset();
+    expect(await engine.getLibraryOverview()).toMatchObject({
+      warnings: [
+        expect.stringMatching(
+          /^Loadout couldn't bring pdf-tools up to date in Cursor\. ENOSPC.*Original preserved at .*\.loadout-displaced\.$/
+        ),
+      ],
+      skills: [
+        { name: "pdf-tools", activeTargets: [{ copy: "missing" }] },
+        { name: "slides", activeTargets: [{ copy: "synced" }] },
+      ],
+    });
+  });
+
+  it("stays as placed, says why, and leaves everything else working", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
     });
-    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-    const hiddenCursor = await sandbox.hideAiTool("cursor");
-    const engine = sandbox.launchEngine();
-    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
-      files: revisedPdfToolsFiles,
-    });
-    await engine.checkForUpdates();
-    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-    await hiddenCursor.restore();
-    const fs =
-      await vi.importActual<typeof import("node:fs/promises")>(
-        "node:fs/promises"
-      );
+    const { engine, cursorCopy, fs } = await updateWhileCursorIsAway();
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === sandbox.skillFolderIn("cursor", "pdf-tools"))
-        throw new Error("Cursor's copy is locked.");
+      if (from === cursorCopy)
+        throw new Error("EIO: i/o error, rename 'somewhere'");
       return fs.rename(from, to);
     });
-    await expect(engine.listTargets()).rejects.toThrow("locked");
 
+    for (let look = 0; look < 2; look++) {
+      const { outdated, skills } = await engine.getLibraryOverview();
+      expect(outdated).toEqual([
+        {
+          skillNames: ["pdf-tools"],
+          target: { id: "cursor", name: "Cursor" },
+          reason: "EIO: i/o error",
+        },
+      ]);
+      expect(skills).toMatchObject([
+        { name: "pdf-tools", activeTargets: [{ copy: "synced" }] },
+        { name: "slides", activeTargets: [{ copy: "synced" }] },
+      ]);
+      expect(await filesIn(cursorCopy)).toEqual(pdfToolsFiles);
+    }
     await engine.openUnmanagedSkillFolder({
       targetId: "claude-code",
       name: "notes",
@@ -292,6 +340,13 @@ describe("while a copy in another Target can't catch up with the Library", () =>
         version: expect.any(String),
       },
     ]);
+    await engine.setTargetEnabled("cursor", false);
+    expect(await engine.getLibraryOverview()).not.toHaveProperty("outdated");
+
+    vi.mocked(rename).mockReset();
+    await engine.setTargetEnabled("cursor", true);
+    expect(await engine.getLibraryOverview()).not.toHaveProperty("outdated");
+    expect(await filesIn(cursorCopy)).toEqual(revisedPdfToolsFiles);
   });
 });
 

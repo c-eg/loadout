@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { messageOf } from "../shared/error-message";
 import { gitHubSourceUrl } from "../shared/source-location";
 import type {
   ActiveTarget,
@@ -36,13 +35,13 @@ import {
 import { assertNewToLibrary } from "./library/library-status";
 import {
   createLibraryTurns,
-  libraryCopyChanged,
   type LibraryWriter,
   type PlannedCopy,
 } from "./library/library-turns";
 import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings-file";
+import { IncompleteRecoveryError } from "./skills/folder-contents";
 import {
   isSkillFolder,
   removeFolderIf,
@@ -213,13 +212,7 @@ async function planLibraryCopy(
   mode: SkillFolderPlacementMode,
   library: LibraryWriter
 ): Promise<{ copy: PlannedCopy; placed: ManagedSkill }> {
-  const files = await library.readLibraryCopy(skill).catch((error: unknown) => {
-    throw new Error(
-      `Loadout couldn't read ${skill.name} in your Library: ${messageOf(error)}`,
-      { cause: error }
-    );
-  });
-  if (!files) throw libraryCopyChanged(skill);
+  const files = await library.readLibraryCopy(skill);
   const placement = { targetId: target.id, contentHash: skill.contentHash };
   const others = skill.placements.filter(
     ({ targetId }) => targetId !== target.id
@@ -428,7 +421,13 @@ export function createCoreEngine({
   async function autoApply(
     ...[requests, ...rest]: Parameters<typeof applyUpdates>
   ): Promise<number> {
-    return (await applyUpdates(requests, ...rest)) ? requests.length : 0;
+    try {
+      return (await applyUpdates(requests, ...rest)) ? requests.length : 0;
+    } catch (error) {
+      // The check only says that it stopped.
+      if (error instanceof IncompleteRecoveryError) turns.warn(error.message);
+      throw error;
+    }
   }
 
   async function downloadAndPlace(
@@ -814,7 +813,7 @@ export function createCoreEngine({
     },
 
     getLibraryOverview() {
-      return turns.look(async (snapshot, enabledTargets) => {
+      return turns.look(async (snapshot, enabledTargets, outdated) => {
         const { manifest } = snapshot;
         const [skills, targets, unmanagedSkills, leftovers] = await Promise.all(
           [
@@ -832,6 +831,8 @@ export function createCoreEngine({
           targets,
           unmanagedSkills,
           ...(upToDate && { upToDate }),
+          ...(outdated.length && { outdated }),
+          ...(turns.warnings.length && { warnings: [...turns.warnings] }),
           ...(leftovers.length && {
             leftovers: leftovers.map(({ targetId: id, ...leftover }) => ({
               ...leftover,

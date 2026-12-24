@@ -554,7 +554,12 @@ export async function createLibraryUpdates(
             );
           downloads.push({ ...download, request, source });
         } catch (error) {
-          if (mode === "manual" && error instanceof SourceUnavailableError)
+          // Unless another check has answered since.
+          if (
+            mode === "manual" &&
+            error instanceof SourceUnavailableError &&
+            resultFor(skill) === update
+          )
             await reject(skill, commitSha, error);
           throw error;
         }

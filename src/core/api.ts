@@ -297,6 +297,14 @@ export interface LeftoverFiles {
   folder: string;
 }
 
+// Copies that Loadout can't bring up to date with the Library, such as in an AI
+// tool that came back. They stay as they were placed.
+export interface OutdatedCopies {
+  skillNames: string[];
+  target: TargetReference;
+  reason: string;
+}
+
 export interface LibraryOverview {
   skills: LibrarySkill[];
   targets: Target[];
@@ -304,6 +312,10 @@ export interface LibraryOverview {
   // Set while every Skill is the newest one the last check found.
   upToDate?: true;
   leftovers?: LeftoverFiles[];
+  outdated?: OutdatedCopies[];
+  // What happened to the user's files since Loadout opened, such as a save that
+  // was lost, whatever they were doing.
+  warnings?: string[];
 }
 
 export interface UnmanagedSkillReference {

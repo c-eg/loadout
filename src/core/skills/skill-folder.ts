@@ -19,6 +19,7 @@ import { isMissingPathError } from "../storage/missing-path";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import {
   deleteContents,
+  IncompleteRecoveryError,
   isAsPlaced,
   LostSaveError,
   placedFilesIn,
@@ -195,7 +196,7 @@ function workingFolderFor(
 }
 
 // The rest of the message names files as they were called while being deleted.
-function reasonOf(error: unknown): string {
+export function reasonOf(error: unknown): string {
   return messageOf(error).split(", ")[0]!;
 }
 
@@ -222,9 +223,8 @@ export async function removeFolderIf(
   }
   let failure: unknown;
   try {
-    const found = await readContents(displacedFolder).catch(() => undefined);
+    const found = await readContents(displacedFolder);
     if (
-      found &&
       isExpected(found) &&
       (await deleteContents(displacedFolder, found, liveFolder))
     )
@@ -235,10 +235,13 @@ export async function removeFolderIf(
   try {
     await moveBack(displacedFolder, liveFolder);
   } catch (error) {
-    if (failure instanceof LostSaveError) throw failure;
-    if (isMissingPathError(error)) return "missing";
+    const lost = failure instanceof LostSaveError ? failure : undefined;
+    if (isMissingPathError(error)) {
+      if (lost) throw lost;
+      return "missing";
+    }
     throw new Error(
-      `Could not put back ${liveFolder} (${messageOf(error)}). Original preserved at ${displacedFolder}.`,
+      `${lost ? `${lost.message} ` : ""}Could not put back ${liveFolder} (${messageOf(error)}). Original preserved at ${displacedFolder}.`,
       { cause: error }
     );
   }
@@ -271,8 +274,16 @@ export async function placeSkillFolder(
       if (isMissingPathError(error)) return restoreOriginal();
       throw error;
     }
-    const contents = await readContents(stagingFolder).catch(() => undefined);
-    if (!contents || !isAsPlaced(contents, placed)) {
+    const problems: string[] = [];
+    const contents = await readContents(stagingFolder).catch(
+      (error: unknown) => {
+        problems.push(`The new copy can't be read (${reasonOf(error)}).`);
+      }
+    );
+    const isUntouched = !!contents && isAsPlaced(contents, placed);
+    // Edits go on working where the user made them. But the Library has to match
+    // its record, and nobody knows what a copy that can't be read holds.
+    if (contents && !isUntouched && mode !== "restore") {
       try {
         await moveBack(stagingFolder, skillFolder);
       } catch (error) {
@@ -283,17 +294,21 @@ export async function placeSkillFolder(
       }
       throw new Error("The new copy was edited, so it was kept.");
     }
-    await restoreOriginal();
-    try {
-      if (await deleteContents(stagingFolder, contents, skillFolder)) return;
-    } catch (error) {
-      if (error instanceof LostSaveError) throw error;
-      throw new Error(
-        `Could not clean up ${stagingFolder} (${reasonOf(error)}).`,
-        { cause: error }
-      );
-    }
-    throw new Error(`Edits to the new copy preserved at ${stagingFolder}.`);
+    await restoreOriginal().catch((error: unknown) => {
+      problems.push(messageOf(error));
+    });
+    const isGone =
+      isUntouched &&
+      (await deleteContents(stagingFolder, contents, skillFolder).catch(
+        (error: unknown) => {
+          problems.push(
+            error instanceof LostSaveError ? error.message : reasonOf(error)
+          );
+          return false;
+        }
+      ));
+    if (!isGone) problems.push(`The new copy is still at ${stagingFolder}.`);
+    if (problems.length) throw new Error(problems.join(" "));
   }
   try {
     await writeFilesInto(stagingFolder, skillName, files);
@@ -344,7 +359,7 @@ export async function placeSkillFolder(
       try {
         await moveBack(displacedFolder, originalFolder);
       } catch (recoveryError) {
-        throw new Error(
+        throw new IncompleteRecoveryError(
           `${messageOf(error)} Recovery incomplete for ${originalFolder} (${messageOf(recoveryError)}). Original preserved at ${displacedFolder}.`,
           { cause: recoveryError }
         );

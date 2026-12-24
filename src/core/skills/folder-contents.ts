@@ -126,8 +126,12 @@ export function isAsPlaced(
   );
 }
 
-// Something was saved to a file as Loadout deleted it, and it can't be put back.
-export class LostSaveError extends Error {
+// Something isn't where it was, and Loadout can't put it back. The message says
+// what, and where it is.
+export class IncompleteRecoveryError extends Error {}
+
+// Something was saved to a file as Loadout deleted it.
+export class LostSaveError extends IncompleteRecoveryError {
   constructor(path: string, cause: unknown) {
     super(
       `Something was saved to ${path} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (${messageOf(cause)}).`,
@@ -158,13 +162,15 @@ async function deleteFile(
     });
     if (!unchanged) return false;
     if (isDeepStrictEqual(await describeFile(file), expected)) return true;
-    const { mode } = await file.stat();
-    const saved = await file.readFile();
-    await retryOnTransientLock(() =>
-      writeFile(path, saved, { flag: "wx", mode })
-    ).catch((error: unknown) => {
+    try {
+      const { mode } = await file.stat();
+      const saved = await file.readFile();
+      await retryOnTransientLock(() =>
+        writeFile(path, saved, { flag: "wx", mode })
+      );
+    } catch (error) {
       throw new LostSaveError(shownAs, error);
-    });
+    }
     return false;
   } finally {
     await file.close();

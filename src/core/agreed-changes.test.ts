@@ -146,9 +146,20 @@ async function saveDuringDeletion(
 
 // The drive is full, so nothing can be written back.
 async function saveOnAFullDrive(
-  when: "before another try" | "at the last moment"
+  when: "before another try" | "at the last moment",
+  unreadable = false
 ) {
-  const { rename: move, unlink: remove, writeFile: write } = await realFs();
+  const {
+    rename: move,
+    unlink: remove,
+    writeFile: write,
+    open: openFile,
+  } = await realFs();
+  vi.mocked(open).mockImplementation(async (path, ...rest) => {
+    const file = await openFile(path, ...rest);
+    if (unreadable) file.readFile = () => Promise.reject(new Error("EIO"));
+    return file;
+  });
   let doomed: unknown;
   let tries = 0;
   vi.mocked(rename).mockImplementation(async (from, to) => {
@@ -357,6 +368,31 @@ describe("an answer that deletes files", () => {
     expect(await filesIn(elsewhere)).toEqual({ "invoice.md": "mine" });
   });
 
+  it("says both what it lost and where the rest is", async () => {
+    const { engine, notes } = await prepareLinkedFolders();
+    const reference = { targetId: "claude-code", name: "notes" } as const;
+    const asked = await engine.removeUnmanagedSkill(reference);
+    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+    await saveOnAFullDrive("at the last moment");
+    const { unlink: remove } = await realFs();
+    const save = vi.mocked(unlink).getMockImplementation()!;
+    vi.mocked(unlink).mockImplementation(async (path) => {
+      await save(path).catch(() => remove(path));
+      // Something new takes the folder's place meanwhile.
+      await mkdir(notes, { recursive: true });
+      await writeFile(join(notes, "new.md"), "new");
+    });
+    await expect(
+      engine.removeUnmanagedSkill({
+        ...reference,
+        agreedVersion: asked.version,
+      })
+    ).rejects.toThrow(
+      /That save is lost, .* Could not put back .* Original preserved at .*\.loadout-displaced\.$/
+    );
+    expect(await filesIn(notes)).toEqual({ "new.md": "new" });
+  });
+
   it("never deletes a file saved while something else kept it locked", async () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
@@ -372,30 +408,61 @@ describe("an answer that deletes files", () => {
     expect(await filesIn(notes)).toMatchObject({ "notes.md": "saved late" });
   });
 
-  it("says so if it could not keep a save", async () => {
+  it.each(["read", "write"])(
+    "says so if it could not %s back a save",
+    async (what) => {
+      const { engine, notes } = await prepareLinkedFolders();
+      const reference = { targetId: "claude-code", name: "notes" } as const;
+      const asked = await engine.removeUnmanagedSkill(reference);
+      if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+      const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+      const [lostNotes, lostEdits] = [notes, claudeFolder()].map(
+        (folder) =>
+          `Something was saved to ${join(folder, "notes.md")} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (`
+      );
+      await saveOnAFullDrive("at the last moment", what === "read");
+      await expect(
+        engine.removeUnmanagedSkill({
+          ...reference,
+          agreedVersion: asked.version,
+        })
+      ).rejects.toThrow(lostNotes);
+      await saveOnAFullDrive("at the last moment", what === "read");
+      expect(
+        await engine.restoreTargetCopy({ ...claudeCopy, replacing })
+      ).toMatchObject({ kind: "changed" });
+      expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
+      // The copy was replaced all the same.
+      expect((await engine.getLibraryOverview()).warnings).toEqual([
+        expect.stringContaining(lostEdits!),
+      ]);
+    }
+  );
+
+  it("says why if Loadout can't read a folder once it has moved it", async () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
     const asked = await engine.removeUnmanagedSkill(reference);
     if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
-    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
-    const [lostNotes, lostEdits] = [notes, claudeFolder()].map(
-      (folder) =>
-        `Something was saved to ${join(folder, "notes.md")} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (ENOSPC`
+    const { open: openFile } = await realFs();
+    // Its working name is longer, which a deep path may have no room for.
+    vi.mocked(open).mockImplementation((path, ...rest) =>
+      String(path).includes(".loadout-displaced")
+        ? Promise.reject(new Error("ENAMETOOLONG: name too long, open 'it'"))
+        : openFile(path, ...rest)
     );
-    await saveOnAFullDrive("at the last moment");
     await expect(
       engine.removeUnmanagedSkill({
         ...reference,
         agreedVersion: asked.version,
       })
-    ).rejects.toThrow(lostNotes);
-    await saveOnAFullDrive("at the last moment");
-    await expect(
-      engine.restoreTargetCopy({ ...claudeCopy, replacing })
-    ).rejects.toThrow(lostEdits);
-    // It was replaced all the same.
-    expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
-    expect(await copyState(engine, "claude-code")).toBe("synced");
+    ).rejects.toThrow(
+      `Some files in ${notes} can't be deleted (ENAMETOOLONG: name too long).`
+    );
+    expect(await filesIn(notes)).toEqual({
+      "SKILL.md": "my notes Skill",
+      ...edits,
+    });
   });
 
   it("covers a Skill with a name as long as a drive allows", async () => {
@@ -648,6 +715,21 @@ describe.skipIf(process.platform === "win32")(
       expect(await copyState(engine, "claude-code")).toBe("modified");
     });
 
+    it("doesn't matter for the OS's own files", async () => {
+      await sandbox.enableTargets("claude-code");
+      await sandbox.installSkill(
+        repository,
+        {
+          ...pdfToolsFiles,
+          "desktop.ini": { content: "[.ShellClassInfo]", executable: true },
+        },
+        []
+      );
+      const engine = sandbox.launchEngine();
+      await engine.setSkillActiveInTarget({ ...claudeCopy, active: true });
+      expect(await copyState(engine, "claude-code")).toBe("synced");
+    });
+
     it("is noticed in the Library too", async () => {
       const engine = await installScript();
       await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
@@ -802,6 +884,12 @@ it("lets the rest catch up if a returning tool's drive can't keep one Skill", as
 
   // Twice, because it stays that way until something changes.
   for (let look = 0; look < 2; look++) {
+    expect((await engine.getLibraryOverview()).outdated).toMatchObject([
+      {
+        skillNames: ["pdf-tools"],
+        reason: expect.stringContaining("This drive can't keep every file"),
+      },
+    ]);
     expect(await copyState(engine, "claude-code")).toBe("synced");
     expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
     expect(
@@ -814,6 +902,8 @@ it("lets the rest catch up if a returning tool's drive can't keep one Skill", as
 });
 
 it("doesn't hold a version that failed against a newer one found meanwhile", async () => {
+  // It is looked up last, so by then the check has its answer about pdf-tools.
+  await sandbox.installSkill("acme/zines", namedSkillFiles("zines"), []);
   await installEditedCopies();
   let now = Date.now();
   const engine = sandbox.launchEngine(undefined, () => now);
@@ -839,10 +929,8 @@ it("doesn't hold a version that failed against a newer one found meanwhile", asy
   const requests = sandbox.github.branchRequests.length;
   const checking = engine.checkForUpdatesIfDue();
   await vi.waitFor(() =>
-    expect(sandbox.github.branchRequests.length).toBeGreaterThan(requests)
+    expect(sandbox.github.branchRequests).toHaveLength(requests + 2)
   );
-  // It has the answer, and waits for the update to save it.
-  await new Promise((resolve) => setTimeout(resolve, 20));
   placing.answer.release();
   expect(await updating).toContain("This drive can't keep every file in");
   await checking;
@@ -868,13 +956,71 @@ it("puts the Library's own copy back even if it can't delete the new one", async
     return move(from, to);
   });
   await expect(engine.updateSkills([update])).rejects.toThrow(
-    /^ENOSPC.*Recovery incomplete for .*Could not clean up .*\.loadout-staging \(EIO: i\/o error\)\.\)$/
+    /^ENOSPC.*Recovery incomplete for .*\(EIO: i\/o error The new copy is still at .*\.loadout-staging\.\)$/
   );
   vi.mocked(rename).mockReset();
   expect(await filesIn(libraryFolder())).toEqual(pdfToolsFiles);
   expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
   await engine.updateSkills([update]);
   expect(await filesIn(claudeFolder())).toEqual(revisedPdfToolsFiles);
+});
+
+it.each(["can't be read", "was edited"])(
+  "puts the Library's own copy back even if the new one %s by then",
+  async (problem) => {
+    await installEditedCopies();
+    const engine = sandbox.launchEngine();
+    const update = await findRevision(engine);
+    const { rename: move, open: openFile, writeFile: write } = await realFs();
+    let saving = false;
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (to !== join(sandbox.dataDir, "library.json")) return move(from, to);
+      saving = true;
+      if (problem === "was edited")
+        await write(join(libraryFolder(), "by-hand.md"), "mine");
+      throw new Error("ENOSPC: no space left on device");
+    });
+    vi.mocked(open).mockImplementation((path, ...rest) =>
+      saving &&
+      problem === "can't be read" &&
+      String(path).includes(".loadout-staging")
+        ? Promise.reject(new Error("EBUSY: resource busy or locked, open 'it'"))
+        : openFile(path, ...rest)
+    );
+    await expect(engine.updateSkills([update])).rejects.toThrow(
+      /^ENOSPC.*Recovery incomplete for .*The new copy is still at .*\.loadout-staging\.\)$/
+    );
+    vi.mocked(rename).mockReset();
+    vi.mocked(open).mockReset();
+    // It matches its record, so everything goes on working.
+    for (const folder of [libraryFolder(), claudeFolder()])
+      expect(await filesIn(folder)).toEqual(pdfToolsFiles);
+    await engine.updateSkills([update]);
+    expect(await filesIn(libraryFolder())).toEqual(revisedPdfToolsFiles);
+  }
+);
+
+it("says what happened to files during automatic updates", async () => {
+  await installEditedCopies();
+  const engine = sandbox.launchEngine();
+  sandbox.github.publish(repository, { files: revisedPdfToolsFiles });
+  await engine.setUpdateSettings({
+    frequency: "daily",
+    autoApplyUpdates: true,
+  });
+  const { rename: move } = await realFs();
+  vi.mocked(rename).mockImplementation(async (from, to) => {
+    if (to === join(sandbox.dataDir, "library.json"))
+      throw new Error("ENOSPC: no space left on device");
+    if (to === claudeFolder() && String(from).endsWith(".loadout-displaced"))
+      throw new Error("EIO: i/o error");
+    return move(from, to);
+  });
+  await expect(engine.checkForUpdatesIfDue()).rejects.toThrow("ENOSPC");
+  vi.mocked(rename).mockReset();
+  expect((await engine.getLibraryOverview()).warnings).toEqual([
+    expect.stringMatching(/Original preserved at .*\.loadout-displaced\.$/),
+  ]);
 });
 
 describe("updating a Skill with Modified copies", () => {

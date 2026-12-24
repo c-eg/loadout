@@ -753,6 +753,41 @@ it.each([
   }
 );
 
+it("goes by a check that has answered since, if an update found its Source missing", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  const { commitSha } = sandbox.github.publish(repository, { files: revised });
+  const reached = gate();
+  const answer = gate();
+  let missing = false;
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    if (!missing || !url.includes("/branches/")) return request(url, init);
+    missing = false;
+    reached.release();
+    await answer.waiting;
+    return new Response('{"message":"Not Found"}', { status: 404 });
+  };
+  let now = 0;
+  const engine = sandbox.launchEngine(undefined, () => now);
+  await engine.checkForUpdates();
+  missing = true;
+  const updating = engine
+    .updateSkills([{ skillName: "pdf-tools", commitSha }])
+    .then(
+      () => "updated",
+      () => "failed"
+    );
+  await reached.waiting;
+  now += 24 * hour;
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({ available: 1 });
+  answer.release();
+  expect(await updating).toBe("failed");
+  expect((await engine.listLibrarySkills())[0]?.update).toMatchObject({
+    kind: "available",
+    commitSha,
+  });
+});
+
 it("keeps warnings across restart but retries when every Source was unavailable", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   sandbox.github.publish(repository, { files: revised, private: true });
