@@ -307,12 +307,11 @@ export async function startFakeGitHub(
     { headers }: IncomingMessage,
     response: ServerResponse
   ) {
+    const kept = new Headers();
+    for (const [name, value] of Object.entries(headers))
+      if (typeof value === "string" && name !== "host") kept.set(name, value);
     try {
-      const answer = await elsewhere!(area, path, {
-        headers: Object.entries(headers).flatMap(([name, value]) =>
-          typeof value === "string" && name !== "host" ? [[name, value]] : []
-        ),
-      });
+      const answer = await elsewhere!(area, path, { headers: kept });
       const body = Buffer.from(await answer.arrayBuffer());
       for (const [name, value] of answer.headers)
         if (!transferHeaders.has(name)) response.setHeader(name, value);
