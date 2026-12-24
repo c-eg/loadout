@@ -125,6 +125,15 @@ h2 {
    scrollbar never runs under the top bar or the native window controls. */
 .app-shell {
   --toast-bottom: 16px;
+  --side-width: 208px;
+  --column-width: 812px;
+  /* Every page starts here, so its heading stays put when the user goes to
+     another one. In the middle of the window if the side list leaves room,
+     whether or not the page has one or scrolls. */
+  --column-start: max(
+    var(--side-width) + 32px,
+    (100vw - var(--column-width)) / 2
+  );
   /* Windows and Linux report where their window controls leave room. */
   --top-bar-start: calc(env(titlebar-area-x, 0px) + 16px);
   --top-bar-end: calc(
@@ -415,7 +424,6 @@ h2 {
   --toast-room: calc(var(--toast-height, 0px) + var(--toast-bottom));
 }
 
-/* Inside the page, so its background still reaches the bottom. */
 .view::after,
 .page::after {
   content: "";
@@ -835,10 +843,6 @@ input[type="radio"] {
   padding: 24px 24px 40px;
 }
 
-.page.narrow {
-  max-width: 860px;
-}
-
 :is(.page, .updates-page) :is(p, ul) {
   margin: 0;
 }
@@ -848,6 +852,7 @@ input[type="radio"] {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  min-height: 36px;
 }
 
 .page-head h1 + * {
@@ -1044,7 +1049,7 @@ ul {
 .shelf {
   flex: 1;
   display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
+  grid-template-columns: var(--side-width) minmax(0, 1fr);
 }
 
 .side {
@@ -1132,14 +1137,11 @@ ul {
 
 .view {
   min-width: 0;
-  padding: 24px 32px 48px;
-  background: var(--surface-raised);
+  padding: 24px 32px 48px calc(var(--column-start) - var(--side-width));
 }
 
-/* As wide as Settings, and centred like it. */
 .view > * {
-  max-width: 812px;
-  margin-inline: auto;
+  max-width: var(--column-width);
 }
 
 .view > .error-message {
@@ -1930,6 +1932,9 @@ button.skill-name::after {
 /* Settings */
 .settings-page {
   gap: 20px;
+  max-width: calc(var(--column-start) + var(--column-width) + 32px);
+  margin-inline: 0;
+  padding-inline: var(--column-start) 32px;
 }
 
 .page .settings-group {

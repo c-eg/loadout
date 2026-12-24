@@ -12,7 +12,9 @@ import {
   findSkills,
   installSkill,
   libraryRow,
+  openLibrary,
   openSettings,
+  openUpdates,
   waitForFontsAndFrame,
 } from "./loadout-ui";
 
@@ -314,6 +316,33 @@ test("High Contrast shows every chosen answer in the user's own colours", async 
   for (const answer of ["Keep it", "Replace it"]) {
     await page.getByRole("radio", { name: answer }).check({ force: true });
     await expectSelected(page.getByText(answer, { exact: true }));
+  }
+});
+
+test("a page's heading is where the last page had it", async ({
+  page,
+  github,
+}) => {
+  github.publish("acme/tools", { files: collectionFiles(several) });
+  await installSkill(page, "acme/tools", "one");
+  const heading = page.getByRole("heading", { level: 1 });
+  async function corner(name: string) {
+    await expect(heading).toHaveText(name);
+    const { x, y } = (await heading.boundingBox())!;
+    return { x, y };
+  }
+  for (const [width, height] of [
+    [1480, 900],
+    [960, 700],
+    [780, 500],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await openLibrary(page);
+    const place = await corner("All Skills");
+    await openUpdates(page);
+    expect(await corner("Updates")).toEqual(place);
+    await openSettings(page);
+    expect(await corner("Settings")).toEqual(place);
   }
 });
 

@@ -40,7 +40,7 @@ defineExpose({ focusHeading, focusTools });
 </script>
 
 <template>
-  <div v-show="visible" ref="root" class="page narrow settings-page">
+  <div v-show="visible" ref="root" class="page settings-page">
     <header class="page-head">
       <h1 ref="heading">Settings</h1>
       <span class="small muted">Loadout {{ version }}</span>
