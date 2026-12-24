@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { isDeepStrictEqual } from "node:util";
+import { messageOf } from "../../shared/error-message";
 import type { FolderVersion } from "../api";
 import { moveAside, moveBack } from "../storage/atomic-rename";
 import { retryOnTransientLock } from "../storage/transient-lock-retry";
@@ -125,24 +126,45 @@ export function isAsPlaced(
   );
 }
 
+// Something was saved to a file as Loadout deleted it, and it can't be put back.
+export class LostSaveError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(
+      `Something was saved to ${path} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (${messageOf(cause)}).`,
+      { cause }
+    );
+  }
+}
+
 // A program that has a file open can write to it at any moment. So this notices
 // if that happens while it reads the file, and looks once more when it is gone.
-async function deleteFile(path: string, expected: Entry): Promise<boolean> {
+// Programs can set when a file was modified, but not when it last changed.
+async function deleteFile(
+  path: string,
+  expected: Entry,
+  shownAs: string
+): Promise<boolean> {
   const file = await open(path);
+  const lastChange = async () => (await file.stat({ bigint: true })).ctimeNs;
   try {
-    const { mtimeNs } = await file.stat({ bigint: true });
-    if (
-      !isDeepStrictEqual(await describeFile(file), expected) ||
-      (await file.stat({ bigint: true })).mtimeNs !== mtimeNs
-    )
-      return false;
-    await retryOnTransientLock(() => unlink(path));
+    let unchanged = false;
+    // A lock can last for seconds, so every try looks again.
+    await retryOnTransientLock(async () => {
+      const before = await lastChange();
+      unchanged =
+        isDeepStrictEqual(await describeFile(file), expected) &&
+        (await lastChange()) === before;
+      if (unchanged) await unlink(path);
+    });
+    if (!unchanged) return false;
     if (isDeepStrictEqual(await describeFile(file), expected)) return true;
     const { mode } = await file.stat();
     const saved = await file.readFile();
     await retryOnTransientLock(() =>
       writeFile(path, saved, { flag: "wx", mode })
-    );
+    ).catch((error: unknown) => {
+      throw new LostSaveError(shownAs, error);
+    });
     return false;
   } finally {
     await file.close();
@@ -157,13 +179,15 @@ function isEntryPoint({ name }: Dirent): boolean {
 // because it was saved since. Nothing else can use the path meanwhile.
 export async function deleteContents(
   root: string,
-  found: FolderContents
+  found: FolderContents,
+  // Where the user knows it from.
+  shownAs: string
 ): Promise<boolean> {
   async function deleteAt(path: string, inside: string): Promise<boolean> {
     const expected = found.get(inside)!;
     const now = await lstat(path);
     if (expected.kind === "file" && now.isFile())
-      return deleteFile(path, expected);
+      return deleteFile(path, expected, join(shownAs, inside));
     if (expected.kind !== "folder" || !now.isDirectory()) {
       if (!isDeepStrictEqual(await describeEntry(path), expected)) return false;
       await retryOnTransientLock(() => unlink(path));

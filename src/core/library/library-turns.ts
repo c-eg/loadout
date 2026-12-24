@@ -8,6 +8,7 @@ import {
   checkCopyFolder,
   placeSkillFolder,
   readSkillFolder,
+  UnstorableSkillError,
   type SkillFolderPlacement,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
@@ -114,16 +115,16 @@ async function placeCopies(
     const results = await Promise.allSettled(
       placements.map((placement) => placement.rollBack())
     );
-    const failures = results.flatMap((result, index) => {
-      if (result.status === "fulfilled") {
-        return [];
-      }
+    const failures: string[] = [];
+    for (const [index, result] of results.entries()) {
+      if (result.status === "fulfilled") continue;
       const { folder, displacedFolder } = placements[index]!;
-      const original = displacedFolder
-        ? ` Original preserved at ${displacedFolder}.`
-        : "";
-      return [`${folder} (${messageOf(result.reason)})${original}`];
-    });
+      const original =
+        displacedFolder && (await findEntry(displacedFolder))
+          ? ` Original preserved at ${displacedFolder}.`
+          : "";
+      failures.push(`${folder} (${messageOf(result.reason)})${original}`);
+    }
     if (failures.length > 0) {
       throw new Error(
         `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
@@ -178,15 +179,21 @@ export function createLibraryTurns({
       }
       return manifestFile.saveSkills(skills);
     });
+    const lost: unknown[] = [];
     for (const [index, { skillName, targetId }] of copies.entries()) {
       const { displacedFolder, finish } = placements[index]!;
-      if (!(await finish()))
+      const finished = await finish().catch((error: unknown) => {
+        lost.push(error);
+        return false;
+      });
+      if (!finished)
         leftovers.push({
           skillName,
           targetId: targetId!,
           folder: displacedFolder!,
         });
     }
+    if (lost.length) throw lost[0];
   }
 
   // Undefined if its files changed outside Loadout. Nobody chose those, so they
@@ -196,8 +203,15 @@ export function createLibraryTurns({
   ): Promise<SkillFile[] | undefined> {
     const folder = join(libraryFolder, skill.name);
     const files = await readSkillFolder(folder);
-    return hashSkillFiles(files) === skill.contentHash &&
-      (await checkCopyFolder(folder, skill)) === "synced"
+    // These are the files that get copied, so check these, not only the folder.
+    const { executeBits } = skill;
+    const asPlaced =
+      hashSkillFiles(files) === skill.contentHash &&
+      files.every(
+        ({ path, executable }) =>
+          !executeBits || executable === Object.hasOwn(executeBits, path)
+      );
+    return asPlaced && (await checkCopyFolder(folder, skill)) === "synced"
       ? files
       : undefined;
   }
@@ -212,8 +226,8 @@ export function createLibraryTurns({
     unverifiedLibraryCopy: "fail" | "skip"
   ) {
     if (findDataFolderClash(snapshot)) return;
-    const copies: PlannedCopy[] = [];
-    const refreshed: ManagedSkill[] = [];
+    let copies: PlannedCopy[] = [];
+    let refreshed: ManagedSkill[] = [];
     for (const skill of snapshot.manifest.listSkills()) {
       const placement = placementIn(skill, target.id);
       if (!placement) continue;
@@ -240,7 +254,17 @@ export function createLibraryTurns({
       });
       refreshed.push(skill);
     }
-    if (copies.length > 0) await place(copies, refreshed);
+    while (copies.length > 0) {
+      try {
+        return await place(copies, refreshed);
+      } catch (error) {
+        if (!(error instanceof UnstorableSkillError)) throw error;
+        // This Target's drive can't hold that version, so its copy stays too.
+        const { skillName } = error;
+        copies = copies.filter((copy) => copy.skillName !== skillName);
+        refreshed = refreshed.filter(({ name }) => name !== skillName);
+      }
+    }
   }
 
   return {
@@ -253,8 +277,8 @@ export function createLibraryTurns({
       return found;
     },
     // Targets also become available again without a choice in Loadout, such as
-    // when a clash is resolved or an AI tool comes back. A Skill whose Library
-    // copy can't be verified stays as placed until a later look.
+    // when a clash is resolved or an AI tool comes back. A Skill that can't be
+    // brought up to date there stays as placed until a later look.
     look(work) {
       return takeTurn(async () => {
         const snapshot = await readSnapshot();

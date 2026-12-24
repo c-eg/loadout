@@ -149,10 +149,18 @@ export async function createLibraryUpdates(
     });
   }
 
-  // Nobody can use the update, so say why in place of it.
-  async function reject(skill: ManagedSkill, error: SourceUnavailableError) {
+  // Nobody can use the update, so say why in place of it. Another check may
+  // have found a newer one meanwhile.
+  async function reject(
+    skill: ManagedSkill,
+    commitSha: string,
+    error: SourceUnavailableError
+  ) {
+    const update = resultFor(skill);
+    if (update?.kind !== "available" || update.commitSha !== commitSha) return;
     markUnavailable(skill, error);
-    if (lastCheck) await history.save(lastCheck, checked);
+    // The reason matters more than remembering it.
+    if (lastCheck) await history.save(lastCheck, checked).catch(() => {});
   }
 
   function requireUpdate(skill: ManagedSkill, commitSha: string) {
@@ -546,12 +554,8 @@ export async function createLibraryUpdates(
             );
           downloads.push({ ...download, request, source });
         } catch (error) {
-          if (
-            mode === "manual" &&
-            error instanceof SourceUnavailableError &&
-            resultFor(skill) === update
-          )
-            await reject(skill, error);
+          if (mode === "manual" && error instanceof SourceUnavailableError)
+            await reject(skill, commitSha, error);
           throw error;
         }
       }

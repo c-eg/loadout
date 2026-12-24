@@ -803,7 +803,11 @@ export function createCoreEngine({
         if (error instanceof UnstorableSkillError) {
           const manifest = await turns.readManifest();
           const skill = manifest.findSkill(error.skillName);
-          if (skill) await (await libraryUpdates).reject(skill, error);
+          const { commitSha } = requests.find(
+            ({ skillName }) => skillName === error.skillName
+          )!;
+          if (skill)
+            await (await libraryUpdates).reject(skill, commitSha, error);
         }
         throw error;
       }

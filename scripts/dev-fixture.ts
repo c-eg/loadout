@@ -58,7 +58,7 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
     for (const { repository, files } of repositories)
       github.publish(repository, { files });
   } catch (error) {
-    await close();
+    await close().catch(() => {});
     throw error;
   }
   const env = isolatedElectronEnvironment(join(copy, "home"));

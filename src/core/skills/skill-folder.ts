@@ -20,6 +20,7 @@ import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import {
   deleteContents,
   isAsPlaced,
+  LostSaveError,
   placedFilesIn,
   readContents,
   skillEntryPoint,
@@ -40,7 +41,8 @@ export interface SkillFolderPlacement {
   // A program that had a file open can still save to it after the move.
   verifyAgain?(): Promise<void>;
   // Deletes what was replaced, once the change is on record. False if some of
-  // it is still there, because it was saved since or can't be deleted.
+  // it is still there, because it was saved since or can't be deleted. Only
+  // throws if a save was lost.
   finish(): Promise<boolean>;
   rollBack(): Promise<void>;
 }
@@ -49,15 +51,24 @@ export interface SkillFolderPlacement {
 export class UnstorableSkillError extends SourceUnavailableError {
   constructor(
     readonly skillName: string,
-    files: SkillFile[],
-    stored: FolderContents
+    path?: string
   ) {
-    const lost = files.find(({ path }) => !stored.has(path));
     super(
-      `This drive can't keep every file in ${skillName} under its own name${lost ? `, such as ${lost.path}` : ""}.`
+      `This drive can't keep every file in ${skillName} under its own name${path ? `, such as ${path}` : ""}.`
     );
   }
 }
+
+// What writing a file into a new folder ends in if its name isn't possible
+// there, or is taken by one that differs only in letter case.
+const impossibleNameCodes = new Set([
+  "EEXIST",
+  "EINVAL",
+  "EISDIR",
+  "ENAMETOOLONG",
+  "ENOENT",
+  "ENOTDIR",
+]);
 
 const executableFileMode = 0o777;
 const regularFileMode = 0o666;
@@ -98,14 +109,24 @@ export function findUnsafeSkillFilePath(
   return undefined;
 }
 
-async function writeFilesInto(folder: string, files: SkillFile[]) {
+async function writeFilesInto(
+  folder: string,
+  skillName: string,
+  files: SkillFile[]
+) {
   for (const file of files) {
     assertSafeSkillFilePath(file.path);
     const path = join(folder, ...file.path.split("/"));
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, file.content, {
-      mode: file.executable ? executableFileMode : regularFileMode,
-    });
+    try {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, file.content, {
+        mode: file.executable ? executableFileMode : regularFileMode,
+      });
+    } catch (error) {
+      if (impossibleNameCodes.has((error as NodeJS.ErrnoException).code ?? ""))
+        throw new UnstorableSkillError(skillName, file.path);
+      throw error;
+    }
   }
 }
 
@@ -168,21 +189,14 @@ function workingFolderFor(
   skillName: string,
   purpose: "staging" | "displaced"
 ): string {
-  return join(parentFolder, `.${skillName}.${randomUUID()}.loadout-${purpose}`);
+  // An Unmanaged Skill's name can be as long as a drive allows.
+  const start = [...skillName].slice(0, 40).join("");
+  return join(parentFolder, `.${start}.${randomUUID()}.loadout-${purpose}`);
 }
 
-// Deletes a folder that was moved aside, if it holds what is expected. False if
-// any of it is left.
-async function deleteIf(
-  folder: string,
-  isExpected: (contents: FolderContents) => boolean
-): Promise<boolean> {
-  const contents = await readContents(folder).catch(() => undefined);
-  return (
-    !!contents &&
-    isExpected(contents) &&
-    (await deleteContents(folder, contents))
-  );
+// The rest of the message names files as they were called while being deleted.
+function reasonOf(error: unknown): string {
+  return messageOf(error).split(", ")[0]!;
 }
 
 // Deletes a folder only if it holds what is expected. Moves it aside to look
@@ -195,39 +209,45 @@ export async function removeFolderIf(
 ): Promise<"removed" | "kept" | "missing"> {
   const liveFolder = join(parentFolder, name);
   const displacedFolder = workingFolderFor(parentFolder, name, "displaced");
-  if (await lstat(liveFolder).then(() => false, isMissingPathError))
-    return "missing";
+  const isMissing = () =>
+    lstat(liveFolder).then(() => false, isMissingPathError);
+  if (await isMissing()) return "missing";
   const contents = await readContents(liveFolder).catch(() => undefined);
   if (!contents || !isExpected(contents)) return "kept";
   try {
     await moveAside(liveFolder, displacedFolder);
   } catch (error) {
-    if (isMissingPathError(error)) return "missing";
+    if (await isMissing()) return "missing";
     throw error;
   }
   let failure: unknown;
   try {
-    if (await deleteIf(displacedFolder, isExpected)) return "removed";
+    const found = await readContents(displacedFolder).catch(() => undefined);
+    if (
+      found &&
+      isExpected(found) &&
+      (await deleteContents(displacedFolder, found, liveFolder))
+    )
+      return "removed";
   } catch (error) {
     failure = error;
   }
   try {
     await moveBack(displacedFolder, liveFolder);
   } catch (error) {
+    if (failure instanceof LostSaveError) throw failure;
     if (isMissingPathError(error)) return "missing";
     throw new Error(
       `Could not put back ${liveFolder} (${messageOf(error)}). Original preserved at ${displacedFolder}.`,
       { cause: error }
     );
   }
-  if (failure) {
-    // The rest of it names files as they were called while being deleted.
-    const [reason] = messageOf(failure).split(", ");
+  if (failure instanceof LostSaveError) throw failure;
+  if (failure)
     throw new Error(
-      `Some files in ${liveFolder} can't be deleted (${reason}).`,
+      `Some files in ${liveFolder} can't be deleted (${reasonOf(failure)}).`,
       { cause: failure }
     );
-  }
   return "kept";
 }
 
@@ -242,33 +262,50 @@ export async function placeSkillFolder(
   const stagingFolder = workingFolderFor(parentFolder, skillName, "staging");
   const placed: PlacedFiles = { contentHash: hashSkillFiles(files) };
   // Someone may have edited the new folder while later ones were being placed.
-  // Move it out of the live path before checking, so nothing changes after.
-  async function takeBack() {
+  // Move it out of the live path before checking, so nothing changes after. What
+  // it replaced goes back before it is deleted, whether or not that works.
+  async function takeBack(restoreOriginal: () => Promise<void>) {
     try {
       await moveAside(skillFolder, stagingFolder);
     } catch (error) {
-      if (isMissingPathError(error)) return;
+      if (isMissingPathError(error)) return restoreOriginal();
       throw error;
     }
-    if (await deleteIf(stagingFolder, (found) => isAsPlaced(found, placed)))
-      return;
-    try {
-      await moveBack(stagingFolder, skillFolder);
-    } catch (error) {
-      throw new Error(`Edits to the new copy preserved at ${stagingFolder}.`, {
-        cause: error,
-      });
+    const contents = await readContents(stagingFolder).catch(() => undefined);
+    if (!contents || !isAsPlaced(contents, placed)) {
+      try {
+        await moveBack(stagingFolder, skillFolder);
+      } catch (error) {
+        throw new Error(
+          `Edits to the new copy preserved at ${stagingFolder}.`,
+          { cause: error }
+        );
+      }
+      throw new Error("The new copy was edited, so it was kept.");
     }
-    throw new Error("The new copy was edited, so it was kept.");
+    await restoreOriginal();
+    try {
+      if (await deleteContents(stagingFolder, contents, skillFolder)) return;
+    } catch (error) {
+      if (error instanceof LostSaveError) throw error;
+      throw new Error(
+        `Could not clean up ${stagingFolder} (${reasonOf(error)}).`,
+        { cause: error }
+      );
+    }
+    throw new Error(`Edits to the new copy preserved at ${stagingFolder}.`);
   }
   try {
-    await writeFilesInto(stagingFolder, files);
+    await writeFilesInto(stagingFolder, skillName, files);
     const staged = await readContents(stagingFolder);
     const { contentHash, executeBits } = placedFilesIn(staged);
     // Two names can be one to this drive, such as Docs and docs. The copy would
     // look edited from the start.
     if (contentHash !== placed.contentHash)
-      throw new UnstorableSkillError(skillName, files, staged);
+      throw new UnstorableSkillError(
+        skillName,
+        files.find(({ path }) => !staged.has(path))?.path
+      );
     placed.executeBits = executeBits;
     if (mode === "create") {
       await moveBack(stagingFolder, skillFolder);
@@ -276,7 +313,7 @@ export async function placeSkillFolder(
         folder: skillFolder,
         placed,
         finish: () => Promise.resolve(true),
-        rollBack: takeBack,
+        rollBack: () => takeBack(async () => {}),
       };
     }
     const displacedFolder = workingFolderFor(
@@ -321,15 +358,17 @@ export async function placeSkillFolder(
       verifyAgain: verify,
       async finish() {
         if (verified)
-          return deleteContents(displacedFolder, verified).catch(() => false);
+          return deleteContents(displacedFolder, verified, skillFolder).catch(
+            (error: unknown) => {
+              if (error instanceof LostSaveError) throw error;
+              return false;
+            }
+          );
         // Loadout's own copy in the Library. Nobody misses what can't be deleted.
         await removeSkillFolder(displacedFolder).catch(() => {});
         return true;
       },
-      async rollBack() {
-        await takeBack();
-        await moveBack(displacedFolder, originalFolder);
-      },
+      rollBack: () => takeBack(() => moveBack(displacedFolder, originalFolder)),
     };
   } catch (error) {
     try {
