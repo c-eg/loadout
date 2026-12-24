@@ -36,9 +36,7 @@ useModalDialog(dialog);
   >
     <h2 :id="titleId" class="dialog-title">{{ title }}</h2>
     <div :id="messageId" class="dialog-message">
-      <p v-if="again">
-        The files changed after you answered, so Loadout is asking again.
-      </p>
+      <p v-if="again">The files have changed since you were asked.</p>
       <slot />
     </div>
     <div class="dialog-actions">

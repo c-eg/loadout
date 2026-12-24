@@ -1,10 +1,10 @@
 import type { BuiltInTargetId, SkillSource } from "../api";
 import { createSerialQueue } from "../serial-queue";
+import type { PlacedFiles } from "../skills/skill-folder";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
-export interface SkillPlacement {
+export interface SkillPlacement extends PlacedFiles {
   targetId: BuiltInTargetId;
-  contentHash: string;
 }
 
 export interface ManagedSkill {
@@ -52,7 +52,7 @@ interface SkillSourceJson {
 }
 
 type PlacementKey = "targets" | "sandboxTargets";
-type PlacementsJson = Partial<Record<BuiltInTargetId, { contentHash: string }>>;
+type PlacementsJson = Partial<Record<BuiltInTargetId, PlacedFiles>>;
 
 interface ManagedSkillJson {
   description: string;
@@ -90,9 +90,9 @@ function toManagedSkillJson(
     source: toSkillSourceJson(skill.source),
     contentHash: skill.contentHash,
     [key]: Object.fromEntries(
-      skill.placements.map(({ targetId, contentHash }) => [
+      skill.placements.map(({ targetId, contentHash, executables }) => [
         targetId,
-        { contentHash },
+        { contentHash, executables },
       ])
     ),
   };
@@ -110,6 +110,10 @@ function toManagedSkill(
             {
               targetId: targetId as BuiltInTargetId,
               contentHash: placed.contentHash,
+              // Placements recorded by earlier versions don't have them.
+              ...(Array.isArray(placed.executables) && {
+                executables: placed.executables,
+              }),
             },
           ]
         : []

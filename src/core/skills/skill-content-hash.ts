@@ -18,12 +18,21 @@ function byPath(a: SkillFile, b: SkillFile): number {
   return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
+function withoutOsMetadata(files: SkillFile[]): SkillFile[] {
+  return files
+    .filter((file) => !isOsMetadataFile(fileNameOf(file)))
+    .toSorted(byPath);
+}
+
+export function listExecutables(files: SkillFile[]): string[] {
+  return withoutOsMetadata(files)
+    .filter(({ executable }) => executable)
+    .map(({ path }) => path);
+}
+
 export function hashSkillFiles(files: SkillFile[]): string {
   const skillHash = createHash(hashAlgorithm);
-  const skillFiles = files.filter(
-    (file) => !isOsMetadataFile(fileNameOf(file))
-  );
-  for (const file of skillFiles.toSorted(byPath)) {
+  for (const file of withoutOsMetadata(files)) {
     const fileHash = createHash(hashAlgorithm)
       .update(file.content)
       .digest("hex");

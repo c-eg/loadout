@@ -465,7 +465,7 @@ async function expectAskedAgain(title: string) {
     expect(
       screen.getByRole("alertdialog", { name: title })
     ).toHaveAccessibleDescription(
-      /^The files changed after you answered, so Loadout is asking again\. /
+      /^The files have changed since you were asked\. /
     )
   );
 }

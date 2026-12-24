@@ -8,6 +8,7 @@ import {
 import {
   checkCopyFolder,
   removeFolderIf,
+  type PlacedFiles,
   type SkillFolderPlacementMode,
 } from "../skills/skill-folder";
 import { isAsReviewed, reviewedVersion } from "./placement-check";
@@ -26,17 +27,17 @@ export async function checkPlacedCopy(
 ): Promise<TargetCopyState> {
   return checkCopyFolder(
     join(target.skillsFolder, skill.name),
-    requirePlacement(skill, target).contentHash
+    requirePlacement(skill, target)
   );
 }
 
 export function updateTargetCopy(
   skillName: string,
-  expectedHash: string
+  placed: PlacedFiles
 ): SkillFolderPlacementMode {
   return {
     async verifyDisplaced(folder) {
-      if ((await checkCopyFolder(folder, expectedHash)) !== "synced")
+      if ((await checkCopyFolder(folder, placed)) !== "synced")
         throw new Error(
           `${skillName} changed during the update. Review its copies and try again.`
         );
@@ -67,12 +68,12 @@ export function removeTargetCopy(
   target: Target,
   agreedEdits?: FolderVersion
 ): Promise<"removed" | "kept" | "missing"> {
-  const { contentHash } = requirePlacement(skill, target);
+  const placement = requirePlacement(skill, target);
   return removeFolderIf(
     target.skillsFolder,
     skill.name,
     async (folder) =>
-      (await checkCopyFolder(folder, contentHash)) === "synced" ||
+      (await checkCopyFolder(folder, placement)) === "synced" ||
       isAsReviewed(folder, agreedEdits, skill)
   );
 }

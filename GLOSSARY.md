@@ -92,7 +92,7 @@ A local folder that holds **Skills**, one per subfolder. No two **Targets** may 
 _Avoid_: Skills directory, skills dir, path
 
 **Synced**:
-A **Managed Skill**'s copy in an enabled **Target** whose files still match what Loadout placed there. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
+A **Managed Skill**'s copy in an enabled **Target** whose files still match what Loadout placed there, including which of them can run on macOS and Linux. OS metadata files such as `.DS_Store` and `Thumbs.db` don't count.
 _Avoid_: Clean, up to date
 
 **Modified**:

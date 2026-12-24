@@ -16,7 +16,11 @@ import type { SkillFile } from "../sources/source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { isMissingPathError } from "../storage/missing-path";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
-import { hashSkillFiles, isOsMetadataFile } from "./skill-content-hash";
+import {
+  hashSkillFiles,
+  isOsMetadataFile,
+  listExecutables,
+} from "./skill-content-hash";
 
 export const skillEntryPoint = "SKILL.md";
 
@@ -25,8 +29,17 @@ export const skillEntryPoint = "SKILL.md";
 export type SkillFolderPlacementMode =
   "create" | "restore" | { verifyDisplaced(folder: string): Promise<void> };
 
+// What tells a copy as Loadout placed it from one changed since. Which files
+// can run is read back after placing them, because not every filesystem keeps
+// that. On Windows none can.
+export interface PlacedFiles {
+  contentHash: string;
+  executables?: string[];
+}
+
 export interface SkillFolderPlacement {
   folder: string;
+  placed: PlacedFiles;
   displacedFolder?: string;
   // A program that had a file open can still write to it after the move.
   verifyAgain?(): Promise<void>;
@@ -131,7 +144,7 @@ async function holdsOnlyFilesAndFolders(folder: string): Promise<boolean> {
 
 export async function checkCopyFolder(
   folder: string,
-  placedContentHash: string
+  placed: PlacedFiles
 ): Promise<TargetCopyState> {
   // A copy Loadout can't read, or one replaced by a file or link, can't be shown
   // to match the Library, so it counts as modified and is never deleted unasked.
@@ -147,7 +160,11 @@ export async function checkCopyFolder(
       return "modified";
     }
     const files = await readSkillFolder(folder);
-    return hashSkillFiles(files) === placedContentHash ? "synced" : "modified";
+    const canRun = JSON.stringify(listExecutables(files));
+    return hashSkillFiles(files) === placed.contentHash &&
+      (!placed.executables || canRun === JSON.stringify(placed.executables))
+      ? "synced"
+      : "modified";
   } catch {
     return "modified";
   }
@@ -256,6 +273,7 @@ export async function placeSkillFolder(
   await mkdir(parentFolder, { recursive: true });
   const skillFolder = join(parentFolder, skillName);
   const stagingFolder = workingFolderFor(parentFolder, skillName, "staging");
+  const placed: PlacedFiles = { contentHash: hashSkillFiles(files) };
   // Someone may have edited the new folder while later ones were being placed.
   // Move it out of the live path before checking, so nothing changes after.
   async function takeBack() {
@@ -265,9 +283,7 @@ export async function placeSkillFolder(
       if (isMissingPathError(error)) return;
       throw error;
     }
-    if (
-      (await checkCopyFolder(stagingFolder, hashSkillFiles(files))) === "synced"
-    )
+    if ((await checkCopyFolder(stagingFolder, placed)) === "synced")
       return removeSkillFolder(stagingFolder);
     try {
       await moveFolder(stagingFolder, skillFolder);
@@ -280,10 +296,12 @@ export async function placeSkillFolder(
   }
   try {
     await writeFilesInto(stagingFolder, files);
+    placed.executables = listExecutables(await readSkillFolder(stagingFolder));
     if (mode === "create") {
       await moveFolder(stagingFolder, skillFolder);
       return {
         folder: skillFolder,
+        placed,
         commit: () => Promise.resolve(),
         rollBack: takeBack,
       };
@@ -318,6 +336,7 @@ export async function placeSkillFolder(
     }
     return {
       folder: originalFolder,
+      placed,
       displacedFolder,
       ...(typeof mode === "object" && {
         verifyAgain: () => mode.verifyDisplaced(displacedFolder),

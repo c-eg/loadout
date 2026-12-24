@@ -28,6 +28,8 @@ import {
 } from "./library-manifest-file";
 
 export interface PlannedCopy {
+  // Absent for the Library's own copy.
+  targetId?: BuiltInTargetId;
   parentFolder: string;
   skillName: string;
   files: SkillFile[];
@@ -76,7 +78,7 @@ export interface LibraryTurns {
 
 async function placeCopies(
   plannedCopies: PlannedCopy[],
-  recordPlacement: () => Promise<void>
+  recordPlacements: (placements: SkillFolderPlacement[]) => Promise<void>
 ): Promise<void> {
   const placements: SkillFolderPlacement[] = [];
   try {
@@ -87,7 +89,7 @@ async function placeCopies(
     }
     // Placing the rest took time. Nothing is deleted until this passes.
     for (const { verifyAgain } of placements) await verifyAgain?.();
-    await recordPlacement();
+    await recordPlacements(placements);
   } catch (error) {
     const results = await Promise.allSettled(
       placements.map((placement) => placement.rollBack())
@@ -140,7 +142,20 @@ export function createLibraryTurns({
   }
 
   function place(copies: PlannedCopy[], skills: ManagedSkill[]) {
-    return placeCopies(copies, () => manifestFile.saveSkills(skills));
+    return placeCopies(copies, (placements) =>
+      manifestFile.saveSkills(
+        skills.map((skill) => ({
+          ...skill,
+          placements: skill.placements.map((placement) => {
+            const index = copies.findIndex(
+              ({ skillName, targetId }) =>
+                skillName === skill.name && targetId === placement.targetId
+            );
+            return { ...placement, ...placements[index]?.placed };
+          }),
+        }))
+      )
+    );
   }
 
   // A disabled, paused or undetected Target keeps its last placement hash.
@@ -167,12 +182,14 @@ export function createLibraryTurns({
         );
       }
       copies.push({
+        targetId: target.id,
         parentFolder: target.skillsFolder,
         skillName: skill.name,
         files,
-        mode: updateTargetCopy(skill.name, placement.contentHash),
+        mode: updateTargetCopy(skill.name, { ...placement }),
       });
       placement.contentHash = skill.contentHash;
+      delete placement.executables;
       refreshed.push(skill);
     }
     if (copies.length > 0) await place(copies, refreshed);

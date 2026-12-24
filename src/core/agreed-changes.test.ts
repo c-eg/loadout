@@ -1,4 +1,5 @@
 import {
+  chmod,
   mkdir,
   readdir,
   readFile,
@@ -238,6 +239,63 @@ describe("an answer that deletes files", () => {
     ).toMatchObject({ keptModifiedCopies: [{ id: "claude-code" }] });
   });
 });
+
+const script = () => join(claudeFolder(), "scripts", "fill.sh");
+const withScript = {
+  ...pdfToolsFiles,
+  "scripts/fill.sh": { content: "echo fill", executable: true },
+};
+
+async function installScript() {
+  await sandbox.enableTargets("claude-code");
+  await sandbox.installSkill(repository, withScript, ["claude-code"]);
+  return sandbox.launchEngine();
+}
+
+// Windows has no such permission.
+describe.skipIf(process.platform === "win32")(
+  "changing whether a script can run",
+  () => {
+    it("counts as an edit, which an update leaves alone and only an answer undoes", async () => {
+      const engine = await installScript();
+      expect(await copyState(engine, "claude-code")).toBe("synced");
+      await chmod(script(), 0o644);
+      expect(await copyState(engine, "claude-code")).toBe("modified");
+
+      sandbox.github.publish(repository, {
+        files: { ...withScript, "new.md": "new" },
+      });
+      await engine.setUpdateSettings({
+        frequency: "daily",
+        autoApplyUpdates: true,
+      });
+      expect(await engine.checkForUpdatesIfDue()).toMatchObject({ applied: 1 });
+      expect((await stat(script())).mode & 0o111).toBe(0);
+
+      const seen = await sandbox.editsIn("claude-code", "pdf-tools");
+      await chmod(join(claudeFolder(), "SKILL.md"), 0o755);
+      expect(
+        await engine.restoreTargetCopy({ ...claudeCopy, replacing: seen })
+      ).toMatchObject({ kind: "modified-copy" });
+      await engine.restoreTargetCopy({
+        ...claudeCopy,
+        replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
+      });
+      expect((await stat(script())).mode & 0o100).toBe(0o100);
+      expect(await copyState(engine, "claude-code")).toBe("synced");
+    });
+
+    it("isn't held against a copy placed before Loadout kept track of it", async () => {
+      const engine = await installScript();
+      const manifest = join(sandbox.dataDir, "library.json");
+      const saved = JSON.parse(await readFile(manifest, "utf8"));
+      delete saved.skills["pdf-tools"].targets["claude-code"].executables;
+      await writeFile(manifest, JSON.stringify(saved));
+      await chmod(script(), 0o644);
+      expect(await copyState(engine, "claude-code")).toBe("synced");
+    });
+  }
+);
 
 describe("updating a Skill with Modified copies", () => {
   it("replaces or keeps the edits the user decided about, in one go", async () => {

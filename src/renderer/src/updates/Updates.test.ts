@@ -337,7 +337,7 @@ describe("new versions", () => {
     await click("Use the new version");
     await waitFor(() =>
       expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
-        /^The files changed after you answered, so Loadout is asking again\. /
+        /^The files have changed since you were asked\. /
       )
     );
     expect(await filesIn(cursor)).toMatchObject({

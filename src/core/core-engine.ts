@@ -302,6 +302,7 @@ export function createCoreEngine({
     );
     return {
       copy: {
+        targetId: target.id,
         parentFolder: target.skillsFolder,
         skillName: skill.name,
         files,
@@ -469,7 +470,7 @@ export function createCoreEngine({
       const copy = await checkPlacedCopy(skill, target);
       // A deleted copy stays off.
       if (copy === "missing") continue;
-      let replace = updateTargetCopy(skill.name, placement.contentHash);
+      let replace = updateTargetCopy(skill.name, placement);
       if (copy === "modified") {
         if (mode === "automatic") continue;
         const agreed = edits?.copies.find(
@@ -485,6 +486,7 @@ export function createCoreEngine({
         replace = replaceAsReviewed(target, skill.name, version, skill);
       }
       copies.push({
+        targetId: target.id,
         parentFolder: target.skillsFolder,
         skillName: skill.name,
         files,
@@ -751,6 +753,7 @@ export function createCoreEngine({
               );
             }
             plannedCopies.push({
+              targetId: target.id,
               parentFolder: target.skillsFolder,
               skillName: name,
               files,
