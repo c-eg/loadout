@@ -127,12 +127,15 @@ async function askToRemove(user: UserEvent, name = "pdf-tools") {
 
 function withDelayedResult(engine: CoreEngine) {
   const pending = gate();
+  const finished = gate();
   return {
     pending,
+    finished: finished.waiting,
     engine: {
       ...engine,
       async checkForUpdates() {
         const result = await engine.checkForUpdates();
+        finished.release();
         await pending.waiting;
         return result;
       },
@@ -1214,7 +1217,7 @@ describe("results that arrive behind a question", () => {
     await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
     makePrivate(repository, pdfToolsFiles);
     let now = 0;
-    const { pending, engine } = withDelayedResult(
+    const { pending, finished, engine } = withDelayedResult(
       sandbox.launchEngine(undefined, () => now)
     );
     const { finishScheduledCheck } = renderLoadout(engine);
@@ -1222,6 +1225,8 @@ describe("results that arrive behind a question", () => {
     await check(user);
     const { cancel } = await askToRemove(user);
     const messages = observeAnnouncements();
+    // A scheduled check joins one that is still running.
+    await finished;
     pending.release();
     await new Promise((resolve) => setTimeout(resolve, 20));
     sandbox.github.publish(repository, { files: pdfToolsFiles });
