@@ -18,13 +18,13 @@ export function useBulkChanges({
 
   function undoTurningOn(target: Target) {
     const skillNames = followUps.undoableIn(target);
-    followUps.leaveAlone(target, []);
     void runChange(
       async () => {
         const { keptModifiedCopies: kept } = await bridge.turnOffSkills({
           targetId: target.id,
           skillNames,
         });
+        followUps.leaveAlone(target, []);
         followUps.askWhichSkills(target);
         announceChange(describeTurnedOff(target, skillNames, kept));
         return { settled: [{ target, undoable: [] }] };
@@ -48,6 +48,8 @@ export function useBulkChanges({
           ? {
               label: "Undo",
               name: `Undo turning on Skills in ${target.name}`,
+              // It goes once that works, so the user can try again until then.
+              dismissOnRun: false,
               disabled: () => !questions.idle(),
               run: () => undoTurningOn(target),
             }

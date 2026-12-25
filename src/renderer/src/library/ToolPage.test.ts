@@ -259,6 +259,31 @@ it.each(["on", "off"])(
   }
 );
 
+it("lets the user try Undo again if it fails", async () => {
+  await installInClaude();
+  await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+  const engine = sandbox.launchEngine();
+  const { click } = await turnOnEverything("Turn on 2 Skills", {
+    ...engine,
+    turnOffSkills: vi
+      .fn<typeof engine.turnOffSkills>(engine.turnOffSkills)
+      .mockRejectedValueOnce(new Error("the disk is full")),
+  });
+  await findFilter("On 2");
+  await click(undoInCursor);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "the disk is full"
+  );
+  expect(await skillsInCursor()).toEqual(["alpha", "beta", "slides"]);
+  expect(
+    screen.getByRole("region", { name: /its own version of 1 Skill/ })
+  ).toBeVisible();
+  await click(undoInCursor);
+  await vi.waitFor(() => expect(question()).toBeVisible());
+  expect(await skillsInCursor()).toEqual(["beta"]);
+  expect(screen.queryByRole("button", { name: undoInCursor })).toBeNull();
+});
+
 it("takes Undo away once Loadout stops managing the AI tool", async () => {
   await installInClaude();
   const { user } = await turnOnEverything();
