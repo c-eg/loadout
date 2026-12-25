@@ -81,6 +81,7 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   }
 
   function refresh() {
+    if (disposed) return;
     refreshPending = true;
     void refreshOnceIdle();
   }

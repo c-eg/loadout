@@ -199,7 +199,7 @@ export function useUpdateChecks(library: Library) {
       case "background":
         return;
       case "skipped":
-        if (check.manual === "tray") notice.showSkipped(result);
+        if (check.manual === "tray") notice.showSkipped(result, overview);
         return;
       case "completed":
         if (check.manual) notice.showResult(overview, { ...result, applied });

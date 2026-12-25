@@ -29,7 +29,8 @@ import { isToolOwnedFolder } from "./built-in-target-presets";
 
 // What Loadout finds where it placed a copy.
 export type PlacedCopy =
-  | { state: "synced" | "missing" }
+  | { state: "synced" }
+  | { state: "missing" }
   // What the user would lose. Absent if Loadout can't read all of it.
   | { state: "modified"; version?: FolderVersion };
 
@@ -127,7 +128,7 @@ export async function askAboutEdits(
 export function planReplacing(
   skill: ManagedSkill,
   target: Target,
-  copy: PlacedCopy,
+  copy: Exclude<PlacedCopy, { state: "missing" }>,
   agreed?: FolderVersion
 ): SkillFolderPlacementMode | undefined {
   if (copy.state === "modified") {

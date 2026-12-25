@@ -240,11 +240,12 @@ export function useCheckNotice({
         showInterruption(interruption, previous.applied);
     },
 
-    showSkipped({ reason }: SkippedUpdateCheck) {
+    showSkipped({ reason }: SkippedUpdateCheck, { skills }: Checked) {
       publish({
         kind: "info",
+        // Updates only shows when that is while there are Skills to check.
         message:
-          reason === "no-skills"
+          reason === "no-skills" || !skills.length
             ? "No Skills to check."
             : "No check ran. Updates shows when you can check again.",
       });
