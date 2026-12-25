@@ -136,10 +136,11 @@ export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
 }
 
 // No check ran for whoever asked. "joined" means a manual check answers for it.
+// The state is absent if Loadout can't tell.
 export interface SkippedUpdateCheck {
   kind: "skipped";
   reason: "waiting" | "not-due" | "no-skills" | "joined" | "closing";
-  state: UpdateCheckState;
+  state?: UpdateCheckState;
 }
 
 export type UpdateCheckResult = CompletedUpdateCheck | SkippedUpdateCheck;

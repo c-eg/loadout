@@ -1,15 +1,25 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { UpdateCheckError } from "./api";
 import { SourceNetworkError } from "./index";
 import { filesIn } from "./testing/folder-files";
 import { gate } from "./testing/gate";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import { disconnectGitHub, useCoreSandbox } from "./testing/core-sandbox";
+import { realFs } from "./testing/edited-copies";
+import { resetFsMocks } from "./testing/fs-mocks";
 import {
   pdfToolsFiles,
   pdfToolsSkill,
   skillMarkdown,
 } from "./testing/skill-fixtures";
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const { mockFs } = await import("./testing/fs-mocks");
+  return mockFs(await importOriginal());
+});
+
+afterEach(resetFsMocks);
 
 const sandbox = useCoreSandbox();
 const repository = "acme/tools";
@@ -211,6 +221,24 @@ describe("manual update checks", () => {
       }
     }
   );
+  it("still skips a check while waiting if it can't tell how far the last one got", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    disconnectGitHub(sandbox);
+    const engine = sandbox.launchEngine();
+    await expect(engine.checkForUpdates()).rejects.toThrow(/internet/);
+    const { readFile: read } = await realFs();
+    let reads = 0;
+    vi.mocked(readFile).mockImplementation(async (path, options) => {
+      if (path === join(sandbox.dataDir, "library.json") && ++reads > 1)
+        throw new Error("EBUSY: resource busy or locked");
+      return read(path, options);
+    });
+    expect(await engine.checkForUpdatesIfDue()).toEqual({
+      kind: "skipped",
+      reason: "waiting",
+    });
+  });
+
   it("revalidates a shared branch once and keeps only the changed folder flagged on a 304", async () => {
     let now = 0;
     const engine = sandbox.launchEngine(undefined, () => now);

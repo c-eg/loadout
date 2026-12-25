@@ -1,4 +1,5 @@
 import { messageOf } from "../../../../shared/error-message";
+import { useToasts, type Toast } from "../../toasts";
 import type { PendingChoice } from "../pending-choice";
 import type { Settled, ToolFollowUps } from "./follow-ups";
 import type { LibraryState } from "./library-state";
@@ -6,8 +7,10 @@ import type { ShownLibrary } from "./library-view";
 import type { ScreenQuestions } from "./screen-questions";
 
 // What a change leaves behind: a question that needs an answer or, once it is
-// made, what the user has settled by it.
-export type Outcome = { question: PendingChoice } | { settled: Settled[] };
+// made, what the user has settled by it. That can take away an earlier report,
+// so a report that replaces it is shown afterwards.
+export type Outcome =
+  { question: PendingChoice } | { settled: Settled[]; report?: Toast };
 
 // Makes one change at a time, then reads the Library again. Its question or
 // problem stays on the screen where the change began.
@@ -17,6 +20,7 @@ export function createChangeRunner(
   followUps: ToolFollowUps,
   view: ShownLibrary
 ) {
+  const { notify } = useToasts();
   return async function runChange(
     change: () => Promise<Outcome>,
     describeFailure: (message: string) => string,
@@ -38,6 +42,7 @@ export function createChangeRunner(
         return;
       }
       followUps.settle(outcome.settled);
+      if (outcome.report) notify(outcome.report);
     } catch (error) {
       problem = describeFailure(messageOf(error));
     }

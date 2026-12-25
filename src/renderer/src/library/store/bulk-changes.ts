@@ -1,9 +1,9 @@
 import type { Target, TurnedOnSkills } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
-import { useToasts } from "../../toasts";
+import { useToasts, type Toast } from "../../toasts";
 import { describeTurnedOnSkills } from "../turned-on-skills";
 import { describeChangedSince, describeTurnedOff } from "./change-messages";
-import { undoToast, type OwnVersion } from "./follow-ups";
+import { turnedOnToast, type OwnVersion } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
 
 // Changes to many Skills in one AI tool.
@@ -38,21 +38,22 @@ export function useBulkChanges({
     target: Target,
     outcome: TurnedOnSkills,
     canUndo: boolean
-  ) {
+  ): Toast | undefined {
     const report = describeTurnedOnSkills(outcome, target);
-    if (!report) return;
-    notify({
-      id: canUndo ? undoToast(target) : `not-undoable:${target.id}`,
-      ...report,
-      action: canUndo
-        ? {
-            label: "Undo",
-            name: `Undo turning on Skills in ${target.name}`,
-            disabled: () => !questions.idle(),
-            run: () => undoTurningOn(target),
-          }
-        : undefined,
-    });
+    return (
+      report && {
+        id: turnedOnToast(target),
+        ...report,
+        action: canUndo
+          ? {
+              label: "Undo",
+              name: `Undo turning on Skills in ${target.name}`,
+              disabled: () => !questions.idle(),
+              run: () => undoTurningOn(target),
+            }
+          : undefined,
+      }
+    );
   }
 
   async function turnOnSkills(
@@ -92,7 +93,6 @@ export function useBulkChanges({
         followUps.leaveAlone(target, undecided);
         // A replaced version is gone for good.
         const undoable = replacing ? [] : outcome.turnedOn;
-        reportTurnedOn(target, outcome, undoable.length > 0);
         if (replacing && undecided.length)
           notify({
             id: `changed-since:${target.id}`,
@@ -100,7 +100,10 @@ export function useBulkChanges({
             message: describeChangedSince(target, undecided),
           });
         answered = true;
-        return { settled: [{ target, undoable }] };
+        return {
+          settled: [{ target, undoable }],
+          report: reportTurnedOn(target, outcome, undoable.length > 0),
+        };
       },
       (message) =>
         `Loadout couldn't turn on Skills in ${target.name}: ${message}`

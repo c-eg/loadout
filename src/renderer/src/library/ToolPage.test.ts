@@ -222,6 +222,43 @@ it("says which AI tool each Undo is for", async () => {
   expect(screen.getByRole("button", { name: codex })).toBeVisible();
 });
 
+it.each(["on", "off"])(
+  "still offers Undo if turning many Skills %s fails after it",
+  async (state) => {
+    await installUnevenly();
+    const engine = sandbox.launchEngine();
+    let failing = false;
+    function unlessFailing<Request, Result>(
+      change: (request: Request) => Promise<Result>
+    ) {
+      return async (request: Request) => {
+        if (failing) throw new Error("the disk is full");
+        return change(request);
+      };
+    }
+    const { user, click } = await openCursor({
+      ...engine,
+      turnOnSkills: unlessFailing(engine.turnOnSkills),
+      turnOffSkills: unlessFailing(engine.turnOffSkills),
+    });
+    await click("Turn on all 2 from acme/tools");
+    await user.click(await findFilter(state === "on" ? "Off 1" : "On 3"));
+    failing = true;
+    if (state === "on") await click("Turn it on from studio/slides");
+    else {
+      await click("Turn off all 2… from acme/tools");
+      await agreeToTurnOff(user, "2 Skills", "Cursor");
+    }
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "the disk is full"
+    );
+    failing = false;
+    await click(undoInCursor);
+    await findFilter("On 1");
+    expect(await skillsInCursor()).toEqual(["notes"]);
+  }
+);
+
 it("takes Undo away once Loadout stops managing the AI tool", async () => {
   await installInClaude();
   const { user } = await turnOnEverything();
@@ -311,6 +348,20 @@ describe("turning off many Skills in one AI tool", () => {
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
     ).toEqual(["notes", "slides"]);
+  });
+
+  it("takes away what Loadout last said about turning some on", async () => {
+    await installInClaude();
+    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    const { user, click } = await turnOnEverything("Turn on 2 Skills");
+    await user.click(await screen.findByRole("radio", { name: "Replace it" }));
+    await click("Replace 1 folder");
+    await expectToast("Turned on beta in Cursor.");
+    await user.click(await findFilter("On 3"));
+    await click("Turn off all 3 Skills…");
+    await agreeToTurnOff(user, "3 Skills", "Cursor");
+    await expectToast("Turned off 3 Skills in Cursor.");
+    expect(screen.queryByText("Turned on beta in Cursor.")).toBeNull();
   });
 
   it("only turns off what a search leaves in the list", async () => {

@@ -104,5 +104,12 @@ export function useUpdateCheckWait() {
     window.clearTimeout(timer);
     document.removeEventListener("visibilitychange", catchUp);
   });
-  return { wait, lastCheckedAt, refreshWait, afterCheck };
+  return {
+    wait,
+    lastCheckedAt,
+    refreshWait,
+    afterCheck,
+    // For a failed check that couldn't say how far it got.
+    latestInterruption: () => latest,
+  };
 }

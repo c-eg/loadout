@@ -184,8 +184,10 @@ export function openLibraryManifestFile(
     runSerially(async () => {
       const json = await readManifestJson();
       const updated = { ...json, skills: update(json.skills) };
+      // Fails before the save if it's going to. After that, nothing goes back.
+      const manifest = toLibraryManifest(updated, key);
       await writeJsonFileAtomically(filePath, updated);
-      return toLibraryManifest(updated, key);
+      return manifest;
     });
 
   return {

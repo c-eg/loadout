@@ -249,6 +249,9 @@ export async function createLibraryUpdates(
     };
   }
 
+  // What happened to a check matters more than where that leaves the next one.
+  const stateAfterCheck = () => getCheckState().catch(() => undefined);
+
   async function startCheck(
     trigger: CheckTrigger,
     autoApply: AutoApply
@@ -261,8 +264,11 @@ export async function createLibraryUpdates(
         })
       );
     } catch (error) {
-      const stoppedAt = await getCheckState().catch(() => undefined);
-      throw new UpdateCheckError(messageOf(error), stoppedAt, error);
+      throw new UpdateCheckError(
+        messageOf(error),
+        await stateAfterCheck(),
+        error
+      );
     }
   }
 
@@ -311,12 +317,12 @@ export async function createLibraryUpdates(
       }
       const run = await state.run;
       if (run.kind === "skipped")
-        return { ...run, state: await getCheckState() };
+        return { ...run, state: await stateAfterCheck() };
       if (trigger === "scheduled" && run.trigger === "manual")
         return {
           kind: "skipped",
           reason: "joined",
-          state: await getCheckState(),
+          state: await stateAfterCheck(),
         };
       return run.result;
     },

@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, waitFor } from "@testing-library/vue";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CoreEngine } from "../../../core/api";
 import {
   disconnectGitHub,
   useCoreSandbox,
@@ -32,6 +33,17 @@ const { interruptMixedCheck } = updateCheckSteps(sandbox);
 afterEach(() => {
   vi.useRealTimers();
 });
+
+// Nobody can tell how far a failed check got until a later read.
+function withoutState(engine: CoreEngine): CoreEngine {
+  return {
+    ...engine,
+    checkForUpdates: () =>
+      engine.checkForUpdates().catch((error: Error) => {
+        throw new Error(error.message);
+      }),
+  };
+}
 
 // Retry becomes possible in time, and stays dismissed once dismissed.
 async function expectOneRetry() {
@@ -105,11 +117,8 @@ describe("a check GitHub or the network interrupts", () => {
       const captured = gate();
       const held = gate();
       const expired = gate();
-      // Nobody can tell how far it got until a later read.
-      const checkForUpdates = vi.fn<typeof engine.checkForUpdates>(() =>
-        engine.checkForUpdates().catch((error: Error) => {
-          throw new Error(error.message);
-        })
+      const checkForUpdates = vi.fn<typeof engine.checkForUpdates>(
+        withoutState(engine).checkForUpdates
       );
       let fail = true;
       renderLoadout({
@@ -147,6 +156,15 @@ describe("a check GitHub or the network interrupts", () => {
       expect(checkForUpdates).toHaveBeenCalledTimes(1);
     }
   );
+
+  it("offers Retry even if only the read after it says how far it got", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    disconnectGitHub(sandbox);
+    renderLoadout(withoutState(sandbox.launchEngine()));
+    await check();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/retry at/i);
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
 
   it("recovers Retry on focus after a failed startup read without replaying a dismissal", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);

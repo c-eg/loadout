@@ -6,6 +6,7 @@ import type {
   CompletedUpdateCheck,
   LibrarySkill,
   UpdateCheckFailure,
+  UpdateCheckInterruption,
 } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -55,6 +56,7 @@ export function useUpdateChecks(library: Library) {
     lastCheckedAt,
     refreshWait: readWait,
     afterCheck,
+    latestInterruption,
   } = useUpdateCheckWait();
   const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
   const checking = computed(() => updateCheck.value.kind !== "idle");
@@ -186,7 +188,11 @@ export function useUpdateChecks(library: Library) {
   });
   onUnmounted(unsubscribe);
 
-  function report({ result, ...check }: FinishedCheck, overview: Checked) {
+  function report(
+    { result, ...check }: FinishedCheck,
+    overview: Checked,
+    interruption?: UpdateCheckInterruption
+  ) {
     const applied = check.manual ? check.manualApplied : 0;
     if (result.kind !== "skipped") library.scheduledError();
     switch (result.kind) {
@@ -199,8 +205,7 @@ export function useUpdateChecks(library: Library) {
         if (check.manual) notice.showResult(overview, { ...result, applied });
         else notice.settleScheduled(overview, result);
         return;
-      case "error": {
-        const interruption = result.state?.interruption;
+      case "error":
         if (interruption) notice.showInterruption(interruption, applied);
         else if (check.manual)
           notice.showFailure(result.message, applied, true);
@@ -208,7 +213,6 @@ export function useUpdateChecks(library: Library) {
           notice.settleScheduledFailure();
           library.scheduledError(result.message);
         }
-      }
     }
   }
 
@@ -223,9 +227,14 @@ export function useUpdateChecks(library: Library) {
     });
     const { result } = check;
     try {
-      const overview = await library.readOverview();
+      const [overview, interruption] = await Promise.all([
+        library.readOverview(),
+        result.kind === "error"
+          ? (result.state?.interruption ?? latestInterruption())
+          : undefined,
+      ]);
       if (stale || !overview.apply()) return;
-      report(check, overview);
+      report(check, overview, interruption);
     } catch (error) {
       if (stale) return;
       const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;

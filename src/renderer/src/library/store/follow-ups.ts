@@ -40,7 +40,8 @@ const nothing: FollowUps = {
   pickedByHand: false,
 };
 
-export const undoToast = ({ id }: Place) => `turned-on:${id}`;
+// What Loadout last said about turning on Skills there, with any Undo.
+export const turnedOnToast = ({ id }: Place) => `turned-on:${id}`;
 
 // What is left to decide or take back in each AI tool after turning on Skills.
 export function useFollowUps({ unmanagedSkills }: LibraryState) {
@@ -69,9 +70,12 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
     settle(settled: Settled[]) {
       for (const change of settled) {
         const { target } = change;
+        const couldUndo = followUpsIn(target).undoable.length > 0;
         if (change.undoable) update(target, { undoable: change.undoable });
         else settleSkills(target, change.skillNames);
-        if (!followUpsIn(target).undoable.length) dismiss(undoToast(target));
+        const canUndo = followUpsIn(target).undoable.length > 0;
+        if (change.undoable || (couldUndo && !canUndo))
+          dismiss(turnedOnToast(target));
       }
     },
     undoableIn: (target: Place) => followUpsIn(target).undoable,
