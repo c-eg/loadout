@@ -1,18 +1,14 @@
 <script setup lang="ts">
 import { useId, useTemplateRef } from "vue";
-import type { ExistingFolders } from "./existing-folders";
+import type { AddSession } from "./add-session";
 import { usePinnedFooter } from "./pinned-footer";
 
-const { folders } = defineProps<{
-  summary: string;
-  label: string;
-  blocked: boolean;
-  adding: boolean;
-  folders: ExistingFolders;
-}>();
+const { session } = defineProps<{ session: AddSession }>();
 const emit = defineEmits<{ add: [event: MouseEvent] }>();
 
-const { look, lookAgain, replacing, undecided } = folders;
+const { adding } = session;
+const { summary, label, blocked } = session.plan;
+const { look, lookAgain, replacing, undecided } = session.folders;
 const pinned = usePinnedFooter(useTemplateRef("foot"));
 const summaryId = useId();
 const mainAction = useTemplateRef("mainAction");

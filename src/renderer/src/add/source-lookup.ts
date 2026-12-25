@@ -4,8 +4,6 @@ import type {
   MissingPublicRepository,
   SourcePreview,
 } from "../../../shared/loadout-bridge";
-import { useAnnouncement } from "../announcements";
-import { countLabel } from "../count-label";
 import { useGitHubAccount } from "../github/github-account";
 import { useLibrary } from "../library/library-store";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -17,26 +15,15 @@ type Lookup =
   | { kind: "failed"; message: string }
   | { kind: "found"; preview: SourcePreview };
 
-interface Search {
-  repository: string;
-  // Already found, for an install the user came back to.
-  found?: SourcePreview;
-  // What the user chose from the last repository means nothing in another one.
-  startOver(): void;
-  countNew(): number;
-}
-
 // Finds the Skills in the repository the user types.
-export function useSourceLookup({
-  repository,
-  found,
-  startOver,
-  countNew,
-}: Search) {
+export function useSourceLookup(
+  repository: string,
+  // Already found, for an install the user came back to.
+  found?: SourcePreview
+) {
   const bridge = useLoadoutBridge();
   const account = useGitHubAccount();
   const { checks } = useLibrary();
-  const announce = useAnnouncement();
   const input = ref(repository);
   // What the results came from, even once the user types something else.
   const searched = ref(repository);
@@ -52,7 +39,6 @@ export function useSourceLookup({
   // so a stray key doesn't cost the user their choices.
   watch(input, () => {
     if (lookup.value.kind === "found" || !elsewhere.value) return;
-    if (lookup.value.kind === "finding") announce();
     lookup.value = { kind: "waiting" };
   });
 
@@ -71,19 +57,12 @@ export function useSourceLookup({
   async function find() {
     if (lookup.value.kind === "finding" || !input.value.trim()) return;
     searched.value = input.value;
-    startOver();
     const finding: Lookup = { kind: "finding" };
     lookup.value = finding;
-    announce("Looking for Skills…");
     const next = await look();
     if (lookup.value !== finding) return;
     lookup.value = next;
-    if (next.kind === "found") {
-      announce(`Found ${countLabel(countNew(), "new Skill")}.`);
-      return;
-    }
-    announce();
-    void checks.refreshWait();
+    if (next.kind !== "found") void checks.refreshWait();
   }
 
   // Signing in answers why the repository couldn't be found.

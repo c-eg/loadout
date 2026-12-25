@@ -6,7 +6,7 @@ import type {
 import { useLibrary } from "../library/library-store";
 import type { InstallJob } from "../library/skill-installs";
 
-interface NamedSkill {
+export interface NamedSkill {
   name: string;
   // Every folder in the repository that holds a Skill with this name.
   folders: SkillPreview[];

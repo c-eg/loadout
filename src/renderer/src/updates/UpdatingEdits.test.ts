@@ -121,6 +121,25 @@ describe("new versions", () => {
     });
   });
 
+  it("asks again if another Skill was edited after the user answered", async () => {
+    await sandbox.enableTargets("cursor");
+    const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
+    await sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" });
+    const { click } = await openUpdates(engine);
+    await click("Update all 2…");
+    const beta = await sandbox.seedTargetFolder("cursor", "beta", {
+      notes: "also mine",
+    });
+    await click("Update the other one");
+    const title = { name: "beta was edited in Cursor" };
+    expect(
+      await screen.findByRole("alertdialog", title)
+    ).toHaveAccessibleDescription(
+      /^The files have changed since you were asked\. /
+    );
+    expect(await filesIn(beta)).toMatchObject({ notes: "also mine" });
+  });
+
   it.each([
     {
       what: "where the rest of an old copy is, if something was still using it",

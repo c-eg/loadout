@@ -96,10 +96,17 @@ export function useUpdateChecks(library: Library) {
     if (!interruption || check !== updateCheck.value || checking.value) return;
     notice.recall(interruption);
   }
-  onMounted(refreshWait);
+  const onFocus = () => void refreshWait();
+  onMounted(() => {
+    window.addEventListener("focus", onFocus);
+    void refreshWait();
+  });
 
   let progressTimer: number | undefined;
-  onUnmounted(() => window.clearTimeout(progressTimer));
+  onUnmounted(() => {
+    window.removeEventListener("focus", onFocus);
+    window.clearTimeout(progressTimer);
+  });
 
   async function checkForUpdates() {
     if (!canCheck()) return;

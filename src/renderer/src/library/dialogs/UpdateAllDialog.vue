@@ -32,8 +32,8 @@ const othersLabel = computed(() => {
     :again="again"
     :confirm-label="`Update all ${skills.length}`"
     :alternative-label="othersLabel"
-    @confirm="library.installUpdates(skills, 'replace')"
-    @alternative="library.installUpdates(others)"
+    @confirm="library.answer('delete')"
+    @alternative="library.answer('keep')"
     @cancel="library.settle"
   >
     <ul class="dialog-list">

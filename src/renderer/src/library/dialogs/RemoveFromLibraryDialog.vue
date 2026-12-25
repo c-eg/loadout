@@ -37,7 +37,7 @@ const explanation = computed(() => {
   <ConfirmationDialog
     :title="`Remove ${skill.name} from your Library?`"
     confirm-label="Remove from Library"
-    @confirm="library.removeFromLibrary(skill)"
+    @confirm="library.answer('delete')"
     @cancel="library.settle"
   >
     <p>{{ explanation }}</p>

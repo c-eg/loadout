@@ -130,3 +130,5 @@ export function useBulkChanges({
 
   return { turnOnSkills, turnOffSkills };
 }
+
+export type BulkChanges = ReturnType<typeof useBulkChanges>;

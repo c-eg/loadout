@@ -59,6 +59,16 @@ export function savingLabel({ targets, requests }: InstallBatch) {
   );
 }
 
+// The page can also have been used to add something else instead.
+function isRetry(batch: InstallBatch, { batch: failed }: InstallJob) {
+  return (
+    failed.draft.preview === batch.draft.preview ||
+    failed.skills.some(({ name }) =>
+      batch.skills.some((added) => added.name === name)
+    )
+  );
+}
+
 function preventUnload(event: BeforeUnloadEvent) {
   event.preventDefault();
 }
@@ -142,7 +152,12 @@ export function useSkillInstalls(
     }
     void drain();
   }
-  function enqueue(batch: InstallBatch) {
+  function enqueue(
+    batch: InstallBatch,
+    // The failed one the user went back to for this.
+    review?: InstallJob
+  ) {
+    if (review && isRetry(batch, review)) remove(review);
     jobs.push(
       shallowReactive<InstallJob>({
         batch,

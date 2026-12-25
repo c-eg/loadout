@@ -10,7 +10,7 @@ import type { LibraryParts } from "./library-parts";
 export function useTargetChanges({
   library,
   questions,
-  reader,
+  reread,
   runChange,
   announceChange,
 }: LibraryParts) {
@@ -19,7 +19,7 @@ export function useTargetChanges({
 
   // A Skill may have arrived since the count was read, so ask first after all.
   async function askBeforeStopping(target: Target) {
-    const { skills } = await reader.reread();
+    const { skills } = await reread();
     const skillNames = namesOn(skills, target);
     if (!skillNames.length)
       throw new Error("Its Skills changed at the same time. Try again.");
@@ -107,3 +107,5 @@ export function useTargetChanges({
     removeCopiesAndStop,
   };
 }
+
+export type TargetChanges = ReturnType<typeof useTargetChanges>;

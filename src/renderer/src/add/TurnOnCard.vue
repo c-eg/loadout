@@ -4,20 +4,17 @@ import type { Target } from "../../../shared/loadout-bridge";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "../library/library-store";
 import { describeSharing } from "../library/skill-places";
-import type { ToolChoices } from "./tool-choices";
+import type { AddSession } from "./add-session";
 
-const { choices, receiving } = defineProps<{
-  choices: ToolChoices;
-  // The ticked AI tools that get at least one of the Skills.
-  receiving: Target[];
-}>();
+const { session } = defineProps<{ session: AddSession }>();
 const emit = defineEmits<{ showSettings: [] }>();
 
 const { targets, enabledTargets } = useLibrary();
-const { ticked, unticked, isTicked, tick, tickAll } = choices;
+const { ticked, unticked, isTicked, tick, tickAll } = session.tools;
+const { receiving } = session.plan;
 const headingId = useId();
 
-const sharing = computed(() => describeSharing(receiving, targets.value));
+const sharing = computed(() => describeSharing(receiving.value, targets.value));
 const sharingId = ({ id }: Target) => `${headingId}-${id}-shared`;
 function describedBy(target: Target) {
   return sharing.value.some(({ lender }) => lender.id === target.id)

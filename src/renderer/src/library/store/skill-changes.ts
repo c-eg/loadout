@@ -60,7 +60,6 @@ export function useSkillChanges({
               skill,
               target,
               version: outcome.version,
-              again: agreedVersion !== undefined,
             },
           };
         announceChange(
@@ -123,7 +122,6 @@ export function useSkillChanges({
               kind: "resolve-edits",
               skill,
               copy: { ...copy, version },
-              again: true,
             },
           };
         }
@@ -193,7 +191,6 @@ export function useSkillChanges({
               kind: "delete-unmanaged-skill",
               skill,
               version: outcome.version,
-              again: agreedVersion !== undefined,
             },
           };
         completed(`Deleted ${name} from ${target.name}.`);
@@ -213,3 +210,5 @@ export function useSkillChanges({
     deleteUnmanagedSkill,
   };
 }
+
+export type SkillChanges = ReturnType<typeof useSkillChanges>;

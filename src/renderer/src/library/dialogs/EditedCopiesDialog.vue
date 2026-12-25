@@ -12,23 +12,16 @@ const library = useLibrary();
 
 // The same question, whether or not an update follows.
 const question = computed(() => {
-  if (choice.kind === "resolve-edits") {
-    const { skill, copy } = choice;
+  if (choice.kind === "resolve-edits")
     return {
-      copies: [copy],
+      copies: [choice.copy],
       confirmLabel: "Use the Library version",
       replacing: "go back to the version in your Library",
-      replace: () => library.replaceEdits(skill, copy),
-      keep: () => library.keepEdits(skill, copy),
     };
-  }
-  const { skill } = choice;
   return {
-    copies: editedIn(skill),
+    copies: editedIn(choice.skill),
     confirmLabel: "Use the new version",
     replacing: "use the new version",
-    replace: () => library.installUpdates([skill], "replace"),
-    keep: () => library.installUpdates([skill], "keep"),
   };
 });
 const places = computed(() => namesOf(question.value.copies));
@@ -41,8 +34,8 @@ const single = computed(() => question.value.copies.length === 1);
     :again="choice.again"
     :confirm-label="question.confirmLabel"
     alternative-label="Keep the edits"
-    @confirm="question.replace"
-    @alternative="question.keep"
+    @confirm="library.answer('delete')"
+    @alternative="library.answer('keep')"
     @cancel="library.settle"
   >
     <p>
