@@ -195,6 +195,31 @@ it("leaves longer to use an action before it goes", async () => {
   expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 });
 
+it("stays once its action is used, until something settles it", async () => {
+  const { notify } = renderLoadout(sandbox.launchEngine());
+  const skip = await screen.findByRole("button", { name: "Skip for now" });
+  vi.useFakeTimers();
+  const run = vi.fn<() => void>();
+  notify({
+    id: "added",
+    kind: "success",
+    message: "Added 2 Skills",
+    action: { label: "Undo", dismissOnRun: false, run },
+  });
+  await vi.advanceTimersByTimeAsync(9000);
+  const undo = screen.getByRole("button", { name: "Undo" });
+  undo.focus();
+  await fireEvent.click(undo);
+  expect(run).toHaveBeenCalledOnce();
+  // It can fail, and the user has to go and see why before they try again.
+  skip.focus();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(undo).toBeVisible();
+  notify({ id: "added", kind: "success", message: "Added 3 Skills" });
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(screen.queryByText("Added 3 Skills")).toBeNull();
+});
+
 it("preserves remaining toast time across a modal confirmation", async () => {
   const { notify, remove } = await openLibraryWithSkill();
   vi.useFakeTimers();
