@@ -342,6 +342,23 @@ describe("searching", () => {
     expect(shownSkills()).toEqual(["pdf-tools", "slides"]);
   });
 
+  it("can still be cleared once the last Skill it found has left the Library", async () => {
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
+    const user = openLibrary();
+    await user.type(await screen.findByRole("searchbox"), "pdf");
+    const page = await openSkill(user, "pdf-tools");
+    const remove = { name: /^Remove from Library/ };
+    await user.click(within(page).getByRole("button", remove));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", remove));
+    await user.click(
+      await screen.findByRole("button", { name: "Clear search" })
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Your Library is empty" })
+    ).toBeVisible();
+  });
+
   it("announces the results once after each pause in typing, even for equal counts", async () => {
     await installLibraryPair(sandbox);
     openLibrary();

@@ -4,16 +4,15 @@ import { useLoadoutBridge } from "../loadout-bridge";
 
 type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
 type WaitOrigin = "manual" | "failure" | "silent";
-type CheckWait =
-  | { kind: "pending"; origin: WaitOrigin }
-  | { kind: "ready" }
-  | {
-      kind: "waiting";
-      origin: WaitOrigin;
-      retryAt: number;
-      github?: GitHubWait;
-      announcement: string;
-    };
+export interface CheckWaiting {
+  kind: "waiting";
+  origin: WaitOrigin;
+  retryAt: number;
+  github?: GitHubWait;
+  announcement: string;
+}
+export type CheckWait =
+  { kind: "pending"; origin: WaitOrigin } | { kind: "ready" } | CheckWaiting;
 
 // Browsers keep a timer in a signed 32-bit integer.
 const longestTimer = 2 ** 31 - 1;

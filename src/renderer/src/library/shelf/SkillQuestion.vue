@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
-import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
-import { countLabel } from "../count-label";
-import { useLibrary } from "./library-store";
+import type { LibrarySkill, Target } from "../../../../shared/loadout-bridge";
+import { countLabel } from "../../count-label";
+import { useLibrary } from "../library-store";
 import { repositoryKey, repositorySections } from "./skill-sections";
 
 const { target, skills, busy } = defineProps<{

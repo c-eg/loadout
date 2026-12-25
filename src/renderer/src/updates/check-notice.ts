@@ -1,0 +1,277 @@
+import { watch, type Ref } from "vue";
+import type {
+  CompletedUpdateCheck,
+  LibraryOverview,
+  LibrarySkill,
+  UpdateCheckInterruption,
+} from "../../../shared/loadout-bridge";
+import {
+  appliedMessage,
+  coverage,
+  outcomeMessages,
+} from "../../../shared/update-messages";
+import { useToasts, type Toast } from "../toasts";
+import { describeInterruption } from "./check-messages";
+import { currentOutcomes, matchingSkills } from "./check-outcomes";
+import type { CheckWait } from "./update-check-wait";
+
+const checkToastId = "skill-update-check";
+
+interface ResultNotice {
+  kind: "result";
+  result: CompletedUpdateCheck;
+  affected: LibrarySkill[];
+}
+
+type Notice =
+  | { kind: "startup" }
+  | { kind: "failure"; applied: number; interruption?: UpdateCheckInterruption }
+  | ResultNotice;
+
+export type Checked = Pick<LibraryOverview, "skills" | "upToDate">;
+
+interface CheckNoticeOptions {
+  skills(): LibrarySkill[] | undefined;
+  wait: Readonly<Ref<CheckWait>>;
+  checking: Readonly<Ref<boolean>>;
+  canCheck(): boolean;
+  checkForUpdates(): void;
+  refreshWait(): void;
+  signIn(): void;
+  openUpdates(): void;
+}
+
+// The one notification about update checks. It stays true while the Library and
+// the wait for the next check change around it.
+export function useCheckNotice({
+  skills: librarySkills,
+  wait,
+  checking,
+  canCheck,
+  checkForUpdates,
+  refreshWait,
+  signIn,
+  openUpdates,
+}: CheckNoticeOptions) {
+  const { notify, dismiss, getToast } = useToasts();
+
+  // Only the notification we published can be revised. Dismissing it (including
+  // by following a warning action) also ends any outstanding recovery attempt.
+  let notice: Notice | undefined = { kind: "startup" };
+  let owner: Toast | undefined;
+  function currentNotice() {
+    return owner === getToast(checkToastId) ? notice : undefined;
+  }
+  function currentInterruption() {
+    const current = currentNotice();
+    if (current?.kind !== "failure" || !current.interruption) return undefined;
+    const { applied, interruption } = current;
+    return { applied, interruption };
+  }
+
+  function publish(toast: Omit<Toast, "id">, next?: Notice, revising = false) {
+    // Re-reading the same outcome must not restart the timer or announce it again.
+    if (
+      !revising ||
+      owner?.message !== toast.message ||
+      owner.action?.label !== toast.action?.label
+    ) {
+      notify({ id: checkToastId, ...toast });
+      owner = getToast(checkToastId);
+    }
+    notice = next;
+  }
+
+  function showInterruption(
+    interruption: UpdateCheckInterruption,
+    applied: number,
+    revising = false
+  ) {
+    const skills = librarySkills();
+    const { available, unavailable } = skills
+      ? currentOutcomes(skills, interruption)
+      : interruption;
+    const waiting = wait.value.kind === "waiting" ? wait.value : undefined;
+    publish(
+      {
+        kind: "error",
+        message: describeInterruption(
+          interruption,
+          { applied: applied + interruption.applied, available, unavailable },
+          waiting
+        ),
+        secondaryAction: unavailable
+          ? {
+              label: "View affected Skills",
+              dismissOnRun: false,
+              run: openUpdates,
+            }
+          : undefined,
+        action: waiting?.github?.anonymous
+          ? {
+              label: "Sign in with GitHub",
+              dismissOnRun: false,
+              run: signIn,
+            }
+          : {
+              label: "Retry",
+              dismissOnRun: false,
+              disabled: () => !canCheck(),
+              run: checkForUpdates,
+            },
+      },
+      { kind: "failure", interruption, applied },
+      revising
+    );
+  }
+
+  function showResult(
+    { skills, upToDate }: Checked,
+    result: CompletedUpdateCheck,
+    previous?: ResultNotice
+  ) {
+    const { checked, applied } = result;
+    // A Library refresh can only shrink this warning. A new scheduled result
+    // owns a fresh action even when its counts and message are identical.
+    const refreshing = previous?.result === result;
+    const { affected, available, unavailable } = currentOutcomes(
+      skills,
+      result,
+      refreshing ? previous.affected : undefined
+    );
+    // Resolving the last warning or applying the last available update
+    // retires the notice. A refresh cannot create a fresh success message.
+    if (previous && !unavailable && (previous.affected.length || !available)) {
+      dismiss(checkToastId);
+      return;
+    }
+    const messages = outcomeMessages({ applied, available, unavailable });
+    if (unavailable) messages.unshift(coverage(checked, result.skills.length));
+    if (messages.length) {
+      publish(
+        {
+          kind: unavailable ? "warning" : available ? "info" : "success",
+          message: messages.join(" "),
+          action: unavailable
+            ? { label: "View affected Skills", run: openUpdates }
+            : undefined,
+        },
+        unavailable || available
+          ? { kind: "result", result, affected }
+          : undefined,
+        refreshing
+      );
+      return;
+    }
+
+    if (!upToDate) {
+      // A Skill may have been added or replaced while this check was running.
+      publish({ kind: "info", message: "Update check finished." });
+    } else {
+      publish({
+        kind: "success",
+        message: result.resumed
+          ? "No updates found across all batches."
+          : "All Skills are up to date.",
+      });
+    }
+  }
+
+  // Update actions on sign-in or expiry, without announcing each countdown tick.
+  watch(
+    [
+      () => wait.value.kind === "waiting" && wait.value.retryAt,
+      () => wait.value.kind === "waiting" && wait.value.github?.anonymous,
+      () => wait.value.kind === "waiting" && wait.value.github?.reason,
+    ],
+    () => {
+      const current = currentInterruption();
+      if (current && !checking.value && wait.value.kind !== "pending")
+        showInterruption(current.interruption, current.applied, true);
+    }
+  );
+
+  watch(librarySkills, (skills) => {
+    const current = currentNotice();
+    if (current?.kind === "result") {
+      if (skills) showResult({ skills }, current.result, current);
+      else if (owner?.action) publish({ ...owner, action: undefined }, current);
+      return;
+    }
+    const interrupted = currentInterruption();
+    if (!skills || !interrupted || checking.value) return;
+    const { interruption, applied } = interrupted;
+    // Drop obsolete actions immediately. Only the engine knows how the
+    // changed revisions count towards coverage across interrupted batches.
+    showInterruption(interruption, applied, true);
+    const { skills: snapshot } = interruption;
+    if (
+      skills.length !== snapshot.length ||
+      matchingSkills(skills, snapshot).length !== skills.length
+    )
+      refreshWait();
+  });
+
+  return {
+    showInterruption,
+    showResult,
+    hasInterruption: () => !!currentInterruption(),
+
+    // Something else has happened since Loadout opened.
+    endStartup() {
+      if (notice?.kind === "startup") notice = undefined;
+    },
+    clear() {
+      notice = undefined;
+      dismiss(checkToastId);
+    },
+
+    // An interruption the engine still remembers, such as from before Loadout
+    // was last closed.
+    recall(interruption: UpdateCheckInterruption) {
+      // A deadline may have changed the action while this read was in flight.
+      const previous = currentNotice();
+      if (previous?.kind === "failure" && previous.interruption)
+        showInterruption(interruption, previous.applied, true);
+      else if (interruption.manual && previous?.kind === "startup")
+        showInterruption(interruption, 0);
+      else if (interruption.manual && previous?.kind === "failure")
+        showInterruption(interruption, previous.applied);
+    },
+
+    showSkipped({ skills }: Checked) {
+      publish({
+        kind: "info",
+        message: skills.length
+          ? "No check ran. Updates shows when you can check again."
+          : "No Skills to check.",
+      });
+    },
+
+    showFailure(message: string, applied: number, recover: boolean) {
+      publish(
+        {
+          kind: "error",
+          message: applied ? `${appliedMessage(applied)} ${message}` : message,
+        },
+        recover ? { kind: "failure", applied } : undefined
+      );
+    },
+
+    // A scheduled check can settle what an earlier one left, but nobody asked
+    // for it, so it has nothing new to say.
+    settleScheduled(overview: Checked, result: CompletedUpdateCheck) {
+      const previous = currentNotice();
+      if (previous?.kind === "result" && previous.affected.length)
+        showResult(
+          overview,
+          { ...result, applied: previous.result.applied },
+          previous
+        );
+      else dismiss(checkToastId);
+    },
+    settleScheduledFailure() {
+      dismiss(checkToastId, "error");
+    },
+  };
+}

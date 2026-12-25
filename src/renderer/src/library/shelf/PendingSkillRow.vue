@@ -1,48 +1,26 @@
 <script setup lang="ts">
-import {
-  computed,
-  onMounted,
-  onUnmounted,
-  ref,
-  useId,
-  useTemplateRef,
-  watch,
-} from "vue";
-import OutlineIcon from "../icons/OutlineIcon.vue";
+import { computed, ref, useId, useTemplateRef, watch } from "vue";
+import OutlineIcon from "../../icons/OutlineIcon.vue";
 import {
   savingLabel,
-  type PendingSkill,
   type InstallJob,
-} from "./skill-installs";
+  type PendingSkill,
+} from "../skill-installs";
+import { useRowProgress, useRowVisibility } from "./pending-row";
+
 const { row, first } = defineProps<{
   row: PendingSkill;
+  // The first of its install, which explains a failure for all of them.
   first: boolean;
   busy: boolean;
 }>();
 defineEmits<{ review: [job: InstallJob]; dismiss: [job: InstallJob] }>();
-const element = useTemplateRef("element");
-let observer: IntersectionObserver | undefined;
-onMounted(() => {
-  if (!window.IntersectionObserver) {
-    row.job.visible.add(row.skill.name);
-    return;
-  }
-  observer = new IntersectionObserver(
-    ([entry]) => {
-      if (entry && entry.intersectionRatio >= 0.5)
-        row.job.visible.add(row.skill.name);
-      else row.job.visible.delete(row.skill.name);
-    },
-    { threshold: 0.5 }
-  );
-  observer.observe(element.value!);
-});
-onUnmounted(() => {
-  observer?.disconnect();
-  row.job.visible.delete(row.skill.name);
-});
-const stage = computed(() => row.job.stage);
+
 const statusId = useId();
+const { state, files, percentage } = useRowProgress(() => row);
+useRowVisibility(useTemplateRef("element"), () => row);
+
+const stage = computed(() => row.job.stage);
 // Moving an existing error after filtering mustn't announce it again.
 const announceFailure = ref(false);
 watch(stage, (next) => {
@@ -54,25 +32,8 @@ watch(
     announceFailure.value = false;
   }
 );
-const state = computed(() => {
-  const progress = stage.value;
-  if (progress.kind !== "downloading") return progress.kind;
-  if (row.index < progress.skillIndex) return "downloaded";
-  if (row.index > progress.skillIndex) return "queued";
-  return "downloading";
-});
-const files = computed(() =>
-  stage.value.kind === "downloading"
-    ? Math.max(
-        0,
-        Math.min(
-          row.skill.files.length,
-          stage.value.downloadedFiles - row.offset
-        )
-      )
-    : 0
-);
 </script>
+
 <template>
   <li
     ref="element"
@@ -96,7 +57,7 @@ const files = computed(() =>
             :value="files"
             :max="row.skill.files.length"
           />
-          {{ Math.floor((files * 100) / row.skill.files.length) }}%
+          {{ percentage }}%
         </template>
         <template v-else-if="state === 'queued'">Waiting</template>
         <template v-else-if="state === 'downloaded'">Downloaded</template>

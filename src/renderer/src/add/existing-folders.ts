@@ -117,3 +117,5 @@ export function useExistingFolders(
     lookAgain,
   };
 }
+
+export type ExistingFolders = ReturnType<typeof useExistingFolders>;

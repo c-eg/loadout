@@ -1,0 +1,112 @@
+<script setup lang="ts">
+import { computed, useId } from "vue";
+import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
+import TargetIcon from "../icons/TargetIcon.vue";
+import { requestedState } from "../requested-state";
+import { useLibrary } from "./library-store";
+import ResolveEdits from "./ResolveEdits.vue";
+import { copyIn, describeSharing, isOn, placesWith } from "./skill-places";
+
+const { skill } = defineProps<{ skill: LibrarySkill }>();
+
+const library = useLibrary();
+const { targets, enabledTargets, busy } = library;
+const headingId = useId();
+
+function describePlace(target: Target) {
+  const copy = copyIn(skill, target);
+  if (copy === "modified") return "Edited outside Loadout";
+  const own = !copy && library.hasOwnVersion(skill.name, target);
+  return own ? "Has its own" : "";
+}
+const places = computed(() =>
+  enabledTargets.value.map((target) => ({
+    target,
+    on: isOn(skill, target),
+    edited: copyIn(skill, target) === "modified",
+    mark: describePlace(target),
+  }))
+);
+const sharing = computed(() =>
+  describeSharing(
+    enabledTargets.value.filter((target) => isOn(skill, target)),
+    targets.value
+  )
+);
+
+function toggle(target: Target, event: Event) {
+  const active = requestedState(event, isOn(skill, target));
+  if (!busy.value) library.setSkillActive(skill, target, { active });
+}
+
+const offTargets = computed(() =>
+  enabledTargets.value.filter((target) => !isOn(skill, target))
+);
+const syncedTargets = computed(() =>
+  placesWith(skill, enabledTargets.value, "synced")
+);
+function toggleAll(some: Target[], active: boolean) {
+  if (!busy.value && some.length)
+    library.setSkillActiveEverywhere(skill, some, active);
+}
+</script>
+
+<template>
+  <section :aria-labelledby="headingId">
+    <div class="use-head">
+      <h2 :id="headingId">Use it in</h2>
+      <template v-if="enabledTargets.length > 1">
+        <button
+          type="button"
+          class="secondary-button small-button"
+          :aria-disabled="busy || !offTargets.length || undefined"
+          @click="toggleAll(offTargets, true)"
+        >
+          All on
+        </button>
+        <button
+          type="button"
+          class="secondary-button small-button"
+          :aria-disabled="busy || !syncedTargets.length || undefined"
+          @click="toggleAll(syncedTargets, false)"
+        >
+          All off
+        </button>
+      </template>
+    </div>
+    <ul class="places">
+      <li
+        v-for="{ target, on, edited, mark } in places"
+        :key="target.id"
+        class="place skill-place"
+      >
+        <label :for="`${headingId}-${target.id}-switch`">
+          <TargetIcon :id="target.id" />
+          {{ target.name }}
+          <span
+            v-if="mark"
+            :id="`${headingId}-${target.id}`"
+            class="skill-status"
+            :data-tone="edited ? 'edited' : undefined"
+            >{{ mark }}</span
+          >
+        </label>
+        <ResolveEdits :skill="skill" :target="target" />
+        <input
+          :id="`${headingId}-${target.id}-switch`"
+          type="checkbox"
+          role="switch"
+          class="switch"
+          :aria-label="target.name"
+          :aria-describedby="mark ? `${headingId}-${target.id}` : undefined"
+          :checked="on"
+          :aria-disabled="busy || undefined"
+          @change="toggle(target, $event)"
+        />
+      </li>
+    </ul>
+    <p v-for="{ lender, text } in sharing" :key="lender.id" class="small muted">
+      {{ text }}
+    </p>
+  </section>
+</template>

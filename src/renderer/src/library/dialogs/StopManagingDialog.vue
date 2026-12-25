@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, useId, useTemplateRef } from "vue";
-import type { Target } from "../../../shared/loadout-bridge";
-import { countLabel } from "../count-label";
-import { useModalDialog, wrapTab } from "../dialogs/modal-state";
+import type { Target } from "../../../../shared/loadout-bridge";
+import { countLabel } from "../../count-label";
+import { useModalDialog, wrapTab } from "../../dialogs/modal-state";
 
 const { target, count } = defineProps<{
   target: Target;

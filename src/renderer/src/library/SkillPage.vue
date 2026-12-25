@@ -1,24 +1,15 @@
 <script setup lang="ts">
 import { computed, useId, useTemplateRef, watch } from "vue";
-import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
+import type { LibrarySkill } from "../../../shared/loadout-bridge";
 import { gitHubSourceUrl } from "../../../shared/source-location";
 import { handOffLostFocus } from "../focus-handoff";
 import OutlineIcon from "../icons/OutlineIcon.vue";
-import TargetIcon from "../icons/TargetIcon.vue";
-import { requestedState } from "../requested-state";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
 import { useLibrary } from "./library-store";
-import ResolveEdits from "./ResolveEdits.vue";
-import {
-  copyIn,
-  describeSharing,
-  isEdited,
-  isOn,
-  namesOf,
-  placesWith,
-} from "./skill-places";
+import { isEdited, namesOf } from "./skill-places";
 import { hasAvailableUpdate } from "./skill-status";
+import SkillPlaces from "./SkillPlaces.vue";
 
 const { skill, from } = defineProps<{
   skill: LibrarySkill;
@@ -28,7 +19,7 @@ const { skill, from } = defineProps<{
 const emit = defineEmits<{ back: [] }>();
 
 const library = useLibrary();
-const { targets, enabledTargets, busy, checks } = library;
+const { enabledTargets, busy, checks } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const headingId = useId();
@@ -44,44 +35,10 @@ watch(
 
 const sourceUrl = computed(() => gitHubSourceUrl(skill.source));
 
-const places = computed(() =>
-  enabledTargets.value.map((target) => {
-    const copy = copyIn(skill, target);
-    const own = !copy && library.hasOwnVersion(skill.name, target);
-    return {
-      target,
-      on: isOn(skill, target),
-      edited: copy === "modified",
-      mark:
-        copy === "modified"
-          ? "Edited outside Loadout"
-          : own
-            ? "Has its own"
-            : "",
-    };
-  })
-);
-const offTargets = computed(() =>
-  enabledTargets.value.filter((target) => !isOn(skill, target))
-);
-const syncedTargets = computed(() =>
-  placesWith(skill, enabledTargets.value, "synced")
-);
 // Paused, undetected and disabled AI tools can all keep their copies.
 const unchecked = computed(() =>
   skill.activeTargets.filter(({ copy }) => copy === "not-checked")
 );
-const sharing = computed(() =>
-  describeSharing(
-    enabledTargets.value.filter((target) => isOn(skill, target)),
-    targets.value
-  )
-);
-
-function toggle(target: Target, event: Event) {
-  const active = requestedState(event, isOn(skill, target));
-  if (!busy.value) library.setSkillActive(skill, target, { active });
-}
 
 function update() {
   if (hasAvailableUpdate(skill)) library.updateSkills([skill]);
@@ -132,75 +89,7 @@ function update() {
       Loadout couldn’t check this Skill for updates. {{ skill.update.reason }}
     </p>
 
-    <section v-if="enabledTargets.length" :aria-labelledby="`${headingId}-use`">
-      <div class="use-head">
-        <h2 :id="`${headingId}-use`">Use it in</h2>
-        <template v-if="enabledTargets.length > 1">
-          <button
-            type="button"
-            class="secondary-button small-button"
-            :aria-disabled="busy || !offTargets.length || undefined"
-            @click="
-              !busy &&
-              offTargets.length &&
-              library.setSkillActiveEverywhere(skill, offTargets, true)
-            "
-          >
-            All on
-          </button>
-          <button
-            type="button"
-            class="secondary-button small-button"
-            :aria-disabled="busy || !syncedTargets.length || undefined"
-            @click="
-              !busy &&
-              syncedTargets.length &&
-              library.setSkillActiveEverywhere(skill, syncedTargets, false)
-            "
-          >
-            All off
-          </button>
-        </template>
-      </div>
-      <ul class="places">
-        <li
-          v-for="{ target, on, edited, mark } in places"
-          :key="target.id"
-          class="place skill-place"
-        >
-          <label :for="`${headingId}-${target.id}-switch`">
-            <TargetIcon :id="target.id" />
-            {{ target.name }}
-            <span
-              v-if="mark"
-              :id="`${headingId}-${target.id}`"
-              class="skill-status"
-              :data-tone="edited ? 'edited' : undefined"
-              >{{ mark }}</span
-            >
-          </label>
-          <ResolveEdits :skill="skill" :target="target" />
-          <input
-            :id="`${headingId}-${target.id}-switch`"
-            type="checkbox"
-            role="switch"
-            class="switch"
-            :aria-label="target.name"
-            :aria-describedby="mark ? `${headingId}-${target.id}` : undefined"
-            :checked="on"
-            :aria-disabled="busy || undefined"
-            @change="toggle(target, $event)"
-          />
-        </li>
-      </ul>
-      <p
-        v-for="{ lender, text } in sharing"
-        :key="lender.id"
-        class="small muted"
-      >
-        {{ text }}
-      </p>
-    </section>
+    <SkillPlaces v-if="enabledTargets.length" :skill="skill" />
     <p v-if="unchecked.length" class="small muted">
       Loadout isn’t checking the
       {{ unchecked.length === 1 ? "copy" : "copies" }} in

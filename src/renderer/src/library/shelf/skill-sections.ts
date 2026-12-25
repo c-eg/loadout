@@ -1,5 +1,5 @@
-import type { LibrarySkill } from "../../../shared/loadout-bridge";
-import type { PendingSkill } from "./skill-installs";
+import type { LibrarySkill } from "../../../../shared/loadout-bridge";
+import type { PendingSkill } from "../skill-installs";
 
 type Row = LibrarySkill | PendingSkill;
 

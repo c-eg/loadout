@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useId } from "vue";
-import type { Target } from "../../../shared/loadout-bridge";
-import { countLabel } from "../count-label";
-import { joinNames } from "../join-names";
-import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
-import type { OwnVersion } from "./library-store";
+import type { Target } from "../../../../shared/loadout-bridge";
+import { countLabel } from "../../count-label";
+import { joinNames } from "../../join-names";
+import KeepOrReplace, {
+  type KeepOrReplaceAnswer,
+} from "../../KeepOrReplace.vue";
+import type { OwnVersion } from "../store/own-versions";
 
 const { target, versions, busy } = defineProps<{
   target: Target;

@@ -1,105 +1,43 @@
 <script setup lang="ts">
-import {
-  computed,
-  nextTick,
-  shallowRef,
-  useTemplateRef,
-  watch,
-  watchEffect,
-} from "vue";
-import type { Target } from "../../../shared/loadout-bridge";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import AddSkillsPage from "../add/AddSkillsPage.vue";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { focusScreenHeading } from "../screen-heading";
 import SetupPage from "../setup/SetupPage.vue";
 import UpdatesPage from "../updates/UpdatesPage.vue";
+import { useLibraryPlace, type TargetId } from "./library-place";
 import { useLibrary } from "./library-store";
-import UnmanagedSkillPage from "./UnmanagedSkillPage.vue";
+import SkillShelf from "./shelf/SkillShelf.vue";
 import SideList from "./SideList.vue";
 import type { InstallBatch, InstallJob } from "./skill-installs";
 import SkillPage from "./SkillPage.vue";
-import SkillShelf from "./SkillShelf.vue";
-
-type TargetId = Target["id"];
-type Place =
-  // Asked for Updates before the Library was read, such as by a notification.
-  | { kind: "opening"; updates?: boolean }
-  | { kind: "setup" }
-  | { kind: "updates" }
-  | { kind: "list"; targetId?: TargetId }
-  | { kind: "skill" | "unmanaged"; name: string; targetId?: TargetId }
-  | { kind: "adding"; targetId?: TargetId };
+import UnmanagedSkillPage from "./UnmanagedSkillPage.vue";
 
 const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ showSettings: [] }>();
 
 const library = useLibrary();
-const { state, skills, enabledTargets, unmanagedSkills, installs } = library;
-const place = shallowRef<Place>({ kind: "opening" });
-// What Add Skills starts from. It stays open, even if the user goes elsewhere,
-// until they add something or go back.
-const adding = shallowRef<{ repository?: string; review?: InstallJob }>();
-const addPageKey = shallowRef(0);
+const { state, installs } = library;
 const root = useTemplateRef("root");
 const failure = useTemplateRef("failure");
 const shelf = useTemplateRef("shelf");
 const updates = useTemplateRef("updates");
 const page = useTemplateRef("page");
 const addPage = useTemplateRef("addPage");
+const scroller = () => root.value?.closest("main");
 
-// A first launch starts with setup. The user leaves it by finishing or
-// skipping, not because their first choice made it look finished.
-watch(
-  state,
-  ({ view }) => {
-    if (view !== "loaded" || place.value.kind !== "opening") return;
-    if (!skills.value.length && !enabledTargets.value.length)
-      place.value = { kind: "setup" };
-    else place.value = { kind: place.value.updates ? "updates" : "list" };
-  },
-  { immediate: true }
-);
-
-const shownTargetId = computed(() =>
-  "targetId" in place.value ? place.value.targetId : undefined
-);
-const target = computed(() =>
-  enabledTargets.value.find(({ id }) => id === shownTargetId.value)
-);
+const {
+  place,
+  targetId: shownTargetId,
+  target,
+  skill,
+  unmanaged,
+  title,
+  browsing,
+  go,
+  returnToList,
+} = useLibraryPlace(() => visible, scroller);
 const from = computed(() => target.value?.name ?? "All Skills");
-const skill = computed(() => {
-  const { value } = place;
-  return value.kind === "skill"
-    ? skills.value.find(({ name }) => name === value.name)
-    : undefined;
-});
-const found = computed(() => {
-  const { value } = place;
-  return value.kind === "unmanaged"
-    ? unmanagedSkills.value.filter(({ name }) => name === value.name)
-    : [];
-});
-const browsing = computed(
-  () => place.value.kind !== "opening" && place.value.kind !== "setup"
-);
-watchEffect(() => {
-  library.listShown.value = place.value.kind === "list";
-  library.updatesShown.value = place.value.kind === "updates";
-});
-
-function scroller() {
-  return root.value?.closest("main");
-}
-
-// Leaving the list for a page remembers where the user was in it.
-let listPosition = 0;
-async function go(next: Place, top = 0) {
-  if (place.value.kind === "list") listPosition = scroller()?.scrollTop ?? 0;
-  place.value = next;
-  await nextTick();
-  const main = scroller();
-  if (visible && main) main.scrollTop = top;
-}
 
 function showList(targetId?: TargetId) {
   return go({ kind: "list", targetId });
@@ -132,22 +70,27 @@ async function open(chosen: { kind: "skill" | "unmanaged"; name: string }) {
 async function back() {
   const { value } = place;
   if (value.kind !== "skill" && value.kind !== "unmanaged") return;
-  await go({ kind: "list", targetId: value.targetId }, listPosition);
+  await returnToList();
   if (visible) shelf.value?.focusSkill(value.name);
 }
 
 // A change can take away the Skill or the AI tool on screen.
-watch([state, skill, found, target], () => {
+watch([state, skill, unmanaged, target], () => {
   if (state.value.view !== "loaded") return;
   const { value } = place;
   if (
     (value.kind === "skill" && !skill.value) ||
-    (value.kind === "unmanaged" && !found.value.length)
+    (value.kind === "unmanaged" && !unmanaged.value.length)
   )
     void back();
   else if (value.kind === "list" && value.targetId && !target.value)
     void showList();
 });
+
+// What Add Skills starts from. It stays open, even if the user goes elsewhere,
+// until they add something or go back.
+const adding = shallowRef<{ repository?: string; review?: InstallJob }>();
+const addPageKey = shallowRef(0);
 
 async function add(repository?: string, review?: InstallJob) {
   const resuming = adding.value && !repository && !review;
@@ -165,26 +108,23 @@ async function leaveAdding(targetId?: TargetId) {
   if (visible) shelf.value?.focusHeading();
 }
 
+// The page can also have been used to add something else instead.
+function isRetry(batch: InstallBatch, { batch: failed }: InstallJob) {
+  return (
+    failed.draft.preview === batch.draft.preview ||
+    failed.skills.some(({ name }) =>
+      batch.skills.some((added) => added.name === name)
+    )
+  );
+}
+
 // Every Skill just added is in this list, wherever it is on.
 async function install(batch: InstallBatch, review?: InstallJob) {
-  // The page can also have been used to add something else instead.
-  const retried =
-    review &&
-    (review.batch.draft.preview === batch.draft.preview ||
-      review.batch.skills.some(({ name }) =>
-        batch.skills.some((added) => added.name === name)
-      ));
-  if (retried) installs.remove(review);
+  if (review && isRetry(batch, review)) installs.remove(review);
   installs.enqueue(batch);
   // The last look at the folders can finish after the user has gone elsewhere.
   if (place.value.kind === "adding") await leaveAdding();
   else adding.value = undefined;
-}
-
-// The button goes away while the Library is read again.
-function retry() {
-  library.retry();
-  focusScreenHeading(scroller() ?? null);
 }
 
 function reviewInstall(job: InstallJob) {
@@ -192,14 +132,11 @@ function reviewInstall(job: InstallJob) {
   void add(undefined, job);
 }
 
-const title = computed(() => {
-  const { value } = place;
-  if (value.kind === "setup") return "Set up Loadout";
-  if (value.kind === "adding") return "Add Skills";
-  if (value.kind === "updates") return "Updates";
-  if (value.kind === "skill" || value.kind === "unmanaged") return value.name;
-  return target.value?.name ?? "Library";
-});
+// The button goes away while the Library is read again.
+function retry() {
+  library.retry();
+  focusScreenHeading(scroller() ?? null);
+}
 
 function focusHeading() {
   if (failure.value) focusScreenHeading(failure.value);
@@ -316,9 +253,9 @@ defineExpose({
           @back="back"
         />
         <UnmanagedSkillPage
-          v-else-if="found.length"
+          v-else-if="unmanaged.length"
           ref="page"
-          :found="found"
+          :found="unmanaged"
           :from="from"
           @back="back"
         />

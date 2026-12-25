@@ -1,0 +1,35 @@
+import { onUnmounted, watch } from "vue";
+import { useAnnouncement } from "../../announcements";
+import { countLabel } from "../../count-label";
+import type { ShelfSkills } from "./shelf-skills";
+
+// Tells a screen reader how many Skills a search or a filter leaves. Waits for
+// the user to stop typing.
+export function useResultCount(
+  visible: () => boolean,
+  { query, filter, listed, incoming, outside }: ShelfSkills
+) {
+  const announce = useAnnouncement();
+  let timer: number | undefined;
+
+  function describeResults() {
+    const count =
+      listed.value.length + incoming.value.length + outside.value.length;
+    if (!count) return "No matching Skills.";
+    return `${countLabel(count, "Skill")} shown.`;
+  }
+
+  function cancel() {
+    window.clearTimeout(timer);
+    announce();
+  }
+
+  onUnmounted(cancel);
+  watch(visible, (shown) => !shown && cancel());
+  watch(query, () => {
+    if (!visible()) return;
+    cancel();
+    timer = window.setTimeout(() => announce(describeResults), 300);
+  });
+  watch(filter, () => visible() && announce(describeResults));
+}

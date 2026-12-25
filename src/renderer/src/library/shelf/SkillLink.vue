@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
-import OutlineIcon from "../icons/OutlineIcon.vue";
-import type { PlaceStatus } from "./skill-places";
+import OutlineIcon from "../../icons/OutlineIcon.vue";
+import type { PlaceStatus } from "../skill-places";
 
 const {
   name,

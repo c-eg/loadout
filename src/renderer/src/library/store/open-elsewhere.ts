@@ -1,0 +1,56 @@
+import { messageOf } from "../../../../shared/error-message";
+import type {
+  LibrarySkill,
+  Target,
+  UnmanagedSkill,
+} from "../../../../shared/loadout-bridge";
+import { useLoadoutBridge } from "../../loadout-bridge";
+import { useToasts } from "../../toasts";
+import { hasAvailableUpdate } from "../skill-status";
+
+// Opening something elsewhere never interrupts a change or a question.
+export function useOpenElsewhere() {
+  const bridge = useLoadoutBridge();
+  const { notify, dismiss } = useToasts();
+
+  async function open(id: string, what: string, launch: () => Promise<void>) {
+    try {
+      await launch();
+      dismiss(id);
+    } catch (error) {
+      notify({
+        id,
+        kind: "error",
+        message: `Loadout couldn't open ${what}: ${messageOf(error)}`,
+      });
+    }
+  }
+
+  return {
+    openTargetFolder({ id, name }: Target) {
+      void open(`open-folder:${id}`, `the ${name} Skills Folder`, () =>
+        bridge.openTargetSkillsFolder(id)
+      );
+    },
+    openUnmanagedSkill({ name, target }: UnmanagedSkill) {
+      void open(
+        `open-unmanaged:${target.id}/${name}`,
+        `the ${name} folder`,
+        () => bridge.openUnmanagedSkillFolder({ targetId: target.id, name })
+      );
+    },
+    openSource({ name }: LibrarySkill) {
+      void open(`open-source:${name}`, `${name} on GitHub`, () =>
+        bridge.openSkillSource(name)
+      );
+    },
+    openChanges(skill: LibrarySkill) {
+      if (!hasAvailableUpdate(skill)) return;
+      const { name, update } = skill;
+      const { commitSha } = update;
+      void open(`open-changes:${name}`, `the changes to ${name}`, () =>
+        bridge.openSkillChanges(name, commitSha)
+      );
+    },
+  };
+}
