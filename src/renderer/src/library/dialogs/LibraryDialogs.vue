@@ -37,10 +37,7 @@ const choice = computed(() => library.choiceOn(screen));
     confirm-label="Replace it"
     cancel-label="Keep it"
     @confirm="
-      library.setSkillActive(choice.skill, choice.target, {
-        active: true,
-        replacing: choice.version,
-      })
+      library.setSkillActive(choice.skill, choice.target, true, choice.version)
     "
     @cancel="library.settle"
   >
@@ -55,10 +52,7 @@ const choice = computed(() => library.choiceOn(screen));
     :again="choice.again"
     confirm-label="Delete and turn off"
     @confirm="
-      library.setSkillActive(choice.skill, choice.target, {
-        active: false,
-        deleting: choice.version,
-      })
+      library.setSkillActive(choice.skill, choice.target, false, choice.version)
     "
     @cancel="library.settle"
   >

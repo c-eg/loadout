@@ -11,30 +11,27 @@ import {
   isPlacedIn,
   type ManagedSkill,
 } from "../library/library-manifest-file";
-import type { LibraryWriter } from "../library/library-turns";
+import type { LibraryTurn } from "../library/library-turns";
 import { removeSkillFolder } from "../skills/skill-folder";
-import { replaceAsReviewed } from "../targets/placement-check";
 import {
-  checkPlacedCopy,
-  removeTargetCopy,
-  requireEditsVersion,
-} from "../targets/target-copies";
+  askAboutEdits,
+  lookAtCopy,
+  planReplacing,
+  removeCopy,
+} from "../targets/skill-place";
 import {
   listEnabledTargets,
-  requireEnabledTarget,
   type TargetSnapshot,
 } from "../targets/target-snapshot";
 import { requireSkill, type EngineContext } from "./engine-context";
-import { planLibraryCopy, turnOff, turnOn } from "./skill-placement";
+import { turnOff, turnOn } from "./skill-placement";
 
-async function resolveSkillInTarget(
+async function requireSkillAndTarget(
   { skillName, targetId }: TargetCopyReference,
-  snapshot: TargetSnapshot,
-  library: LibraryWriter
+  turn: LibraryTurn
 ): Promise<{ skill: ManagedSkill; target: Target }> {
-  const target = await requireEnabledTarget(targetId, snapshot);
-  await library.catchUp(target);
-  return { skill: requireSkill(snapshot.manifest, skillName), target };
+  const target = await turn.requireTarget(targetId);
+  return { skill: requireSkill(turn.manifest, skillName), target };
 }
 
 // One Skill in the Library, and its copies in each AI tool.
@@ -58,7 +55,7 @@ export function createSkillOperations({
   ): Promise<SkillTargetOutcome> {
     return {
       kind: "changed",
-      skill: await describer.describeChangedSkill(name, snapshot),
+      skill: await describer.describeSkill(name, snapshot),
     };
   }
 
@@ -71,51 +68,37 @@ export function createSkillOperations({
     },
 
     setSkillActiveInTarget(change) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const { skill, target } = await resolveSkillInTarget(
-          change,
-          snapshot,
-          library
-        );
+      return turns.changeLibrary(async (turn) => {
+        const { skill, target } = await requireSkillAndTarget(change, turn);
+        const agreed = change.agreedVersion;
         if (change.active) {
           const {
             leftAlone: [conflict],
-          } = await turnOn(
-            [{ skill, target, agreedVersion: change.replacing }],
-            library
-          );
+          } = await turnOn(turn, [{ skill, target, agreed }]);
           if (conflict?.kind === "blocked")
             throw new Error(conflict.explanation);
           return conflict
             ? { kind: "unmanaged-skill", version: conflict.version }
-            : describeChange(skill, snapshot);
+            : describeChange(skill, turn);
         }
-        if (!isPlacedIn(skill, target.id))
-          return describeChange(skill, snapshot);
-        const outcome = await removeTargetCopy(skill, target, change.deleting);
-        if (outcome === "kept")
-          return {
-            kind: "modified-copy",
-            version: await requireEditsVersion(skill, target),
-          };
-        await library.removePlacement(skill.name, target.id);
-        return describeChange(skill, snapshot);
+        if (!isPlacedIn(skill, target.id)) return describeChange(skill, turn);
+        if ((await removeCopy(skill, target, agreed)) === "kept")
+          return askAboutEdits(skill, target);
+        await turn.removePlacement(skill.name, target.id);
+        return describeChange(skill, turn);
       });
     },
 
     setSkillActiveInTargets({ skillName, targetIds, active }) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const skill = requireSkill(snapshot.manifest, skillName);
-        const targets = await Promise.all(
-          [...new Set(targetIds)].map((id) =>
-            requireEnabledTarget(id, snapshot)
-          )
-        );
-        for (const target of targets) await library.catchUp(target);
+      return turns.changeLibrary(async (turn) => {
+        const targets: Target[] = [];
+        for (const id of new Set(targetIds))
+          targets.push(await turn.requireTarget(id));
+        const skill = requireSkill(turn.manifest, skillName);
         if (active) {
           const { turnedOn, leftAlone } = await turnOn(
-            targets.map((target) => ({ skill, target })),
-            library
+            turn,
+            targets.map((target) => ({ skill, target }))
           );
           return {
             changed: turnedOn.map(({ target }) => target.id),
@@ -124,11 +107,7 @@ export function createSkillOperations({
         }
         const outcome: SkillTargetsOutcome = { changed: [], leftAlone: [] };
         for (const target of targets) {
-          const { keptModifiedCopies } = await turnOff(
-            [skill],
-            target,
-            library
-          );
+          const { keptModifiedCopies } = await turnOff(turn, [skill], target);
           const { id, name } = target;
           if (keptModifiedCopies.length)
             outcome.leftAlone.push({
@@ -143,56 +122,44 @@ export function createSkillOperations({
     },
 
     restoreTargetCopy(restore) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const { skill, target } = await resolveSkillInTarget(
-          restore,
-          snapshot,
-          library
-        );
+      return turns.changeLibrary(async (turn) => {
+        const { skill, target } = await requireSkillAndTarget(restore, turn);
+        const copy = await lookAtCopy(skill, target);
         // Without its edits, there is nothing left to replace. A copy deleted
         // since stays off.
-        if ((await checkPlacedCopy(skill, target)) === "modified") {
-          const version = await requireEditsVersion(skill, target);
-          if (version !== restore.replacing)
-            return { kind: "modified-copy", version };
-          const { copy, placed } = await planLibraryCopy(
-            skill,
-            target,
-            replaceAsReviewed(target, skill.name, version, skill),
-            library
-          );
-          await library.place([copy], [placed]);
+        if (copy.state === "modified") {
+          const agreed = restore.agreedVersion;
+          const mode = planReplacing(skill, target, copy, agreed);
+          if (!mode) return askAboutEdits(skill, target);
+          const files = await turn.readLibraryCopy(skill);
+          await turn.place([{ skill, files, copies: [{ target, mode }] }]);
         }
-        return describeChange(skill, snapshot);
+        return describeChange(skill, turn);
       });
     },
 
     stopManagingTargetCopy(copy) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const { skill, target } = await resolveSkillInTarget(
-          copy,
-          snapshot,
-          library
-        );
+      return turns.changeLibrary(async (turn) => {
+        const { skill, target } = await requireSkillAndTarget(copy, turn);
         // A copy whose edits are gone is like any other again.
-        if ((await checkPlacedCopy(skill, target)) === "modified")
-          await library.removePlacement(skill.name, target.id);
-        return describer.describeChangedSkill(skill.name, snapshot);
+        if ((await lookAtCopy(skill, target)).state === "modified")
+          await turn.removePlacement(skill.name, target.id);
+        return describer.describeSkill(skill.name, turn);
       });
     },
 
     removeSkillFromLibrary(skillName, expectedTargetIds) {
       const isUnexpected = ({ id }: Target) =>
         expectedTargetIds?.includes(id) === false;
-      return turns.changeLibrary(async (snapshot, library) => {
-        const skill = requireSkill(snapshot.manifest, skillName);
-        const placedTargets = (await listEnabledTargets(snapshot)).filter(
+      return turns.changeLibrary(async (turn) => {
+        const skill = requireSkill(turn.manifest, skillName);
+        const placedTargets = (await listEnabledTargets(turn)).filter(
           (target) => isPlacedIn(skill, target.id)
         );
         for (const target of placedTargets)
           if (
             isUnexpected(target) &&
-            (await checkPlacedCopy(skill, target)) === "synced"
+            (await lookAtCopy(skill, target)).state === "synced"
           )
             throw new Error(
               `That would now delete its copy in ${target.name} too. Check where it's on and try again.`
@@ -201,12 +168,12 @@ export function createSkillOperations({
         for (const target of placedTargets) {
           // A copy that came back meanwhile isn't one the user agreed to delete.
           const isKept = isUnexpected(target)
-            ? (await checkPlacedCopy(skill, target)) === "modified"
-            : (await removeTargetCopy(skill, target)) === "kept";
+            ? (await lookAtCopy(skill, target)).state === "modified"
+            : (await removeCopy(skill, target)) === "kept";
           if (isKept)
             keptModifiedCopies.push({ id: target.id, name: target.name });
         }
-        await library.removeSkill(skill.name);
+        await turn.removeSkill(skill.name);
         (await libraryUpdates).forget(skill.name);
         await removeSkillFolder(join(turns.libraryFolder, skill.name));
         return { keptModifiedCopies };

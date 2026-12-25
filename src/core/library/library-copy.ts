@@ -27,7 +27,7 @@ export async function readLibraryCopy(
         isOsMetadataFile(basename(path)) ||
         executable === Object.hasOwn(executeBits, path)
     );
-  if (!asPlaced || (await checkCopyFolder(folder, skill)) !== "synced")
+  if (!asPlaced || (await checkCopyFolder(folder, skill)).state !== "synced")
     throw new Error(
       `The Library copy of ${skill.name} changed outside Loadout. Check its files and try again.`
     );

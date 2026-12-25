@@ -39,17 +39,16 @@ export function useSkillChanges({
   function setSkillActive(
     skill: LibrarySkill,
     target: Target,
-    change:
-      | { active: true; replacing?: FolderVersion }
-      | { active: false; deleting?: FolderVersion }
+    active: boolean,
+    agreedVersion?: FolderVersion
   ) {
-    const again = !!(change.active ? change.replacing : change.deleting);
     void runChange(
       async () => {
         const outcome = await bridge.setSkillActiveInTarget({
           skillName: skill.name,
           targetId: target.id,
-          ...change,
+          active,
+          agreedVersion,
         });
         if (outcome.kind !== "changed")
           return {
@@ -61,11 +60,11 @@ export function useSkillChanges({
               skill,
               target,
               version: outcome.version,
-              again,
+              again: agreedVersion !== undefined,
             },
           };
         announceChange(
-          `${skill.name} ${change.active ? "on" : "off"} in ${target.name}.`
+          `${skill.name} ${active ? "on" : "off"} in ${target.name}.`
         );
         return { settled: settledIn([target], skill) };
       },
@@ -115,7 +114,7 @@ export function useSkillChanges({
         const outcome = await bridge.restoreTargetCopy({
           skillName: skill.name,
           targetId: copy.id,
-          replacing: copy.version,
+          agreedVersion: copy.version,
         });
         if (outcome.kind !== "changed") {
           const { version } = outcome;

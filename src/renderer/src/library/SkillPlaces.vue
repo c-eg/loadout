@@ -36,7 +36,7 @@ const sharing = computed(() =>
 
 function toggle(target: Target, event: Event) {
   const active = requestedState(event, isOn(skill, target));
-  if (!busy.value) library.setSkillActive(skill, target, { active });
+  if (!busy.value) library.setSkillActive(skill, target, active);
 }
 
 const offTargets = computed(() =>

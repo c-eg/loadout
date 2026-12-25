@@ -7,9 +7,9 @@ import {
 } from "../library/library-manifest-file";
 import { looksLikeSkill } from "../skills/skill-folder";
 import { findDescription } from "../skills/skill-inspector";
+import { findEntry } from "../storage/find-entry";
 import { isMissingPathError } from "../storage/missing-path";
 import { isToolOwnedFolder } from "./built-in-target-presets";
-import { findEntry } from "./placement-check";
 
 // No folder is an empty one. One that can't be read isn't.
 async function listFolderEntryNames(folder: string): Promise<string[]> {

@@ -2,14 +2,14 @@ import type { Target } from "../api";
 import { IncompleteRecoveryError } from "../skills/folder-contents";
 import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
 import { UnstorableSkillError } from "../skills/write-skill-files";
-import type { SkillFile } from "../sources/source-adapter";
-import { checkPlacedCopy, updateTargetCopy } from "../targets/target-copies";
+import { lookAtCopy, planReplacing } from "../targets/skill-place";
 import {
   findDataFolderClash,
   type TargetSnapshot,
 } from "../targets/target-snapshot";
 import { placementIn, type ManagedSkill } from "./library-manifest-file";
-import type { PlannedCopy } from "./place-copies";
+import type { LibraryTurn } from "./library-turns";
+import type { SkillChange } from "./skill-change";
 
 interface OutdatedCopy {
   skill: ManagedSkill;
@@ -37,50 +37,36 @@ async function findOutdated(
       treeSha === skill.source.treeSha
     )
       continue;
-    if ((await checkPlacedCopy(skill, target)) !== "synced") continue;
-    const mode = updateTargetCopy(skill.name, { ...placement });
-    found.push({ skill, mode });
+    const copy = await lookAtCopy(skill, target);
+    const mode = copy.state === "synced" && planReplacing(skill, target, copy);
+    if (mode) found.push({ skill, mode });
   }
   return found;
 }
 
-interface CatchUpOptions {
-  place(copies: PlannedCopy[], skills: ManagedSkill[]): Promise<void>;
-  readLibraryCopy(skill: ManagedSkill): Promise<SkillFile[]>;
-  warn(message: string): void;
+async function planCatchUp(
+  turn: LibraryTurn,
+  { skill, mode }: OutdatedCopy,
+  target: Target
+): Promise<SkillChange> {
+  const files = await turn.readLibraryCopy(skill);
+  return { skill, files, copies: [{ target, mode }] };
 }
 
 // Brings the copies in an AI tool up to date after Loadout wasn't managing it.
-export function createCatchUp({
-  place,
-  readLibraryCopy,
-  warn,
-}: CatchUpOptions) {
+export function createCatchUp(warn: (message: string) => void) {
   // Copies that couldn't catch up at the last look, by Target and Skill.
   const stuck = new Set<string>();
-
-  async function planCatchUp({ skill, mode }: OutdatedCopy, target: Target) {
-    return {
-      targetId: target.id,
-      parentFolder: target.skillsFolder,
-      skillName: skill.name,
-      files: await readLibraryCopy(skill),
-      mode,
-    } satisfies PlannedCopy;
-  }
 
   // Returns whether any copies stay as placed until a later look. One of them
   // never stops the others, or the Library from opening. During a data folder
   // clash nothing changes, and a later look catches the Target up.
-  async function catchUp(
-    snapshot: TargetSnapshot,
-    target: Target
-  ): Promise<boolean> {
-    if (findDataFolderClash(snapshot)) return false;
+  async function catchUp(turn: LibraryTurn, target: Target): Promise<boolean> {
+    if (findDataFolderClash(turn)) return false;
     // The ones that were stuck go last, so they can't keep the others waiting at
     // every look.
     const key = ({ skill }: OutdatedCopy) => `${target.id}/${skill.name}`;
-    const all = await findOutdated(snapshot, target);
+    const all = await findOutdated(turn, target);
     let isAnyLeft = false;
     let stuckMs = 0;
     for (const outdated of [
@@ -91,7 +77,7 @@ export function createCatchUp({
       const { skill } = outdated;
       const startedAt = Date.now();
       try {
-        await place([await planCatchUp(outdated, target)], [skill]);
+        await turn.place([await planCatchUp(turn, outdated, target)]);
         stuck.delete(key(outdated));
       } catch (error) {
         stuckMs += Date.now() - startedAt;
@@ -103,36 +89,33 @@ export function createCatchUp({
           continue;
         }
         // Edited just now, so it is left alone like any other edited copy.
-        if ((await checkPlacedCopy(skill, target)) === "synced")
+        if ((await lookAtCopy(skill, target)).state === "synced")
           isAnyLeft = true;
       }
     }
     return isAnyLeft;
   }
 
-  // For a choice that is undone if this fails, so all of them change or none.
-  // Only a Skill the Target's drive can't keep is left out, for a later look to
-  // mention.
-  async function catchUpTogether(snapshot: TargetSnapshot, target: Target) {
-    if (findDataFolderClash(snapshot)) return;
-    let plans: { skill: ManagedSkill; copy: PlannedCopy }[] = [];
-    for (const outdated of await findOutdated(snapshot, target))
-      plans.push({
-        skill: outdated.skill,
-        copy: await planCatchUp(outdated, target),
-      });
-    while (plans.length > 0) {
-      try {
-        return await place(
-          plans.map(({ copy }) => copy),
-          plans.map(({ skill }) => skill)
-        );
-      } catch (error) {
-        if (!(error instanceof UnstorableSkillError)) throw error;
-        plans = plans.filter(({ skill }) => skill.name !== error.skillName);
-      }
+  return catchUp;
+}
+
+// For a choice that is undone if this fails, so all of them change or none.
+// Only a Skill the Target's drive can't keep is left out, for a later look to
+// mention.
+export async function catchUpTogether(
+  turn: LibraryTurn,
+  target: Target
+): Promise<void> {
+  if (findDataFolderClash(turn)) return;
+  let changes: SkillChange[] = [];
+  for (const outdated of await findOutdated(turn, target))
+    changes.push(await planCatchUp(turn, outdated, target));
+  while (changes.length > 0) {
+    try {
+      return await turn.place(changes);
+    } catch (error) {
+      if (!(error instanceof UnstorableSkillError)) throw error;
+      changes = changes.filter(({ skill }) => skill.name !== error.skillName);
     }
   }
-
-  return { catchUp, catchUpTogether };
 }

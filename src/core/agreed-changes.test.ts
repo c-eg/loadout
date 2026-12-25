@@ -81,13 +81,13 @@ describe("an answer that deletes files", () => {
 
       const askAgain = { kind: "modified-copy", version };
       expect(
-        await engine.restoreTargetCopy({ ...claudeCopy, replacing: seen })
+        await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion: seen })
       ).toEqual(askAgain);
       expect(
         await engine.setSkillActiveInTarget({
           ...claudeCopy,
           active: false,
-          deleting: seen,
+          agreedVersion: seen,
         })
       ).toEqual(askAgain);
       expect(
@@ -110,7 +110,7 @@ describe("an answer that deletes files", () => {
   it("doesn't cover edits saved as the folder is moved aside", async () => {
     await installEditedCopies("claude-code");
     const engine = sandbox.launchEngine();
-    const deleting = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       if (from === claudeFolder())
@@ -122,7 +122,7 @@ describe("an answer that deletes files", () => {
       await engine.setSkillActiveInTarget({
         ...claudeCopy,
         active: false,
-        deleting,
+        agreedVersion,
       })
     ).toMatchObject({ kind: "modified-copy" });
     expect(await filesIn(claudeFolder())).toEqual({
@@ -140,7 +140,7 @@ describe("an answer that deletes files", () => {
     await sandbox.seedTargetFolder("codex", "pdf-tools", {
       "SKILL.md": "my own version",
     });
-    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
     const own = await sandbox.versionOf("codex", "pdf-tools");
     sandbox.github.publish(repository, { files: revisedPdfToolsFiles });
     await engine.setUpdateSettings({
@@ -150,7 +150,7 @@ describe("an answer that deletes files", () => {
     expect(await engine.checkForUpdatesIfDue()).toMatchObject({ applied: 1 });
 
     expect(
-      await engine.restoreTargetCopy({ ...claudeCopy, replacing })
+      await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
     ).toMatchObject({ kind: "modified-copy" });
     expect(
       await engine.turnOnSkills({
@@ -170,10 +170,10 @@ describe("an answer that deletes files", () => {
   it("only gets the version it was told about, not one changed by hand in the Library", async () => {
     await installEditedCopies("claude-code");
     const engine = sandbox.launchEngine();
-    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
     await writeFile(join(libraryFolder(), "by-hand.md"), "surprise");
     await expect(
-      engine.restoreTargetCopy({ ...claudeCopy, replacing })
+      engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
     ).rejects.toThrow("The Library copy of pdf-tools changed outside Loadout.");
     // Nor does it spread to an AI tool that has no copy yet.
     await engine.setSkillActiveInTarget({
@@ -198,11 +198,11 @@ describe("an answer that deletes files", () => {
   it("has nothing left to do once the edits are undone or the copy is deleted", async () => {
     await installEditedCopies("claude-code");
     const engine = sandbox.launchEngine();
-    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
 
     await removePath(join(claudeFolder(), "notes.md"));
     expect(
-      await engine.restoreTargetCopy({ ...claudeCopy, replacing })
+      await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
     ).toMatchObject({ kind: "changed" });
     // Keeping the edits stops managing a copy. This one has none.
     await engine.stopManagingTargetCopy(claudeCopy);
@@ -210,7 +210,7 @@ describe("an answer that deletes files", () => {
 
     await removePath(claudeFolder());
     expect(
-      await engine.restoreTargetCopy({ ...claudeCopy, replacing })
+      await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
     ).toMatchObject({ kind: "changed" });
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
   });

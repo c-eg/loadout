@@ -40,11 +40,15 @@ export interface LibraryManifest {
   findSkill(name: string): ManagedSkill | undefined;
 }
 
+// Each change returns the Library as it saved it.
 export interface LibraryManifestFile {
   read(): Promise<LibraryManifest>;
-  saveSkills(skills: ManagedSkill[]): Promise<void>;
-  removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
-  removeSkill(skillName: string): Promise<void>;
+  saveSkills(skills: ManagedSkill[]): Promise<LibraryManifest>;
+  removePlacement(
+    skillName: string,
+    targetId: BuiltInTargetId
+  ): Promise<LibraryManifest>;
+  removeSkill(skillName: string): Promise<LibraryManifest>;
 }
 
 interface SkillSourceJson {
@@ -179,10 +183,9 @@ export function openLibraryManifestFile(
   ) =>
     runSerially(async () => {
       const json = await readManifestJson();
-      await writeJsonFileAtomically(filePath, {
-        ...json,
-        skills: update(json.skills),
-      });
+      const updated = { ...json, skills: update(json.skills) };
+      await writeJsonFileAtomically(filePath, updated);
+      return toLibraryManifest(updated, key);
     });
 
   return {

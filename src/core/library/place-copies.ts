@@ -7,7 +7,7 @@ import {
   type SkillFolderPlacementMode,
 } from "../skills/place-skill-folder";
 import type { SkillFile } from "../sources/source-adapter";
-import { findEntry } from "../targets/placement-check";
+import { findEntry } from "../storage/find-entry";
 
 export interface PlannedCopy {
   // Absent for the Library's own copy.
@@ -18,19 +18,23 @@ export interface PlannedCopy {
   mode: SkillFolderPlacementMode;
 }
 
+export interface PlacedCopy extends PlannedCopy {
+  placement: SkillFolderPlacement;
+}
+
 // Takes back the copies already placed, and says where the user's files are if
 // that doesn't work for all of them.
 async function rollBackAll(
-  placements: SkillFolderPlacement[],
+  placed: PlacedCopy[],
   error: unknown
 ): Promise<void> {
   const results = await Promise.allSettled(
-    placements.map((placement) => placement.rollBack())
+    placed.map(({ placement }) => placement.rollBack())
   );
   const failures: string[] = [];
   for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") continue;
-    const { folder, displacedFolder } = placements[index]!;
+    const { folder, displacedFolder } = placed[index]!.placement;
     const original =
       displacedFolder && (await findEntry(displacedFolder))
         ? ` Original preserved at ${displacedFolder}.`
@@ -46,24 +50,28 @@ async function rollBackAll(
 }
 
 // Places every copy and puts them on record, or puts everything back.
-export async function placeCopies(
+export async function placeCopies<Recorded>(
   plannedCopies: PlannedCopy[],
-  recordPlacements: (placements: SkillFolderPlacement[]) => Promise<void>
-): Promise<SkillFolderPlacement[]> {
-  const placements: SkillFolderPlacement[] = [];
+  record: (placed: PlacedCopy[]) => Promise<Recorded>
+): Promise<{ placed: PlacedCopy[]; recorded: Recorded }> {
+  const placed: PlacedCopy[] = [];
   try {
     for (const copy of plannedCopies) {
       const { parentFolder, skillName, files, mode, targetId } = copy;
-      placements.push(
-        await placeSkillFolder(parentFolder, skillName, files, mode, !targetId)
+      const placement = await placeSkillFolder(
+        parentFolder,
+        skillName,
+        files,
+        mode,
+        !targetId
       );
+      placed.push({ ...copy, placement });
     }
     // Placing the rest took time.
-    for (const { verifyAgain } of placements) await verifyAgain?.();
-    await recordPlacements(placements);
+    for (const { placement } of placed) await placement.verifyAgain?.();
+    return { placed, recorded: await record(placed) };
   } catch (error) {
-    await rollBackAll(placements, error);
+    await rollBackAll(placed, error);
     throw error;
   }
-  return placements;
 }

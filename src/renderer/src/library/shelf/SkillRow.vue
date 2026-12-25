@@ -36,7 +36,7 @@ const status = computed((): PlaceStatus | undefined =>
 function toggle(event: Event) {
   if (!target) return;
   const active = requestedState(event, isOn(skill, target));
-  if (!busy.value) library.setSkillActive(skill, target, { active });
+  if (!busy.value) library.setSkillActive(skill, target, active);
 }
 </script>
 

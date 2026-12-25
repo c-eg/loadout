@@ -75,7 +75,7 @@ describe("checking Target copies against the Library", () => {
     await engine.restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
+      agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
     });
 
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
@@ -156,11 +156,11 @@ describe("replacing a Modified copy with the Library copy", () => {
     const engine = sandbox.launchEngine();
 
     const version = await sandbox.editsIn("claude-code", "pdf-tools");
-    const restore = (replacing?: string) =>
+    const restore = (agreedVersion?: string) =>
       engine.restoreTargetCopy({
         skillName: "pdf-tools",
         targetId: "claude-code",
-        replacing,
+        agreedVersion,
       });
 
     expect(await restore()).toEqual({ kind: "modified-copy", version });
@@ -232,7 +232,7 @@ describe("replacing a Modified copy with the Library copy", () => {
     await sandbox.launchEngine().restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
+      agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
     });
 
     expect(
@@ -325,7 +325,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
       skillName: "pdf-tools",
       targetId: "claude-code",
       active: false,
-      deleting: version,
+      agreedVersion: version,
     });
 
     expect(updated).toMatchObject({

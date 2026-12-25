@@ -8,6 +8,7 @@ import {
   isAsPlaced,
   readContents,
   skillEntryPoint,
+  type FolderContents,
   type PlacedFiles,
 } from "./folder-contents";
 
@@ -57,16 +58,17 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
 export async function checkCopyFolder(
   folder: string,
   placed: PlacedFiles
-): Promise<TargetCopyState> {
+): Promise<{ state: TargetCopyState; contents?: FolderContents }> {
   // A copy Loadout can't read, or one replaced by a file or link, can't be shown
   // to match the Library, so it counts as modified and is never deleted unasked.
   try {
     await lstat(folder);
   } catch (error) {
-    return isMissingPathError(error) ? "missing" : "modified";
+    return { state: isMissingPathError(error) ? "missing" : "modified" };
   }
   const contents = await readContents(folder).catch(() => undefined);
-  return contents && isAsPlaced(contents, placed) ? "synced" : "modified";
+  const isSynced = !!contents && isAsPlaced(contents, placed);
+  return { state: isSynced ? "synced" : "modified", contents };
 }
 
 export async function removeSkillFolder(folder: string): Promise<void> {

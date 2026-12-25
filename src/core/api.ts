@@ -335,20 +335,15 @@ export interface TargetCopyReference {
 
 export interface TargetCopyRestore extends TargetCopyReference {
   // The Modified copy the user agreed to replace.
-  replacing?: FolderVersion;
+  agreedVersion?: FolderVersion;
 }
 
-export type SkillTargetChange =
-  | (TargetCopyReference & {
-      active: false;
-      // The Modified copy the user agreed to delete.
-      deleting?: FolderVersion;
-    })
-  | (TargetCopyReference & {
-      active: true;
-      // The Unmanaged Skill the user agreed to replace.
-      replacing?: FolderVersion;
-    });
+export interface SkillTargetChange extends TargetCopyReference {
+  active: boolean;
+  // What the user agreed to lose there. That is an Unmanaged Skill when turning
+  // this one on, and a Modified copy when turning it off.
+  agreedVersion?: FolderVersion;
+}
 
 // Anything but "changed" left the files in the way alone. The user has to choose
 // what happens to them before the change can go ahead.

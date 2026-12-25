@@ -5,25 +5,26 @@ import type { BuiltInTargetId, Target } from "../api";
 import type { HostEnvironment } from "../host-environment";
 import { createSerialQueue } from "../serial-queue";
 import type { SkillFile } from "../sources/source-adapter";
+import { findEntry } from "../storage/find-entry";
 import { isMissingPathError } from "../storage/missing-path";
-import { findEntry } from "../targets/placement-check";
 import { detectSkillsFolderClashes } from "../targets/skills-folder-clashes";
 import type { TargetSettingsFile } from "../targets/target-settings-file";
 import {
   findDataFolderClash,
   listEnabledTargets,
+  requireEnabledTarget,
   resolveBuiltInTargets,
   type TargetSnapshot,
 } from "../targets/target-snapshot";
-import { createCatchUp } from "./catch-up";
+import { catchUpTogether, createCatchUp } from "./catch-up";
 import { readLibraryCopy } from "./library-copy";
 import {
   openLibraryManifestFile,
-  placementIn,
   type LibraryManifest,
   type ManagedSkill,
 } from "./library-manifest-file";
-import { placeCopies, type PlannedCopy } from "./place-copies";
+import { placeCopies } from "./place-copies";
+import { planCopies, recordChange, type SkillChange } from "./skill-change";
 
 // Files something saved to a copy, or held on to, just as Loadout deleted it.
 export interface Leftover {
@@ -32,14 +33,13 @@ export interface Leftover {
   folder: string;
 }
 
-// Brings a Target's outdated copies up to date with the Library.
-type CatchUp = (target: Target) => Promise<unknown>;
-
-// How an operation writes the Library manifest. Only changeLibrary hands it out.
-export interface LibraryWriter {
-  catchUp: CatchUp;
+// One turn to change the Library. Its manifest is always as last saved, so look
+// a Skill up again after a change.
+export interface LibraryTurn extends TargetSnapshot {
+  // An enabled Target, with its outdated copies brought up to date first.
+  requireTarget(targetId: BuiltInTargetId): Promise<Target>;
   // Places every copy and records the Skills, or puts everything back.
-  place(copies: PlannedCopy[], skills: ManagedSkill[]): Promise<void>;
+  place(changes: SkillChange[]): Promise<void>;
   // Refuses if its files changed outside Loadout.
   readLibraryCopy(skill: ManagedSkill): Promise<SkillFile[]>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
@@ -70,14 +70,15 @@ export interface LibraryTurns {
   ): Promise<T>;
   // Refuses while a Skills Folder overlaps Loadout's data folder, which also
   // holds saved preferences.
-  changeLibrary<T>(
-    work: (snapshot: TargetSnapshot, library: LibraryWriter) => Promise<T>
-  ): Promise<T>;
+  changeLibrary<T>(work: (turn: LibraryTurn) => Promise<T>): Promise<T>;
   // Works with Targets as they are. An overlap elsewhere doesn't stop it, so
   // the user can still choose which AI tools Loadout manages. Catching a Target
   // up is a separate step that waits for the overlap to clear.
   withTargets<T>(
-    work: (snapshot: TargetSnapshot, catchUp: CatchUp) => Promise<T>
+    work: (
+      snapshot: TargetSnapshot,
+      catchUpTogether: (target: Target) => Promise<void>
+    ) => Promise<T>
   ): Promise<T>;
   // Drops the save during an overlap. For records Loadout can do without.
   saveIfWritable(save: () => Promise<void>): Promise<void>;
@@ -105,6 +106,7 @@ export function createLibraryTurns({
   function warn(message: string) {
     warnings.push(message);
   }
+  const catchUp = createCatchUp(warn);
 
   async function readSnapshot(): Promise<TargetSnapshot> {
     const resolvedTargets = resolveBuiltInTargets(host);
@@ -117,29 +119,17 @@ export function createLibraryTurns({
   }
 
   // Once the manifest is saved, the change is made. Nothing is put back after
-  // that. Then it brings the Skills it is given up to date too, because the
-  // snapshot of the turn can share them.
-  async function place(copies: PlannedCopy[], skills: ManagedSkill[]) {
-    const placements = await placeCopies(copies, async (placed) => {
-      const recorded = skills.map((skill) => ({
-        ...skill,
-        placements: skill.placements.map((placement) => ({ ...placement })),
-      }));
-      for (const [index, { skillName, targetId }] of copies.entries()) {
-        const skill = recorded.find(({ name }) => name === skillName)!;
-        const files = placed[index]!.placed;
-        if (targetId)
-          Object.assign(placementIn(skill, targetId)!, files, {
-            treeSha: skill.source.treeSha,
-          });
-        else Object.assign(skill, files);
-      }
-      await manifestFile.saveSkills(recorded);
-      for (const [index, skill] of skills.entries())
-        Object.assign(skill, recorded[index]);
-    });
-    for (const [index, { skillName, targetId }] of copies.entries()) {
-      const { displacedFolder, finish } = placements[index]!;
+  // that.
+  async function place(changes: SkillChange[]): Promise<LibraryManifest> {
+    const { placed, recorded } = await placeCopies(
+      changes.flatMap((change) => planCopies(change, libraryFolder)),
+      (copies) =>
+        manifestFile.saveSkills(
+          changes.map((change) => recordChange(change, copies))
+        )
+    );
+    for (const { skillName, targetId, placement } of placed) {
+      const { displacedFolder, finish } = placement;
       const finished = await finish().catch((error: unknown) => {
         warn(messageOf(error));
         return false;
@@ -151,16 +141,31 @@ export function createLibraryTurns({
           folder: displacedFolder!,
         });
     }
+    return recorded;
   }
 
-  const library = {
-    place,
-    readLibraryCopy: (skill: ManagedSkill) =>
-      readLibraryCopy(join(libraryFolder, skill.name), skill),
-    removePlacement: manifestFile.removePlacement,
-    removeSkill: manifestFile.removeSkill,
-  };
-  const { catchUp, catchUpTogether } = createCatchUp({ ...library, warn });
+  function openTurn(snapshot: TargetSnapshot): LibraryTurn {
+    const turn: LibraryTurn = {
+      ...snapshot,
+      async requireTarget(targetId) {
+        const target = await requireEnabledTarget(targetId, turn);
+        await catchUp(turn, target);
+        return target;
+      },
+      async place(changes) {
+        turn.manifest = await place(changes);
+      },
+      readLibraryCopy: (skill) =>
+        readLibraryCopy(join(libraryFolder, skill.name), skill),
+      async removePlacement(skillName, targetId) {
+        turn.manifest = await manifestFile.removePlacement(skillName, targetId);
+      },
+      async removeSkill(skillName) {
+        turn.manifest = await manifestFile.removeSkill(skillName);
+      },
+    };
+    return turn;
+  }
 
   return {
     libraryFolder,
@@ -188,30 +193,27 @@ export function createLibraryTurns({
     // when a clash is resolved or an AI tool comes back.
     look(work) {
       return takeTurn(async () => {
-        const snapshot = await readSnapshot();
-        const enabledTargets = await listEnabledTargets(snapshot);
+        const turn = openTurn(await readSnapshot());
+        const enabledTargets = await listEnabledTargets(turn);
         let outdated = false;
         for (const target of enabledTargets) {
-          if (await catchUp(snapshot, target)) outdated = true;
+          if (await catchUp(turn, target)) outdated = true;
         }
-        return work(snapshot, enabledTargets, outdated);
+        return work(turn, enabledTargets, outdated);
       });
     },
     changeLibrary(work) {
       return takeTurn(async () => {
-        const snapshot = await readSnapshot();
-        const clash = findDataFolderClash(snapshot);
+        const turn = openTurn(await readSnapshot());
+        const clash = findDataFolderClash(turn);
         if (clash) throw new Error(clash.explanation);
-        return work(snapshot, {
-          ...library,
-          catchUp: (target) => catchUp(snapshot, target),
-        });
+        return work(turn);
       });
     },
     withTargets(work) {
       return takeTurn(async () => {
-        const snapshot = await readSnapshot();
-        return work(snapshot, (target) => catchUpTogether(snapshot, target));
+        const turn = openTurn(await readSnapshot());
+        return work(turn, (target) => catchUpTogether(turn, target));
       });
     },
     saveIfWritable(save) {
