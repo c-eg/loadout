@@ -5,8 +5,7 @@ import type {
   CheckOutcome,
   CompletedUpdateCheck,
   LibrarySkill,
-  UpdateCheckInterruption,
-  UpdateCheckResult,
+  UpdateCheckFailure,
 } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -14,23 +13,17 @@ import { useCheckNotice, type Checked } from "./check-notice";
 import { useUpdateCheckWait } from "./update-check-wait";
 import { useWaitAnnouncement } from "./wait-announcement";
 
-interface CheckFailure {
-  kind: "error";
-  message: string;
-  interruption: Promise<UpdateCheckInterruption | undefined>;
-}
-
 type FinishedCheck =
   | {
       kind: "finished";
       manual: "tray" | "library";
       manualApplied: number;
-      result: UpdateCheckResult | CheckFailure;
+      result: CheckOutcome;
     }
   | {
       kind: "finished";
       manual: false;
-      result: CompletedUpdateCheck | BackgroundCheck | CheckFailure;
+      result: CompletedUpdateCheck | BackgroundCheck | UpdateCheckFailure;
     };
 
 type UpdateCheck =
@@ -47,6 +40,10 @@ interface Library {
   scheduledError: (message?: string) => void;
   signIn: () => void;
   openUpdates: () => void;
+}
+
+function explained(result: UpdateCheckFailure, what: string) {
+  return { ...result, message: `${what}: ${result.message}` };
 }
 
 // Checks for new versions, and tells the user how manual and scheduled checks
@@ -123,8 +120,9 @@ export function useUpdateChecks(library: Library) {
   }
 
   function finishManual(source: "library" | "tray", result: CheckOutcome) {
-    const interruption = afterCheck(
-      result.kind === "error" ? "failure" : "manual"
+    afterCheck(
+      result.kind === "error" ? "failure" : "manual",
+      result.kind === "completed" ? undefined : result.state
     );
     updateCheck.value = {
       kind: "finished",
@@ -132,11 +130,7 @@ export function useUpdateChecks(library: Library) {
       manualApplied: result.kind === "completed" ? result.applied : 0,
       result:
         result.kind === "error"
-          ? {
-              kind: "error",
-              interruption,
-              message: `Loadout couldn't check for updates: ${result.message}`,
-            }
+          ? explained(result, "Loadout couldn't check for updates")
           : result,
     };
   }
@@ -174,14 +168,10 @@ export function useUpdateChecks(library: Library) {
     }
     if (event.kind === "background") return finishBackground();
     if (event.kind === "manual") return finishManual("tray", event.result);
-    const interruption = afterCheck("silent");
-    const result: CompletedUpdateCheck | CheckFailure =
+    afterCheck("silent", event.kind === "error" ? event.state : undefined);
+    const result =
       event.kind === "error"
-        ? {
-            kind: "error",
-            interruption,
-            message: `Automatic update check failed: ${event.message}`,
-          }
+        ? explained(event, "Automatic update check failed")
         : event;
     updateCheck.value = deferred
       ? { ...deferred, result }
@@ -189,24 +179,21 @@ export function useUpdateChecks(library: Library) {
   });
   onUnmounted(unsubscribe);
 
-  function report(
-    { result, ...check }: FinishedCheck,
-    overview: Checked,
-    interruption?: UpdateCheckInterruption
-  ) {
+  function report({ result, ...check }: FinishedCheck, overview: Checked) {
     const applied = check.manual ? check.manualApplied : 0;
     if (result.kind !== "skipped") library.scheduledError();
     switch (result.kind) {
       case "background":
         return;
       case "skipped":
-        if (check.manual === "tray") notice.showSkipped(overview);
+        if (check.manual === "tray") notice.showSkipped(result);
         return;
       case "completed":
         if (check.manual) notice.showResult(overview, { ...result, applied });
         else notice.settleScheduled(overview, result);
         return;
-      case "error":
+      case "error": {
+        const interruption = result.state?.interruption;
         if (interruption) notice.showInterruption(interruption, applied);
         else if (check.manual)
           notice.showFailure(result.message, applied, true);
@@ -214,6 +201,7 @@ export function useUpdateChecks(library: Library) {
           notice.settleScheduledFailure();
           library.scheduledError(result.message);
         }
+      }
     }
   }
 
@@ -228,12 +216,9 @@ export function useUpdateChecks(library: Library) {
     });
     const { result } = check;
     try {
-      const [overview, interruption] = await Promise.all([
-        library.readOverview(),
-        result.kind === "error" ? result.interruption : undefined,
-      ]);
+      const overview = await library.readOverview();
       if (stale || !overview.apply()) return;
-      report(check, overview, interruption);
+      report(check, overview);
     } catch (error) {
       if (stale) return;
       const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;

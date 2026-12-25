@@ -3,6 +3,7 @@ import { ref } from "vue";
 import type { CoreEngine } from "../../../core/api";
 import {
   loadoutBridgeChannels,
+  outcomeOf,
   previewSourceForRenderer,
   type LoadoutBridge,
   type LoadoutOperations,
@@ -69,6 +70,7 @@ export function renderLoadout(
           ...copyArguments({
             ...bridge,
             previewSource: previewSourceForRenderer(bridge),
+            checkForUpdates: () => outcomeOf(bridge.checkForUpdates()),
           }),
         },
       },

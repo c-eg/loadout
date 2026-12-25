@@ -54,7 +54,10 @@ describe("checks Loadout runs by itself", () => {
     expect(screen.queryByText("1 update available.")).toBeNull();
     finishScheduledCheck({ kind: "manual", result });
     await expectToast("1 update available.");
-    finishScheduledCheck({ kind: "manual", result: { kind: "skipped" } });
+    finishScheduledCheck({
+      kind: "manual",
+      result: await engine.checkForUpdates(),
+    });
     await expectToast("No check ran. Updates shows when you can check again.");
   });
 
@@ -166,13 +169,11 @@ describe("checks Loadout runs by itself", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/retry at 11:30:00/i);
     vi.setSystemTime(Date.now() + 6 * 3_600_000);
-    await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(
-      /internet connection/
-    );
-    finishScheduledCheck({
-      kind: "error",
-      message: "GitHub couldn't be reached.",
+    const failed = await scheduledResult(engine);
+    expect(failed).toMatchObject({
+      message: expect.stringMatching(/internet connection/),
     });
+    finishScheduledCheck(failed);
     await waitFor(() =>
       expect(alert).toHaveTextContent(/retry at (5|17):30:00/i)
     );

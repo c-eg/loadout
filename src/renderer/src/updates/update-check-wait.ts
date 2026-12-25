@@ -1,5 +1,8 @@
 import { onMounted, onUnmounted, shallowRef } from "vue";
-import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
+import type {
+  UpdateCheckInterruption,
+  UpdateCheckState,
+} from "../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
@@ -48,6 +51,19 @@ export function useUpdateCheckWait() {
       displayWait(wait.value.retryAt, wait.value.github);
   }
 
+  function show(state: UpdateCheckState) {
+    lastCheckedAt.value = state.lastCheckedAt;
+    if (state.kind === "waiting")
+      displayWait(
+        state.retryAt,
+        state.reason === "github" || state.reason === "reserve"
+          ? { reason: state.reason, anonymous: state.anonymous }
+          : undefined
+      );
+    else displayWait(undefined);
+    return state.interruption;
+  }
+
   function refreshWait() {
     catchUp();
     // A focus refresh can overtake the read restoring a failure. Give both
@@ -57,17 +73,7 @@ export function useUpdateCheckWait() {
       .then(
         (state) => {
           if (disposed) return;
-          if (read !== latest) return latest;
-          lastCheckedAt.value = state.lastCheckedAt;
-          if (state.kind === "waiting")
-            displayWait(
-              state.retryAt,
-              state.reason === "github" || state.reason === "reserve"
-                ? { reason: state.reason, anonymous: state.anonymous }
-                : undefined
-            );
-          else displayWait(undefined);
-          return state.interruption;
+          return read === latest ? show(state) : latest;
         },
         () => {
           // Keep the last deadline. The engine still enforces eligibility.
@@ -80,12 +86,14 @@ export function useUpdateCheckWait() {
     return read;
   }
 
-  function afterCheck(origin: WaitOrigin) {
+  // A check that didn't finish already says where that leaves the next one.
+  function afterCheck(origin: WaitOrigin, state?: UpdateCheckState) {
     wait.value =
       wait.value.kind === "waiting"
         ? { ...wait.value, origin }
         : { kind: "pending", origin };
-    return refreshWait();
+    if (state) latest = Promise.resolve(show(state));
+    else void refreshWait();
   }
 
   onMounted(() => {

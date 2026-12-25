@@ -1,5 +1,13 @@
-import type { CoreEngine } from "../api";
+import type { CheckReport, CompletedUpdateCheck, CoreEngine } from "../api";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import { reachedAny } from "./update-progress";
+
+function skillsFoundBy(
+  result: CheckReport["result"]
+): CompletedUpdateCheck["skills"] {
+  if (result.kind === "completed") return result.skills;
+  return result.state?.interruption?.skills ?? [];
+}
 
 // A restart should not repeat a revision alert or reset a run of failures.
 export function openScheduledAlertsFile(
@@ -21,13 +29,17 @@ export function openScheduledAlertsFile(
         if (typeof key === "string") announced.add(key);
   }
 
-  return async (outcome, pending) => {
+  return async ({ trigger, result, shown }) => {
     await (loaded ??= load().catch(() => {}));
     const previous = failures;
-    if (outcome === "failure") failures = Math.min(3, failures + 1);
-    if (outcome === "success") failures = 0;
+    // Only scheduled checks count. A failure someone joined by hand is theirs.
+    const succeeded = result.kind === "completed" && reachedAny(result);
+    if (succeeded && trigger !== "manual") failures = 0;
+    if (!succeeded && trigger === "scheduled")
+      failures = Math.min(3, failures + 1);
     const before = announced.size;
-    for (const { name, source, availableCommitSha } of pending) {
+    const found = shown ? skillsFoundBy(result) : [];
+    for (const { name, source, availableCommitSha } of found) {
       if (availableCommitSha)
         announced.add(
           JSON.stringify([

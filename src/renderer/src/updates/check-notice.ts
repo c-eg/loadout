@@ -3,6 +3,7 @@ import type {
   CompletedUpdateCheck,
   LibraryOverview,
   LibrarySkill,
+  SkippedUpdateCheck,
   UpdateCheckInterruption,
 } from "../../../shared/loadout-bridge";
 import {
@@ -239,12 +240,13 @@ export function useCheckNotice({
         showInterruption(interruption, previous.applied);
     },
 
-    showSkipped({ skills }: Checked) {
+    showSkipped({ reason }: SkippedUpdateCheck) {
       publish({
         kind: "info",
-        message: skills.length
-          ? "No check ran. Updates shows when you can check again."
-          : "No Skills to check.",
+        message:
+          reason === "no-skills"
+            ? "No Skills to check."
+            : "No check ran. Updates shows when you can check again.",
       });
     },
 

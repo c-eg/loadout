@@ -105,8 +105,11 @@ describe("a check GitHub or the network interrupts", () => {
       const captured = gate();
       const held = gate();
       const expired = gate();
-      const checkForUpdates = vi.fn<typeof engine.checkForUpdates>(
-        engine.checkForUpdates
+      // Nobody can tell how far it got until a later read.
+      const checkForUpdates = vi.fn<typeof engine.checkForUpdates>(() =>
+        engine.checkForUpdates().catch((error: Error) => {
+          throw new Error(error.message);
+        })
       );
       let fail = true;
       renderLoadout({

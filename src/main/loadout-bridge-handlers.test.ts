@@ -193,7 +193,10 @@ describe("Loadout bridge over IPC", () => {
   it("distinguishes a skipped check from joining and completing a running check", async () => {
     openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
     const renderer = rendererBridge();
-    expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await renderer.checkForUpdates()).toMatchObject({
+      kind: "skipped",
+      reason: "no-skills",
+    });
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const response = delayBranchResponse(sandbox);
     const reopened = sandbox.launchEngine(undefined, () => 1_000);
@@ -219,7 +222,10 @@ describe("Loadout bridge over IPC", () => {
       retryAt: 61_000,
       lastCheckedAt: 1_000,
     });
-    expect(await renderer.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await renderer.checkForUpdates()).toMatchObject({
+      kind: "skipped",
+      reason: "waiting",
+    });
   });
 
   it("opens only the Managed Skill's GitHub Source through the preload", async () => {

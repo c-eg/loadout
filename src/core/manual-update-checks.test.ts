@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { UpdateCheckError } from "./api";
 import { SourceNetworkError } from "./index";
 import { filesIn } from "./testing/folder-files";
 import { gate } from "./testing/gate";
@@ -136,8 +137,12 @@ describe("manual update checks", () => {
         failure === "offline" ? /internet connection/i : /rate limit/i;
       const check = engine.checkForUpdates();
       await expect(check).rejects.toThrow(reason);
-      const error: unknown = await check.catch((cause: unknown) => cause);
-      expect(error instanceof SourceNetworkError).toBe(failure === "offline");
+      const { cause, state } = await check.then(
+        () => expect.fail("The check finished."),
+        (error: UpdateCheckError) => error
+      );
+      expect(cause instanceof SourceNetworkError).toBe(failure === "offline");
+      expect(state).toEqual(await engine.getUpdateCheckState());
       await expect(engine.previewSource(repository)).rejects.toThrow(reason);
       await engine.setSkillActiveInTarget({
         skillName: "pdf-tools",

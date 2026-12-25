@@ -210,7 +210,10 @@ it("keeps warnings across restart but retries when every Source was unavailable"
   expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
     "unavailable"
   );
-  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   sandbox.github.publish(repository, { files: revised });
   now = 15 * minute;
   expect((await reopened.checkForUpdatesIfDue()).kind).toBe("completed");
@@ -236,7 +239,10 @@ it("keeps a manual check fresh and its update actionable after a restart", async
     `https://github.com/acme/tools/compare/${installed.source.commitSha}...${commitSha}`,
   ]);
   await reopened.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-  expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
     revised
   );

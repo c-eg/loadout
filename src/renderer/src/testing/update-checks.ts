@@ -10,6 +10,7 @@ import {
   revisedPdfToolsFiles as revised,
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
+import { outcomeOf } from "../../../shared/loadout-bridge";
 import { openSkill, openTool, showUpdates } from "./loadout-queries";
 
 export const repository = "acme/tools";
@@ -40,8 +41,9 @@ export async function returnAfter(ms: number) {
   await fireEvent(window, new Event("focus"));
 }
 
+// How a scheduled check went, as the main process would tell the window.
 export async function scheduledResult(engine: CoreEngine) {
-  const result = await engine.checkForUpdatesIfDue();
+  const result = await outcomeOf(engine.checkForUpdatesIfDue());
   if (result.kind === "skipped") throw new Error("Expected a scheduled check.");
   return result;
 }

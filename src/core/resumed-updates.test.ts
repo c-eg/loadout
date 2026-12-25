@@ -244,7 +244,10 @@ it("checks 55 of 56 branches and retries only the last after restart and an inde
   });
   now = 3_600_000;
   remaining = 60;
-  expect(await restarted.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await restarted.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   expect(paths).toHaveLength(55);
 
   now = 86_400_000;
@@ -254,8 +257,9 @@ it("checks 55 of 56 branches and retries only the last after restart and an inde
   );
   offline = false;
   now += 10_000;
-  expect(await launch().checkForUpdatesIfDue()).toEqual({
+  expect(await launch().checkForUpdatesIfDue()).toMatchObject({
     kind: "skipped",
+    reason: "not-due",
   });
   const retry = launch();
   expect(await retry.getUpdateCheckState()).toMatchObject({
