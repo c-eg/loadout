@@ -1,0 +1,115 @@
+/* Dialogs */
+.dialog::backdrop {
+  -webkit-app-region: no-drag;
+  background: rgb(0 0 0 / 50%);
+}
+
+.dialog[open] {
+  max-height: calc(100% - 48px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: calc(100% - 48px);
+  max-width: 460px;
+  color: inherit;
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 25%);
+  overflow-wrap: anywhere;
+}
+
+.dialog-title {
+  font-size: 1.2rem;
+}
+
+.dialog p {
+  margin: 0;
+}
+
+.dialog-message p + p {
+  margin-top: 8px;
+}
+
+.dialog-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.dialog-list li + li {
+  margin-top: 4px;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.big-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  scroll-margin-block: 6px;
+}
+
+.big-choice b {
+  font-weight: 600;
+}
+
+.big-choice:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.big-choice.destructive b {
+  color: var(--danger-text);
+}
+
+.big-choice.destructive:hover {
+  border-color: var(--danger-text);
+  background: var(--danger-surface);
+}
+
+.device-code {
+  padding: 12px;
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-align: center;
+  user-select: all;
+}
+
+.sign-in-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sign-in-foot p {
+  flex: 1 1 160px;
+}
+
+.sign-in-foot button {
+  margin-left: auto;
+}

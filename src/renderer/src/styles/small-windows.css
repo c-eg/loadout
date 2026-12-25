@@ -1,0 +1,370 @@
+/* Skills to add need the room more than the AI tools beside them. */
+@media (max-width: 900px) {
+  .add-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The side list becomes a menu in place of the heading. */
+@media (max-width: 760px) {
+  .app-shell {
+    --side-width: 0px;
+    --page-gutter: 16px;
+  }
+
+  .shelf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    display: none;
+  }
+
+  .view,
+  .page {
+    padding-block: 16px 32px;
+  }
+
+  .view-head h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .list-tools {
+    padding-top: 8px;
+  }
+
+  :is(.list-tools, .list-note) + .band-group {
+    padding-top: 10px;
+  }
+
+  .jump {
+    display: block;
+    flex: 0 1 200px;
+    min-width: 0;
+    min-height: 36px;
+    font-weight: 600;
+  }
+
+  .view-head h1:focus-visible + .jump {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .page .settings-group {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .page .settings-group {
+    gap: 8px;
+  }
+
+  .settings-group > :first-child {
+    padding-top: 6px;
+  }
+}
+
+@media (max-width: 520px) {
+  /* Search and the filter have a line each here, so save room for Skills. */
+  .view {
+    padding-top: 12px;
+  }
+
+  .view-head {
+    row-gap: 6px;
+  }
+
+  .list-tools {
+    padding-top: 6px;
+  }
+
+  :is(.list-tools, .list-note) + .band-group {
+    padding-top: 8px;
+  }
+
+  .band {
+    min-height: 40px;
+    padding-block: 2px;
+  }
+
+  .jump {
+    flex: 1 1 150px;
+  }
+
+  .view-head .search-field {
+    order: 3;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+
+  .band:has(> .small-button) {
+    flex-wrap: wrap;
+    padding-bottom: 8px;
+
+    & h2 {
+      flex-basis: 100%;
+    }
+
+    & .band-tally {
+      flex: 1;
+      padding-left: 32px;
+    }
+  }
+
+  .skill-row {
+    margin-left: 12px;
+  }
+
+  .skill-row:has(> .small-button) {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
+    padding-bottom: 8px;
+
+    & > .skill-open {
+      flex-basis: 100%;
+    }
+  }
+
+  .skill-open {
+    gap: 2px 16px;
+    min-height: 48px;
+    padding-block: 5px;
+  }
+
+  .skill-open > .icon {
+    display: none;
+  }
+
+  .answer-list {
+    margin-left: 16px;
+  }
+
+  .unmanaged-place .place-words {
+    flex-basis: calc(100% - 40px);
+  }
+
+  .add-foot > button {
+    flex: 1;
+  }
+
+  .setup-tools .pairs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setup-tools .pairs .tick-row:nth-child(2) {
+    border-top: 1px solid var(--border);
+  }
+
+  .setup-tools .pairs .tick-row:nth-child(even) {
+    border-left: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .band {
+    flex-wrap: wrap;
+  }
+
+  .band h2 {
+    flex-basis: 100%;
+  }
+
+  .band-tally {
+    padding: 0 0 4px 32px;
+  }
+
+  .skill-open {
+    flex-wrap: wrap;
+  }
+
+  .skill-open .skill-words {
+    flex-basis: 100%;
+  }
+
+  .dialog[open] {
+    width: calc(100% - 16px);
+    max-height: calc(100% - 16px);
+    padding: 12px;
+    scroll-padding-block: 8px;
+  }
+
+  .dialog-actions button {
+    width: 100%;
+  }
+}
+
+/* The smallest window at high zoom. Only 128 × 96 CSS pixels at 500%. */
+@media (max-width: 300px) {
+  .app-shell {
+    --page-gutter: 8px;
+  }
+
+  .segments {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .segments:not(:has(input:checked)) label + label {
+    border-left: 0;
+    border-top: 1px solid var(--control-border);
+  }
+
+  .band .small-button {
+    min-width: 0;
+  }
+
+  .band-tally {
+    padding-left: 8px;
+  }
+
+  .set-row,
+  .update-line,
+  .pick,
+  .answer,
+  .tick-row,
+  .card-head,
+  .card-more,
+  .tool-ticks {
+    padding-inline: 8px;
+  }
+
+  .answer-list {
+    margin-inline: 4px;
+  }
+
+  .toast {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .toast > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .toast-action {
+    margin-inline-end: 0;
+  }
+}
+
+@media (max-width: 200px) {
+  .add-foot > button {
+    min-width: 0;
+  }
+
+  .card-head,
+  .pick-head {
+    flex-wrap: wrap;
+  }
+
+  .pick-head label {
+    flex-basis: 100%;
+  }
+
+  .primary-button,
+  .secondary-button,
+  .danger-button {
+    padding-inline: 4px;
+  }
+
+  .skill-row,
+  .place {
+    gap: 6px;
+  }
+
+  .skill-row {
+    margin-left: 0;
+    padding-right: 0;
+  }
+
+  .tick-row .tool-icon,
+  .tool-ticks .tool-icon,
+  .set-row > .tool-icon {
+    display: none;
+  }
+
+  .answer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tick-row {
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding-inline: 4px;
+  }
+
+  .tick-row b {
+    flex-basis: calc(100% - 24px);
+  }
+
+  .set-row {
+    padding-inline: 4px;
+  }
+
+  .set-row select {
+    padding-inline: 2px;
+    font-size: 0.7rem;
+  }
+
+  .device-code {
+    font-size: 1rem;
+    letter-spacing: 0.04em;
+  }
+}
+
+/* A short window keeps its rows in view above the pinned footer. */
+@media (max-height: 260px) {
+  .add-foot.pinned {
+    position: static;
+  }
+
+  .app-content:has(.add-foot) {
+    --install-room: 0px;
+  }
+}
+
+/* Leave at least 38px for the heading and its outline while it still fits. */
+@media (max-height: 136px) {
+  .app-shell {
+    --toast-bottom: 0px;
+  }
+}
+
+/* At 640 × 480 and 500% zoom only 52px remain below the top bar.
+   Fit the focused heading and the 24px dismiss button in 26px each. */
+@media (max-height: 120px) {
+  h1 {
+    font-size: 1.2rem;
+    line-height: 1;
+  }
+
+  .toast {
+    padding-block-start: 0;
+  }
+
+  .toast button:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .popover {
+    padding: 2px;
+  }
+
+  .menu-item {
+    padding-block: 2px;
+    line-height: 1.2;
+  }
+
+  .add-foot > button,
+  .dialog .primary-button {
+    padding-block: 1px;
+    font-size: 0.85rem;
+    line-height: 1.1;
+  }
+}

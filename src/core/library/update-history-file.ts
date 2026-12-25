@@ -2,9 +2,9 @@ import type { SkillSource, UpdateCheckInterruption } from "../api";
 import type { SourceUpdate } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import type { ManagedSkill } from "./library-manifest-file";
-import { checkCooldownMs } from "./skill-updates";
+import { cooldownAfter } from "./update-timing";
 
-interface CheckedRevision {
+export interface CheckedRevision {
   installed: SkillSource;
   installation?: string;
   result: SourceUpdate | { kind: "unavailable"; reason: string };
@@ -152,7 +152,7 @@ export function openUpdateHistoryFile(path: string) {
           const at = saved.lastCheckedAt;
           // Keep revisions from older histories or a damaged deadline.
           const cooldownUntil =
-            saved.cooldownUntil === at + checkCooldownMs
+            saved.cooldownUntil === cooldownAfter(at)
               ? saved.cooldownUntil
               : undefined;
           const interruption = readInterruption(saved.interruption);

@@ -1,0 +1,109 @@
+/* What is beside the side list */
+.view,
+.add-page {
+  --view-start: calc(var(--column-start) - var(--side-width));
+  min-width: 0;
+}
+
+.view {
+  padding: 24px var(--page-gutter) 48px var(--view-start);
+}
+
+.view > *,
+.add-page > .page > * {
+  max-width: var(--column-width);
+}
+
+.view > .error-message {
+  margin-bottom: 16px;
+}
+
+.view-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 36px;
+}
+
+.view-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.view-head h1 .tool-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.jump {
+  display: none;
+}
+
+.search-field {
+  flex: 0 1 200px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.search-field:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.93rem;
+}
+
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-field .icon-button {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: -4px;
+}
+
+.view-head > .add-button:nth-last-child(1):not(.search-field + *) {
+  margin-left: auto;
+}
+
+.list-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.list-note {
+  margin: 0;
+  padding-top: 10px;
+}
+
+.shelf-view > .notice {
+  margin-top: 20px;
+}

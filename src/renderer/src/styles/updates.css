@@ -1,0 +1,41 @@
+/* Updates */
+.updates-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.updates-page > .view-head > p {
+  margin-left: auto;
+}
+
+.update-row + .update-row {
+  border-top: 1px solid var(--border);
+}
+
+.update-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 16px;
+}
+
+.update-what {
+  flex: 1 1 250px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Update and Update… take the same room, so the links line up. */
+.update-line > .small-button {
+  min-width: 80px;
+}
+
+.update-what .skill-status {
+  text-align: left;
+}
+
+.update-what b {
+  font-weight: 600;
+}

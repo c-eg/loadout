@@ -1,0 +1,97 @@
+/* A repository, how much of it is on, and one button */
+.band-group {
+  padding-top: 10px;
+}
+
+.view-head + .band-group,
+.list-tools + .band-group,
+.list-note + .band-group,
+.notice + .band-group {
+  padding-top: 18px;
+}
+
+.band {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 46px;
+  padding: 5px 8px 5px 4px;
+  border-radius: 8px;
+  background: var(--band-surface);
+}
+
+.band h2 {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.band-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  scroll-margin-block: 10px;
+}
+
+/* The whole band is the target, apart from its other button. So it's the band
+   that shows the hover and the outline. */
+.band-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.band:has(.band-name:hover) {
+  background: var(--badge-surface);
+
+  & .band-tally {
+    color: var(--text);
+  }
+}
+
+.band:has(.band-name:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.band-name:focus-visible {
+  outline: none;
+}
+
+.disclosure-icon {
+  width: 14px;
+  height: 14px;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 0.12s ease;
+  }
+}
+
+[aria-expanded="true"] > .disclosure-icon {
+  transform: rotate(90deg);
+}
+
+.band-tally {
+  flex: none;
+  padding-right: 8px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.band .small-button {
+  position: relative;
+  min-width: 156px;
+}

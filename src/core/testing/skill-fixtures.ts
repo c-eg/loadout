@@ -40,3 +40,17 @@ export const pdfToolsLocalChange = {
 export const slidesFiles = {
   "SKILL.md": skillMarkdown("name: slides\ndescription: Build slide decks."),
 };
+
+export const releaseNotesSkill = skillMarkdown(
+  "name: release-notes\ndescription: Drafts release notes from merged pull requests."
+);
+
+// Two Skills among other files in one repository.
+export const acmeSkillsFiles = {
+  "README.md": "# Acme Skills",
+  "docs/guide.md": "# Guide",
+  "skills/pdf-tools/SKILL.md": pdfToolsSkill,
+  "skills/pdf-tools/reference/forms.md": "# Filling in forms",
+  "skills/release-notes/SKILL.md": releaseNotesSkill,
+  "skills/release-notes/scripts/collect.py": "print('collecting')",
+};

@@ -1,0 +1,59 @@
+@media (forced-colors: active) {
+  /* Chromium flattens custom fills to Canvas. Only preserve fills that
+     communicate state, using paired colors from the user's palette. */
+  .switch {
+    forced-color-adjust: none;
+    background: CanvasText;
+    outline-color: CanvasText;
+  }
+
+  .switch::after {
+    background: Canvas;
+  }
+
+  .switch:checked,
+  .segments :is(label, .destructive) input:checked + span,
+  .segments.filter input:checked + span,
+  .side-item[aria-current],
+  .app-nav-link[aria-current="page"],
+  .app-menu-item[aria-current="page"] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    outline-color: CanvasText;
+  }
+
+  .side-item[aria-current] .side-count {
+    color: HighlightText;
+  }
+
+  .switch:checked::after {
+    background: HighlightText;
+  }
+
+  .segments input:focus-visible + span {
+    outline-color: CanvasText;
+  }
+
+  .band {
+    border: 1px solid CanvasText;
+  }
+
+  .side-badge,
+  .nav-attention-dot {
+    forced-color-adjust: none;
+    background: ButtonText;
+    color: ButtonFace;
+    box-shadow: none;
+  }
+
+  [aria-current="page"] :is(.nav-attention-dot, .side-badge) {
+    background: HighlightText;
+    color: Highlight;
+  }
+
+  .app-menu-item[aria-current="page"]:focus-visible {
+    /* This menu's focus outline sits inside the selected item. */
+    outline-color: HighlightText;
+  }
+}

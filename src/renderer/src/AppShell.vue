@@ -2,11 +2,7 @@
 import {
   computed,
   nextTick,
-  onBeforeUnmount,
-  onMounted,
   ref,
-  shallowRef,
-  useId,
   useTemplateRef,
   watch,
   watchEffect,
@@ -18,32 +14,21 @@ import {
 } from "../../shared/loadout-bridge";
 import { topBarHeight } from "../../shared/window-chrome";
 import type { Announcement } from "./announcements";
-import { useModalOpen } from "./dialogs/modal-state";
-import { useDismissibleMenu } from "./dismissible-menu";
 import { provideGitHubAccount } from "./github/github-account";
 import GitHubSignInDialog from "./github/GitHubSignInDialog.vue";
-import OutlineIcon from "./icons/OutlineIcon.vue";
+import LibraryDialogs from "./library/dialogs/LibraryDialogs.vue";
 import { provideLibrary } from "./library/library-store";
-import LibraryDialogs from "./library/LibraryDialogs.vue";
 import LibraryScreen from "./library/LibraryScreen.vue";
 import { useLoadoutBridge } from "./loadout-bridge";
-import NotificationToast from "./NotificationToast.vue";
 import { focusScreenHeading } from "./screen-heading";
 import SettingsScreen from "./settings/SettingsScreen.vue";
-import { useToasts, type Toast } from "./toasts";
+import NotificationStack from "./shell/NotificationStack.vue";
+import { useRequestedDestination } from "./shell/requested-destination";
+import TopBar from "./shell/TopBar.vue";
 
 defineProps<{ announcements: Announcement[] }>();
 
-const { platform, onNavigate } = useLoadoutBridge();
-const { visible: visibleToasts, getToast } = useToasts();
-const modalOpen = useModalOpen();
-// Keep timers and live regions mounted for unchanged toasts. The store can
-// still retire or replace them, but only present new messages after close.
-const notifications = computed<Toast[]>((previous = []) =>
-  modalOpen.value
-    ? previous.filter((toast) => getToast(toast.id) === toast)
-    : visibleToasts.value
-);
+const { platform } = useLoadoutBridge();
 const currentScreen = ref<ScreenId>("library");
 const account = provideGitHubAccount(() => void library.checks.refreshWait());
 const library = provideLibrary({
@@ -53,65 +38,12 @@ const library = provideLibrary({
 });
 
 const content = useTemplateRef("content");
-const home = useTemplateRef("home");
-const toastRegion = useTemplateRef("toastRegion");
-
-// Add scroll room below the last control without moving the existing rows.
-onMounted(() => {
-  if (!window.ResizeObserver || !toastRegion.value) return;
-  const observer = new ResizeObserver(([entry]) => {
-    if (!entry) return;
-    content.value?.style.setProperty(
-      "--toast-height",
-      `${entry.contentRect.height}px`
-    );
-    // A notification can arrive over the control the user is on.
-    if (entry.contentRect.height)
-      content.value
-        ?.querySelector(":focus-visible")
-        ?.scrollIntoView({ block: "nearest" });
-  });
-  observer.observe(toastRegion.value);
-  onBeforeUnmount(() => observer.disconnect());
-});
-
-let returnFocus: HTMLElement | null = null;
-
-function rememberFocus({ relatedTarget }: FocusEvent) {
-  if (
-    relatedTarget instanceof HTMLElement &&
-    !toastRegion.value?.contains(relatedTarget)
-  )
-    returnFocus = relatedTarget;
-}
-
-// Dismissal, resolution or replacement can remove the focused button.
-// Keep the same position in the stack, unless an action moved focus itself.
-watch(notifications, async () => {
-  const region = toastRegion.value;
-  const focused = document.activeElement;
-  if (!region || !focused || !region.contains(focused)) return;
-  const index = [...region.children].findIndex((child) =>
-    child.contains(focused)
-  );
-  await nextTick();
-  if (focused.isConnected || document.activeElement !== document.body) return;
-  const buttons = region.querySelectorAll<HTMLButtonElement>(".toast-dismiss");
-  if (buttons.length) {
-    buttons[Math.min(index, buttons.length - 1)]?.focus();
-    return;
-  }
-  returnFocus?.focus();
-  returnFocus = null;
-  if (document.activeElement === document.body) home.value?.focus();
-});
-
+const topBar = useTemplateRef("topBar");
 const views = {
   library: useTemplateRef<InstanceType<typeof LibraryScreen>>("libraryScreen"),
   settings:
     useTemplateRef<InstanceType<typeof SettingsScreen>>("settingsScreen"),
 };
-const install = computed(() => library.installs.backgroundProgress.value);
 const settingUp = computed(() => !!views.library.value?.settingUp);
 watchEffect(() => {
   const screen = screens.find(({ id }) => id === currentScreen.value)!;
@@ -122,60 +54,15 @@ watchEffect(() => {
   document.title = `${title} — Loadout`;
 });
 
+function focusHome() {
+  topBar.value?.focusHome();
+}
 function focusMain() {
   views[currentScreen.value].value?.focusHeading();
   // There is no heading until the Library opens.
   if (!content.value?.contains(document.activeElement))
     focusScreenHeading(content.value);
 }
-
-// An explanation above the user's place pushes it down, maybe out of view.
-watch(
-  () => library.problemOn(library.currentPlace.value),
-  async (problem) => {
-    if (!problem) return;
-    await nextTick();
-    content.value
-      ?.querySelector(":focus")
-      ?.scrollIntoView?.({ block: "nearest" });
-  }
-);
-
-const scrollPositions: Partial<Record<ScreenId, number>> = {};
-const attention = computed<Record<ScreenId, string>>(() => {
-  return {
-    library: library.installs.rows.value.some(
-      ({ job }) => job.stage.kind === "failed"
-    )
-      ? "Installation failed"
-      : "",
-    settings: library.targets.value.some(({ pause }) => pause)
-      ? "An AI tool is paused"
-      : "",
-  };
-});
-const attentionNoteId = useId();
-const needsAttention = computed(() =>
-  screens.some(({ id }) => attention.value[id])
-);
-
-// Stands in for the tabs when the top bar is too narrow for them.
-const menuId = useId();
-const menuButton = useTemplateRef("menuButton");
-const menuList = useTemplateRef("menuList");
-const {
-  open: menuOpen,
-  closeAndRestoreFocus: closeMenu,
-  dismiss: dismissMenu,
-  dismissOnFocusElsewhere: dismissMenuOnFocusElsewhere,
-} = useDismissibleMenu(menuButton, menuList);
-
-async function showAndFocus(id: ScreenId, options?: FocusOptions) {
-  menuOpen.value = false;
-  await show(id);
-  focusShown(options);
-}
-
 function focusShown(options?: FocusOptions) {
   // Focusing an offscreen heading would undo the restored scroll position.
   if (options?.preventScroll && content.value?.scrollTop)
@@ -183,35 +70,8 @@ function focusShown(options?: FocusOptions) {
   focusMain();
 }
 
-// The tray lists Updates beside Library, so there Library means its list.
-async function follow(destination: Destination) {
-  const options = { preventScroll: true };
-  if (destination === "updates") return openUpdates(options);
-  const leaving = destination === "library" && library.updatesShown.value;
-  if (leaving) await views.library.value?.showAllSkills();
-  if (leaving || destination !== currentScreen.value)
-    await showAndFocus(destination, options);
-}
-
-async function openUpdates(options?: FocusOptions) {
-  menuOpen.value = false;
-  await show("library");
-  await views.library.value?.showUpdates();
-  focusShown(options);
-}
-
-// The menu can't tell whether the tabs fit again, so resizing closes it.
-function stopDismissingOnResize() {
-  window.removeEventListener("resize", dismissMenu);
-}
-
-watch(menuOpen, (open) => {
-  if (open) window.addEventListener("resize", dismissMenu);
-  else stopDismissingOnResize();
-});
-onBeforeUnmount(stopDismissingOnResize);
-
 // Screens stay mounted so switching keeps what the user was doing.
+const scrollPositions: Partial<Record<ScreenId, number>> = {};
 async function show(id: ScreenId) {
   const shown = currentScreen.value;
   if (id === shown) return;
@@ -222,6 +82,19 @@ async function show(id: ScreenId) {
   account.refresh();
   await nextTick();
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
+}
+
+async function showAndFocus(id: ScreenId, options?: FocusOptions) {
+  topBar.value?.hideMenu();
+  await show(id);
+  focusShown(options);
+}
+
+async function openUpdates(options?: FocusOptions) {
+  topBar.value?.hideMenu();
+  await show("library");
+  await views.library.value?.showUpdates();
+  focusShown(options);
 }
 
 function chooseTab(id: ScreenId) {
@@ -242,25 +115,37 @@ async function showTools() {
   views.settings.value?.focusTools();
 }
 
-// Switching screens unmounts the current dialog. Keep the latest request
-// until the user finishes the decision, unless they navigate away first.
-const pending = shallowRef<Destination>();
-onBeforeUnmount(
-  onNavigate((destination) => {
-    pending.value = destination;
-  })
-);
-watch(currentScreen, () => {
-  pending.value = undefined;
-});
+// The tray lists Updates beside Library, so there Library means its list.
+async function follow(destination: Destination) {
+  const options = { preventScroll: true };
+  if (destination === "updates") return openUpdates(options);
+  const leaving = destination === "library" && library.updatesShown.value;
+  if (leaving) await views.library.value?.showAllSkills();
+  if (leaving || destination !== currentScreen.value)
+    await showAndFocus(destination, options);
+}
+useRequestedDestination(currentScreen, follow);
+
+// Add scroll room below the last control without moving the existing rows.
+function makeRoomForToasts(height: number) {
+  content.value?.style.setProperty("--toast-height", `${height}px`);
+  // A notification can arrive over the control the user is on.
+  if (height)
+    content.value
+      ?.querySelector(":focus-visible")
+      ?.scrollIntoView({ block: "nearest" });
+}
+
+// An explanation above the user's place pushes it down, maybe out of view.
 watch(
-  [pending, modalOpen],
-  ([destination, blocked]) => {
-    if (!destination || blocked) return;
-    pending.value = undefined;
-    void follow(destination);
-  },
-  { flush: "post" }
+  () => library.problemOn(library.currentPlace.value),
+  async (problem) => {
+    if (!problem) return;
+    await nextTick();
+    content.value
+      ?.querySelector(":focus")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }
 );
 </script>
 
@@ -273,105 +158,14 @@ watch(
     <a class="skip-link" href="#main" @click.prevent="focusMain">
       Skip to main content
     </a>
-    <header class="app-header">
-      <button
-        ref="home"
-        type="button"
-        class="app-name"
-        aria-label="Loadout"
-        title="Go to Library"
-        @click="goHome"
-      >
-        <img src="./fold.svg" alt="" width="24" height="24" />
-        <span class="app-wordmark">Loadout</span>
-      </button>
-      <!-- A first launch has its own way out, so there is nowhere else to go. -->
-      <nav
-        v-if="!settingUp || currentScreen !== 'library'"
-        class="app-nav"
-        aria-label="Main"
-        @keydown.esc="menuOpen && closeMenu()"
-      >
-        <div class="app-nav-fit">
-          <div class="app-tabs">
-            <button
-              v-for="screen in screens"
-              :key="screen.id"
-              type="button"
-              class="app-nav-link"
-              :aria-current="currentScreen === screen.id ? 'page' : undefined"
-              :aria-describedby="
-                attention[screen.id] ? attentionNoteId + screen.id : undefined
-              "
-              @click="chooseTab(screen.id)"
-            >
-              <OutlineIcon :name="screen.id" />
-              {{ screen.label }}
-              <span v-if="attention[screen.id]" class="nav-attention-dot" />
-            </button>
-          </div>
-          <button
-            ref="menuButton"
-            type="button"
-            class="app-nav-link app-menu-button"
-            aria-label="Menu"
-            :aria-expanded="menuOpen"
-            :aria-controls="menuId"
-            :aria-describedby="needsAttention ? attentionNoteId : undefined"
-            @click="menuOpen = !menuOpen"
-            @focusout="dismissMenuOnFocusElsewhere"
-          >
-            <OutlineIcon name="menu" />
-            <span v-if="needsAttention" class="nav-attention-dot" />
-          </button>
-        </div>
-        <ul
-          v-show="menuOpen"
-          :id="menuId"
-          ref="menuList"
-          class="popover app-menu"
-          aria-label="Screens"
-          @focusout="dismissMenuOnFocusElsewhere"
-        >
-          <li v-for="screen in screens" :key="screen.id">
-            <button
-              type="button"
-              class="menu-item app-menu-item"
-              :aria-current="currentScreen === screen.id ? 'page' : undefined"
-              :aria-describedby="
-                attention[screen.id] ? attentionNoteId + screen.id : undefined
-              "
-              @click="showAndFocus(screen.id)"
-            >
-              <OutlineIcon :name="screen.id" />
-              <span class="app-menu-label">{{ screen.label }}</span>
-              <span v-if="attention[screen.id]" class="nav-attention-dot" />
-            </button>
-          </li>
-        </ul>
-        <span :id="attentionNoteId" hidden>Needs attention</span>
-        <span
-          v-for="screen in screens"
-          :key="screen.id"
-          :id="attentionNoteId + screen.id"
-          hidden
-        >
-          {{ attention[screen.id] }}
-        </span>
-      </nav>
-      <template v-if="install">
-        <span class="background-install" aria-hidden="true">
-          {{ install.label }}
-        </span>
-        <progress
-          v-if="install.files !== undefined"
-          class="install-rail"
-          :aria-label="install.label"
-          :max="install.total"
-          :value="install.files"
-        />
-      </template>
-    </header>
+    <TopBar
+      ref="topBar"
+      :current="currentScreen"
+      :setting-up="settingUp"
+      @home="goHome"
+      @choose-tab="chooseTab"
+      @choose-menu-item="showAndFocus($event)"
+    />
     <main
       id="main"
       ref="content"
@@ -398,17 +192,9 @@ watch(
         {{ message }}
       </div>
     </div>
-    <section
-      ref="toastRegion"
-      :aria-label="notifications.length ? 'Notifications' : undefined"
-      class="toasts"
-      @focusin="rememberFocus"
-    >
-      <NotificationToast
-        v-for="toast in notifications"
-        :key="toast.id"
-        :toast="toast"
-      />
-    </section>
+    <NotificationStack
+      :focus-fallback="focusHome"
+      @resize="makeRoomForToasts"
+    />
   </div>
 </template>

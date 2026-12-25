@@ -1,0 +1,57 @@
+/* Something outside Loadout needs an answer. */
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--modified-border);
+  border-radius: 10px;
+  background: var(--modified-surface);
+  color: var(--modified-text);
+  font-size: 0.93rem;
+  overflow-wrap: anywhere;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice.compact {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  font-size: 0.9rem;
+}
+
+.notice.compact > p {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.notice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  width: 100%;
+  min-height: 40px;
+  padding-top: 8px;
+  border-top: 1px solid var(--modified-border);
+}
+
+.notice-row > :is(b, p) {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.notice-row .tool-icon {
+  color: var(--text);
+}
+
+.notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

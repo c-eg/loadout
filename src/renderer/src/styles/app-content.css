@@ -1,0 +1,30 @@
+.app-content {
+  /* Clip visually hidden text, or it stretches the document below the fold. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scroll-padding-bottom: calc(
+    var(--toast-room, 0px) + var(--install-room, 0px)
+  );
+}
+
+/* Keep the last control reachable even with several completion toasts. */
+.app-shell:has(.toast) .app-content {
+  --toast-room: calc(var(--toast-height, 0px) + var(--toast-bottom));
+}
+
+.view::after,
+.page::after {
+  content: "";
+  display: block;
+  height: var(--toast-room, 0px);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

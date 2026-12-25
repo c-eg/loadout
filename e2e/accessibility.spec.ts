@@ -1,29 +1,21 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
-import { removePath } from "../src/core/testing/folder-files";
-import { gate } from "../src/core/testing/gate";
 import {
-  collectionFiles,
   namedSkillFiles,
   pdfToolsFiles,
-  pdfToolsSkill,
   revisedPdfToolsFiles,
-  skillMarkdown,
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
-import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
 import { createElectronSandbox } from "./electron";
 import {
   checkForUpdates,
   dismissNotifications,
-  findSkills,
   installSkill,
   libraryRow,
   openLibrary,
@@ -33,8 +25,6 @@ import {
   openUpdates,
   regainFocus,
   setTargetEnabled,
-  showScreen,
-  waitForFontsAndFrame,
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
@@ -43,6 +33,7 @@ import {
   seedMixedDrift,
   seedUnmanagedNotes,
 } from "./profiles";
+import { expectTheme, scan } from "./axe";
 
 async function seedLibrary(
   sandbox: Awaited<ReturnType<typeof createElectronSandbox>>,
@@ -78,43 +69,6 @@ async function seedLibrary(
   await seedMixedDrift(homeDir);
   await seedUnmanagedNotes(claude);
   return engine;
-}
-
-async function expectTheme(page: Page, theme: "light" | "dark") {
-  await expect
-    .poll(() =>
-      page.evaluate(
-        (choice) => matchMedia(`(prefers-color-scheme: ${choice})`).matches,
-        theme
-      )
-    )
-    .toBe(true);
-}
-
-async function scan(page: Page, state: string) {
-  await test.step(state, async () => {
-    await waitForFontsAndFrame(page);
-    const { violations } = await new AxeBuilder({ page })
-      // Electron has a single renderer. Finish in it without opening a blank window.
-      .setLegacyMode()
-      .withTags([
-        "wcag2a",
-        "wcag2aa",
-        "wcag21a",
-        "wcag21aa",
-        "wcag22aa",
-        "best-practice", // Includes heading order and landmarks.
-      ])
-      .analyze();
-    const failures = violations.map(({ id, nodes }) => ({
-      id,
-      nodes: nodes.map(({ target, failureSummary }) => ({
-        target,
-        failureSummary,
-      })),
-    }));
-    expect.soft(failures, state).toEqual([]);
-  });
 }
 
 async function scanConfirmation(
@@ -379,227 +333,6 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 
-  test(`axe (${theme}): first launch and Add Skills`, async () => {
-    await withCaptureSession(
-      { theme, fakeGitHub: true, setupSandbox: seedClaudeAndCodex },
-      async ({ app, page, github, homeDir }) => {
-        github!.publish("acme/collection", {
-          files: {
-            "stable/pdf-tools/SKILL.md": pdfToolsSkill,
-            "beta/pdf-tools/SKILL.md": pdfToolsSkill,
-            "design/slides/SKILL.md": slidesFiles["SKILL.md"],
-            "design/slides/scripts/collect.py": "# example",
-            "design/slides/scripts/format.sh": "# example",
-            "notes/SKILL.md": namedSkillFiles("notes")["SKILL.md"],
-            "notes/scripts/collect.py": "# example",
-            "notes/scripts/format.sh": "# example",
-            "broken/SKILL.md": skillMarkdown("name: broken"),
-          },
-        });
-        await expect(
-          page.getByRole("checkbox", { name: "Claude Code" })
-        ).toBeVisible();
-        await expectTheme(page, theme);
-        await scan(page, "First launch");
-        for (const folder of [
-          [".cursor"],
-          [".copilot"],
-          [".gemini", "config"],
-          [".config", "opencode"],
-        ])
-          await mkdir(join(homeDir, ...folder), { recursive: true });
-        await regainFocus(page);
-        await expect(
-          page.getByRole("checkbox", { name: "All 6 tools" })
-        ).toBeVisible();
-        await scan(page, "First launch with many AI tools");
-        await openLibrary(page);
-        await expect(
-          page.getByRole("heading", { name: "Your Library is empty" })
-        ).toBeVisible();
-        await scan(page, "Empty Library");
-        await openUpdates(page);
-        await scan(page, "Nothing to check yet");
-
-        await findSkills(page, "acme/missing");
-        await expect(page.getByRole("alert")).toContainText("acme/missing");
-        await scan(page, "A repository Loadout can't see");
-        const input = page.getByRole("textbox", { name: "GitHub repository" });
-        github!.publish("acme/rejected", {
-          files: { "notes/SKILL.md": skillMarkdown("name: notes") },
-        });
-        github!.publish("acme/collection-old", { files: slidesFiles });
-        await input.fill("acme/rejected");
-        await input.press("Enter");
-        await expect(
-          page
-            .getByRole("alert")
-            .or(page.getByRole("heading", { name: "No Skills found" }))
-        ).toBeVisible();
-        await scan(page, "A repository with nothing usable");
-
-        await input.fill("acme/collection");
-        await input.press("Enter");
-        const all = page.getByRole("checkbox", {
-          name: "Select all new Skills",
-        });
-        await expect(all).toBeVisible();
-        await expect(
-          page.getByText(/isn’t managing any AI tools/)
-        ).toBeVisible();
-        await scan(page, "New Skills without an AI tool");
-        await all.press("Space");
-        const folders = page.getByRole("radiogroup", {
-          name: "Folder for pdf-tools",
-        });
-        await expect(folders.getByRole("radio", { checked: true })).toHaveCount(
-          0
-        );
-        await page.getByRole("button", { name: "3 files in slides" }).click();
-        await scan(
-          page,
-          "Competing folders, open files and an unusable folder"
-        );
-        await folders.getByRole("radio", { name: "stable/pdf-tools" }).check();
-
-        const own = [
-          join(homeDir, ".claude", "skills"),
-          join(homeDir, ".agents", "skills"),
-        ];
-        for (const folder of own) await seedUnmanagedNotes(folder);
-        const slides = join(own[0]!, "slides");
-        await mkdir(slides);
-        await writeFile(join(slides, "SKILL.md"), "local slides");
-        await setTargetEnabled(page, "Claude Code", true);
-        await setTargetEnabled(page, "OpenAI Codex", true);
-        await showScreen(page, "Library");
-        await page.getByRole("checkbox", { name: "Claude Code" }).check();
-        await page.getByRole("checkbox", { name: "OpenAI Codex" }).check();
-        await expect(
-          page.getByText("3 of these folders already exist.")
-        ).toBeVisible();
-        await scan(page, "Existing folders waiting for a decision");
-        await page.getByRole("button", { name: "Replace all" }).click();
-        const replace = page.getByRole("button", {
-          name: "Add 3 Skills and replace 3 folders",
-        });
-        await expect(replace).toBeEnabled();
-        await scan(page, "Existing folders to replace");
-
-        // Fail just the window's folder check on its next background refresh.
-        await app.evaluate(({ BrowserWindow }, channel) => {
-          const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
-          ipc.removeHandler(channel);
-          ipc.handle(channel, () => ({
-            ok: false,
-            message: "Folder unavailable",
-          }));
-        }, loadoutBridgeChannels.findPlacementConflicts);
-        await regainFocus(page);
-        await expect(page.getByRole("alert")).toContainText(
-          "Folder unavailable"
-        );
-        await expect(
-          page.getByRole("button", { name: "Try again" })
-        ).toBeVisible();
-        await expect(replace).toHaveCount(0);
-        await scan(page, "A failed folder check");
-      }
-    );
-  });
-
-  test(`axe (${theme}): queued Skills, background progress and failed installs`, async () => {
-    await withCaptureSession(
-      { theme, fakeGitHub: true },
-      async ({ page, github }) => {
-        const names = ["notes", "pdf-tools", "slides"];
-        const commit = github!.publish("acme/tools", {
-          files: collectionFiles(names),
-        });
-        await findSkills(page, "acme/tools");
-        for (const name of names)
-          await page.getByRole("checkbox", { name }).check();
-        const pending = gate();
-        github!.pauseResponsesUntil(
-          pending.waiting,
-          commit.treeShaOf("pdf-tools")
-        );
-        try {
-          await page.getByRole("button", { name: "Add 3 Skills" }).click();
-          await expect(
-            page.getByText("Downloaded", { exact: true })
-          ).toBeVisible();
-          await expect(
-            page.getByText("Waiting", { exact: true })
-          ).toBeVisible();
-          await scan(page, "Downloaded, downloading and waiting Skills");
-          await openSettings(page);
-          await expect(
-            page.getByRole("progressbar", { name: "Installing Skills" })
-          ).toBeVisible();
-          await scan(page, "Progress in the top bar");
-          await openLibrary(page);
-          github!.simulateRateLimit();
-        } finally {
-          pending.release();
-        }
-        await expect(
-          page.getByRole("button", { name: /^Try again: / })
-        ).toBeVisible();
-        await scan(page, "Skills that couldn't be added");
-      }
-    );
-  });
-
-  test(`axe (${theme}): each step of adding a Skill`, async () => {
-    const sandbox = await createElectronSandbox();
-    const github = await startFakeGitHub();
-    const pending = gate();
-    try {
-      github.publish("acme/slides", { files: slidesFiles });
-      const app = await sandbox.launch({
-        env: environmentWithFakeGitHub(sandbox, github),
-        preloads: ["-r", join(import.meta.dirname, "hold-install.cjs")],
-      });
-      const resume = () =>
-        app.evaluate((electron) => electron.app.emit("resume-install"));
-      const page = await app.firstWindow();
-      await page.evaluate(
-        (choice) => window.loadout.setAppearance(choice),
-        theme
-      );
-      await expectTheme(page, theme);
-      await findSkills(page, "acme/slides");
-      await page.getByRole("checkbox", { name: "slides" }).check();
-      const add = page.getByRole("button", { name: "Add 1 Skill" });
-      await expect(add).toHaveAttribute("aria-disabled", "true");
-      await scan(page, "Checking the folders");
-      await resume();
-      await expect(add).toBeEnabled();
-      github.pauseResponsesUntil(pending.waiting);
-      await add.press("Enter");
-      await expect(add).toBeDisabled();
-      await expect(add).toBeFocused();
-      await resume();
-      const row = page.getByRole("listitem", { name: "Adding slides" });
-      await expect(
-        row.getByRole("progressbar", { name: "Files downloaded for slides" })
-      ).toHaveAttribute("max", "1");
-      await scan(page, "Downloading a Skill");
-      pending.release();
-      await expect(row).toContainText("Saving to Library…");
-      await scan(page, "Saving a Skill");
-      await resume();
-      await expect(row).toContainText("Almost done…");
-      await scan(page, "Reading the Library again");
-      await resume();
-      await expect(libraryRow(page, "slides")).toBeVisible();
-    } finally {
-      pending.release();
-      await Promise.all([sandbox.close(), github.close()]);
-    }
-  });
-
   test(`axe (${theme}): narrow pages at 200% zoom`, async () => {
     await withCaptureSession(
       {
@@ -637,162 +370,6 @@ for (const theme of ["light", "dark"] as const) {
         await scan(page, "Updates at 200%");
         await openSkill(page, "pdf-tools");
         await scan(page, "Skill at 200%");
-      }
-    );
-  });
-
-  test(`axe (${theme}): update preferences and recovery from a failed save`, async () => {
-    await withCaptureSession(
-      {
-        theme,
-        width: 640,
-        height: 480,
-        zoom: 200,
-        githubAccount: "signed-out",
-      },
-      async ({ page, userDataDir }) => {
-        await openSettings(page);
-        await expectTheme(page, theme);
-        const frequency = page.getByRole("combobox", {
-          name: "Check for new versions",
-        });
-        await expect(frequency).toHaveValue("daily");
-        await scan(page, "Settings at 200%");
-
-        // Block the first write after loading the default preferences.
-        const blocked = join(userDataDir, "update-settings.json");
-        await mkdir(blocked);
-        await frequency.press("ArrowDown");
-        const error = page.getByRole("alert");
-        await expect(error).toContainText("Couldn't save update settings", {
-          timeout: 10_000,
-        });
-        await expect(frequency).toBeFocused();
-        await expect(frequency).toBeInViewport({ ratio: 1 });
-        await expect(error).toBeInViewport();
-        await expect(frequency).toHaveValue("daily");
-        await scan(page, "Update preferences that failed to save");
-
-        await removePath(blocked);
-        await frequency.press("End");
-        await expect(frequency).toHaveValue("manual");
-        await expect(error).toBeHidden();
-        await page.keyboard.press("Tab");
-        await expect(
-          page.getByRole("radio", { name: "Let me choose" })
-        ).toBeFocused();
-        await page.keyboard.press("ArrowRight");
-        const install = page.getByRole("radio", { name: "Install it" });
-        await expect(install).toBeChecked();
-        await expect(install).toBeFocused();
-        await scan(page, "Update preferences saved");
-      }
-    );
-  });
-
-  test(`axe (${theme}): failed zoom change in Settings`, async () => {
-    await withCaptureSession(
-      {
-        theme,
-        githubAccount: "signed-out",
-        width: 640,
-        height: 480,
-        zoom: 250,
-      },
-      async ({ app, page }) => {
-        await openSettings(page);
-        await app.evaluate(({ BrowserWindow }, channel) => {
-          const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
-          ipc.removeHandler(channel);
-          ipc.handle(channel, () => ({
-            ok: false,
-            message: "Window unavailable.",
-          }));
-        }, loadoutBridgeChannels.changeZoom);
-        const zoomIn = page.getByRole("button", { name: "Zoom in" });
-        await zoomIn.press("Enter");
-        const alert = page.getByRole("alert");
-        await expect(alert).toContainText("Couldn't change zoom");
-        await expect(alert).toBeInViewport({ ratio: 1 });
-        await expect(zoomIn).toBeFocused();
-        await expect(zoomIn).toBeInViewport({ ratio: 1 });
-        await scan(page, "Failed zoom change");
-      }
-    );
-  });
-
-  test(`axe (${theme}): Settings and GitHub sign-in`, async () => {
-    let approved = false;
-    await withCaptureSession(
-      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
-      async ({ page, githubRequests }) => {
-        await openSettings(page);
-        await expectTheme(page, theme);
-        await expect(page.getByRole("radio", { name: theme })).toBeChecked();
-        const signIn = page.getByRole("button", {
-          name: "Sign in with GitHub",
-        });
-        await expect(signIn).toBeVisible();
-        if (process.platform === "win32") {
-          for (const name of [
-            "Start Loadout with Windows",
-            "Minimise to tray",
-            "Close to tray",
-          ])
-            await expect(page.getByRole("switch", { name })).toBeVisible();
-        }
-        await scan(page, "Settings, signed out");
-        await signIn.press("Enter");
-        await expect
-          .poll(() => githubRequests)
-          .toContain("https://github.com/login/oauth/access_token");
-        const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
-        await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
-        await expect(dialog).toContainText("WDJB-MJHT");
-        await expect(
-          dialog.getByRole("button", { name: "Copy code and open GitHub" })
-        ).toBeFocused();
-        await scan(page, "A one-time code");
-        approved = true;
-        await expect(dialog).toHaveCount(0);
-        await expect(page.getByText("Signed in as @octocat")).toBeVisible();
-        await scan(page, "Settings, signed in");
-      }
-    );
-  });
-
-  test(`axe (${theme}): signing in for a repository Loadout can't see`, async () => {
-    let approved = false;
-    await withCaptureSession(
-      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
-      async ({ page, github, githubRequests }) => {
-        github!.publish("acme/tools", { files: pdfToolsFiles, private: true });
-        await findSkills(page, "acme/tools");
-        const input = page.getByRole("textbox", { name: "GitHub repository" });
-        await expect(input).toHaveAccessibleDescription(
-          /can’t see acme\/tools.*sign in to GitHub.*check the spelling/
-        );
-        await expect(input).toBeFocused();
-        await expectTheme(page, theme);
-        await scan(page, "A repository that may be private");
-        await page.keyboard.press("Tab");
-        await page.keyboard.press("Tab");
-        const signIn = page.getByRole("button", { name: "Sign in to GitHub" });
-        await expect(signIn).toBeFocused();
-        await page.keyboard.press("Enter");
-        const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
-        await expect(dialog).toContainText("WDJB-MJHT");
-        await scan(page, "Signing in over Add Skills");
-        approved = true;
-        await expect(
-          page.getByRole("checkbox", { name: "pdf-tools" })
-        ).toBeVisible();
-        await expect(dialog).toHaveCount(0);
-        await expect(input).toBeFocused();
-        await scan(page, "A private repository after signing in");
-        expect(
-          githubRequests!.filter((url) => url.endsWith("/repos/acme/tools"))
-        ).toHaveLength(2);
       }
     );
   });

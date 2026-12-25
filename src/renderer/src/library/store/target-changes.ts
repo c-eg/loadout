@@ -1,0 +1,106 @@
+import type { Target } from "../../../../shared/loadout-bridge";
+import { countLabel } from "../../count-label";
+import { useLoadoutBridge } from "../../loadout-bridge";
+import { useToasts } from "../../toasts";
+import { namesOn } from "../skill-places";
+import { describeCleanup } from "./change-messages";
+import type { LibraryParts } from "./library-parts";
+
+// Which AI tools Loadout manages Skills for.
+export function useTargetChanges({
+  library,
+  questions,
+  undo,
+  reader,
+  runChange,
+  announceChange,
+}: LibraryParts) {
+  const bridge = useLoadoutBridge();
+  const { notify } = useToasts();
+
+  // A Skill may have arrived since the count was read, so ask first after all.
+  async function askBeforeStopping(target: Target) {
+    const { skills } = await reader.reread();
+    const skillNames = namesOn(skills, target);
+    if (!skillNames.length)
+      throw new Error("Its Skills changed at the same time. Try again.");
+    return { kind: "stop-managing" as const, target, skillNames };
+  }
+
+  function saveTargetEnabled(
+    target: Target,
+    enabled: boolean,
+    keepCopies = false
+  ) {
+    void runChange(
+      async () => {
+        const updated = await bridge.setTargetEnabled(
+          target.id,
+          enabled,
+          enabled || keepCopies ? undefined : { onlyIfEmpty: true }
+        );
+        if (!enabled && updated.enabled) return askBeforeStopping(updated);
+        announceChange(
+          `Loadout ${updated.enabled ? "started" : "stopped"} managing Skills for ${updated.name}.`
+        );
+      },
+      (message) =>
+        `Loadout couldn't save your choice for ${target.name}: ${message}`
+    );
+  }
+
+  function setTargetEnabled(target: Target, enabled: boolean) {
+    const skillNames = namesOn(library.skills.value, target);
+    if (!enabled && skillNames.length)
+      questions.ask({ kind: "stop-managing", target, skillNames });
+    else saveTargetEnabled(target, enabled);
+  }
+
+  // Only while none of them can have Skills, so there's nothing to ask about.
+  function setTargetsEnabled(some: Target[], enabled: boolean) {
+    void runChange(
+      async () => {
+        for (const { id } of some)
+          await bridge.setTargetEnabled(
+            id,
+            enabled,
+            enabled ? undefined : { onlyIfEmpty: true }
+          );
+        announceChange(
+          `Loadout ${enabled ? "started" : "stopped"} managing Skills for ${countLabel(some.length, "AI tool")}.`
+        );
+      },
+      (message) =>
+        `Loadout couldn't save your choice for every AI tool: ${message}`
+    );
+  }
+
+  // Refused if others are on there by now.
+  function removeCopiesAndStop(target: Target, skillNames: string[]) {
+    void runChange(
+      async () => {
+        undo.forget(target.id);
+        const cleanup = await bridge.removeManagedSkillsFromTarget({
+          targetId: target.id,
+          disableTarget: true,
+          expectedSkills: skillNames,
+        });
+        notify({
+          id: `cleanup:${target.id}`,
+          kind: cleanup.keptModifiedCopies.length ? "info" : "success",
+          message: describeCleanup(cleanup),
+        });
+      },
+      (message) =>
+        `Loadout couldn't stop managing Skills for ${target.name}: ${message}`
+    );
+  }
+
+  return {
+    setTargetEnabled,
+    setTargetsEnabled,
+    keepCopiesAndStop: (target: Target) =>
+      saveTargetEnabled(target, false, true),
+    removeCopiesAndStop,
+  };
+}

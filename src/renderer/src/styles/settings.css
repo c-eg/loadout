@@ -1,0 +1,102 @@
+/* Settings */
+.settings-page {
+  gap: 20px;
+  max-width: calc(
+    var(--column-start) + var(--column-width) + var(--page-gutter)
+  );
+  padding-left: var(--column-start);
+}
+
+.page .settings-group {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 20px;
+}
+
+.settings-group > :first-child {
+  padding-top: 14px;
+}
+
+.settings-group .error-message {
+  overflow-wrap: anywhere;
+}
+
+.set-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: 52px;
+  padding: 8px 16px;
+}
+
+.set-row:not(:first-child),
+li.set-row + li.set-row {
+  border-top: 1px solid var(--border);
+}
+
+label.set-row {
+  cursor: pointer;
+}
+
+.set-label {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+li.set-row .set-label {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+
+.set-label b {
+  font-weight: 600;
+}
+
+.set-label .error-message {
+  margin-top: 8px;
+}
+
+.paused-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--warning-text);
+  font-size: 0.87rem;
+  font-weight: 600;
+}
+
+/* One sentence with paths in it, not a row of parts. */
+.set-row > .pause-note {
+  display: block;
+  flex-basis: 100%;
+}
+
+.pause-note code {
+  font-size: 0.9em;
+}
+
+.set-row.absent {
+  color: var(--text-muted);
+}
+
+.set-row.absent .tool-icon {
+  opacity: 0.6;
+}
+
+.zoom-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-controls span {
+  width: 5ch;
+  text-align: center;
+}

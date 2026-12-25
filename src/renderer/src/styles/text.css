@@ -1,0 +1,45 @@
+/* Text */
+.muted {
+  color: var(--text-muted);
+}
+
+.small {
+  font-size: 0.87rem;
+}
+
+.danger-text {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.error-message {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  color: var(--danger-text);
+  background: var(--danger-surface);
+  scroll-margin-block: 6px;
+}
+
+.error-message > p + .notice-actions {
+  margin-top: 8px;
+}
+
+a {
+  color: var(--accent-text);
+  text-underline-offset: 3px;
+  scroll-margin-block: 6px;
+}
+
+/* Laid out apart from its text, so the underline stops where the words do. */
+a:has(.icon) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+a .icon {
+  width: 0.95em;
+  height: 0.95em;
+}
