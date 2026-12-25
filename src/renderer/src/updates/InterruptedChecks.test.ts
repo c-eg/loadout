@@ -1,0 +1,346 @@
+import { join } from "node:path";
+import userEvent from "@testing-library/user-event";
+import { fireEvent, screen, waitFor, within } from "@testing-library/vue";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  disconnectGitHub,
+  installTwoBranches,
+  publishChangedFolder,
+  useCoreSandbox,
+} from "../../../core/testing/core-sandbox";
+import { withAllowance } from "../../../core/testing/fake-github-account";
+import { filesIn } from "../../../core/testing/folder-files";
+import { gate } from "../../../core/testing/gate";
+import {
+  pdfToolsFiles,
+  revisedPdfToolsFiles as revised,
+} from "../../../core/testing/skill-fixtures";
+import { observeAnnouncements } from "../testing/announcements";
+import {
+  expectToast,
+  findDismissNotification,
+  findPlace,
+  findSkillRow,
+  findSkills,
+  openTool,
+  showUpdates,
+} from "../testing/loadout-queries";
+import { renderLoadout } from "../testing/render-loadout";
+import {
+  updateCheckSteps,
+  repository,
+  allClear,
+  checkButton,
+  check,
+  button,
+  returnAfter,
+} from "../testing/update-checks";
+
+const sandbox = useCoreSandbox();
+const { installPair, interruptMixedCheck } = updateCheckSteps(sandbox);
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("a check GitHub or the network interrupts", () => {
+  it.each(["offline", "rate limit"])(
+    "explains being %s, for checks and for adding Skills",
+    async (problem) => {
+      await sandbox.installSkill(repository, pdfToolsFiles, []);
+      if (problem === "offline") await sandbox.github.close();
+      else sandbox.github.simulateRateLimit();
+      const user = userEvent.setup();
+      renderLoadout(sandbox.launchEngine());
+      await check(user);
+      const [checkReason, addReason] =
+        problem === "offline"
+          ? [/internet connection/i, /internet connection/i]
+          : [
+              /rate limit.*retry at/i,
+              /rate limit.*sign in with GitHub in Settings for higher rate limits/i,
+            ];
+      expect(await screen.findByRole("alert")).toHaveTextContent(checkReason!);
+      await openTool(user, "All Skills");
+      await findSkills(user, repository);
+      expect(
+        await within(screen.getByRole("main")).findByRole("alert")
+      ).toHaveTextContent(addReason!);
+    }
+  );
+
+  it("offers one Retry after each interruption, then the usual wait", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    let attempts = 0;
+    const { request } = sandbox.account;
+    sandbox.account.request = (url, init) => {
+      if (url.includes("/branches/") && ++attempts <= 2)
+        return Promise.reject(new Error("Offline"));
+      return request(url, init);
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 29, 50));
+    renderLoadout(sandbox.launchEngine());
+    await check();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      /internet connection.*Checked 0 of 1 Skill.*retry at 11:30:00/i
+    );
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    const messages = observeAnnouncements();
+    await returnAfter(9999);
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await returnAfter(1);
+    await waitFor(() =>
+      expect(retry).not.toHaveAttribute("aria-disabled", "true")
+    );
+    expect(alert).toHaveTextContent(/you can retry now/i);
+    expect(messages).toEqual([]);
+    expect(attempts).toBe(1);
+    retry.focus();
+    await userEvent.setup().keyboard("{Enter}");
+    await waitFor(() => expect(alert).toHaveTextContent(/retry at 11:30:10/i));
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await returnAfter(10_000);
+    expect(attempts).toBe(2);
+    await Promise.all([fireEvent.click(retry), fireEvent.click(retry)]);
+    await expectToast(allClear);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(attempts).toBe(3);
+    expect(await findDismissNotification()).toHaveFocus();
+  });
+
+  it("keeps partial results, Retry and what it couldn't check across a restart", async () => {
+    const { reconnect } = await interruptMixedCheck();
+    const first = renderLoadout(sandbox.launchEngine());
+    await check();
+    const message =
+      /Checked 1 of 3 Skills.*1 update available.*1 Source unavailable.*retry at/i;
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    first.unmount();
+    reconnect();
+    renderLoadout(sandbox.launchEngine());
+    await findSkillRow("slides");
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    await fireEvent.click(button("View affected Skills"));
+    const unavailable = within(
+      await screen.findByRole("region", { name: "Couldn’t check" })
+    );
+    expect(unavailable.getAllByRole("listitem")).toHaveLength(1);
+    expect(unavailable.getByRole("listitem", { name: "slides" })).toBeVisible();
+    await returnAfter(10_000);
+    await fireEvent.click(button("Retry"));
+    await expectToast(
+      "Checked 2 of 3 Skills. 1 update available. 1 Source unavailable."
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("never retries by itself after a restart", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    sandbox.github.publish(repository, { files: revised });
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const reconnect = disconnectGitHub(sandbox);
+    const engine = sandbox.launchEngine();
+    await engine.setUpdateSettings({ frequency: "6h", autoApplyUpdates: true });
+    const first = renderLoadout(engine);
+    await check();
+    await screen.findByRole("alert");
+    first.unmount();
+    reconnect();
+    const requests = sandbox.github.branchRequests.length;
+    vi.setSystemTime(Date.now() + 5000);
+    const reopened = sandbox.launchEngine();
+    const held = gate();
+    const captured = gate();
+    let delay = true;
+    renderLoadout({
+      ...reopened,
+      async getUpdateCheckState() {
+        const state = await reopened.getUpdateCheckState();
+        if (delay) {
+          delay = false;
+          captured.release();
+          await held.waiting;
+        }
+        return state;
+      },
+    });
+    await captured.waiting;
+    await findSkillRow("pdf-tools");
+    await fireEvent.focus(window);
+    held.release();
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    await returnAfter(5000);
+    await waitFor(() =>
+      expect(retry).not.toHaveAttribute("aria-disabled", "true")
+    );
+    await fireEvent.click(await findDismissNotification());
+    await returnAfter(15 * 60_000);
+    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sandbox.github.branchRequests).toHaveLength(requests);
+    expect(
+      await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
+    ).toEqual(pdfToolsFiles);
+  });
+
+  it("finishes a week-old check from where it stopped", async () => {
+    await installPair();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { request } = sandbox.account;
+    let offline = true;
+    sandbox.account.request = async (url, init) => {
+      if (offline && url.includes("/slides/branches/"))
+        throw new Error("Offline");
+      return request(url, init);
+    };
+    const engine = sandbox.launchEngine();
+    await engine.setUpdateSettings({
+      frequency: "manual",
+      autoApplyUpdates: false,
+    });
+    renderLoadout(engine);
+    await check();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Checked 1 of 2"
+    );
+    const before = sandbox.github.branchRequests.length;
+    offline = false;
+    await returnAfter(7 * 86_400_000);
+    await waitFor(() =>
+      expect(checkButton()).not.toHaveAttribute("aria-disabled")
+    );
+    await check();
+    await expectToast("No updates found across all batches.");
+    expect(sandbox.github.branchRequests).toHaveLength(before + 1);
+  });
+
+  it("reports a check cut short by a folder that needs another request", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const reset = Math.floor(Date.now() / 1000) + 900;
+    const paths = await publishChangedFolder(
+      sandbox,
+      repository,
+      (response, requestNumber) =>
+        withAllowance(response, 7 - requestNumber, reset)
+    );
+    renderLoadout(sandbox.launchEngine());
+    await check();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /reserve five GitHub requests.*Checked 0 of 1 Skill.*retry at/i
+    );
+    expect(paths).toEqual([
+      "/repos/acme/tools/branches/main",
+      expect.stringContaining("/git/trees/"),
+    ]);
+  });
+
+  it("explains a Library too large for one GitHub window", async () => {
+    await installPair();
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) =>
+      withAllowance(
+        await request(url, init),
+        5,
+        Math.floor(Date.now() / 1000) + 900,
+        6
+      );
+    const before = sandbox.github.branchRequests.length;
+    renderLoadout(sandbox.launchEngine());
+    await check();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /more than one GitHub allowance window.*Checked 1 of 2 Skills.*retry at/i
+    );
+    expect(sandbox.github.branchRequests).toHaveLength(before + 1);
+  });
+
+  it("explains the requests it keeps back, on the page and in the notification", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 30));
+    const reset = Date.now() / 1000 + 60;
+    let retrying = false;
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      const response = await request(url, init);
+      if (Date.now() < reset * 1000) return withAllowance(response, 6, reset);
+      return withAllowance(response, retrying ? 5 : 7, reset + 3600);
+    };
+    const engine = sandbox.launchEngine();
+    await installTwoBranches(sandbox, engine, repository);
+    const before = sandbox.github.branchRequests.length;
+    renderLoadout(engine);
+    await showUpdates();
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Check now" })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /reserve five GitHub requests.*Checked 0 of 3 Skills.*retry at 11:31:00/i
+    );
+    expect(
+      within(screen.getByRole("main")).getByText(/reserve five GitHub requests/)
+    ).toBeVisible();
+    expect(button("Sign in with GitHub")).toBeEnabled();
+    await vi.advanceTimersByTimeAsync(60_000);
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(sandbox.github.branchRequests).toHaveLength(before);
+    // Relearn exactly enough for the two branches before the user retries.
+    await engine.previewSource(repository);
+    retrying = true;
+    await fireEvent.click(retry);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Checked 2 of 3 Skills.*retry at 12:31:00/i
+      )
+    );
+    expect(sandbox.github.branchRequests.slice(before + 1)).toMatchObject([
+      { status: 304 },
+    ]);
+    expect(screen.queryByText(allClear)).toBeNull();
+  });
+
+  it("offers sign-in for a long wait, then an explicit Retry", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const { request } = sandbox.account;
+    let attempts = 0;
+    sandbox.account.request = async (url, init) => {
+      if (url.includes("/branches/") && ++attempts === 1)
+        return new Response(null, {
+          status: 429,
+          headers: { "Retry-After": "3600" },
+        });
+      return request(url, init);
+    };
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 11, 30));
+    renderLoadout(sandbox.launchEngine());
+    await showUpdates();
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Check now" })
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /rate limit.*Checked 0 of 1 Skill.*retry at 12:30:00/i
+    );
+    expect(
+      screen.getByText("GitHub's rate limit is preventing more checks.")
+    ).toBeVisible();
+    await fireEvent.click(button("Sign in with GitHub"));
+    expect(
+      await screen.findByRole("dialog", { name: "Sign in to GitHub" })
+    ).toBeVisible();
+    await screen.findByText("WDJB-MJHT");
+    await vi.advanceTimersByTimeAsync(5000);
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
+    expect(retry).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30:00/);
+    expect(attempts).toBe(1);
+    await fireEvent.click(retry);
+    await expectToast(allClear);
+    expect(attempts).toBe(2);
+  });
+});

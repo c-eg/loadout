@@ -174,4 +174,4 @@ $profileDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP (New-Guid)
 2. Confirm the account appears and `github.enc` exists under `Loadout Desktop` inside the temporary directory. Quit completely, launch with the same directory and confirm the account returns.
 3. Sign out. Confirm the file disappears and Settings stays signed out after another restart. Quit and remove only the disposable profile. Local sign-out leaves [GitHub app authorization](https://github.com/settings/apps/authorizations) in place.
 
-For unavailable storage and credential failures, run `pnpm exec vitest run src/core/github-sign-in.test.ts`. The Core Engine tests use a fake account and secret store, including an anonymous public Skill installation. The unpackaged Linux smoke also exercises Electron's basic password store.
+For unavailable storage and credential failures, run `pnpm exec vitest run src/core/github-sign-in`. The Core Engine tests use a fake account and secret store, including an anonymous public Skill installation. The unpackaged Linux smoke also exercises Electron's basic password store.

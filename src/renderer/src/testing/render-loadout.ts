@@ -33,13 +33,15 @@ function copyArguments(bridge: Partial<LoadoutOperations>) {
   );
 }
 
-export function renderLoadout(
-  bridge: CoreEngine & Partial<LoadoutBridge>
-): ReturnType<typeof render> & {
+export interface RenderedLoadout extends ReturnType<typeof render> {
   notify: ReturnType<typeof createToasts>["notify"];
   finishScheduledCheck(result: CheckEvent): void;
   navigate(destination: Destination): void;
-} {
+}
+
+export function renderLoadout(
+  bridge: CoreEngine & Partial<LoadoutBridge>
+): RenderedLoadout {
   const activations = new Set<(destination: Destination) => void>();
   const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
     activations.add(listener);
