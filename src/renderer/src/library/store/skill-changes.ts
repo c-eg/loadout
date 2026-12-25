@@ -3,6 +3,7 @@ import type {
   FolderVersion,
   LibrarySkill,
   Target,
+  TargetReference,
   UnmanagedSkill,
 } from "../../../../shared/loadout-bridge";
 import { countLabel } from "../../count-label";
@@ -14,14 +15,20 @@ import {
   describeRemoved,
   describeStillOn,
 } from "./change-messages";
+import type { Settled } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
+
+function settledIn(
+  places: TargetReference[],
+  { name }: LibrarySkill
+): Settled[] {
+  return places.map((target) => ({ target, skillNames: [name] }));
+}
 
 // Changes to one Skill. The change says when it needs a choice, so nothing can
 // alter the files between a check and the change itself.
 export function useSkillChanges({
   library,
-  ownVersions,
-  undo,
   runChange,
   announceChange,
   completed,
@@ -46,19 +53,21 @@ export function useSkillChanges({
         });
         if (outcome.kind !== "changed")
           return {
-            kind:
-              outcome.kind === "modified-copy"
-                ? "turn-off-edited"
-                : "replace-own-version",
-            skill,
-            target,
-            version: outcome.version,
-            again,
+            question: {
+              kind:
+                outcome.kind === "modified-copy"
+                  ? "turn-off-edited"
+                  : "replace-own-version",
+              skill,
+              target,
+              version: outcome.version,
+              again,
+            },
           };
-        undo.keep(skill, [target]);
         announceChange(
           `${skill.name} ${change.active ? "on" : "off"} in ${target.name}.`
         );
+        return { settled: settledIn([target], skill) };
       },
       (message) =>
         `Loadout couldn't change ${skill.name} in ${target.name}: ${message}`
@@ -82,7 +91,6 @@ export function useSkillChanges({
         const changed = places.filter(
           (place) => !skipped.some(({ id }) => id === place.id)
         );
-        undo.keep(skill, changed);
         if (changed.length)
           announceChange(
             `${skill.name} ${active ? "on" : "off"} in ${countLabel(changed.length, "AI tool")}.`
@@ -95,6 +103,7 @@ export function useSkillChanges({
               ? describeNotTurnedOn(skill, leftAlone)
               : describeStillOn(skill, skipped),
           });
+        return { settled: settledIn(changed, skill) };
       },
       (message) => `Loadout couldn't change ${skill.name}: ${message}`
     );
@@ -111,18 +120,20 @@ export function useSkillChanges({
         if (outcome.kind !== "changed") {
           const { version } = outcome;
           return {
-            kind: "resolve-edits",
-            skill,
-            copy: { ...copy, version },
-            again: true,
+            question: {
+              kind: "resolve-edits",
+              skill,
+              copy: { ...copy, version },
+              again: true,
+            },
           };
         }
-        undo.keep(skill, [copy]);
         // The user may have deleted it by now, or undone the edits.
         if (isOn(outcome.skill, copy))
           completed(
             `Replaced ${skill.name} in ${copy.name} with the version in your Library.`
           );
+        return { settled: settledIn([copy], skill) };
       },
       (message) =>
         `Loadout couldn't replace ${skill.name} in ${copy.name}: ${message}`
@@ -136,11 +147,11 @@ export function useSkillChanges({
           skillName: skill.name,
           targetId: copy.id,
         });
-        undo.keep(skill, [copy]);
         if (!copyIn(kept, copy))
           completed(
             `Kept the edits to ${skill.name} in ${copy.name}. Loadout no longer updates that copy.`
           );
+        return { settled: settledIn([copy], skill) };
       },
       (message) =>
         `Loadout couldn't keep the edits to ${skill.name}: ${message}`
@@ -156,8 +167,8 @@ export function useSkillChanges({
             .filter(({ copy }) => copy === "synced")
             .map(({ id }) => id)
         );
-        undo.keep(skill, library.targets.value);
         completed(describeRemoved(skill, keptModifiedCopies));
+        return { settled: settledIn(library.targets.value, skill) };
       },
       (message) =>
         `Loadout couldn't remove ${skill.name} from your Library: ${message}`
@@ -169,7 +180,7 @@ export function useSkillChanges({
     skill: UnmanagedSkill,
     agreedVersion?: FolderVersion
   ) {
-    const { name, target } = skill;
+    const { name, placementName = name, target } = skill;
     void runChange(
       async () => {
         const outcome = await bridge.removeUnmanagedSkill({
@@ -179,13 +190,15 @@ export function useSkillChanges({
         });
         if (outcome.kind !== "removed")
           return {
-            kind: "delete-unmanaged-skill",
-            skill,
-            version: outcome.version,
-            again: agreedVersion !== undefined,
+            question: {
+              kind: "delete-unmanaged-skill",
+              skill,
+              version: outcome.version,
+              again: agreedVersion !== undefined,
+            },
           };
-        ownVersions.forgetDeleted(skill);
         completed(`Deleted ${name} from ${target.name}.`);
+        return { settled: [{ target, skillNames: [placementName] }] };
       },
       (message) =>
         `Loadout couldn't delete ${name} from ${target.name}: ${message}`

@@ -24,7 +24,6 @@ function updateRequest(
 export function useUpdateChanges({
   library,
   questions,
-  undo,
   reader,
   checks,
   runChange,
@@ -43,7 +42,7 @@ export function useUpdateChanges({
     );
     if (!question)
       throw new Error("The files changed at the same time. Try again.");
-    return question;
+    return { question };
   }
 
   // Updates all of them, or none while some have edits the user hasn't decided
@@ -58,8 +57,15 @@ export function useUpdateChanges({
           );
           if (outcome.kind === "undecided")
             return await askAboutEdits(skillNames, !!answer);
-          for (const skill of some) undo.keep(skill, editedIn(skill));
           completed(describeUpdated(skillNames, outcome.keptModifiedCopies));
+          return {
+            settled: some.flatMap((skill) =>
+              editedIn(skill).map((target) => ({
+                target,
+                skillNames: [skill.name],
+              }))
+            ),
+          };
         } finally {
           void checks.refreshWait();
         }

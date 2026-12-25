@@ -6,17 +6,16 @@ import { useToasts } from "../toasts";
 import { useUpdateChecks } from "../updates/update-checks";
 import { useBulkChanges } from "./store/bulk-changes";
 import { createChangeRunner } from "./store/change-runner";
+import { useFollowUps } from "./store/follow-ups";
 import { useLibraryInstalls } from "./store/library-installs";
 import { useLibraryLoading } from "./store/library-loading";
 import type { LibraryParts } from "./store/library-parts";
 import { createLibraryState } from "./store/library-state";
 import { useOpenElsewhere } from "./store/open-elsewhere";
 import { useOverviewReader } from "./store/overview-reader";
-import { createOwnVersions } from "./store/own-versions";
 import { createScreenQuestions } from "./store/screen-questions";
 import { useSkillChanges } from "./store/skill-changes";
 import { useTargetChanges } from "./store/target-changes";
-import { useTurnOnUndo } from "./store/turn-on-undo";
 import { useUpdateChanges } from "./store/update-changes";
 
 interface Shell {
@@ -34,8 +33,8 @@ function createLibrary({ screen, openUpdates, signIn }: Shell) {
   const library = createLibraryState(screen);
   const { activity, currentPlace, listShown } = library;
   const questions = createScreenQuestions(library);
-  const ownVersions = createOwnVersions(library);
-  const reader = useOverviewReader(library, questions, ownVersions);
+  const followUps = useFollowUps(library);
+  const reader = useOverviewReader(library, questions, followUps);
   const checks = useUpdateChecks({
     skills: () => library.overview.value?.skills,
     idle: questions.idle,
@@ -51,11 +50,10 @@ function createLibrary({ screen, openUpdates, signIn }: Shell) {
   const parts: LibraryParts = {
     library,
     questions,
-    ownVersions,
-    undo: useTurnOnUndo(),
+    followUps,
     reader,
     checks,
-    runChange: createChangeRunner(library, questions, loading),
+    runChange: createChangeRunner(library, questions, followUps, loading),
     announceChange: useAnnouncement(),
     completed(message) {
       notify({ id: `library:${message}`, kind: "success", message });
@@ -85,9 +83,11 @@ function createLibrary({ screen, openUpdates, signIn }: Shell) {
     ask: questions.ask,
     settle: questions.settle,
 
-    hasOwnVersion: ownVersions.hasOwnVersion,
-    ownVersionsIn: ownVersions.ownVersionsIn,
-    keepOwnVersions: (target: Target) => ownVersions.leaveAlone(target, []),
+    hasOwnVersion: followUps.hasOwnVersion,
+    ownVersionsIn: followUps.ownVersionsIn,
+    keepOwnVersions: (target: Target) => followUps.leaveAlone(target, []),
+    isPickedByHand: followUps.isPickedByHand,
+    pickByHand: followUps.pickByHand,
 
     checks,
     installs: useLibraryInstalls(

@@ -1,8 +1,8 @@
 import type { LibraryOverview } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
+import type { ToolFollowUps } from "./follow-ups";
 import type { Activity, LibraryState } from "./library-state";
 import { useOverviewNotes } from "./overview-notes";
-import type { OwnVersions } from "./own-versions";
 import type { ScreenQuestions } from "./screen-questions";
 
 // Reads the Library and shows it. Something newer can arrive during a read, so
@@ -10,7 +10,7 @@ import type { ScreenQuestions } from "./screen-questions";
 export function useOverviewReader(
   { state, activity }: LibraryState,
   questions: ScreenQuestions,
-  ownVersions: OwnVersions
+  followUps: ToolFollowUps
 ) {
   const bridge = useLoadoutBridge();
   const mention = useOverviewNotes();
@@ -20,7 +20,7 @@ export function useOverviewReader(
     mention(overview);
     state.value = { view: "loaded", overview, activity: shown };
     questions.revise(overview);
-    ownVersions.dropSettled(overview);
+    followUps.dropSettled(overview);
   }
 
   // Reads again if something newer has arrived by then, such as Skills that were

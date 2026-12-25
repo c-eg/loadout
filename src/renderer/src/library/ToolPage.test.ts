@@ -14,6 +14,7 @@ import {
   expectToast,
   findPlace,
   openTool,
+  tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import {
@@ -219,6 +220,23 @@ it("says which AI tool each Undo is for", async () => {
   await openTool(user, "Cursor");
   await vi.waitFor(() => expect(question()).toBeVisible());
   expect(screen.getByRole("button", { name: codex })).toBeVisible();
+});
+
+it("takes Undo away once Loadout stops managing the AI tool", async () => {
+  await installInClaude();
+  const { user } = await turnOnEverything();
+  await screen.findByRole("button", { name: undoInCursor });
+  await findFilter("On 3");
+  await user.click(tab("Settings"));
+  const manage = screen.getByRole("switch", {
+    name: "Manage Skills for Cursor",
+  });
+  await user.click(manage);
+  const dialog = await screen.findByRole("alertdialog");
+  await user.click(within(dialog).getByRole("button", { name: /^Leave/ }));
+  await waitForSwitch("Manage Skills for Cursor", "off");
+  expect(screen.queryByRole("button", { name: undoInCursor })).toBeNull();
+  expect(await skillsInCursor()).toEqual(["alpha", "beta", "slides"]);
 });
 
 describe("a copy edited outside Loadout", () => {

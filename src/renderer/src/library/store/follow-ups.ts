@@ -1,0 +1,109 @@
+import { shallowRef } from "vue";
+import type {
+  LibraryOverview,
+  PlacementConflict,
+  Target,
+  TargetReference,
+} from "../../../../shared/loadout-bridge";
+import { useToasts } from "../../toasts";
+import { mayHaveOwnVersion, ownVersionIn } from "../skill-places";
+import type { LibraryState } from "./library-state";
+
+export type OwnVersion = Extract<
+  PlacementConflict,
+  { kind: "unmanaged-skill" }
+>;
+
+// What the user has decided about by making a change: some of the Skills in an
+// AI tool, or all of them. In the second case, Undo from then on only takes back
+// what this change turned on, if anything.
+export type Settled = { target: TargetReference } & (
+  { skillNames: string[]; undoable?: undefined } | { undoable: string[] }
+);
+
+interface FollowUps {
+  // What Undo would still turn off.
+  undoable: string[];
+  // Skills left alone because the AI tool already has its own version, which the
+  // user still has to decide about.
+  ownVersions: OwnVersion[];
+  // Its page lists the Skills even while none is on, because the user is picking
+  // them. The rest ask which ones they should get.
+  pickedByHand: boolean;
+}
+
+type Place = Pick<Target, "id">;
+
+const nothing: FollowUps = {
+  undoable: [],
+  ownVersions: [],
+  pickedByHand: false,
+};
+
+export const undoToast = ({ id }: Place) => `turned-on:${id}`;
+
+// What is left to decide or take back in each AI tool after turning on Skills.
+export function useFollowUps({ unmanagedSkills }: LibraryState) {
+  const { dismiss } = useToasts();
+  const byTarget = shallowRef<Partial<Record<Target["id"], FollowUps>>>({});
+
+  const followUpsIn = ({ id }: Place) => byTarget.value[id] ?? nothing;
+  function update(target: Place, change: Partial<FollowUps>) {
+    byTarget.value = {
+      ...byTarget.value,
+      [target.id]: { ...followUpsIn(target), ...change },
+    };
+  }
+
+  function settleSkills(target: Place, skillNames: string[]) {
+    const isOpen = (name: string) => !skillNames.includes(name);
+    const { undoable, ownVersions } = followUpsIn(target);
+    update(target, {
+      undoable: undoable.filter(isOpen),
+      // Whatever turns up under that name later is another one.
+      ownVersions: ownVersions.filter(({ skillName }) => isOpen(skillName)),
+    });
+  }
+
+  return {
+    settle(settled: Settled[]) {
+      for (const change of settled) {
+        const { target } = change;
+        if (change.undoable) update(target, { undoable: change.undoable });
+        else settleSkills(target, change.skillNames);
+        if (!followUpsIn(target).undoable.length) dismiss(undoToast(target));
+      }
+    },
+    undoableIn: (target: Place) => followUpsIn(target).undoable,
+
+    leaveAlone(target: Place, ownVersions: OwnVersion[]) {
+      update(target, { ownVersions });
+    },
+    ownVersionsIn: (target: Place) => followUpsIn(target).ownVersions,
+    hasOwnVersion(skillName: string, target: Place) {
+      return !!ownVersionIn(unmanagedSkills.value, skillName, target);
+    },
+    // What has been settled doesn't come back later.
+    dropSettled(overview: LibraryOverview) {
+      for (const [id, { ownVersions }] of Object.entries(byTarget.value))
+        update(
+          { id: id as Target["id"] },
+          {
+            ownVersions: ownVersions.filter(({ skillName, target }) =>
+              mayHaveOwnVersion(overview, skillName, target)
+            ),
+          }
+        );
+    },
+
+    isPickedByHand: (target: Place) => followUpsIn(target).pickedByHand,
+    pickByHand(target: Place) {
+      update(target, { pickedByHand: true });
+    },
+    askWhichSkills(target: Place) {
+      update(target, { pickedByHand: false });
+    },
+  };
+}
+
+export type ToolFollowUps = ReturnType<typeof useFollowUps>;
