@@ -21,15 +21,15 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 ## Highlights
 
-- **Install from GitHub** — Paste a repository or folder link, inspect files and script warnings, and choose which AI tools receive a copy. Public repositories work without Git or an account; sign in under **Settings → GitHub** for private repositories and higher API rate limits.
-- **Manage per AI tool** — Turn Skills on or off for each AI tool from one Library, or enable everything from selected repositories at once.
-- **Safe updates** — Check for Skill updates on a schedule or on demand. Loadout never overwrites copies you've edited outside the app.
-- **Copies, not symlinks** — One-way copies (`Source → Library → Skills Folders`) work offline, avoid symlink quirks and permission issues, and keep local edits isolated.
-- **Optional Windows tray** — Start quietly at sign-in and keep update checks running in the background.
+- **Install from GitHub** - Paste a repository or folder link, inspect files and script warnings, and choose which AI tools receive a copy. Public repositories work without Git or an account; sign in under **Settings → GitHub** for private repositories and higher API rate limits.
+- **Manage per AI tool** - Turn Skills on or off for each AI tool from one Library, or enable everything from selected repositories at once.
+- **Safe updates** - Check for Skill updates on a schedule or on demand. Loadout never overwrites copies you've edited outside the app.
+- **Copies, not symlinks** - One-way copies (`Source → Library → Skills Folders`) work offline, avoid symlink quirks and permission issues, and keep local edits isolated.
+- **Optional Windows tray** - Start quietly at sign-in and keep update checks running in the background.
 
 ## Get started
 
-Download the **Windows x64** installer (`Loadout-<version>-Windows-x64.exe`) from [GitHub Releases](https://github.com/c-eg/loadout/releases) — installs per user without administrator access — or [run from source](#development).
+Download the **Windows x64** installer (`Loadout-<version>-Windows-x64.exe`) from [GitHub Releases](https://github.com/c-eg/loadout/releases) - installs per user without administrator access - or [run from source](#development).
 
 The installer is unsigned, so Windows SmartScreen may warn on first run. Only proceed if you downloaded it from Loadout's GitHub Releases; a `.sha256` checksum file is published beside each installer for optional verification.
 
