@@ -6,11 +6,9 @@ import {
   type SkillPlacement,
 } from "../library/library-manifest-file";
 import { isAsPlaced, type PlacedFiles } from "../skills/folder-contents";
-import {
-  checkCopyFolder,
-  removeFolderIf,
-  type SkillFolderPlacementMode,
-} from "../skills/skill-folder";
+import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
+import { removeFolderIf } from "../skills/remove-folder";
+import { checkCopyFolder } from "../skills/skill-folder";
 import { isAsReviewed, reviewedVersion } from "./placement-check";
 
 function requirePlacement(skill: ManagedSkill, target: Target): SkillPlacement {

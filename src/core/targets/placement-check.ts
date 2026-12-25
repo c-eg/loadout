@@ -12,10 +12,8 @@ import {
   versionOf,
   type FolderContents,
 } from "../skills/folder-contents";
-import {
-  isSkillFolder,
-  type SkillFolderPlacementMode,
-} from "../skills/skill-folder";
+import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
+import { isSkillFolder } from "../skills/skill-folder";
 import { isToolOwnedFolder } from "./built-in-target-presets";
 
 // Looks at a link itself rather than what it leads to.

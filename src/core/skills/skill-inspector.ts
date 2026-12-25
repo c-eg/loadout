@@ -3,7 +3,7 @@ import { parse, YAMLParseError } from "yaml";
 import {
   findUnsafeSkillFilePath,
   unsafeSkillFilePathMessage,
-} from "./skill-folder";
+} from "./skill-file-paths";
 
 export interface InspectedSkill {
   name: string;

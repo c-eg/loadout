@@ -343,3 +343,5 @@ export function createGitHubSession(
     },
   };
 }
+
+export type GitHubSession = ReturnType<typeof createGitHubSession>;
