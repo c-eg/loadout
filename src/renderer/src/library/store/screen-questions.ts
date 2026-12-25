@@ -38,6 +38,8 @@ export function createScreenQuestions({
 
   return {
     scheduledProblem,
+    hasQuestion: (screen: Destination) => !!questions.value[screen],
+    questionHere: () => questions.value[currentPlace.value],
     setQuestion,
     setProblem,
     idle,

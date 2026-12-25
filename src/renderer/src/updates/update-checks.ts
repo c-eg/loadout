@@ -5,8 +5,8 @@ import type {
   CheckOutcome,
   CompletedUpdateCheck,
   LibrarySkill,
+  UpdateCheckFailure,
   UpdateCheckInterruption,
-  UpdateCheckResult,
 } from "../../../shared/loadout-bridge";
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
@@ -14,23 +14,17 @@ import { useCheckNotice, type Checked } from "./check-notice";
 import { useUpdateCheckWait } from "./update-check-wait";
 import { useWaitAnnouncement } from "./wait-announcement";
 
-interface CheckFailure {
-  kind: "error";
-  message: string;
-  interruption: Promise<UpdateCheckInterruption | undefined>;
-}
-
 type FinishedCheck =
   | {
       kind: "finished";
       manual: "tray" | "library";
       manualApplied: number;
-      result: UpdateCheckResult | CheckFailure;
+      result: CheckOutcome;
     }
   | {
       kind: "finished";
       manual: false;
-      result: CompletedUpdateCheck | BackgroundCheck | CheckFailure;
+      result: CompletedUpdateCheck | BackgroundCheck | UpdateCheckFailure;
     };
 
 type UpdateCheck =
@@ -49,6 +43,10 @@ interface Library {
   openUpdates: () => void;
 }
 
+function explained(result: UpdateCheckFailure, what: string) {
+  return { ...result, message: `${what}: ${result.message}` };
+}
+
 // Checks for new versions, and tells the user how manual and scheduled checks
 // went.
 export function useUpdateChecks(library: Library) {
@@ -58,6 +56,7 @@ export function useUpdateChecks(library: Library) {
     lastCheckedAt,
     refreshWait: readWait,
     afterCheck,
+    latestInterruption,
   } = useUpdateCheckWait();
   const updateCheck = shallowRef<UpdateCheck>({ kind: "idle" });
   const checking = computed(() => updateCheck.value.kind !== "idle");
@@ -99,10 +98,17 @@ export function useUpdateChecks(library: Library) {
     if (!interruption || check !== updateCheck.value || checking.value) return;
     notice.recall(interruption);
   }
-  onMounted(refreshWait);
+  const onFocus = () => void refreshWait();
+  onMounted(() => {
+    window.addEventListener("focus", onFocus);
+    void refreshWait();
+  });
 
   let progressTimer: number | undefined;
-  onUnmounted(() => window.clearTimeout(progressTimer));
+  onUnmounted(() => {
+    window.removeEventListener("focus", onFocus);
+    window.clearTimeout(progressTimer);
+  });
 
   async function checkForUpdates() {
     if (!canCheck()) return;
@@ -123,8 +129,9 @@ export function useUpdateChecks(library: Library) {
   }
 
   function finishManual(source: "library" | "tray", result: CheckOutcome) {
-    const interruption = afterCheck(
-      result.kind === "error" ? "failure" : "manual"
+    afterCheck(
+      result.kind === "error" ? "failure" : "manual",
+      result.kind === "completed" ? undefined : result.state
     );
     updateCheck.value = {
       kind: "finished",
@@ -132,11 +139,7 @@ export function useUpdateChecks(library: Library) {
       manualApplied: result.kind === "completed" ? result.applied : 0,
       result:
         result.kind === "error"
-          ? {
-              kind: "error",
-              interruption,
-              message: `Loadout couldn't check for updates: ${result.message}`,
-            }
+          ? explained(result, "Loadout couldn't check for updates")
           : result,
     };
   }
@@ -174,14 +177,10 @@ export function useUpdateChecks(library: Library) {
     }
     if (event.kind === "background") return finishBackground();
     if (event.kind === "manual") return finishManual("tray", event.result);
-    const interruption = afterCheck("silent");
-    const result: CompletedUpdateCheck | CheckFailure =
+    afterCheck("silent", event.kind === "error" ? event.state : undefined);
+    const result =
       event.kind === "error"
-        ? {
-            kind: "error",
-            interruption,
-            message: `Automatic update check failed: ${event.message}`,
-          }
+        ? explained(event, "Automatic update check failed")
         : event;
     updateCheck.value = deferred
       ? { ...deferred, result }
@@ -200,7 +199,7 @@ export function useUpdateChecks(library: Library) {
       case "background":
         return;
       case "skipped":
-        if (check.manual === "tray") notice.showSkipped(overview);
+        if (check.manual === "tray") notice.showSkipped(result, overview);
         return;
       case "completed":
         if (check.manual) notice.showResult(overview, { ...result, applied });
@@ -230,7 +229,9 @@ export function useUpdateChecks(library: Library) {
     try {
       const [overview, interruption] = await Promise.all([
         library.readOverview(),
-        result.kind === "error" ? result.interruption : undefined,
+        result.kind === "error"
+          ? (result.state?.interruption ?? latestInterruption())
+          : undefined,
       ]);
       if (stale || !overview.apply()) return;
       report(check, overview, interruption);

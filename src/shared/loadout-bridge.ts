@@ -1,10 +1,13 @@
 import {
   PublicRepositoryNotFound,
+  UpdateCheckError,
   type CompletedUpdateCheck,
   type CoreEngine,
   type SourcePreview,
+  type UpdateCheckFailure,
   type UpdateCheckResult,
 } from "../core/api";
+import { messageOf } from "./error-message";
 import type { DesktopPlatform } from "./window-chrome";
 
 export type * from "../core/api";
@@ -29,11 +32,9 @@ export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
 export const installProgressChannel = (id: string) =>
   `loadout:install-progress:${id}`;
-export type ScheduledCheckResult =
-  CompletedUpdateCheck | { kind: "error"; message: string };
+export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
 
-export type CheckOutcome =
-  UpdateCheckResult | { kind: "error"; message: string };
+export type CheckOutcome = UpdateCheckResult | UpdateCheckFailure;
 export type BackgroundCheck = { kind: "background" };
 export type CheckEvent =
   | ScheduledCheckResult
@@ -65,6 +66,18 @@ export function previewSourceForRenderer(engine: CoreEngine) {
   };
 }
 
+// A failed check still says how far it got, so it crosses the bridge as a value.
+export async function outcomeOf(
+  check: Promise<UpdateCheckResult>
+): Promise<CheckOutcome> {
+  try {
+    return await check;
+  } catch (error) {
+    const state = error instanceof UpdateCheckError ? error.state : undefined;
+    return { kind: "error", message: messageOf(error), state };
+  }
+}
+
 export interface LoadoutOperations extends Omit<
   CoreEngine,
   | "recordCheckAlerts"
@@ -73,7 +86,7 @@ export interface LoadoutOperations extends Omit<
   | "checkForUpdatesIfDue"
   | "previewSource"
 > {
-  checkForUpdates(): Promise<UpdateCheckResult | BackgroundCheck>;
+  checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
   previewSource(
     source: string
   ): Promise<SourcePreview | MissingPublicRepository>;

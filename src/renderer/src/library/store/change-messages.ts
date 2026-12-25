@@ -8,7 +8,7 @@ import type {
 import { countLabel } from "../../count-label";
 import { joinNames } from "../../join-names";
 import { namesOf } from "../skill-places";
-import type { OwnVersion } from "./own-versions";
+import type { OwnVersion } from "./follow-ups";
 
 // What Loadout says once a change is made.
 

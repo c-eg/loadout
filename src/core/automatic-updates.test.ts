@@ -29,7 +29,11 @@ it.each(["contains", "inside", "same"] as const)(
       expect(await engine.getUpdateCheckState()).toMatchObject({
         reason: "github",
       });
-      await engine.recordCheckAlerts("failure", []);
+      await engine.recordCheckAlerts({
+        trigger: "scheduled",
+        result: { kind: "error", message: "Rate limited" },
+        shown: false,
+      });
       await expect(
         engine.setWindowSettings({
           startWithWindows: true,

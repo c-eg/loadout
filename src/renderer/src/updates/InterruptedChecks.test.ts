@@ -180,7 +180,10 @@ describe("a check GitHub or the network interrupts", () => {
     );
     await fireEvent.click(await findDismissNotification());
     await returnAfter(15 * 60_000);
-    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+    expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+      kind: "skipped",
+      reason: "not-due",
+    });
     expect(screen.queryByRole("alert")).toBeNull();
     expect(sandbox.github.branchRequests).toHaveLength(requests);
     expect(

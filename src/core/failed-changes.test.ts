@@ -1,5 +1,7 @@
+import { existsSync } from "node:fs";
 import {
   open,
+  readFile,
   // oxlint-disable-next-line no-restricted-imports -- Only read as the mock below.
   rename,
   writeFile,
@@ -187,6 +189,24 @@ it("can add a Skill again after a failure, even if its files changed meanwhile",
   vi.mocked(rename).mockReset();
   await engine.installSkills([request]);
   expect(await filesIn(libraryFolder())).toEqual(pdfToolsFiles);
+});
+
+it("puts everything back if the Library's record can't be understood by then", async () => {
+  await sandbox.enableTargets("claude-code");
+  const record = join(sandbox.dataDir, "library.json");
+  const damaged = JSON.stringify({ skills: { unrelated: {} } });
+  const { readFile: read, writeFile: write } = await realFs();
+  vi.mocked(readFile).mockImplementation(async (path, options) => {
+    if (path === record && existsSync(claudeFolder()))
+      await write(record, damaged);
+    return read(path, options);
+  });
+  await expect(
+    sandbox.installSkill(repository, pdfToolsFiles, ["claude-code"])
+  ).rejects.toThrow(/repository/);
+  expect(await read(record, "utf8")).toBe(damaged);
+  for (const folder of [libraryFolder(), claudeFolder()])
+    expect(existsSync(folder)).toBe(false);
 });
 
 it("says what happened to files during automatic updates", async () => {

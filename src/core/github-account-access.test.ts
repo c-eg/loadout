@@ -183,7 +183,10 @@ describe("GitHub Device Flow", () => {
     expect(await restarted.getUpdateCheckState()).toMatchObject(signedIn);
     await restarted.signOutOfGitHub();
     expect(await restarted.getUpdateCheckState()).toMatchObject(anonymous);
-    expect(await restarted.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await restarted.checkForUpdates()).toMatchObject({
+      kind: "skipped",
+      reason: "waiting",
+    });
     expect(attempts).toBe(3);
   });
 
@@ -234,9 +237,15 @@ describe("GitHub Device Flow", () => {
     await sandbox.launchEngine().checkForUpdates();
     const requests = sandbox.github.branchRequests.length;
     const engine = await signIn();
-    expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await engine.checkForUpdates()).toMatchObject({
+      kind: "skipped",
+      reason: "waiting",
+    });
     await engine.signOutOfGitHub();
-    expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await engine.checkForUpdates()).toMatchObject({
+      kind: "skipped",
+      reason: "waiting",
+    });
     expect(sandbox.github.branchRequests).toHaveLength(requests);
   });
 

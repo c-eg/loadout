@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from "vue";
+import { nextTick, onMounted, useTemplateRef, watch } from "vue";
 import { useAnnouncement } from "../announcements";
 import { countLabel } from "../count-label";
 import { handOffLostFocus } from "../focus-handoff";
@@ -7,23 +7,17 @@ import OutlineIcon from "../icons/OutlineIcon.vue";
 import { useLibrary } from "../library/library-store";
 import type { InstallBatch, InstallJob } from "../library/skill-installs";
 import { focusScreenHeading } from "../screen-heading";
+import { useAddSession } from "./add-session";
 import AddFooter from "./AddFooter.vue";
-import { useExistingFolders } from "./existing-folders";
-import { useInstallPlan } from "./install-plan";
 import NewSkillsCard from "./NewSkillsCard.vue";
 import RepositoryForm from "./RepositoryForm.vue";
-import { useSkillChoices } from "./skill-choices";
-import { useSourceLookup } from "./source-lookup";
-import { useToolChoices } from "./tool-choices";
 import TurnOnCard from "./TurnOnCard.vue";
 
 const { visible, from, repository, review } = defineProps<{
   visible: boolean;
   // Where Back leads.
   from: string;
-  // Looked up straight away, such as after first-launch setup.
   repository?: string;
-  // A failed install the user wants to change or try again.
   review?: InstallJob;
 }>();
 const emit = defineEmits<{
@@ -32,7 +26,7 @@ const emit = defineEmits<{
   showSettings: [];
 }>();
 
-const { targets, enabledTargets } = useLibrary();
+const { enabledTargets } = useLibrary();
 const announceSelection = useAnnouncement();
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
@@ -40,45 +34,10 @@ const form = useTemplateRef("form");
 const footer = useTemplateRef("footer");
 const problemNote = useTemplateRef("problemNote");
 
-const problem = ref(
-  review?.stage.kind === "failed" ? review.stage.message : ""
-);
-const adding = ref(false);
+const session = useAddSession({ repository, review });
+const { source, preview, folders, problem } = session;
+const { fresh, picked } = session.skills;
 
-const draft = review?.batch.draft;
-const source = useSourceLookup({
-  repository: draft?.repository ?? repository ?? "",
-  found: draft?.preview,
-  startOver() {
-    problem.value = "";
-    skillChoices.clear();
-    toolChoices.clear();
-  },
-  countNew: () => fresh.value.length,
-});
-const { preview, elsewhere } = source;
-const skillChoices = useSkillChoices(preview, review);
-const { fresh, chosen, picked } = skillChoices;
-const toolChoices = useToolChoices(review);
-const folders = useExistingFolders(
-  computed(() => fresh.value.map(({ name }) => name)),
-  enabledTargets,
-  ({ skillName, target }) =>
-    chosen.value.has(skillName) &&
-    toolChoices.ticked.value.some(({ id }) => id === target.id)
-);
-const plan = useInstallPlan(skillChoices, toolChoices, folders);
-const { receiving, blocked, summary, label } = plan;
-
-// Another choice answers what was wrong with the last ones. It does so at once, so
-// it never clears what Add finds wrong with this one.
-watch(
-  [chosen, toolChoices.ticks],
-  () => {
-    problem.value = "";
-  },
-  { deep: true, flush: "sync" }
-);
 watch(
   () => (visible && preview.value ? picked.value.length : undefined),
   (count, previous) => {
@@ -86,10 +45,6 @@ watch(
       announceSelection(`${countLabel(count, "Skill")} selected.`);
   }
 );
-// Files can change while the user is in another app.
-watch(targets, () => {
-  if (preview.value && !adding.value) void folders.lookAgain();
-});
 
 function focusHeading() {
   if (source.lookup.value.kind === "found") focusScreenHeading(heading.value);
@@ -97,7 +52,6 @@ function focusHeading() {
 }
 defineExpose({ focusHeading });
 onMounted(async () => {
-  if (repository && !review) void source.find();
   // After setup, what this page is in shows up later than the page itself.
   await nextTick();
   if (review) focusScreenHeading(heading.value);
@@ -112,45 +66,13 @@ watch([folders.relevant, folders.look, fresh, enabledTargets], () =>
   })
 );
 
-async function add(event: MouseEvent) {
-  const current = preview.value;
-  const confirmed = plan.batch.value;
+async function add({ detail }: MouseEvent) {
   // The button moves as the page changes. Never take a second click as consent.
-  if (!current || !confirmed || adding.value || event.detail > 1) return;
-  problem.value = "";
-  adding.value = true;
-  try {
-    const sameFolders = await folders.lookAgain();
-    const samePlan =
-      preview.value === current &&
-      JSON.stringify(plan.batch.value?.requests) ===
-        JSON.stringify(confirmed.requests);
-    if (!sameFolders || !samePlan) {
-      if (folders.look.value.kind !== "failed")
-        problem.value = sameFolders
-          ? "Your choices changed before Loadout added anything. Check them and try again."
-          : "The folders in your AI tools changed. Check your answers and try again.";
-      await nextTick();
-      problemNote.value?.scrollIntoView?.({ block: "nearest" });
-      return;
-    }
-    emit(
-      "install",
-      {
-        ...confirmed,
-        draft: {
-          repository: source.searched.value,
-          preview: current,
-          chosen: new Map(
-            confirmed.skills.map(({ name, source: { path } }) => [name, path])
-          ),
-        },
-      },
-      review
-    );
-  } finally {
-    adding.value = false;
-  }
+  if (detail > 1) return;
+  const batch = await session.confirm();
+  if (batch) return emit("install", batch, review);
+  await nextTick();
+  problemNote.value?.scrollIntoView?.({ block: "nearest" });
 }
 </script>
 
@@ -177,16 +99,10 @@ async function add(event: MouseEvent) {
         {{ problem }}
       </p>
       <div v-if="preview" class="add-columns">
-        <NewSkillsCard
-          :preview="preview"
-          :elsewhere="elsewhere"
-          :choices="skillChoices"
-          :folders="folders"
-        />
+        <NewSkillsCard :preview="preview" :session="session" />
         <TurnOnCard
           v-if="fresh.length"
-          :choices="toolChoices"
-          :receiving="receiving"
+          :session="session"
           @show-settings="emit('showSettings')"
         />
       </div>
@@ -194,11 +110,7 @@ async function add(event: MouseEvent) {
     <AddFooter
       v-if="preview && fresh.length"
       ref="footer"
-      :summary="summary"
-      :label="label"
-      :blocked="blocked"
-      :adding="adding"
-      :folders="folders"
+      :session="session"
       @add="add"
     />
   </div>

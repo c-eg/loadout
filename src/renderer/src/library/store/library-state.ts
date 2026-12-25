@@ -1,24 +1,14 @@
 import { computed, shallowRef, type Ref } from "vue";
-import type {
-  Destination,
-  LibraryOverview,
-  ScreenId,
-} from "../../../../shared/loadout-bridge";
+import type { Destination, ScreenId } from "../../../../shared/loadout-bridge";
 import { hasAvailableUpdate } from "../skill-status";
-
-export type Activity =
-  | { kind: "idle" }
-  | { kind: "working"; screen: Destination; progress?: string };
-
-type LibraryView =
-  | { view: "loading" }
-  | { view: "failed"; message: string }
-  | { view: "loaded"; overview: LibraryOverview; activity: Activity };
+import type { Activity, LibraryView } from "./library-view";
 
 // What Loadout last read, what it is doing and where the user is. Everything
 // else in the store works from this.
-export function createLibraryState(screen: Readonly<Ref<ScreenId>>) {
-  const state = shallowRef<LibraryView>({ view: "loading" });
+export function createLibraryState(
+  state: Readonly<Ref<LibraryView>>,
+  screen: Readonly<Ref<ScreenId>>
+) {
   // Whether the Library's list, with any installs in it, is on screen.
   const listShown = shallowRef(false);
   // Updates is a page of the Library, but keeps its own questions and problems.

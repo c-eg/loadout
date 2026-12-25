@@ -10,8 +10,7 @@ import type { LibraryParts } from "./library-parts";
 export function useTargetChanges({
   library,
   questions,
-  undo,
-  reader,
+  reread,
   runChange,
   announceChange,
 }: LibraryParts) {
@@ -20,11 +19,13 @@ export function useTargetChanges({
 
   // A Skill may have arrived since the count was read, so ask first after all.
   async function askBeforeStopping(target: Target) {
-    const { skills } = await reader.reread();
+    const { skills } = await reread();
     const skillNames = namesOn(skills, target);
     if (!skillNames.length)
       throw new Error("Its Skills changed at the same time. Try again.");
-    return { kind: "stop-managing" as const, target, skillNames };
+    return {
+      question: { kind: "stop-managing" as const, target, skillNames },
+    };
   }
 
   function saveTargetEnabled(
@@ -43,6 +44,7 @@ export function useTargetChanges({
         announceChange(
           `Loadout ${updated.enabled ? "started" : "stopped"} managing Skills for ${updated.name}.`
         );
+        return { settled: [{ target, undoable: [] }] };
       },
       (message) =>
         `Loadout couldn't save your choice for ${target.name}: ${message}`
@@ -69,6 +71,7 @@ export function useTargetChanges({
         announceChange(
           `Loadout ${enabled ? "started" : "stopped"} managing Skills for ${countLabel(some.length, "AI tool")}.`
         );
+        return { settled: some.map((target) => ({ target, undoable: [] })) };
       },
       (message) =>
         `Loadout couldn't save your choice for every AI tool: ${message}`
@@ -79,7 +82,6 @@ export function useTargetChanges({
   function removeCopiesAndStop(target: Target, skillNames: string[]) {
     void runChange(
       async () => {
-        undo.forget(target.id);
         const cleanup = await bridge.removeManagedSkillsFromTarget({
           targetId: target.id,
           disableTarget: true,
@@ -90,6 +92,7 @@ export function useTargetChanges({
           kind: cleanup.keptModifiedCopies.length ? "info" : "success",
           message: describeCleanup(cleanup),
         });
+        return { settled: [{ target, undoable: [] }] };
       },
       (message) =>
         `Loadout couldn't stop managing Skills for ${target.name}: ${message}`
@@ -104,3 +107,5 @@ export function useTargetChanges({
     removeCopiesAndStop,
   };
 }
+
+export type TargetChanges = ReturnType<typeof useTargetChanges>;

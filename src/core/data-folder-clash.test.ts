@@ -25,7 +25,7 @@ const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
   "put a Missing copy back": (engine) =>
     engine.setSkillActiveInTarget({ ...pdfToolsCopy, active: true }),
   "replace a Modified copy": (engine) =>
-    engine.restoreTargetCopy({ ...pdfToolsCopy, replacing: "any version" }),
+    engine.restoreTargetCopy({ ...pdfToolsCopy, agreedVersion: "any version" }),
   "stop managing a copy": (engine) =>
     engine.stopManagingTargetCopy(pdfToolsCopy),
   "remove a Skill from the Library": (engine) =>

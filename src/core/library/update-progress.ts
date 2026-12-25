@@ -49,6 +49,13 @@ export function outcomes(
   };
 }
 
+// Finding every Source unavailable is no better than not finishing.
+export function reachedAny({
+  checked,
+}: Pick<CompletedUpdateCheck, "checked">): boolean {
+  return checked > 0;
+}
+
 export function newestRevisions(progress: CheckProgress): CheckedSkill[] {
   return [...progress.values()].flatMap((entry) => {
     const { name, source, installation } = entry;

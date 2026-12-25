@@ -24,8 +24,7 @@ function updateRequest(
 export function useUpdateChanges({
   library,
   questions,
-  undo,
-  reader,
+  reread,
   checks,
   runChange,
   completed,
@@ -33,17 +32,16 @@ export function useUpdateChanges({
   const bridge = useLoadoutBridge();
 
   // The edits can be newer than what is on screen.
-  async function askAboutEdits(skillNames: string[], again: boolean) {
-    const { skills } = await reader.reread();
+  async function askAboutEdits(skillNames: string[]) {
+    const { skills } = await reread();
     const question = askAboutUpdating(
       skills
         .filter(({ name }) => skillNames.includes(name))
-        .filter(hasAvailableUpdate),
-      again
+        .filter(hasAvailableUpdate)
     );
     if (!question)
       throw new Error("The files changed at the same time. Try again.");
-    return question;
+    return { question };
   }
 
   // Updates all of them, or none while some have edits the user hasn't decided
@@ -57,9 +55,16 @@ export function useUpdateChanges({
             some.map((skill) => updateRequest(skill, answer))
           );
           if (outcome.kind === "undecided")
-            return await askAboutEdits(skillNames, !!answer);
-          for (const skill of some) undo.keep(skill, editedIn(skill));
+            return await askAboutEdits(skillNames);
           completed(describeUpdated(skillNames, outcome.keptModifiedCopies));
+          return {
+            settled: some.flatMap((skill) =>
+              editedIn(skill).map((target) => ({
+                target,
+                skillNames: [skill.name],
+              }))
+            ),
+          };
         } finally {
           void checks.refreshWait();
         }
@@ -78,3 +83,5 @@ export function useUpdateChanges({
 
   return { installUpdates, updateSkills };
 }
+
+export type UpdateChanges = ReturnType<typeof useUpdateChanges>;

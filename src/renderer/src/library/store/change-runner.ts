@@ -1,19 +1,26 @@
 import { messageOf } from "../../../../shared/error-message";
+import { useToasts, type Toast } from "../../toasts";
 import type { PendingChoice } from "../pending-choice";
-import type { ChangeProblem, LibraryLoading } from "./library-loading";
+import type { Settled, ToolFollowUps } from "./follow-ups";
 import type { LibraryState } from "./library-state";
+import type { ShownLibrary } from "./library-view";
 import type { ScreenQuestions } from "./screen-questions";
 
-// What a change leaves behind: nothing, or a question that needs an answer.
-type Outcome = PendingChoice | void;
+// What a change leaves behind: a question that needs an answer or, once it is
+// made, what the user has settled by it. That can take away an earlier report,
+// so a report that replaces it is shown afterwards.
+export type Outcome =
+  { question: PendingChoice } | { settled: Settled[]; report?: Toast };
 
 // Makes one change at a time, then reads the Library again. Its question or
 // problem stays on the screen where the change began.
 export function createChangeRunner(
   { state, busy, currentPlace }: LibraryState,
-  { setQuestion, setProblem }: ScreenQuestions,
-  { load }: LibraryLoading
+  { hasQuestion, setQuestion, setProblem }: ScreenQuestions,
+  followUps: ToolFollowUps,
+  view: ShownLibrary
 ) {
+  const { notify } = useToasts();
   return async function runChange(
     change: () => Promise<Outcome>,
     describeFailure: (message: string) => string,
@@ -21,25 +28,27 @@ export function createChangeRunner(
   ) {
     if (state.value.view !== "loaded" || busy.value) return;
     const screen = currentPlace.value;
+    // The user has just answered one, so another is about files that have changed.
+    const again = hasQuestion(screen);
     setQuestion(screen);
     setProblem(screen);
-    state.value = {
-      ...state.value,
-      activity: { kind: "working", screen, progress },
-    };
-    let problem: ChangeProblem | undefined;
+    view.setActivity({ kind: "working", screen, progress });
+    let problem: string | undefined;
     try {
-      const choice = await change();
-      if (choice) {
-        if (state.value.view === "loaded")
-          state.value = { ...state.value, activity: { kind: "idle" } };
-        setQuestion(screen, choice);
+      const outcome = await change();
+      if ("question" in outcome) {
+        view.setActivity({ kind: "idle" });
+        setQuestion(screen, { ...outcome.question, again });
         return;
       }
+      followUps.settle(outcome.settled);
+      if (outcome.report) notify(outcome.report);
     } catch (error) {
-      problem = { screen, message: describeFailure(messageOf(error)) };
+      problem = describeFailure(messageOf(error));
     }
-    await load(problem);
+    await view.load();
+    // What went wrong is only explained once the user can do something about it.
+    if (problem) setProblem(screen, problem);
   };
 }
 

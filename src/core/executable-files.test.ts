@@ -71,11 +71,11 @@ describe.skipIf(process.platform === "win32")(
       const seen = await sandbox.editsIn("claude-code", "pdf-tools");
       await chmod(join(claudeFolder(), "SKILL.md"), 0o755);
       expect(
-        await engine.restoreTargetCopy({ ...claudeCopy, replacing: seen })
+        await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion: seen })
       ).toMatchObject({ kind: "modified-copy" });
       await engine.restoreTargetCopy({
         ...claudeCopy,
-        replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
+        agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
       });
       expect((await stat(script())).mode & 0o100).toBe(0o100);
       expect(await copyState(engine, "claude-code")).toBe("synced");
@@ -162,10 +162,10 @@ describe.skipIf(process.platform === "win32")(
     it("is noticed in the Library too", async () => {
       const engine = await installScript();
       await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
-      const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
       await chmod(join(libraryFolder(), "SKILL.md"), 0o755);
       await expect(
-        engine.restoreTargetCopy({ ...claudeCopy, replacing })
+        engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
       ).rejects.toThrow("The Library copy of pdf-tools changed outside");
       expect(await filesIn(claudeFolder())).toMatchObject(edits);
     });
@@ -173,7 +173,7 @@ describe.skipIf(process.platform === "win32")(
     it("is noticed in the files that are copied, even if it is undone by then", async () => {
       const engine = await installScript();
       await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
-      const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
       const inLibrary = join(libraryFolder(), "SKILL.md");
       await chmod(inLibrary, 0o755);
       const { open: openFile } = await realFs();
@@ -183,7 +183,7 @@ describe.skipIf(process.platform === "win32")(
         return openFile(path, ...rest);
       });
       await expect(
-        engine.restoreTargetCopy({ ...claudeCopy, replacing })
+        engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
       ).rejects.toThrow("The Library copy of pdf-tools changed outside");
       expect(await filesIn(claudeFolder())).toMatchObject(edits);
     });

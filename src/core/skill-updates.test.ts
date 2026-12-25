@@ -363,7 +363,7 @@ describe("applying updates", () => {
     await engine.restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      replacing: await sandbox.editsIn("claude-code", "pdf-tools"),
+      agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
     });
     expect(await filesIn(claude)).toEqual(revised);
     // Without its edits, a copy catches up by itself.

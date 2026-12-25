@@ -8,20 +8,14 @@ import type {
 } from "../api";
 import type { SkillUpdateDownload } from "../library/download-update";
 import {
-  placementIn,
+  isPlacedIn,
   type ManagedSkill,
 } from "../library/library-manifest-file";
-import type { PlannedCopy } from "../library/place-copies";
+import type { SkillChange } from "../library/skill-change";
 import { IncompleteRecoveryError } from "../skills/folder-contents";
-import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
 import { UnstorableSkillError } from "../skills/write-skill-files";
 import type { SourceAdapter } from "../sources/source-adapter";
-import { replaceAsReviewed } from "../targets/placement-check";
-import {
-  checkPlacedCopy,
-  requireEditsVersion,
-  updateTargetCopy,
-} from "../targets/target-copies";
+import { lookAtCopy, planReplacing } from "../targets/skill-place";
 import { listEnabledTargets } from "../targets/target-snapshot";
 import { requireSkill, type EngineContext } from "./engine-context";
 import type { Shutdown } from "./shutdown";
@@ -32,7 +26,7 @@ type UpdateMode = "manual" | "automatic";
 type Applied = SkillUpdateOutcome | undefined;
 
 interface UpdatePlan {
-  replaced: { target: Target; mode: SkillFolderPlacementMode }[];
+  replaced: SkillChange["copies"];
   // Edited copies Loadout stops managing.
   kept: TargetReference[];
 }
@@ -48,64 +42,44 @@ async function planUpdate(
 ): Promise<UpdatePlan | undefined> {
   const plan: UpdatePlan = { replaced: [], kept: [] };
   for (const target of targets) {
-    const placement = placementIn(skill, target.id);
-    if (!placement) continue;
-    const copy = await checkPlacedCopy(skill, target);
-    if (copy === "synced")
-      plan.replaced.push({
-        target,
-        mode: updateTargetCopy(skill.name, placement),
-      });
+    if (!isPlacedIn(skill, target.id)) continue;
+    const copy = await lookAtCopy(skill, target);
     // A deleted copy stays off.
-    if (copy !== "modified" || mode === "automatic") continue;
+    if (copy.state === "missing") continue;
     const agreed = edits?.copies.find(({ targetId }) => targetId === target.id);
-    if (!agreed) return undefined;
-    if (edits?.answer === "keep") {
-      plan.kept.push({ id: target.id, name: target.name });
-      continue;
+    if (copy.state === "modified") {
+      if (mode === "automatic") continue;
+      if (!agreed) return undefined;
+      if (edits?.answer === "keep") {
+        plan.kept.push({ id: target.id, name: target.name });
+        continue;
+      }
     }
-    const version = await requireEditsVersion(skill, target);
-    if (version !== agreed.version) return undefined;
-    plan.replaced.push({
-      target,
-      mode: replaceAsReviewed(target, skill.name, version, skill),
-    });
+    const replacing = planReplacing(skill, target, copy, agreed?.version);
+    if (!replacing) return undefined;
+    plan.replaced.push({ target, mode: replacing });
   }
   return plan;
 }
 
-// The Library's own copy, and every copy that follows it.
-function plannedCopies(
-  { request, files }: SkillUpdateDownload,
-  { replaced }: UpdatePlan,
-  libraryFolder: string
-): PlannedCopy[] {
-  const { skillName } = request;
-  return [
-    { parentFolder: libraryFolder, skillName, files, mode: "restore" },
-    ...replaced.map(({ target, mode }) => ({
-      targetId: target.id,
-      parentFolder: target.skillsFolder,
-      skillName,
-      files,
-      mode,
-    })),
-  ];
-}
-
-function updatedSkill(
+function updateSkill(
   skill: ManagedSkill,
-  { source, description, contentHash }: SkillUpdateDownload,
-  { kept }: UpdatePlan
-): ManagedSkill {
+  { source, description, contentHash, files }: SkillUpdateDownload,
+  { replaced, kept }: UpdatePlan
+): SkillChange {
   return {
-    ...skill,
-    source,
-    description,
-    contentHash,
-    placements: skill.placements
-      .filter(({ targetId }) => !kept.some(({ id }) => id === targetId))
-      .map((placement) => ({ ...placement })),
+    skill: {
+      ...skill,
+      source,
+      description,
+      contentHash,
+      placements: skill.placements.filter(
+        ({ targetId }) => !kept.some(({ id }) => id === targetId)
+      ),
+    },
+    files,
+    libraryCopy: "restore",
+    copies: replaced,
   };
 }
 
@@ -129,27 +103,25 @@ export function createUpdateOperations(
   ): Promise<Applied> {
     const updates = await libraryUpdates;
     const downloads = await updates.download(requests, mode, adapter);
-    return turns.changeLibrary(async (snapshot, library) => {
+    return turns.changeLibrary(async (turn) => {
       if (mode === "automatic" && !(await getUpdateSettings()).autoApplyUpdates)
         return undefined;
-      const targets = await listEnabledTargets(snapshot);
-      const copies: PlannedCopy[] = [];
-      const skills: ManagedSkill[] = [];
+      const targets = await listEnabledTargets(turn);
+      const changes: SkillChange[] = [];
       const keptModifiedCopies: TargetReference[] = [];
       for (const download of downloads) {
         const { request } = download;
-        const skill = snapshot.manifest.findSkill(request.skillName);
+        const skill = turn.manifest.findSkill(request.skillName);
         if (!skill)
           throw new Error(`${request.skillName} is no longer in the Library.`);
         updates.requireUpdate(skill, request.commitSha);
         const plan = await planUpdate(skill, request, targets, mode);
         if (!plan) return { kind: "undecided" };
-        copies.push(...plannedCopies(download, plan, turns.libraryFolder));
-        skills.push(updatedSkill(skill, download, plan));
+        changes.push(updateSkill(skill, download, plan));
         keptModifiedCopies.push(...plan.kept);
       }
-      await library.place(copies, skills);
-      for (const { name } of skills) updates.forget(name);
+      await turn.place(changes);
+      for (const { skill } of changes) updates.forget(skill.name);
       return { kind: "updated", keptModifiedCopies };
     });
   }

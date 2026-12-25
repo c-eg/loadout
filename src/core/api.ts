@@ -135,7 +135,41 @@ export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
   resumed?: boolean;
 }
 
-export type UpdateCheckResult = CompletedUpdateCheck | { kind: "skipped" };
+// No check ran for whoever asked. "joined" means a manual check answers for it.
+// The state is absent if Loadout can't tell.
+export interface SkippedUpdateCheck {
+  kind: "skipped";
+  reason: "waiting" | "not-due" | "no-skills" | "joined" | "closing";
+  state?: UpdateCheckState;
+}
+
+export type UpdateCheckResult = CompletedUpdateCheck | SkippedUpdateCheck;
+
+// A check that stopped partway. The state says how far it got and when to try
+// again. It is absent if Loadout can't tell.
+export interface UpdateCheckFailure {
+  kind: "error";
+  message: string;
+  state?: UpdateCheckState;
+}
+
+export class UpdateCheckError extends Error {
+  constructor(
+    message: string,
+    readonly state: UpdateCheckState | undefined,
+    cause: unknown
+  ) {
+    super(message, { cause });
+  }
+}
+
+export interface CheckReport {
+  // Who asked for it. "both" if someone joined a scheduled check by hand.
+  trigger: "scheduled" | "manual" | "both";
+  result: CompletedUpdateCheck | UpdateCheckFailure;
+  // Whether the user is about to see what it found outside Loadout's window.
+  shown: boolean;
+}
 
 export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
   reason: "network" | "github" | "reserve" | "oversized" | "failed";
@@ -335,20 +369,15 @@ export interface TargetCopyReference {
 
 export interface TargetCopyRestore extends TargetCopyReference {
   // The Modified copy the user agreed to replace.
-  replacing?: FolderVersion;
+  agreedVersion?: FolderVersion;
 }
 
-export type SkillTargetChange =
-  | (TargetCopyReference & {
-      active: false;
-      // The Modified copy the user agreed to delete.
-      deleting?: FolderVersion;
-    })
-  | (TargetCopyReference & {
-      active: true;
-      // The Unmanaged Skill the user agreed to replace.
-      replacing?: FolderVersion;
-    });
+export interface SkillTargetChange extends TargetCopyReference {
+  active: boolean;
+  // What the user agreed to lose there. That is an Unmanaged Skill when turning
+  // this one on, and a Modified copy when turning it off.
+  agreedVersion?: FolderVersion;
+}
 
 // Anything but "changed" left the files in the way alone. The user has to choose
 // what happens to them before the change can go ahead.
@@ -392,9 +421,9 @@ export interface GitHubAccount {
 }
 
 export interface CoreEngine extends GitHubAccount {
+  // Says which reminders the user hasn't had yet.
   recordCheckAlerts(
-    outcome: "manual" | "success" | "failure",
-    pending: CompletedUpdateCheck["skills"]
+    report: CheckReport
   ): Promise<{ thirdFailure: boolean; newlyAvailable: number }>;
   prepareToQuit(): Promise<void>;
   listTargets(): Promise<Target[]>;

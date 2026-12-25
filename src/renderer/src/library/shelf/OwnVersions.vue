@@ -6,7 +6,7 @@ import { joinNames } from "../../join-names";
 import KeepOrReplace, {
   type KeepOrReplaceAnswer,
 } from "../../KeepOrReplace.vue";
-import type { OwnVersion } from "../store/own-versions";
+import type { OwnVersion } from "../store/follow-ups";
 
 const { target, versions, busy } = defineProps<{
   target: Target;

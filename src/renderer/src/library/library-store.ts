@@ -4,19 +4,20 @@ import { useAnnouncement } from "../announcements";
 import { useModalOpen } from "../dialogs/modal-state";
 import { useToasts } from "../toasts";
 import { useUpdateChecks } from "../updates/update-checks";
+import { useSkillInstalls } from "./skill-installs";
+import { createAnswers } from "./store/answers";
 import { useBulkChanges } from "./store/bulk-changes";
+import { describeAdded } from "./store/change-messages";
 import { createChangeRunner } from "./store/change-runner";
-import { useLibraryInstalls } from "./store/library-installs";
-import { useLibraryLoading } from "./store/library-loading";
+import { useFollowUps } from "./store/follow-ups";
 import type { LibraryParts } from "./store/library-parts";
 import { createLibraryState } from "./store/library-state";
+import { useLibraryView } from "./store/library-view";
 import { useOpenElsewhere } from "./store/open-elsewhere";
-import { useOverviewReader } from "./store/overview-reader";
-import { createOwnVersions } from "./store/own-versions";
+import { useOverviewNotes } from "./store/overview-notes";
 import { createScreenQuestions } from "./store/screen-questions";
 import { useSkillChanges } from "./store/skill-changes";
 import { useTargetChanges } from "./store/target-changes";
-import { useTurnOnUndo } from "./store/turn-on-undo";
 import { useUpdateChanges } from "./store/update-changes";
 
 interface Shell {
@@ -30,32 +31,38 @@ interface Shell {
 function createLibrary({ screen, openUpdates, signIn }: Shell) {
   const { notify } = useToasts();
   const modalOpen = useModalOpen();
+  const mention = useOverviewNotes();
 
-  const library = createLibraryState(screen);
-  const { activity, currentPlace, listShown } = library;
+  const view = useLibraryView({
+    mayRefresh: () => questions.idle() && !checks.refreshingCheck.value,
+    onShown(overview) {
+      mention(overview);
+      questions.revise(overview);
+      followUps.dropSettled(overview);
+    },
+  });
+  const library = createLibraryState(view.state, screen);
+  const { activity, listShown } = library;
   const questions = createScreenQuestions(library);
-  const ownVersions = createOwnVersions(library);
-  const reader = useOverviewReader(library, questions, ownVersions);
+  const followUps = useFollowUps(library);
   const checks = useUpdateChecks({
     skills: () => library.overview.value?.skills,
     idle: questions.idle,
-    readOverview: reader.readForCheck,
+    readOverview: view.readForCheck,
     scheduledError(message = "") {
       questions.scheduledProblem.value = message;
     },
     signIn,
     openUpdates,
   });
-  const loading = useLibraryLoading(library, questions, reader, checks);
 
   const parts: LibraryParts = {
     library,
     questions,
-    ownVersions,
-    undo: useTurnOnUndo(),
-    reader,
+    followUps,
+    reread: view.reread,
     checks,
-    runChange: createChangeRunner(library, questions, loading),
+    runChange: createChangeRunner(library, questions, followUps, view),
     announceChange: useAnnouncement(),
     completed(message) {
       notify({ id: `library:${message}`, kind: "success", message });
@@ -64,6 +71,12 @@ function createLibrary({ screen, openUpdates, signIn }: Shell) {
   useAnnouncement(() =>
     activity.value.kind === "working" ? activity.value.progress : undefined
   );
+  const changes = {
+    ...useSkillChanges(parts),
+    ...useUpdateChanges(parts),
+    ...useBulkChanges(parts),
+    ...useTargetChanges(parts),
+  };
 
   return {
     state: library.state,
@@ -76,29 +89,39 @@ function createLibrary({ screen, openUpdates, signIn }: Shell) {
     busy: library.busy,
     listShown,
     updatesShown: library.updatesShown,
-    currentPlace,
-    retry: loading.retry,
+    currentPlace: library.currentPlace,
+    retry: view.retry,
 
     choiceOn: questions.choiceOn,
     phaseOn: questions.phaseOn,
     problemOn: questions.problemOn,
     ask: questions.ask,
     settle: questions.settle,
+    answer: createAnswers(questions, changes),
 
-    hasOwnVersion: ownVersions.hasOwnVersion,
-    ownVersionsIn: ownVersions.ownVersionsIn,
-    keepOwnVersions: (target: Target) => ownVersions.leaveAlone(target, []),
+    hasOwnVersion: followUps.hasOwnVersion,
+    ownVersionsIn: followUps.ownVersionsIn,
+    keepOwnVersions: (target: Target) => followUps.leaveAlone(target, []),
+    isPickedByHand: followUps.isPickedByHand,
+    pickByHand: followUps.pickByHand,
 
     checks,
-    installs: useLibraryInstalls(
-      parts,
-      loading,
+    installs: useSkillInstalls(
+      async (added) => {
+        await view.addSkills(added);
+        parts.completed(describeAdded(added));
+        void checks.refreshWait();
+      },
       () => screen.value === "library" && listShown.value && !modalOpen.value
     ),
-    ...useSkillChanges(parts),
-    ...useUpdateChanges(parts),
-    ...useBulkChanges(parts),
-    ...useTargetChanges(parts),
+
+    setSkillActive: changes.setSkillActive,
+    setSkillActiveEverywhere: changes.setSkillActiveEverywhere,
+    deleteUnmanagedSkill: changes.deleteUnmanagedSkill,
+    updateSkills: changes.updateSkills,
+    turnOnSkills: changes.turnOnSkills,
+    setTargetEnabled: changes.setTargetEnabled,
+    setTargetsEnabled: changes.setTargetsEnabled,
     ...useOpenElsewhere(),
   };
 }

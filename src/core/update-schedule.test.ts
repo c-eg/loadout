@@ -107,8 +107,14 @@ it.each(triggers)(
     const reopened = sandbox.launchEngine(undefined, () => now);
     expect(await reopened.getUpdateCheckState()).toEqual(wait);
     now = 64_999;
-    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
-    expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+    expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+      kind: "skipped",
+      reason: "waiting",
+    });
+    expect(await reopened.checkForUpdates()).toMatchObject({
+      kind: "skipped",
+      reason: "waiting",
+    });
     expect(await reopened.getUpdateCheckState()).toEqual(wait);
     expect(sandbox.github.branchRequests).toHaveLength(requests);
     now = 65_000;
@@ -116,7 +122,10 @@ it.each(triggers)(
       kind: "idle",
       lastCheckedAt,
     });
-    expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+    expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+      kind: "skipped",
+      reason: "not-due",
+    });
     expect(await reopened.checkForUpdates()).toMatchObject({
       kind: "completed",
     });
@@ -155,8 +164,8 @@ it.each(triggers)(
       unavailable: 0,
     });
     expect(original).toEqual(result);
-    expect(scheduledResult).toEqual(
-      first === "scheduled" ? result : { kind: "skipped" }
+    expect(scheduledResult).toMatchObject(
+      first === "scheduled" ? result : { kind: "skipped", reason: "joined" }
     );
     expect(repeated).toEqual(result);
     // A fresh scan already resolved the revision for automatic download.
@@ -165,7 +174,10 @@ it.each(triggers)(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
     ).toEqual(revised);
     now += 6 * hour - 1;
-    expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+    expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+      kind: "skipped",
+      reason: "not-due",
+    });
     now++;
     expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
     expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
@@ -202,9 +214,15 @@ it("saves partial progress without changing the six-hour schedule after a manual
   expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
     "available"
   );
-  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   now = 6 * hour - 1;
-  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   expect(sandbox.github.branchRequests).toHaveLength(requests);
   expect(await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))).toEqual(
     pdfToolsFiles
@@ -265,7 +283,7 @@ it("keeps an explicit retry visible while checking whether a schedule is due at 
   expect(await reopened.getUpdateCheckState()).toMatchObject({
     interruption: { manual: true, reason: "network" },
   });
-  expect(await checking).toEqual({ kind: "skipped" });
+  expect(await checking).toMatchObject({ kind: "skipped", reason: "not-due" });
 });
 
 it("keeps the scheduled retry independent when a manual retry also fails", async () => {
@@ -283,7 +301,10 @@ it("keeps the scheduled retry independent when a manual retry also fails", async
     /internet connection/
   );
   now = 9999;
-  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   now++;
   await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
   const reopened = sandbox.launchEngine(undefined, () => now);
@@ -292,7 +313,10 @@ it("keeps the scheduled retry independent when a manual retry also fails", async
     retryAt: 20_000,
   });
   now = 15 * minute - 1;
-  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   expect(attempts).toBe(2);
   now++;
   expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
@@ -326,7 +350,10 @@ it("shares a scheduled failure with manual callers and releases the check for th
   expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
   expect((await engine.listLibrarySkills())[0]?.update).toBeUndefined();
   now = 15 * minute - 1;
-  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   now++;
   expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
   expect(sandbox.github.branchRequests).toHaveLength(initial + 2);
@@ -349,7 +376,7 @@ it("honours a simultaneous manual request when a scheduled trigger is disabled",
     available: 0,
     unavailable: 0,
   });
-  expect(await scheduled).toEqual({ kind: "skipped" });
+  expect(await scheduled).toMatchObject({ kind: "skipped", reason: "joined" });
   expect(sandbox.github.branchRequests).toHaveLength(initial + 1);
 });
 
@@ -372,12 +399,18 @@ it("retries a failed check after 15 minutes and resumes Daily after success", as
   offline = false;
   sandbox.github.publish(repository, { files: revised });
   now += 15 * minute - 1;
-  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   now++;
   expect((await engine.checkForUpdatesIfDue()).kind).toBe("completed");
   expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe("available");
   now += 15 * minute;
-  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
 });
 
 it("doesn't repeat a failed scheduled request on every focus or timer tick", async () => {
@@ -392,7 +425,10 @@ it("doesn't repeat a failed scheduled request on every focus or timer tick", asy
   const engine = sandbox.launchEngine(undefined, () => now);
   await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/rate limit/);
   now += 60_000;
-  expect(await engine.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   limited = false;
   sandbox.github.publish(repository, { files: revised });
   await engine.checkForUpdates();

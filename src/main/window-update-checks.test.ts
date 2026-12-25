@@ -12,11 +12,19 @@ import {
   revisedPdfToolsFiles,
   slidesFiles,
 } from "../core/testing/skill-fixtures";
-import { checkFinished } from "../shared/loadout-bridge";
+import {
+  checkFinished,
+  type UpdateCheckResult,
+} from "../shared/loadout-bridge";
 import { registerWindowUpdateChecks } from "./window-update-checks";
 
 vi.mock("electron", () => ({ powerMonitor: new EventEmitter() }));
 const sandbox = useCoreSandbox();
+const notDue: UpdateCheckResult = {
+  kind: "skipped",
+  reason: "not-due",
+  state: { kind: "idle" },
+};
 
 function testWindow() {
   const send = vi.fn<(channel: string, result: unknown) => void>();
@@ -65,7 +73,11 @@ it("reports a manual failure only to the caller when focus and wake arrive mid-c
   window.emit("focus");
   powerMonitor.emit("resume");
   branch.release();
-  await expect(manual).rejects.toThrow(/rate limit/);
+  expect(await manual).toMatchObject({
+    kind: "error",
+    message: expect.stringMatching(/rate limit/),
+    state: { kind: "waiting", interruption: { checked: 0, total: 1 } },
+  });
   await setImmediate();
   expect(send).not.toHaveBeenCalled();
   window.emit("closed");
@@ -96,7 +108,7 @@ it("delivers one manual result in the background when the window hides during a 
   await checks.checkFromTray();
   expect(send).toHaveBeenCalledWith(checkFinished, {
     kind: "manual",
-    result: { kind: "skipped" },
+    result: expect.objectContaining({ kind: "skipped", reason: "waiting" }),
   });
   expect(alerts).toHaveLength(1);
   window.emit("closed");
@@ -328,7 +340,7 @@ it("alerts on failure three, ignoring skips and manual failures, until a schedul
       checkForUpdates: async () => (step === 6 ? success : fail()),
       async checkForUpdatesIfDue() {
         step++;
-        if (step === 3) return { kind: "skipped" };
+        if (step === 3) return notDue;
         if (step === 6) return success;
         return fail();
       },
@@ -364,7 +376,7 @@ it("checks periodically while open and stops polling and responding to wake afte
   const { window, send } = testWindow();
   const checkForUpdatesIfDue = vi
     .fn<CoreEngine["checkForUpdatesIfDue"]>()
-    .mockResolvedValueOnce({ kind: "skipped" })
+    .mockResolvedValueOnce(notDue)
     .mockResolvedValue(completed);
   registerWindowUpdateChecks(window, {
     ...sandbox.launchEngine(),

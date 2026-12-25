@@ -71,7 +71,7 @@ export function createTargetOperations({
     },
 
     setTargetEnabled(targetId, enabled, options) {
-      return turns.withTargets(async (snapshot, catchUp) => {
+      return turns.withTargets(async (snapshot, catchUpTogether) => {
         const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
         const pause = snapshot.clashes.get(entry.preset.id);
         if (pause) {
@@ -95,7 +95,7 @@ export function createTargetOperations({
         const target = await describeTarget(entry, { ...snapshot, settings });
         if (target.enabled && !snapshot.settings.isTargetEnabled(target.id)) {
           try {
-            await catchUp(target);
+            await catchUpTogether(target);
           } catch (error) {
             await targetSettings
               .saveEnabledChoice(target.id, false)
@@ -112,9 +112,9 @@ export function createTargetOperations({
       disableTarget = false,
       expectedSkills,
     }) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const target = await requireEnabledTarget(targetId, snapshot);
-        const { on, missing } = await groupPlacedSkills(target, snapshot);
+      return turns.changeLibrary(async (turn) => {
+        const target = await requireEnabledTarget(targetId, turn);
+        const { on, missing } = await groupPlacedSkills(target, turn);
         if (
           expectedSkills &&
           (on.length !== expectedSkills.length ||
@@ -125,17 +125,17 @@ export function createTargetOperations({
           );
         }
         for (const { name } of missing)
-          await library.removePlacement(name, target.id);
-        const removal = await turnOff(on, target, library);
+          await turn.removePlacement(name, target.id);
+        const removal = await turnOff(turn, on, target);
         // Modified copies keep their placements, so they stay protected if
         // the Target is enabled again.
         const settings = disableTarget
           ? await targetSettings.saveEnabledChoice(target.id, false)
-          : snapshot.settings;
+          : turn.settings;
         return {
           target: await describeTarget(
-            resolveTargetById(snapshot.resolvedTargets, target.id),
-            { ...snapshot, settings }
+            resolveTargetById(turn.resolvedTargets, target.id),
+            { ...turn, settings }
           ),
           ...removal,
         };
@@ -143,31 +143,30 @@ export function createTargetOperations({
     },
 
     turnOnSkills({ targetId, skillNames, replacing = [] }) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const target = await requireEnabledTarget(targetId, snapshot);
-        await library.catchUp(target);
+      return turns.changeLibrary(async (turn) => {
+        const target = await turn.requireTarget(targetId);
         const { turnedOn, leftAlone } = await turnOn(
+          turn,
           [...new Set(skillNames)].map((name) => ({
-            skill: requireSkill(snapshot.manifest, name),
+            skill: requireSkill(turn.manifest, name),
             target,
-            agreedVersion: replacing.find(({ skillName }) => skillName === name)
+            agreed: replacing.find(({ skillName }) => skillName === name)
               ?.version,
-          })),
-          library
+          }))
         );
         return { turnedOn: turnedOn.map(({ skill }) => skill.name), leftAlone };
       });
     },
 
     turnOffSkills({ targetId, skillNames }) {
-      return turns.changeLibrary(async (snapshot, library) => {
-        const target = await requireEnabledTarget(targetId, snapshot);
+      return turns.changeLibrary(async (turn) => {
+        const target = await requireEnabledTarget(targetId, turn);
         const { keptModifiedCopies } = await turnOff(
-          snapshot.manifest
+          turn,
+          turn.manifest
             .listSkills()
             .filter(({ name }) => skillNames.includes(name)),
-          target,
-          library
+          target
         );
         return { keptModifiedCopies };
       });

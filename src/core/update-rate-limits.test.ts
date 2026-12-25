@@ -66,10 +66,16 @@ it("stops at an exhausted 403 and honours the later reset across restart", async
     anonymous: true,
     interruption: { checked: 0, total: 1, manual: true, reason: "github" },
   });
-  expect(await startup).toEqual({ kind: "skipped" });
-  expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await startup).toMatchObject({ kind: "skipped", reason: "waiting" });
+  expect(await reopened.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   now++;
-  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   expect(attempts).toBe(1);
   expect(await reopened.checkForUpdates()).toMatchObject({ kind: "completed" });
   expect(attempts).toBe(2);
@@ -107,7 +113,10 @@ it("backs off repeated secondary limits across restart without treating a permis
   await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
   now = 59_999;
   const engine = launch();
-  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   now++;
   await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
   expect(await engine.getUpdateCheckState()).toMatchObject({
@@ -115,7 +124,10 @@ it("backs off repeated secondary limits across restart without treating a permis
     retryAt: 180_000,
   });
   now = 179_999;
-  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   expect(attempts).toBe(2);
   now++;
   expect(await engine.checkForUpdates()).toMatchObject({
@@ -215,7 +227,10 @@ it("guards automatic revalidation after the last request but permits applying th
     commitSha
   );
   expect(await engine.previewSource(repository)).toMatchObject({ repository });
-  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
 });
 
 it("waits ten seconds after a manual network interruption and only retries explicitly after restart", async () => {
@@ -245,12 +260,18 @@ it("waits ten seconds after a manual network interruption and only retries expli
     reason: "network",
     retryAt: 15_000,
   });
-  expect(await reopened.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   expect((await reopened.listLibrarySkills())[0]?.update?.kind).toBe(
     "available"
   );
   now++;
-  expect(await reopened.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await reopened.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   expect(sandbox.github.branchRequests).toHaveLength(requests);
   const folder = join(sandbox.dataDir, "library", "pdf-tools");
   expect(await filesIn(folder)).toEqual(pdfToolsFiles);

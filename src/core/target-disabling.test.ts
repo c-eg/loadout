@@ -115,7 +115,7 @@ describe("disabling a Target and keeping its files", () => {
       engine.setSkillActiveInTarget({ ...slidesCopy, active: false })
     ).rejects.toThrow(refusal);
     await expect(
-      engine.restoreTargetCopy({ ...slidesCopy, replacing: "any version" })
+      engine.restoreTargetCopy({ ...slidesCopy, agreedVersion: "any version" })
     ).rejects.toThrow(refusal);
     await expect(engine.stopManagingTargetCopy(slidesCopy)).rejects.toThrow(
       refusal

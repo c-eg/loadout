@@ -228,7 +228,7 @@ describe("updating a Skill with Modified copies", () => {
     await removePath(claudeFolder());
     await writeFile(claudeFolder(), "all in one file");
     const engine = sandbox.launchEngine();
-    const replacing = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       await move(from, to);
@@ -236,7 +236,7 @@ describe("updating a Skill with Modified copies", () => {
         await writeFile(claudeFolder(), "saved just now", { flag: "wx" });
     });
 
-    const result = engine.restoreTargetCopy({ ...claudeCopy, replacing });
+    const result = engine.restoreTargetCopy({ ...claudeCopy, agreedVersion });
     await expect(result).rejects.toThrow(/Original preserved at/);
 
     expect(await readFile(claudeFolder(), "utf8")).toBe("saved just now");

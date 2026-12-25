@@ -1,11 +1,14 @@
-import type {
-  CompletedUpdateCheck,
-  LibrarySkill,
-  SkillUpdateRequest,
-  UpdateCheckProgress,
-  UpdateCheckResult,
-  UpdateCheckState,
-  UpdateSettings,
+import { messageOf } from "../../shared/error-message";
+import {
+  UpdateCheckError,
+  type CompletedUpdateCheck,
+  type LibrarySkill,
+  type SkillUpdateRequest,
+  type SkippedUpdateCheck,
+  type UpdateCheckProgress,
+  type UpdateCheckResult,
+  type UpdateCheckState,
+  type UpdateSettings,
 } from "../api";
 import {
   SourceNetworkError,
@@ -29,6 +32,7 @@ import {
   isSameInstall,
   newestRevisions,
   outcomes,
+  reachedAny,
   type CheckProgress,
 } from "./update-progress";
 import { createUpdateResults } from "./update-results";
@@ -40,14 +44,20 @@ import {
 } from "./update-timing";
 
 type CheckTrigger = "manual" | "scheduled";
-type CheckRun = { trigger: CheckTrigger; result: CompletedUpdateCheck };
+type CheckRun =
+  | { kind: "ran"; trigger: CheckTrigger; result: CompletedUpdateCheck }
+  | Pick<SkippedUpdateCheck, "kind" | "reason">;
 type CheckState =
   | { kind: "idle" }
   | {
       kind: "running";
       hasManualCaller: boolean;
-      result: Promise<CheckRun | undefined>;
+      run: Promise<CheckRun>;
     };
+
+function skip(reason: SkippedUpdateCheck["reason"]): CheckRun {
+  return { kind: "skipped", reason };
+}
 
 function countBranches(skills: ManagedSkill[]) {
   return new Set(
@@ -150,15 +160,15 @@ export async function createLibraryUpdates(
     trigger: CheckTrigger,
     autoApply: AutoApply,
     adapter: SourceAdapter
-  ): Promise<CheckRun | undefined> {
-    if ((await eligibility()).kind === "waiting") return;
+  ): Promise<CheckRun> {
+    if ((await eligibility()).kind === "waiting") return skip("waiting");
     const { frequency, autoApplyUpdates } = await getSettings();
     const due =
       trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
     // A click while reading preferences still counts when the timer isn't due.
-    if (!due && !hasManualCaller()) return;
+    if (!due && !hasManualCaller()) return skip("not-due");
     const skills = (await readManifest()).listSkills();
-    if (!skills.length) return;
+    if (!skills.length) return skip("no-skills");
 
     // An independently due schedule must not start a pending manual download.
     // Keep its own coverage so a failed schedule can't erase manual progress.
@@ -194,14 +204,14 @@ export async function createLibraryUpdates(
         account: budget.key,
         isQuitting,
       });
-      if (!finished) return;
+      if (!finished) return skip("closing");
       const result: CompletedUpdateCheck = {
         kind: "completed",
         ...(resumed && { resumed: true }),
         ...outcomes(skills, progress),
       };
-      if (result.checked > 0) newest = newestRevisions(progress);
-      return { trigger: due ? "scheduled" : "manual", result };
+      if (reachedAny(result)) newest = newestRevisions(progress);
+      return { kind: "ran", trigger: due ? "scheduled" : "manual", result };
     } catch (error) {
       interruption = interruptionBy(
         error,
@@ -225,26 +235,50 @@ export async function createLibraryUpdates(
     }
   }
 
+  async function getCheckState(): Promise<UpdateCheckState> {
+    const current = await eligibility();
+    const progress: UpdateCheckProgress =
+      current.kind !== "waiting" && state.kind === "running"
+        ? { kind: "running", interruption: current.interruption }
+        : current;
+    return {
+      ...progress,
+      ...(lastCheck?.finishedAt !== undefined && {
+        lastCheckedAt: lastCheck.finishedAt,
+      }),
+    };
+  }
+
+  // What happened to a check matters more than where that leaves the next one.
+  const stateAfterCheck = () => getCheckState().catch(() => undefined);
+
+  async function startCheck(
+    trigger: CheckTrigger,
+    autoApply: AutoApply
+  ): Promise<CheckRun> {
+    try {
+      return await allowance.runSourceOperation("check", (adapter) =>
+        runCheck(trigger, autoApply, adapter).finally(() => {
+          // A click during the save must not join an already skipped check.
+          state = { kind: "idle" };
+        })
+      );
+    } catch (error) {
+      throw new UpdateCheckError(
+        messageOf(error),
+        await stateAfterCheck(),
+        error
+      );
+    }
+  }
+
   return {
     requireUpdate,
     reject,
     forget(name: string) {
       results.checked.delete(name);
     },
-
-    async getCheckState(): Promise<UpdateCheckState> {
-      const current = await eligibility();
-      const progress: UpdateCheckProgress =
-        current.kind !== "waiting" && state.kind === "running"
-          ? { kind: "running", interruption: current.interruption }
-          : current;
-      return {
-        ...progress,
-        ...(lastCheck?.finishedAt !== undefined && {
-          lastCheckedAt: lastCheck.finishedAt,
-        }),
-      };
-    },
+    getCheckState,
 
     // A Skill added since the last check, or one it couldn't reach, isn't covered.
     isUpToDate(skills: ManagedSkill[]) {
@@ -276,19 +310,20 @@ export async function createLibraryUpdates(
         state = {
           kind: "running",
           hasManualCaller: trigger === "manual",
-          result: allowance.runSourceOperation("check", (adapter) =>
-            runCheck(trigger, autoApply, adapter).finally(() => {
-              // A click during the save must not join an already skipped check.
-              state = { kind: "idle" };
-            })
-          ),
+          run: startCheck(trigger, autoApply),
         };
       } else if (trigger === "manual") {
         state.hasManualCaller = true;
       }
-      const run = await state.result;
-      if (!run || (trigger === "scheduled" && run.trigger !== "scheduled"))
-        return { kind: "skipped" };
+      const run = await state.run;
+      if (run.kind === "skipped")
+        return { ...run, state: await stateAfterCheck() };
+      if (trigger === "scheduled" && run.trigger === "manual")
+        return {
+          kind: "skipped",
+          reason: "joined",
+          state: await stateAfterCheck(),
+        };
       return run.result;
     },
 

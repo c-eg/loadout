@@ -114,12 +114,7 @@ describe("results that arrive behind a question", () => {
       await scheduled;
       vi.setSystemTime(Date.now() + 24 * 3_600_000);
       if (outcome === "limited") sandbox.github.simulateRateLimit();
-      finishScheduledCheck(
-        await scheduledResult(engine).catch((error: Error) => ({
-          kind: "error" as const,
-          message: error.message,
-        }))
-      );
+      finishScheduledCheck(await scheduledResult(engine));
       expect(screen.queryByRole("status")).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
       await cancel();
@@ -138,14 +133,14 @@ describe("results that arrive behind a question", () => {
       await sandbox
         .launchEngine()
         .setUpdateSettings({ frequency: "daily", autoApplyUpdates: true });
-      const { scheduled, finishScheduledCheck, cancel } =
+      const { engine, scheduled, finishScheduledCheck, cancel } =
         await joinCheckBehindQuestion();
       await scheduled;
       await findWait();
       finishScheduledCheck(
         source === "background"
           ? { kind: "background" }
-          : { kind: "manual", result: { kind: "skipped" } }
+          : { kind: "manual", result: await engine.checkForUpdates() }
       );
       await cancel();
       await expectToast("1 Skill updated automatically.");
@@ -161,11 +156,11 @@ describe("results that arrive behind a question", () => {
     await scheduled;
     vi.setSystemTime(Date.now() + 24 * 3_600_000);
     sandbox.github.simulateRateLimit();
-    await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/rate limit/);
-    finishScheduledCheck({
-      kind: "error",
-      message: "GitHub's rate limit has been reached.",
+    const limited = await scheduledResult(engine);
+    expect(limited).toMatchObject({
+      message: expect.stringMatching(/rate limit/),
     });
+    finishScheduledCheck(limited);
     await nextTick();
     expect(screen.queryByRole("alert")).toBeNull();
     await cancel();
@@ -199,8 +194,9 @@ describe("results that arrive behind a question", () => {
         await joinCheckBehindQuestion(() => now);
       await expect(scheduled).rejects.toThrow(/503/);
       now += retry;
-      await expect(engine.checkForUpdatesIfDue()).rejects.toThrow(/503/);
-      finishScheduledCheck({ kind: "error", message: "HTTP 503" });
+      const failed = await scheduledResult(engine);
+      expect(failed).toMatchObject({ message: expect.stringMatching(/503/) });
+      finishScheduledCheck(failed);
       await nextTick();
       expect(screen.queryByRole("alert")).toBeNull();
       if (changed) sandbox.github.publish(repository, { files: revised });

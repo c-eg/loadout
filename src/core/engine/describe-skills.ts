@@ -1,14 +1,11 @@
-import { join } from "node:path";
 import type { ActiveTarget, LibrarySkill, Target } from "../api";
 import {
   isPlacedIn,
   type ManagedSkill,
 } from "../library/library-manifest-file";
-import type { LibraryTurns } from "../library/library-turns";
 import type { LibraryUpdates } from "../library/skill-updates";
 import { builtInTargetPresets } from "../targets/built-in-target-presets";
-import { reviewedVersion } from "../targets/placement-check";
-import { checkPlacedCopy } from "../targets/target-copies";
+import { lookAtCopy } from "../targets/skill-place";
 import {
   listEnabledTargets,
   type TargetSnapshot,
@@ -25,20 +22,15 @@ async function describeActiveTargets(
       .map(async ({ id, name }): Promise<ActiveTarget> => {
         const target = enabledTargets.find((candidate) => candidate.id === id);
         if (!target) return { id, name, copy: "not-checked" };
-        const copy = await checkPlacedCopy(skill, target);
-        if (copy !== "modified") return { id, name, copy };
-        const folder = join(target.skillsFolder, skill.name);
-        const version = await reviewedVersion(folder, skill);
-        return { id, name, copy, ...(version && { version }) };
+        const copy = await lookAtCopy(skill, target);
+        const version = copy.state === "modified" && copy.version;
+        return { id, name, copy: copy.state, ...(version && { version }) };
       })
   );
 }
 
 // Turns the Library's records into what the user sees of each Skill.
-export function createSkillDescriber(
-  { readManifest }: LibraryTurns,
-  libraryUpdates: Promise<LibraryUpdates>
-) {
+export function createSkillDescriber(libraryUpdates: Promise<LibraryUpdates>) {
   async function describeSkills(
     skills: ManagedSkill[],
     enabledTargets: readonly Target[]
@@ -60,13 +52,12 @@ export function createSkillDescriber(
 
   return {
     describeSkills,
-    // A change writes the manifest, not the snapshot it started from.
-    async describeChangedSkill(
+    async describeSkill(
       skillName: string,
       snapshot: TargetSnapshot
     ): Promise<LibrarySkill> {
       const [skill] = await describeSkills(
-        [requireSkill(await readManifest(), skillName)],
+        [requireSkill(snapshot.manifest, skillName)],
         await listEnabledTargets(snapshot)
       );
       return skill!;

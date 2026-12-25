@@ -1,8 +1,8 @@
 import { powerMonitor, type BrowserWindow } from "electron";
 import type { CoreEngine } from "../core";
-import { messageOf } from "../shared/error-message";
 import {
   checkFinished,
+  outcomeOf,
   type CheckEvent,
   type CheckOutcome,
   type LoadoutOperations,
@@ -14,24 +14,11 @@ interface WindowsFeedback {
   notify(body: string): void;
 }
 
-async function outcome(
-  check: CoreEngine["checkForUpdates"]
-): Promise<CheckOutcome> {
-  try {
-    return await check();
-  } catch (error) {
-    return { kind: "error", message: messageOf(error) };
-  }
-}
-
 export function registerWindowUpdateChecks(
   window: BrowserWindow,
   engine: Pick<
     CoreEngine,
-    | "checkForUpdatesIfDue"
-    | "checkForUpdates"
-    | "getUpdateCheckState"
-    | "recordCheckAlerts"
+    "checkForUpdatesIfDue" | "checkForUpdates" | "recordCheckAlerts"
   >,
   windows?: WindowsFeedback
 ) {
@@ -44,18 +31,14 @@ export function registerWindowUpdateChecks(
 
   async function notifyManual(result: CheckOutcome) {
     if (!windows) return;
-    const state =
-      result.kind !== "completed"
-        ? await engine.getUpdateCheckState().catch(() => undefined)
-        : undefined;
+    const state = result.kind === "completed" ? undefined : result.state;
     const progress = result.kind === "completed" ? result : state?.interruption;
-    if (finished()) return;
     const messages = [];
     if (result.kind === "error")
       messages.push("Couldn't finish checking for updates.");
     if (result.kind === "skipped")
       messages.push(
-        state?.kind === "idle" ? "No Skills to check." : "No check ran."
+        result.reason === "no-skills" ? "No Skills to check." : "No check ran."
       );
     if (progress) {
       const total =
@@ -76,9 +59,13 @@ export function registerWindowUpdateChecks(
       );
     }
     // Only native alerts suppress later native reminders. Manual requests
-    // always get their own result and never change the scheduled streak.
-    if (result.kind !== "skipped" && progress?.available) {
-      await engine.recordCheckAlerts("manual", progress.skills);
+    // always get their own result.
+    if (result.kind !== "skipped") {
+      await engine.recordCheckAlerts({
+        trigger: "manual",
+        result,
+        shown: true,
+      });
       if (finished()) return;
     }
     windows.notify(messages.join(" "));
@@ -98,29 +85,27 @@ export function registerWindowUpdateChecks(
     if (active || finished()) return;
     const schedule = { kind: "scheduled" } as const;
     active = schedule;
-    const result = await outcome(engine.checkForUpdatesIfDue);
+    const result = await outcomeOf(engine.checkForUpdatesIfDue());
     if (finished()) return;
     if (active !== schedule) {
-      // A joined failure is manual. A successful due check still breaks
-      // the streak even though the manual caller owns its feedback.
-      if (windows && result.kind === "completed" && result.checked)
-        await engine.recordCheckAlerts("success", []);
+      // The manual caller owns its feedback.
+      if (windows && result.kind !== "skipped")
+        await engine.recordCheckAlerts({
+          trigger: "both",
+          result,
+          shown: false,
+        });
       return;
     }
     active = undefined;
     if (result.kind === "skipped") return;
     if (!windows) return send(result);
     const background = windows.background();
-    const progress =
-      result.kind === "completed"
-        ? result
-        : (await engine.getUpdateCheckState().catch(() => undefined))
-            ?.interruption;
-    if (finished()) return;
-    const { thirdFailure, newlyAvailable } = await engine.recordCheckAlerts(
-      result.kind === "error" || result.checked === 0 ? "failure" : "success",
-      background ? (progress?.skills ?? []) : []
-    );
+    const { thirdFailure, newlyAvailable } = await engine.recordCheckAlerts({
+      trigger: "scheduled",
+      result,
+      shown: background,
+    });
     if (finished()) return;
     if (!background) return send(result);
 
@@ -154,7 +139,7 @@ export function registerWindowUpdateChecks(
 
   async function runManual() {
     try {
-      const result = await outcome(engine.checkForUpdates);
+      const result = await outcomeOf(engine.checkForUpdates());
       if (finished()) return { kind: "background" } as const;
       if (windows?.background()) {
         await notifyManual(result);
@@ -164,7 +149,6 @@ export function registerWindowUpdateChecks(
       }
       if (active?.kind === "manual" && active.owner === "tray")
         send({ kind: "manual", result });
-      if (result.kind === "error") throw new Error(result.message);
       return result;
     } finally {
       active = undefined;
@@ -183,9 +167,7 @@ export function registerWindowUpdateChecks(
     stop,
     checkForUpdates: () => request("library"),
     async checkFromTray() {
-      await request("tray").catch(() => {
-        // Already delivered through the manual channel.
-      });
+      await request("tray");
     },
   };
 }

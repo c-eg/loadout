@@ -263,6 +263,22 @@ describe("checking for new versions", () => {
 });
 
 describe("what a check reports", () => {
+  it("says there is nothing to check from the tray, even while it has to wait", async () => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    const engine = sandbox.launchEngine();
+    const { finishScheduledCheck } = renderLoadout(engine);
+    const user = userEvent.setup();
+    await check(user);
+    await expectToast("All Skills are up to date.");
+    const { confirm } = await askToRemove(user);
+    await confirm();
+    await screen.findByRole("heading", { name: "Your Library is empty" });
+    const result = await engine.checkForUpdates();
+    expect(result).toMatchObject({ kind: "skipped", reason: "waiting" });
+    finishScheduledCheck({ kind: "manual", result });
+    await expectToast("No Skills to check.");
+  });
+
   it("counts automatic updates once each and leaves an edited copy alone", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);

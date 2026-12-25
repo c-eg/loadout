@@ -154,7 +154,10 @@ it("retries an unwritable allowance on the next operation even when it makes no 
     /rate limit/
   );
   await removePath(cache);
-  expect(await engine.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await engine.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   expect(await launch().getUpdateCheckState()).toMatchObject({
     reason: "github",
     retryAt: 90_000,
@@ -395,11 +398,17 @@ it("defers ten branches at 14 requests and starts at 15 on explicit retry", asyn
     retryAt: 900_000,
     interruption: { reason: "reserve", checked: 0, total: 10, manual: true },
   });
-  expect(await restarted.checkForUpdates()).toEqual({ kind: "skipped" });
+  expect(await restarted.checkForUpdates()).toMatchObject({
+    kind: "skipped",
+    reason: "waiting",
+  });
   now++;
   remaining = 15;
   await restarted.previewSource("acme/tool-0");
-  expect(await restarted.checkForUpdatesIfDue()).toEqual({ kind: "skipped" });
+  expect(await restarted.checkForUpdatesIfDue()).toMatchObject({
+    kind: "skipped",
+    reason: "not-due",
+  });
   expect(sandbox.github.branchRequests).toHaveLength(before + 1);
   expect(await restarted.checkForUpdates()).toMatchObject({
     kind: "completed",

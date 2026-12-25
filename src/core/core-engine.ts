@@ -88,7 +88,7 @@ export function createCoreEngine({
     targetSettings,
     allowance,
     libraryUpdates,
-    describer: createSkillDescriber(turns, libraryUpdates),
+    describer: createSkillDescriber(libraryUpdates),
     fileManager,
     openExternal,
   };

@@ -11,12 +11,19 @@ const { dismiss } = useToasts();
 const modalOpen = useModalOpen();
 const hovered = ref(false);
 const focused = ref(false);
+// An action that leaves this open can fail, so it stays until that is settled.
+const used = ref(false);
 const { inView, liveRegionReady } = useToastVisibility(
   useTemplateRef("element"),
   () => toast.kind === "error"
 );
 const startTimer = useToastTimer(
-  () => modalOpen.value || !inView.value || hovered.value || focused.value,
+  () =>
+    used.value ||
+    modalOpen.value ||
+    !inView.value ||
+    hovered.value ||
+    focused.value,
   dismiss
 );
 
@@ -26,6 +33,7 @@ watch(
   () => toast,
   (current, _, onCleanup) => {
     announcement.value++;
+    used.value = false;
     const stop = startTimer(current);
     if (stop) onCleanup(stop);
   },
@@ -34,7 +42,8 @@ watch(
 
 function act(action: NonNullable<Toast["action"]>) {
   if (action.disabled?.()) return;
-  if (action.dismissOnRun !== false) dismiss(toast.id);
+  if (action.dismissOnRun === false) used.value = true;
+  else dismiss(toast.id);
   action.run();
 }
 </script>

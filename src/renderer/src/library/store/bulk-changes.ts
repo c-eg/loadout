@@ -1,47 +1,33 @@
-import { shallowRef } from "vue";
 import type { Target, TurnedOnSkills } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
-import { useToasts } from "../../toasts";
+import { useToasts, type Toast } from "../../toasts";
 import { describeTurnedOnSkills } from "../turned-on-skills";
 import { describeChangedSince, describeTurnedOff } from "./change-messages";
+import { turnedOnToast, type OwnVersion } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
-import type { OwnVersion } from "./own-versions";
-import { undoToast } from "./turn-on-undo";
 
 // Changes to many Skills in one AI tool.
 export function useBulkChanges({
   questions,
-  ownVersions,
-  undo,
+  followUps,
   runChange,
   announceChange,
 }: LibraryParts) {
   const bridge = useLoadoutBridge();
   const { notify } = useToasts();
 
-  // AI tools whose page lists the Skills even while none is on, because the user
-  // is picking them. The rest ask which ones they should get.
-  const pickedByHand = shallowRef<ReadonlySet<Target["id"]>>(new Set());
-  function pickByHand(targetId: Target["id"]) {
-    pickedByHand.value = new Set([...pickedByHand.value, targetId]);
-  }
-  function askWhichSkills(targetId: Target["id"]) {
-    pickedByHand.value = new Set(
-      [...pickedByHand.value].filter((id) => id !== targetId)
-    );
-  }
-
   function undoTurningOn(target: Target) {
-    const skillNames = undo.take(target.id);
-    ownVersions.leaveAlone(target, []);
+    const skillNames = followUps.undoableIn(target);
     void runChange(
       async () => {
         const { keptModifiedCopies: kept } = await bridge.turnOffSkills({
           targetId: target.id,
           skillNames,
         });
-        askWhichSkills(target.id);
+        followUps.leaveAlone(target, []);
+        followUps.askWhichSkills(target);
         announceChange(describeTurnedOff(target, skillNames, kept));
+        return { settled: [{ target, undoable: [] }] };
       },
       (message) =>
         `Loadout couldn't turn off Skills in ${target.name}: ${message}`
@@ -52,23 +38,24 @@ export function useBulkChanges({
     target: Target,
     outcome: TurnedOnSkills,
     canUndo: boolean
-  ) {
-    if (canUndo) undo.remember(target.id, outcome.turnedOn);
+  ): Toast | undefined {
     const report = describeTurnedOnSkills(outcome, target);
-    if (!report) return;
-    notify({
-      id: undoToast(target.id),
-      ...report,
-      action:
-        canUndo && outcome.turnedOn.length
+    return (
+      report && {
+        id: turnedOnToast(target),
+        ...report,
+        action: canUndo
           ? {
               label: "Undo",
               name: `Undo turning on Skills in ${target.name}`,
+              // It goes once that works, so the user can try again until then.
+              dismissOnRun: false,
               disabled: () => !questions.idle(),
               run: () => undoTurningOn(target),
             }
           : undefined,
-    });
+      }
+    );
   }
 
   async function turnOnSkills(
@@ -87,9 +74,6 @@ export function useBulkChanges({
     let answered = false;
     await runChange(
       async () => {
-        // A newer change to the AI tool leaves an earlier Undo nothing to go
-        // back to.
-        undo.forget(target.id);
         const own = asking.length
           ? await bridge.findPlacementConflicts(asking, [target.id])
           : [];
@@ -108,9 +92,9 @@ export function useBulkChanges({
           (conflict): conflict is OwnVersion =>
             conflict.kind === "unmanaged-skill"
         );
-        ownVersions.leaveAlone(target, undecided);
+        followUps.leaveAlone(target, undecided);
         // A replaced version is gone for good.
-        reportTurnedOn(target, outcome, !replacing);
+        const undoable = replacing ? [] : outcome.turnedOn;
         if (replacing && undecided.length)
           notify({
             id: `changed-since:${target.id}`,
@@ -118,18 +102,21 @@ export function useBulkChanges({
             message: describeChangedSince(target, undecided),
           });
         answered = true;
+        return {
+          settled: [{ target, undoable }],
+          report: reportTurnedOn(target, outcome, undoable.length > 0),
+        };
       },
       (message) =>
         `Loadout couldn't turn on Skills in ${target.name}: ${message}`
     );
     // Even if every one was left alone, the list is where that is settled.
-    if (answered) pickByHand(target.id);
+    if (answered) followUps.pickByHand(target);
   }
 
   function turnOffSkills(target: Target, skillNames: string[]) {
     void runChange(
       async () => {
-        undo.forget(target.id);
         const { keptModifiedCopies: kept } = await bridge.turnOffSkills({
           targetId: target.id,
           skillNames,
@@ -139,11 +126,14 @@ export function useBulkChanges({
           kind: kept.length ? "info" : "success",
           message: describeTurnedOff(target, skillNames, kept),
         });
+        return { settled: [{ target, undoable: [] }] };
       },
       (message) =>
         `Loadout couldn't turn off Skills in ${target.name}: ${message}`
     );
   }
 
-  return { pickedByHand, pickByHand, turnOnSkills, turnOffSkills };
+  return { turnOnSkills, turnOffSkills };
 }
+
+export type BulkChanges = ReturnType<typeof useBulkChanges>;

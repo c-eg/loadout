@@ -83,6 +83,7 @@ export function useInstallPlan(
   }
 
   return {
+    // The ticked AI tools that get at least one of the Skills.
     receiving,
     blocked,
     summary: computed(() => summarise(plan.value)),

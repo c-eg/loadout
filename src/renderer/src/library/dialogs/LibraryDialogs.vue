@@ -36,12 +36,7 @@ const choice = computed(() => library.choiceOn(screen));
     :again="choice.again"
     confirm-label="Replace it"
     cancel-label="Keep it"
-    @confirm="
-      library.setSkillActive(choice.skill, choice.target, {
-        active: true,
-        replacing: choice.version,
-      })
-    "
+    @confirm="library.answer('delete')"
     @cancel="library.settle"
   >
     <p>
@@ -54,12 +49,7 @@ const choice = computed(() => library.choiceOn(screen));
     :title="`Turn off ${choice.skill.name} in ${choice.target.name}?`"
     :again="choice.again"
     confirm-label="Delete and turn off"
-    @confirm="
-      library.setSkillActive(choice.skill, choice.target, {
-        active: false,
-        deleting: choice.version,
-      })
-    "
+    @confirm="library.answer('delete')"
     @cancel="library.settle"
   >
     <p>
@@ -87,7 +77,7 @@ const choice = computed(() => library.choiceOn(screen));
     :title="`Delete ${choice.skill.name} from ${choice.skill.target.name}?`"
     :again="choice.again"
     confirm-label="Delete"
-    @confirm="library.deleteUnmanagedSkill(choice.skill, choice.version)"
+    @confirm="library.answer('delete')"
     @cancel="library.settle"
   >
     <p>
@@ -99,7 +89,7 @@ const choice = computed(() => library.choiceOn(screen));
     v-else-if="choice?.kind === 'turn-off-skills'"
     :title="`Turn off ${countLabel(choice.skillNames.length, 'Skill')} in ${choice.target.name}?`"
     :confirm-label="`Turn off ${countLabel(choice.skillNames.length, 'Skill')}`"
-    @confirm="library.turnOffSkills(choice.target, choice.skillNames)"
+    @confirm="library.answer('delete')"
     @cancel="library.settle"
   >
     <p>
@@ -111,8 +101,8 @@ const choice = computed(() => library.choiceOn(screen));
     v-else-if="choice?.kind === 'stop-managing'"
     :target="choice.target"
     :count="choice.skillNames.length"
-    @leave="library.keepCopiesAndStop(choice.target)"
-    @remove="library.removeCopiesAndStop(choice.target, choice.skillNames)"
+    @leave="library.answer('keep')"
+    @remove="library.answer('delete')"
     @cancel="library.settle"
   />
 </template>

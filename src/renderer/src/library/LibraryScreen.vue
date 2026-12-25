@@ -108,20 +108,9 @@ async function leaveAdding(targetId?: TargetId) {
   if (visible) shelf.value?.focusHeading();
 }
 
-// The page can also have been used to add something else instead.
-function isRetry(batch: InstallBatch, { batch: failed }: InstallJob) {
-  return (
-    failed.draft.preview === batch.draft.preview ||
-    failed.skills.some(({ name }) =>
-      batch.skills.some((added) => added.name === name)
-    )
-  );
-}
-
 // Every Skill just added is in this list, wherever it is on.
 async function install(batch: InstallBatch, review?: InstallJob) {
-  if (review && isRetry(batch, review)) installs.remove(review);
-  installs.enqueue(batch);
+  installs.enqueue(batch, review);
   // The last look at the folders can finish after the user has gone elsewhere.
   if (place.value.kind === "adding") await leaveAdding();
   else adding.value = undefined;

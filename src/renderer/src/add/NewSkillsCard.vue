@@ -3,34 +3,28 @@ import { computed, useId } from "vue";
 import type { SourcePreview } from "../../../shared/loadout-bridge";
 import { countLabel } from "../count-label";
 import type { KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
-import { folderKey, type ExistingFolders } from "./existing-folders";
-import type { SkillChoices } from "./skill-choices";
+import type { AddSession } from "./add-session";
+import { folderKey } from "./existing-folders";
 import SkillPick from "./SkillPick.vue";
 
-const { preview, elsewhere, choices, folders } = defineProps<{
+const { preview, session } = defineProps<{
   preview: SourcePreview;
-  // The user has typed another repository since, so say which one these are in.
-  elsewhere: boolean;
-  choices: SkillChoices;
-  folders: ExistingFolders;
+  session: AddSession;
 }>();
 
+const { elsewhere } = session.source;
+const { skills: choices, folders } = session;
 const { chosen, fresh, others, conflicts, picked, allPicked } = choices;
 const { relevant, replaceable } = folders;
 const headingId = useId();
 
 const title = computed(() => {
-  const place = elsewhere ? ` in ${preview.repository}` : "";
+  // The user has typed another repository since, so say which one these are in.
+  const place = elsewhere.value ? ` in ${preview.repository}` : "";
   if (fresh.value.length)
     return countLabel(fresh.value.length, "new Skill") + place;
   return (preview.skills.length ? "No new Skills" : "No Skills found") + place;
 });
-
-function chooseFolder(name: string, path: string) {
-  choices.chooseFolder(name, path);
-  // Replacing a folder with this version isn't replacing it with that one.
-  folders.forgetAnswers(name);
-}
 
 // A press that began before another folder turned up isn't about that one.
 let pressedOn = "";
@@ -92,7 +86,7 @@ function answerAll(answer: KeepOrReplaceAnswer, { detail }: MouseEvent) {
         "
         :answer-of="folders.answerOf"
         @pick="(on) => choices.setPicked(skill, on)"
-        @use-folder="(path) => chooseFolder(skill.name, path)"
+        @use-folder="(path) => session.chooseFolder(skill.name, path)"
         @answer="folders.answer"
       />
     </ul>
