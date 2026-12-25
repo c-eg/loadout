@@ -24,7 +24,7 @@ function isolateDesktop({ clipboard, shell, dialog }) {
   };
   dialog.showMessageBoxSync = (_window, options) => {
     calls.push({ kind: "showMessageBoxSync", buttons: options.buttons });
-    return 1; // "Leave anyway" in src/main/index.ts
+    return 1; // "Leave anyway" in src/main/window-guards.ts
   };
   return calls;
 }
