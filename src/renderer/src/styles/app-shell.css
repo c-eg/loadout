@@ -1,0 +1,61 @@
+/* The top bar stays put while the content region below it scrolls, so the
+   scrollbar never runs under the top bar or the native window controls. */
+.app-shell {
+  --toast-bottom: 16px;
+  --side-width: 208px;
+  --page-gutter: 32px;
+  --column-width: 812px;
+  /* Every page starts here, so its heading stays put when the user goes to
+     another one. In the middle of the window if the side list leaves room,
+     whether or not the page has one or scrolls. */
+  --column-start: max(
+    var(--side-width) + var(--page-gutter),
+    (100vw - var(--column-width)) / 2
+  );
+  /* Windows and Linux report where their window controls leave room. */
+  --top-bar-start: calc(env(titlebar-area-x, 0px) + 16px);
+  --top-bar-end: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 16px
+  );
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Inset traffic lights sit at the left end of the top bar. The main process
+   reports where they end, since page zoom doesn't resize them. */
+.app-shell[data-platform="darwin"] {
+  --top-bar-start: calc(var(--traffic-lights-end, 70px) + 14px);
+  --top-bar-end: 16px;
+}
+
+.skip-link {
+  position: absolute;
+  z-index: 6;
+  top: 6px;
+  right: var(--top-bar-end);
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.skip-link:not(:focus) {
+  top: -100vh;
+}
+
+/* Below the bar when there's no room beside the navigation and caption buttons. */
+@media (max-width: 840px) {
+  .skip-link {
+    top: calc(var(--top-bar-height) + 6px);
+    inset-inline: 10px;
+    width: fit-content;
+    margin-inline: auto;
+    padding: 4px 8px;
+    line-height: 1.2;
+  }
+}

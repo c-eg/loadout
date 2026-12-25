@@ -1,0 +1,48 @@
+.card {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.card > .error-message {
+  margin: 0 16px 14px;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* A bigger target than the box itself, in the same space. */
+.tick-all {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -5px;
+  cursor: pointer;
+}
+
+.card-head > .small {
+  margin-left: auto;
+}
+
+.card-more {
+  padding: 11px 16px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.card-more h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.card-more p {
+  padding-top: 4px;
+}

@@ -1,0 +1,39 @@
+/* First launch */
+.setup-page {
+  max-width: 656px;
+  margin-inline: auto;
+  gap: 26px;
+  padding-top: 40px;
+}
+
+.setup-page header p {
+  padding-top: 4px;
+}
+
+.setup-page form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.setup-page > .secondary-button {
+  align-self: flex-start;
+}
+
+.setup-tools .tick-row {
+  padding-inline: 16px;
+}
+
+.setup-tools .pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--border);
+}
+
+.setup-tools .pairs .tick-row:nth-child(2) {
+  border-top: 0;
+}
+
+.setup-tools .pairs .tick-row:nth-child(even) {
+  border-left: 1px solid var(--border);
+}

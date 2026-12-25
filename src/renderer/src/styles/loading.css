@@ -1,0 +1,83 @@
+/* Loading */
+.skeleton {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+}
+
+.skeleton[data-shape="library"] {
+  max-width: 760px;
+  margin: 28px auto;
+}
+
+.skeleton[data-shape="appearance"] {
+  border: 0;
+}
+
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  padding-inline: 16px;
+}
+
+.skeleton-row + .skeleton-row {
+  border-top: 1px solid var(--border);
+}
+
+.skeleton-line,
+.skeleton-control {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--border);
+
+  @media (prefers-reduced-motion: no-preference) {
+    background-image: linear-gradient(
+      105deg,
+      transparent 35%,
+      var(--surface-hover) 50%,
+      transparent 65%
+    );
+    background-size: 300% 100%;
+    animation: shimmer 2s ease-in-out infinite;
+  }
+}
+
+.skeleton-line {
+  width: 38%;
+}
+
+.skeleton-row:nth-child(even) .skeleton-line {
+  width: 28%;
+}
+
+.skeleton-control {
+  width: 64px;
+}
+
+.skeleton[data-shape="appearance"] .skeleton-control {
+  width: 200px;
+  height: 32px;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.spinning {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}

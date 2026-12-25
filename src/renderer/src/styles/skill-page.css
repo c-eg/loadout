@@ -1,0 +1,93 @@
+/* One Skill */
+.detail {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+
+.detail > .secondary-button {
+  align-self: flex-start;
+}
+
+.detail > .back {
+  margin-bottom: -10px;
+}
+
+.detail p {
+  margin: 0;
+}
+
+.detail header {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.new-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.new-version p {
+  flex: 1 1 200px;
+}
+
+.use-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.use-head h2 {
+  margin-right: auto;
+}
+
+.places > li + li {
+  border-top: 1px solid var(--border);
+}
+
+.places + p {
+  padding-top: 12px;
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 44px;
+}
+
+.skill-place {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-block: 6px;
+}
+
+.skill-place > label {
+  flex: 1 1 160px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 11px;
+  min-width: 0;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.unmanaged-place {
+  flex-wrap: wrap;
+  padding-block: 6px;
+}
+
+.place-words {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}

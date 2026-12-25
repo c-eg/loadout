@@ -1,0 +1,96 @@
+/* Notifications */
+.toasts {
+  position: fixed;
+  z-index: 3;
+  bottom: var(--toast-bottom);
+  right: 16px;
+  width: min(360px, 100% - 32px);
+  max-height: calc((100vh - var(--top-bar-height) - var(--toast-bottom)) / 2);
+  overflow-y: auto;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 12%));
+  grid-auto-rows: max-content;
+  display: grid;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--accent);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  overflow-wrap: anywhere;
+}
+
+.toast-severity {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+
+.toast:is([data-kind="success"], [data-kind="info"]) .toast-severity {
+  color: var(--accent);
+}
+
+.toast[data-kind="warning"] {
+  background: var(--warning-surface);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.toast[data-kind="error"] {
+  background: var(--danger-surface);
+  color: var(--danger-text);
+  border-color: var(--danger-text);
+}
+
+.toast-dismiss {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+}
+
+.toast-action {
+  margin: 8px 8px 0 0;
+}
+
+.background-install {
+  position: absolute;
+  right: var(--top-bar-end);
+  font-weight: 550;
+  font-size: 0.85rem;
+  color: var(--accent-text);
+  max-width: min(225px, calc(100cqw - 465px));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container top-bar (width < 650px) {
+  .background-install {
+    display: none;
+  }
+}
+
+.install-rail {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  pointer-events: none;
+}
+
+.install-rail::-webkit-progress-bar {
+  background: var(--accent-soft);
+}
+
+.install-rail::-webkit-progress-value {
+  background: var(--accent);
+}
