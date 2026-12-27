@@ -2,7 +2,7 @@
 
 > **Research date:** 2026-12-18
 >
-> **Scope:** Manual and scheduled Library checks against GitHub, following [ADR-0002](../adr/0002-github-https-fetching-without-git.md) and [ADR-0008](../adr/0008-github-auth-and-electron-security-boundaries.md).
+> **Scope:** Manual and scheduled Library checks against GitHub, following [ADR-0002](../adr/0002-github-https-fetching-without-git.md) and [ADR-0021](../adr/0021-github-cli-for-authenticated-access.md) (formerly ADR-0008).
 
 ---
 

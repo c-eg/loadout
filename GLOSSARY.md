@@ -35,16 +35,22 @@ _Avoid_: Start minimised, start at boot
 ### Profiles
 
 **Default packaged profile**:
-The current user's **Library**, preferences, **Target** settings, tracking records and local GitHub sign-in when running installed Loadout without a custom profile. It is separate from the **Development profile** and from copies of **Skills** in **Targets**.
+The current user's **Library**, preferences, **Target** settings, tracking records and **GitHub CLI connection** when running installed Loadout without a custom profile. It is separate from the **Development profile** and from copies of **Skills** in **Targets**.
 _Avoid_: Installation folder, default Library
 
 **Development profile**
 
-The **Library**, preferences, **Target** settings and GitHub account shared by development and preview launches. Packaged Loadout keeps a separate profile, as does a checkout's own test data.
+The **Library**, preferences, **Target** settings and **GitHub CLI connection** shared by development and preview launches. Packaged Loadout keeps a separate profile, as does a checkout's own test data.
 
 **Sandboxed Skills Folder**
 
 A **Skills Folder** in the development sandbox where Loadout places copies for a detected **AI Tool** by default. Developers can opt in to the **AI Tool**'s real folder for a launch.
+
+### GitHub
+
+**GitHub CLI connection**:
+A profile's opt-in link to one GitHub account signed in through the local GitHub CLI, used to read private **Sources** and raise GitHub's request limit without storing credentials in Loadout. Disconnecting clears the link in Loadout without signing out of the GitHub CLI.
+_Avoid_: GitHub sign-in, GitHub account, Sign out
 
 ### Skills
 
