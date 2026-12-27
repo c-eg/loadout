@@ -1,8 +1,8 @@
 import type { GitHubObservation } from "../sources/github-rate-limit";
-import type { GitHubAccount } from "../api";
+import type { GitHubConnection } from "../api";
 import type { SourceAdapter } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
-import { isLogin } from "../sources/github-credentials";
+import { isLogin } from "./github-connection-file";
 
 interface Allowance {
   limit?: number;
@@ -90,7 +90,7 @@ export type CreateSourceAdapter = (
 
 export function openGitHubAllowance(
   path: string,
-  account: GitHubAccount,
+  connection: GitHubConnection,
   now: () => number,
   createSourceAdapter: CreateSourceAdapter,
   guardWrite: (save: () => Promise<void>) => Promise<void>
@@ -118,8 +118,8 @@ export function openGitHubAllowance(
     });
 
   async function currentKey() {
-    const status = await account.getGitHubStatus();
-    return status.kind === "signed-in" ? status.login.toLowerCase() : "";
+    const status = await connection.getGitHubStatus();
+    return "login" in status ? status.login.toLowerCase() : "";
   }
 
   // Enforce each response immediately in memory. Coalesce the disk writes at

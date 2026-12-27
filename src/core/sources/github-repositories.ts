@@ -6,7 +6,7 @@ import {
   unexpectedResponseError,
   unreachable,
 } from "./github-request";
-import type { ActiveCredential, GitHubSession } from "./github-session";
+import type { ActiveCredential, GitHubAccess } from "./github-session";
 import { SourceUnavailableError } from "./source-adapter";
 
 export interface RepositoryJson {
@@ -48,7 +48,7 @@ export function joinPath(...parts: string[]): string {
   return parts.filter(Boolean).join("/");
 }
 
-// Never reuse private branch data across sign-ins. Immutable tree listings
+// Never reuse private branch data across connections. Immutable tree listings
 // live only as long as the branch snapshot they describe.
 export function createBranchCache() {
   const anonymous = {};
@@ -66,24 +66,22 @@ export type BranchCache = ReturnType<typeof createBranchCache>;
 // What Loadout reads from a repository on GitHub.
 export function createGitHubRepositories(
   client: GitHubClient,
-  session: GitHubSession,
+  access: GitHubAccess,
+  canConnect: () => boolean,
   cacheFor: BranchCache,
   rawBaseUrl: string
 ) {
   async function getRepository(repository: string): Promise<RepositoryJson> {
-    const credential = await session.currentCredential();
+    const credential = await access.credential();
     const response = await client.getWithCredential(
       `/repos/${encodePath(repository)}`,
       credential
     );
     if (response.status === 404) {
       if (!credential)
-        throw new PublicRepositoryNotFound(
-          repository,
-          await session.canStoreSignIn()
-        );
+        throw new PublicRepositoryNotFound(repository, canConnect());
       throw new Error(
-        `GitHub couldn't find ${repository}. Check the owner and repository name and make sure both you and the Loadout GitHub App have access.`
+        `GitHub couldn't find ${repository}. Check the owner and repository name, and that @${credential.login} has access.`
       );
     }
     if (!response.ok) throw unexpectedResponseError(response);
@@ -94,7 +92,7 @@ export function createGitHubRepositories(
     repository: string,
     branch: string
   ): Promise<BranchSnapshot> {
-    const credential = await session.currentCredential();
+    const credential = await access.credential();
     const cache = cacheFor(credential);
     const path = `/repos/${encodePath(repository)}/branches/${encodePath(branch)}`;
     const previous = cache.get(path);
@@ -110,7 +108,7 @@ export function createGitHubRepositories(
     if (!response.ok)
       throw unexpectedResponseError(
         response,
-        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or sign in through Settings.`
+        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or connect GitHub CLI in Settings.`
       );
     const { commit } = await readJson<BranchJson>(response);
     const snapshot: BranchSnapshot = {

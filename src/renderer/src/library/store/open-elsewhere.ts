@@ -39,6 +39,11 @@ export function useOpenElsewhere() {
         () => bridge.openUnmanagedSkillFolder({ targetId: target.id, name })
       );
     },
+    openGitHubPage(url: string) {
+      void open("open-github-page", "that page", () =>
+        bridge.openGitHubPage(url)
+      );
+    },
     openSource({ name }: LibrarySkill) {
       void open(`open-source:${name}`, `${name} on GitHub`, () =>
         bridge.openSkillSource(name)

@@ -15,11 +15,11 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import { isolatedElectronEnvironment } from "./isolated-environment";
 import {
+  connectGitHubCli,
   installSkill,
   openSettings,
   setTargetEnabled,
   skillsFolderOf,
-  signInWithGitHub,
 } from "./loadout-ui";
 
 // Screenshot sessions launch the current build and, through withBuiltRef,
@@ -105,17 +105,17 @@ test("screenshot sessions give the current build its temporary profile and a wri
   );
 });
 
-test("the GitHub fixture can sign in and say so in a notification", async () => {
+test("the GitHub fixtures can connect and say so in a notification", async () => {
   await withCaptureSession(
-    { githubAccount: "signed-out" },
-    async ({ page }) => {
-      await signInWithGitHub(page);
-      await expect(page.getByRole("dialog")).toHaveCount(0);
+    { githubConnection: "disconnected" },
+    async ({ page, gh }) => {
+      await connectGitHubCli(page);
       await expect(
         page
           .getByRole("region", { name: "Notifications" })
-          .getByText("Signed in to GitHub as @octocat.")
+          .getByText("Connected to GitHub CLI as @octocat.")
       ).toBeVisible();
+      expect((await gh!.calls()).at(-1)?.args).toContain("octocat");
     }
   );
 });

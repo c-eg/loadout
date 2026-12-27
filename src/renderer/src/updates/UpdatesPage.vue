@@ -2,6 +2,7 @@
 import { computed, useId, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { handOffRowFocus } from "../focus-handoff";
+import SsoLink from "../github/SsoLink.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
@@ -33,9 +34,7 @@ const updateLabel = (skill: LibrarySkill) =>
   isEdited(skill) ? "Update…" : "Update";
 const unavailable = computed(() =>
   skills.value.flatMap((skill) =>
-    skill.update?.kind === "unavailable"
-      ? [{ skill, reason: skill.update.reason }]
-      : []
+    skill.update?.kind === "unavailable" ? [{ skill, ...skill.update }] : []
   )
 );
 const allClear = computed(
@@ -147,11 +146,14 @@ watch(newVersions, () =>
         <h2 :id="`${idPrefix}-unavailable`">Couldn’t check</h2>
         <ul class="card">
           <UpdateRow
-            v-for="{ skill, reason } in unavailable"
+            v-for="{ skill, reason, ssoUrl } in unavailable"
             :key="skill.name"
             :skill="skill"
           >
             <p class="small">{{ reason }}</p>
+            <template #actions>
+              <SsoLink :url="ssoUrl" :skill-name="skill.name" class="small" />
+            </template>
           </UpdateRow>
         </ul>
       </section>

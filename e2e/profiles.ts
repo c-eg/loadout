@@ -1,8 +1,8 @@
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
-import { createCoreEngine, createGitHubConnection } from "../src/core";
-import { gitHubAppClientId } from "../src/core/sources/github-app";
+import { createCoreEngine, configureGitHub } from "../src/core";
+import { installFakeGh } from "../src/core/testing/fake-gh-executable";
 import type {
   FakeGitHub,
   FakeRepository,
@@ -13,7 +13,8 @@ import {
   pdfToolsLocalChange,
 } from "../src/core/testing/skill-fixtures";
 import type { createElectronSandbox } from "./electron";
-import { openLibrary, openSettings } from "./loadout-ui";
+import { withFakeGhIn } from "./isolated-environment";
+import { connectGitHubCli, openLibrary, openSettings } from "./loadout-ui";
 
 // Seed a real profile with the app closed. Only the fixture engine sees
 // fake GitHub endpoints, so packaged launches keep production behaviour.
@@ -36,7 +37,7 @@ export async function seedClaudeSkill({
   const engine = createCoreEngine({
     dataDir,
     host: { platform: process.platform, homeDir, env },
-    ...createGitHubConnection(github),
+    openGitHub: configureGitHub(github),
     fileManager: { async openFolder() {} },
     async openExternal() {},
   });
@@ -70,43 +71,37 @@ export async function seedUnmanagedNotes(skillsFolder: string) {
   await writeFile(join(notes, "SKILL.md"), "my notes Skill");
 }
 
-export async function signInWithFixture(app: ElectronApplication) {
-  await app.evaluate((_electron, clientId) => {
+export const gitHubConnectionFile = "github-connection.json";
+
+// A GitHub CLI signed in as @octocat, found before any on this computer.
+export async function withFakeGh(
+  { root }: Awaited<ReturnType<typeof createElectronSandbox>>,
+  env: Record<string, string>
+) {
+  const gh = await installFakeGh(join(root, "gh"));
+  return { gh, env: withFakeGhIn(env, gh.folder) };
+}
+
+// For packaged launches, which nothing can be preloaded into.
+export async function connectWithFixture(app: ElectronApplication) {
+  await app.evaluate(() => {
     globalThis.fetch = async (url, init) => {
+      const token = new Headers(init?.headers).get("authorization");
       if (
-        url === "https://github.com/login/device/code" &&
-        init?.body === `client_id=${clientId}`
-      ) {
-        return Response.json({
-          device_code: "a".repeat(40),
-          user_code: "WDJB-MJHT",
-          verification_uri: "https://github.com/login/device",
-          interval: 1,
-          expires_in: 900,
-        });
-      }
-      if (url === "https://github.com/login/oauth/access_token") {
-        return Response.json({
-          access_token: "ghu_windowsfixture",
-          token_type: "bearer",
-          scope: "",
-          expires_in: 28800,
-          refresh_token: "ghr_windowsfixture",
-          refresh_token_expires_in: 15897600,
-        });
-      }
-      if (url === "https://api.github.com/user")
+        url === "https://api.github.com/user" &&
+        token === "Bearer gho_fixture"
+      )
         return Response.json({ login: "octocat" });
       throw new Error("Unexpected request");
     };
-  }, gitHubAppClientId);
-  const window = await app.firstWindow();
-  await openSettings(window);
-  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
+  });
+  await connectGitHubCli(await app.firstWindow());
+}
+
+export async function expectConnected(page: Page) {
   await expect(
-    window.getByRole("dialog", { name: "Sign in to GitHub" })
-  ).toContainText("WDJB-MJHT");
-  await expect(window.getByText(/Signed in as @octocat/)).toBeVisible();
+    page.getByText("Connected to GitHub CLI as @octocat", { exact: true })
+  ).toBeVisible();
 }
 
 export async function expectFreshProfile(
@@ -128,9 +123,9 @@ export async function expectFreshProfile(
   await expect(
     window.getByRole("radio", { name: "Let me choose" })
   ).toBeChecked();
-  await expect(lstat(join(directory, "github.enc"))).rejects.toMatchObject({
-    code: "ENOENT",
-  });
+  await expect(
+    lstat(join(directory, gitHubConnectionFile))
+  ).rejects.toMatchObject({ code: "ENOENT" });
   await expect(
     window.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).not.toBeChecked();
@@ -181,7 +176,10 @@ export async function seedEarlierProfile(
     autoApplyUpdates: true,
   });
   await modifyPdfTools(realSkills);
-  await writeFile(join(oldProfile, "github.enc"), "older encrypted credential");
+  await writeFile(
+    join(oldProfile, gitHubConnectionFile),
+    '{"login":"earlier"}'
+  );
   const env: Record<string, string> = {
     ...environmentWithFakeGitHub(sandbox, github),
     CLAUDE_CONFIG_DIR: realConfig,

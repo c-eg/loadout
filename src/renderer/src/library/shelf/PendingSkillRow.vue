@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
+import SsoLink from "../../github/SsoLink.vue";
 import OutlineIcon from "../../icons/OutlineIcon.vue";
 import {
   savingLabel,
@@ -85,6 +86,7 @@ watch(
       class="error-message"
     >
       <p>{{ stage.message }}</p>
+      <SsoLink :url="stage.ssoUrl" />
       <div class="notice-actions">
         <button
           type="button"

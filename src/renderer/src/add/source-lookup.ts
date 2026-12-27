@@ -3,8 +3,9 @@ import { messageOf } from "../../../shared/error-message";
 import type {
   MissingPublicRepository,
   SourcePreview,
+  SsoRequired,
 } from "../../../shared/loadout-bridge";
-import { useGitHubAccount } from "../github/github-account";
+import { useGitHubConnection } from "../github/github-connection";
 import { useLibrary } from "../library/library-store";
 import { useLoadoutBridge } from "../loadout-bridge";
 
@@ -12,6 +13,7 @@ type Lookup =
   | { kind: "waiting" }
   | { kind: "finding" }
   | MissingPublicRepository
+  | SsoRequired
   | { kind: "failed"; message: string }
   | { kind: "found"; preview: SourcePreview };
 
@@ -22,7 +24,7 @@ export function useSourceLookup(
   found?: SourcePreview
 ) {
   const bridge = useLoadoutBridge();
-  const account = useGitHubAccount();
+  const { login } = useGitHubConnection();
   const { checks } = useLibrary();
   const input = ref(repository);
   // What the results came from, even once the user types something else.
@@ -59,19 +61,22 @@ export function useSourceLookup(
     searched.value = input.value;
     const finding: Lookup = { kind: "finding" };
     lookup.value = finding;
-    const next = await look();
+    let next = await look();
+    // The user may have connected an account while this looked without one.
+    if (
+      lookup.value === finding &&
+      next.kind === "missing-public-repository" &&
+      login.value
+    )
+      next = await look();
     if (lookup.value !== finding) return;
     lookup.value = next;
     if (next.kind !== "found") void checks.refreshWait();
   }
 
-  // Signing in answers why the repository couldn't be found.
-  watch(account.access, (access, previous) => {
-    if (
-      access === "signed-in" &&
-      previous !== "signed-in" &&
-      lookup.value.kind === "missing-public-repository"
-    )
+  // An account may be able to see what Loadout couldn't without one.
+  watch(login, (connected) => {
+    if (connected && lookup.value.kind === "missing-public-repository")
       void find();
   });
 

@@ -1,6 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { screen, within } from "@testing-library/vue";
 import { describe, expect, it, vi } from "vitest";
+import { PublicRepositoryNotFound } from "../../../core/api";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import {
@@ -32,23 +33,22 @@ describe("finding Skills in a repository", () => {
     if (failure === "rate limit") sandbox.github.simulateRateLimit();
     await find(repository);
     expect(await screen.findByRole("alert")).toHaveTextContent(reason);
-    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /set up/i })).toBeNull();
     expect(repositoryField()).toHaveValue(repository);
   });
 
-  it("doesn't suggest signing in where that isn't possible", async () => {
-    sandbox.account.secretStore.isAvailable = async () => false;
-    const user = await find("acme/missing");
+  it("doesn't suggest connecting where that isn't possible", async () => {
+    const engine = sandbox.launchEngine();
+    await find("acme/missing", {
+      ...engine,
+      previewSource: async (source) => {
+        throw new PublicRepositoryNotFound(source, false);
+      },
+    });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Loadout can’t see acme/missing. Check the spelling. Signing in to GitHub isn’t available on this computer, so only public repositories work."
+      /^Loadout can’t see acme\/missing\. Check the spelling\.$/
     );
-    expect(screen.queryByRole("button", { name: /sign in/i })).toBeNull();
-    sandbox.github.simulateRateLimit();
-    await user.type(repositoryField(), "{Enter}");
-    await vi.waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(/rate limit/i)
-    );
-    expect(screen.getByRole("alert")).not.toHaveTextContent(/sign in/i);
+    expect(screen.queryByRole("button", { name: /set up/i })).toBeNull();
   });
 
   it("returns to the field after a failure and forgets it once corrected", async () => {

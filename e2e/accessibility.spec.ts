@@ -176,7 +176,7 @@ for (const theme of ["light", "dark"] as const) {
       github.simulateRateLimit(3600);
       await checkForUpdates(page);
       await expect(
-        page.getByRole("button", { name: "Sign in with GitHub" })
+        page.getByRole("button", { name: "Set up in Settings" })
       ).toBeVisible();
       await scan(page, "A check GitHub limited");
     });

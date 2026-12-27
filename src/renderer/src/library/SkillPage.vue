@@ -3,6 +3,7 @@ import { computed, useId, useTemplateRef, watch } from "vue";
 import type { LibrarySkill } from "../../../shared/loadout-bridge";
 import { gitHubSourceUrl } from "../../../shared/source-location";
 import { handOffLostFocus } from "../focus-handoff";
+import SsoLink from "../github/SsoLink.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
@@ -87,6 +88,7 @@ function update() {
     </div>
     <p v-else-if="skill.update?.kind === 'unavailable'" class="muted">
       Loadout couldn’t check this Skill for updates. {{ skill.update.reason }}
+      <SsoLink :url="skill.update.ssoUrl" />
     </p>
 
     <SkillPlaces v-if="enabledTargets.length" :skill="skill" />

@@ -2,14 +2,13 @@ import { join } from "node:path";
 import { app, BrowserWindow, Menu, shell } from "electron";
 import {
   createCoreEngine,
-  createGitHubConnection,
+  createGitHubCli,
+  configureGitHub,
   currentHostEnvironment,
-  gitHubAppClientId,
   type CoreEngine,
   type FileManager,
 } from "../core";
 import { appId } from "../shared/app-identity";
-import { gitHubSecretStore } from "./github-secret-store";
 import { isHeadlessLaunch, isPlaywrightElectron } from "./headless-mode";
 import { createMainWindow, platform, type Relaunch } from "./main-window";
 import { selectProfile } from "./profile";
@@ -54,12 +53,9 @@ function openCoreEngine(): Promise<CoreEngine> {
     createCoreEngine({
       dataDir: profile.dataDir,
       host,
-      ...createGitHubConnection({
+      openGitHub: configureGitHub({
         ...gitHubEndpointOverrides(),
-        signIn: {
-          clientId: gitHubAppClientId,
-          secretStore: gitHubSecretStore(profile.dataDir),
-        },
+        cli: createGitHubCli(host),
       }),
       fileManager: osFileManager,
       openExternal: (url) => shell.openExternal(url),

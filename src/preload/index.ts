@@ -3,8 +3,9 @@ import {
   installProgressChannel,
   loadoutBridgeChannels,
   checkFinished,
+  gitHubStatusChanged,
+  type GitHubStatus,
   type InstallProgress,
-  type LibrarySkill,
   navigate,
   type LoadoutBridge,
   type LoadoutOperations,
@@ -32,6 +33,14 @@ const operations = Object.fromEntries(
   ])
 ) as unknown as LoadoutOperations;
 
+function listen<T>(channel: string, listener: (value: T) => void) {
+  const hear = (_event: unknown, value: T) => listener(value);
+  ipcRenderer.on(channel, hear);
+  return () => {
+    ipcRenderer.off(channel, hear);
+  };
+}
+
 const loadoutBridge: LoadoutBridge = {
   ...operations,
   platform: desktopPlatform(process.platform),
@@ -48,26 +57,15 @@ const loadoutBridge: LoadoutBridge = {
         loadoutBridgeChannels.installSkills,
         requests,
         id
-      )) as LibrarySkill[];
+      )) as Awaited<ReturnType<LoadoutOperations["installSkills"]>>;
     } finally {
       ipcRenderer.off(channel, notify);
     }
   },
-  onNavigate(listener) {
-    const open = (_event: unknown, destination: Destination) =>
-      listener(destination);
-    ipcRenderer.on(navigate, open);
-    return () => {
-      ipcRenderer.off(navigate, open);
-    };
-  },
-  onCheckFinished(listener) {
-    const notify = (_event: unknown, result: CheckEvent) => listener(result);
-    ipcRenderer.on(checkFinished, notify);
-    return () => {
-      ipcRenderer.off(checkFinished, notify);
-    };
-  },
+  onNavigate: (listener) => listen<Destination>(navigate, listener),
+  onCheckFinished: (listener) => listen<CheckEvent>(checkFinished, listener),
+  onGitHubStatusChange: (listener) =>
+    listen<GitHubStatus>(gitHubStatusChanged, listener),
 };
 
 contextBridge.exposeInMainWorld("loadout", loadoutBridge);

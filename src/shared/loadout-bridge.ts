@@ -1,8 +1,11 @@
 import {
+  GitHubSsoError,
   PublicRepositoryNotFound,
   UpdateCheckError,
   type CompletedUpdateCheck,
   type CoreEngine,
+  type GitHubStatus,
+  type LibrarySkill,
   type SourcePreview,
   type UpdateCheckFailure,
   type UpdateCheckResult,
@@ -30,6 +33,7 @@ export type Destination = (typeof destinations)[number]["id"];
 
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
+export const gitHubStatusChanged = "loadout:github-status-changed";
 export const installProgressChannel = (id: string) =>
   `loadout:install-progress:${id}`;
 export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
@@ -44,26 +48,45 @@ export type CheckEvent =
 export interface MissingPublicRepository {
   kind: "missing-public-repository";
   repository: string;
-  signInAvailable: boolean;
+  canConnect: boolean;
+}
+
+// An organization needs the user to authorize GitHub CLI first.
+export interface SsoRequired {
+  kind: "sso-required";
+  message: string;
+  // Where to do that, if GitHub said.
+  ssoUrl?: string;
+}
+
+function ssoRequired(error: unknown): SsoRequired {
+  if (!(error instanceof GitHubSsoError)) throw error;
+  const { message, url } = error;
+  return { kind: "sso-required", message, ssoUrl: url };
 }
 
 // Electron only carries the message of a thrown error across the bridge.
-// Preserve a recoverable repository miss without matching English text.
+// Preserve what the user can act on without matching English text.
 export function previewSourceForRenderer(engine: CoreEngine) {
   return async (
     source: string
-  ): Promise<SourcePreview | MissingPublicRepository> => {
+  ): Promise<SourcePreview | MissingPublicRepository | SsoRequired> => {
     try {
       return await engine.previewSource(source);
     } catch (error) {
-      if (!(error instanceof PublicRepositoryNotFound)) throw error;
-      return {
-        kind: "missing-public-repository",
-        repository: error.repository,
-        signInAvailable: error.signInAvailable,
-      };
+      if (!(error instanceof PublicRepositoryNotFound))
+        return ssoRequired(error);
+      const { repository, canConnect } = error;
+      return { kind: "missing-public-repository", repository, canConnect };
     }
   };
+}
+
+export function installSkillsForRenderer(engine: CoreEngine) {
+  return (
+    ...install: Parameters<CoreEngine["installSkills"]>
+  ): Promise<LibrarySkill[] | SsoRequired> =>
+    engine.installSkills(...install).catch(ssoRequired);
 }
 
 // A failed check still says how far it got, so it crosses the bridge as a value.
@@ -85,13 +108,18 @@ export interface LoadoutOperations extends Omit<
   | "prepareToQuit"
   | "checkForUpdatesIfDue"
   | "previewSource"
+  | "installSkills"
+  | "onGitHubStatusChange"
 > {
   checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
   previewSource(
     source: string
-  ): Promise<SourcePreview | MissingPublicRepository>;
-  copyGitHubCode(): Promise<void>;
-  openGitHubVerification(): Promise<void>;
+  ): Promise<SourcePreview | MissingPublicRepository | SsoRequired>;
+  installSkills(
+    ...install: Parameters<CoreEngine["installSkills"]>
+  ): Promise<LibrarySkill[] | SsoRequired>;
+  // The one that signs in to GitHub CLI. Loadout never runs it.
+  copyGitHubLoginCommand(): Promise<void>;
   changeZoom(action: ZoomAction): Promise<void>;
 }
 
@@ -100,6 +128,7 @@ export interface LoadoutBridge extends LoadoutOperations {
   getZoomFactor(): number;
   onNavigate(listener: (destination: Destination) => void): () => void;
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
+  onGitHubStatusChange(listener: (status: GitHubStatus) => void): () => void;
 }
 
 export type LoadoutBridgeResponse<T> =
@@ -107,12 +136,11 @@ export type LoadoutBridgeResponse<T> =
 
 export const loadoutBridgeChannels = {
   getGitHubStatus: "loadout:github-status",
-  startGitHubSignIn: "loadout:github-start",
-  pollGitHubSignIn: "loadout:github-poll",
-  cancelGitHubSignIn: "loadout:github-cancel",
-  signOutOfGitHub: "loadout:github-sign-out",
-  copyGitHubCode: "loadout:github-copy-code",
-  openGitHubVerification: "loadout:github-open-verification",
+  connectGitHub: "loadout:github-connect",
+  retryGitHub: "loadout:github-retry",
+  disconnectGitHub: "loadout:github-disconnect",
+  copyGitHubLoginCommand: "loadout:github-copy-login-command",
+  openGitHubPage: "loadout:github-open-page",
   listTargets: "loadout:list-targets",
   openTargetSkillsFolder: "loadout:open-target-skills-folder",
   setTargetEnabled: "loadout:set-target-enabled",

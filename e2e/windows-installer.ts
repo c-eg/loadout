@@ -20,11 +20,14 @@ import {
 } from "./loadout-ui";
 import { checkPackagedApp } from "./packaged-smoke";
 import {
+  connectWithFixture,
+  expectConnected,
   expectEarlierCopyUnmanaged,
   expectFreshProfile,
+  gitHubConnectionFile,
   seedClaudeSkill,
   seedEarlierProfile,
-  signInWithFixture,
+  withFakeGh,
 } from "./profiles";
 
 async function runPowerShell(
@@ -119,8 +122,9 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   const installer = resolve(`dist/Loadout-${pkg.version}-Windows-x64.exe`);
   await Promise.all([access(baseline), access(installer)]);
   const { sandbox, github } = desktop;
-  const { env, oldProfile, original, realSkills, before } =
+  const { oldProfile, original, realSkills, before, ...earlier } =
     await seedEarlierProfile(sandbox, github);
+  const { env } = await withFakeGh(sandbox, earlier.env);
   const profile = join(sandbox.root, "Loadout Desktop");
   const launch = (executablePath: string) =>
     sandbox.launch({ executablePath, env });
@@ -133,7 +137,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   await expectEarlierCopyUnmanaged(page);
   await openSettings(page);
   await setAppearance(page, "light");
-  await signInWithFixture(first);
+  await connectWithFixture(first);
 
   // This suite runs only on disposable desktops. Exercise the real Run key,
   // including the arguments Windows needs to select this temporary profile.
@@ -207,7 +211,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     ).toEqual([pkg.version, "x64"]);
     const reopened = await instance.firstWindow();
     await openSettings(reopened);
-    await expect(reopened.getByText(/Signed in as @octocat/)).toBeVisible();
+    await expectConnected(reopened);
     await openLibrary(reopened);
     expect(
       await reopened.evaluate(() => window.loadout.getWindowSettings())
@@ -301,10 +305,9 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   desktop,
 }, info) => {
   const { sandbox, github } = desktop;
-  const { env, realSkills, oldProfile, original } = await seedEarlierProfile(
-    sandbox,
-    github
-  );
+  const { realSkills, oldProfile, original, ...earlier } =
+    await seedEarlierProfile(sandbox, github);
+  const { env } = await withFakeGh(sandbox, earlier.env);
   const installer = resolve(`dist/Loadout-${pkg.version}-Windows-x64.exe`);
   const baseline = resolve("dist/baseline/Loadout-0.0.0-Windows-x64.exe");
   const evidence = info.outputPath("wizard");
@@ -344,24 +347,24 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   const page = await expectFreshProfile(instance, profile);
   await openSettings(page);
   await setAppearance(page, "light");
-  await signInWithFixture(instance);
+  await connectWithFixture(instance);
   await wizard("Decline", pkg.version);
   await wizard("Consent");
-  await expect(page.getByText(/Signed in as @octocat/)).toBeVisible();
+  await expectConnected(page);
   await instance.close();
   await seedSlides(profile, sandbox.homeDir, env, github);
-  const login = await readFile(join(profile, "github.enc"));
+  const login = await readFile(join(profile, gitHubConnectionFile));
   await wizard("LockedApp");
   const nested = join(cache, "work", "Loadout Desktop");
   await mkdir(nested, { recursive: true });
-  await writeFile(join(nested, "github.enc"), "custom fixture");
+  await writeFile(join(nested, gitHubConnectionFile), "custom fixture");
   const protectedFiles = await filesIn(nested);
   await wizard("LockedCache");
   await wizard("CheckConflict");
-  expect(await readFile(join(profile, "github.enc"))).toEqual(login);
+  expect(await readFile(join(profile, gitHubConnectionFile))).toEqual(login);
   await install(installer, pkg.version, "Default");
   await wizard("LegacyReplacement");
-  expect(await readFile(join(profile, "github.enc"))).toEqual(login);
+  expect(await readFile(join(profile, gitHubConnectionFile))).toEqual(login);
   await install(installer, pkg.version, "Default");
   await wizard("Keep");
   expect(await filesIn(nested)).toEqual(protectedFiles);
@@ -371,7 +374,7 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   const reopened = await launch();
   const settings = await reopened.firstWindow();
   await openSettings(settings);
-  await expect(settings.getByText(/Signed in as @octocat/)).toBeVisible();
+  await expectConnected(settings);
   expect(await settings.evaluate(() => window.loadout.getAppearance())).toBe(
     "light"
   );

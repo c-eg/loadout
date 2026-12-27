@@ -14,7 +14,7 @@ import {
 import { useToasts, type Toast } from "../toasts";
 import { describeInterruption } from "./check-messages";
 import { currentOutcomes, matchingSkills } from "./check-outcomes";
-import type { CheckWait } from "./update-check-wait";
+import type { CheckWait, CheckWaiting } from "./update-check-wait";
 
 const checkToastId = "skill-update-check";
 
@@ -38,7 +38,7 @@ interface CheckNoticeOptions {
   canCheck(): boolean;
   checkForUpdates(): void;
   refreshWait(): void;
-  signIn(): void;
+  setUpGitHub(): void;
   openUpdates(): void;
 }
 
@@ -51,7 +51,7 @@ export function useCheckNotice({
   canCheck,
   checkForUpdates,
   refreshWait,
-  signIn,
+  setUpGitHub,
   openUpdates,
 }: CheckNoticeOptions) {
   const { notify, dismiss, getToast } = useToasts();
@@ -75,12 +75,44 @@ export function useCheckNotice({
     if (
       !revising ||
       owner?.message !== toast.message ||
-      owner.action?.label !== toast.action?.label
+      owner.action?.label !== toast.action?.label ||
+      owner.secondaryAction?.label !== toast.secondaryAction?.label
     ) {
       notify({ id: checkToastId, ...toast });
       owner = getToast(checkToastId);
     }
     notice = next;
+  }
+
+  function recoveryActions(
+    { reason }: UpdateCheckInterruption,
+    unavailable: number,
+    waiting?: CheckWaiting
+  ): Pick<Toast, "action" | "secondaryAction"> {
+    const inSettings = {
+      label: "Set up in Settings",
+      dismissOnRun: false,
+      run: setUpGitHub,
+    };
+    const affected = unavailable
+      ? {
+          label: "View affected Skills",
+          dismissOnRun: false,
+          run: openUpdates,
+        }
+      : undefined;
+    // Waiting is all that would help without an account.
+    if (waiting?.github?.anonymous)
+      return { action: inSettings, secondaryAction: affected };
+    return {
+      action: {
+        label: "Retry",
+        dismissOnRun: false,
+        disabled: () => !canCheck(),
+        run: checkForUpdates,
+      },
+      secondaryAction: reason === "connection" ? inSettings : affected,
+    };
   }
 
   function showInterruption(
@@ -101,25 +133,7 @@ export function useCheckNotice({
           { applied: applied + interruption.applied, available, unavailable },
           waiting
         ),
-        secondaryAction: unavailable
-          ? {
-              label: "View affected Skills",
-              dismissOnRun: false,
-              run: openUpdates,
-            }
-          : undefined,
-        action: waiting?.github?.anonymous
-          ? {
-              label: "Sign in with GitHub",
-              dismissOnRun: false,
-              run: signIn,
-            }
-          : {
-              label: "Retry",
-              dismissOnRun: false,
-              disabled: () => !canCheck(),
-              run: checkForUpdates,
-            },
+        ...recoveryActions(interruption, unavailable, waiting),
       },
       { kind: "failure", interruption, applied },
       revising
@@ -178,7 +192,7 @@ export function useCheckNotice({
     }
   }
 
-  // Update actions on sign-in or expiry, without announcing each countdown tick.
+  // Update actions on a new connection or expiry, without announcing each countdown tick.
   watch(
     [
       () => wait.value.kind === "waiting" && wait.value.retryAt,

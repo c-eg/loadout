@@ -1,6 +1,6 @@
 import { messageOf } from "../../shared/error-message";
 import { describeSourceLocation } from "../../shared/source-location";
-import type { LinkedSource, SkillSource } from "../api";
+import { GitHubSsoError, type LinkedSource, type SkillSource } from "../api";
 import { skillEntryPoint } from "../skills/folder-contents";
 import {
   isSafeSkillFilePath,
@@ -13,7 +13,10 @@ import {
   type GitHubRepositories,
   type RepositoryJson,
 } from "./github-repositories";
-import { GitHubAuthorizationError } from "./github-session";
+import {
+  GitHubConnectionChanged,
+  GitHubConnectionError,
+} from "./github-session";
 import {
   parseGitHubSourceLink,
   type GitHubSourceLink,
@@ -56,6 +59,15 @@ function requireLink(sourceInput: string): GitHubSourceLink {
   return link;
 }
 
+// Whether it is about the user's access, whatever Loadout was looking for.
+function isAboutAccess(error: unknown) {
+  return (
+    error instanceof GitHubConnectionError ||
+    error instanceof GitHubConnectionChanged ||
+    error instanceof GitHubSsoError
+  );
+}
+
 // Finds every Skill in the repository, or the folder of it, that a link is to.
 export function createSkillDiscovery({
   getRepository,
@@ -71,7 +83,7 @@ export function createSkillDiscovery({
     try {
       repository = await getRepository(`${owner}/${repo}`);
     } catch (error) {
-      if (error instanceof GitHubAuthorizationError || !refKind) throw error;
+      if (isAboutAccess(error) || !refKind) throw error;
       throw new Error(
         `Loadout only installs Skills from a repository's default branch, not from a specific ${refKind}. Paste a link to the repository or a folder on its default branch instead.`,
         { cause: error }
@@ -124,7 +136,7 @@ export function createSkillDiscovery({
         folder.blobs.find((entry) => entry.path === skillEntryPoint)!
       );
     } catch (error) {
-      if (error instanceof GitHubAuthorizationError) throw error;
+      if (isAboutAccess(error)) throw error;
       return { problem: messageOf(error) };
     }
     const inspection = inspectSkill(

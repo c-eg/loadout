@@ -94,6 +94,7 @@ function readInterruption(value?: SavedInterruption) {
   if (
     (value?.reason === "network" ||
       value?.reason === "failed" ||
+      value?.reason === "connection" ||
       value?.reason === "github" ||
       value?.reason === "reserve" ||
       value?.reason === "oversized") &&

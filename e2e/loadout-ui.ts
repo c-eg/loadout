@@ -328,13 +328,16 @@ export async function installSkill(
 }
 
 /**
- * Signs in through Settings and waits for the account to show. The main process
- * must answer GitHub's device flow, such as with a fake GitHub account.
+ * Connects through Settings and waits for the account to show. Needs a fake
+ * GitHub CLI and GitHub, so no real account is used.
  */
-export async function signInWithGitHub(page: Page): Promise<void> {
+export async function connectGitHubCli(page: Page): Promise<void> {
   await openSettings(page);
-  await page.getByRole("button", { name: "Sign in with GitHub" }).click();
-  await page.getByText(/^Signed in as @/).waitFor();
+  await page.getByRole("button", { name: "Connect GitHub CLI" }).click();
+  await page
+    .getByRole("region", { name: "GitHub" })
+    .getByText("Connected to GitHub CLI as @octocat", { exact: true })
+    .waitFor();
 }
 
 export async function dismissNotifications(page: Page): Promise<void> {

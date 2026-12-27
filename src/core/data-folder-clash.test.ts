@@ -37,6 +37,7 @@ const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
     const { source } = await previewOnlySkill(engine, "acme/charts");
     return engine.installSkills([{ source, targetIds: ["claude-code"] }]);
   },
+  "save a GitHub CLI connection": (engine) => engine.connectGitHub(),
 };
 
 const linkedFolders = {

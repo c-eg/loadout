@@ -61,6 +61,36 @@ li.set-row .set-label {
   margin-top: 8px;
 }
 
+.github-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.github-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.command code {
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.87rem;
+  user-select: all;
+}
+
 .paused-tag {
   display: inline-flex;
   align-items: center;

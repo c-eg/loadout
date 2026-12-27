@@ -2,12 +2,13 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { test as base } from "@playwright/test";
 import { createTempFolder } from "../scripts/capture-temp-root";
-import { createCoreEngine, createGitHubConnection } from "../src/core";
+import { createCoreEngine, configureGitHub } from "../src/core";
 import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
 import {
+  installSkillsForRenderer,
   loadoutBridgeChannels,
   previewSourceForRenderer,
   type LoadoutOperations,
@@ -36,16 +37,16 @@ export const test = base.extend<{ github: FakeGitHub }>({
       const engine = createCoreEngine({
         dataDir: join(temp.path, "data"),
         host: { platform: process.platform, homeDir, env: {} },
-        ...createGitHubConnection(github),
+        openGitHub: configureGitHub(github),
         fileManager: { async openFolder() {} },
         async openExternal() {},
       });
       const methods: LoadoutOperations = {
         ...engine,
         previewSource: previewSourceForRenderer(engine),
+        installSkills: installSkillsForRenderer(engine),
         changeZoom: nativeOnly,
-        openGitHubVerification: nativeOnly,
-        copyGitHubCode: nativeOnly,
+        copyGitHubLoginCommand: nativeOnly,
       };
       const names = Object.keys(
         loadoutBridgeChannels
@@ -63,6 +64,7 @@ export const test = base.extend<{ github: FakeGitHub }>({
             platform,
             getZoomFactor: () => 1,
             onCheckFinished: () => () => {},
+            onGitHubStatusChange: () => () => {},
             onNavigate: () => () => {},
             installSkills: (requests) => operations.installSkills(requests),
           };

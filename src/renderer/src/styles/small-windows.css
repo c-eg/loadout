@@ -311,11 +311,6 @@
     padding-inline: 2px;
     font-size: 0.7rem;
   }
-
-  .device-code {
-    font-size: 1rem;
-    letter-spacing: 0.04em;
-  }
 }
 
 /* A short window keeps its rows in view above the pinned footer. */
@@ -361,8 +356,7 @@
     line-height: 1.2;
   }
 
-  .add-foot > button,
-  .dialog .primary-button {
+  .add-foot > button {
     padding-block: 1px;
     font-size: 0.85rem;
     line-height: 1.1;

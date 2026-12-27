@@ -12,6 +12,8 @@ app.on("browser-window-created", (_event, window) => {
   window.webContents.setBackgroundThrottling(false);
   window.show = () => {};
 });
-globalThis.fetch = async () => {
-  throw new Error("Unexpected network request in the packaged profile test.");
-};
+// scripts/github-fixture.cjs already keeps requests on this computer.
+if (!globalThis.loadoutGitHubFixture)
+  globalThis.fetch = async () => {
+    throw new Error("Unexpected network request in the packaged profile test.");
+  };

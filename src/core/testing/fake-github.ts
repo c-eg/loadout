@@ -25,12 +25,22 @@ export interface FakeCommit {
 
 export interface FakeGitHub {
   readonly branchRequests: { ifNoneMatch?: string; status: number }[];
+  // The path of every API request, such as /repos/acme/tools.
+  readonly apiRequests: string[];
+  // Where both of the others start.
+  readonly origin: string;
   readonly apiBaseUrl: string;
   readonly rawBaseUrl: string;
   publish(fullName: string, repository: FakeRepository): FakeCommit;
   simulateRateLimit(retryAfterSeconds?: number): void;
   pauseResponsesUntil(resume: Promise<void>, treeSha?: string): void;
-  revokeAccess(): void;
+  // Accepts a token as an account's, which can then read every private repository.
+  acceptToken(token: string, login: string): void;
+  rejectToken(token: string): void;
+  // Refuses an organization's repositories until the user has authorized the
+  // token for it. The header is what GitHub sends along.
+  requireSso(owner: string, header: string): void;
+  authorizeSso(owner: string): void;
   close(): Promise<void>;
 }
 
@@ -161,6 +171,7 @@ export async function startFakeGitHub(
   ) => Promise<Response>
 ): Promise<FakeGitHub> {
   const branchRequests: FakeGitHub["branchRequests"] = [];
+  const apiRequests: string[] = [];
   const repositories = new Map<string, StoredRepository>();
   const commits = new Map<string, StoredCommit>();
   const trees = new Map<string, StoredTree>();
@@ -168,7 +179,8 @@ export async function startFakeGitHub(
   let rateLimited = false;
   let retryAfter: number | undefined;
   let paused: { resume: Promise<void>; treeSha?: string } | undefined;
-  let revoked = false;
+  const logins = new Map([["gho_fixture", "octocat"]]);
+  const ssoHeaders = new Map<string, string>();
 
   const findRepository = (owner: string, repo: string) =>
     repositories.get(`${owner}/${repo}`.toLowerCase());
@@ -211,8 +223,15 @@ export async function startFakeGitHub(
     request: IncomingMessage,
     response: ServerResponse
   ) {
-    if (revoked && request.headers.authorization) {
+    apiRequests.push(`/${segments.join("/")}`);
+    const { authorization } = request.headers;
+    const login = logins.get(authorization?.replace("Bearer ", "") ?? "");
+    if (authorization && !login) {
       sendJson(response, 401, { message: "Bad credentials" });
+      return;
+    }
+    if (login && segments.join("/") === "user") {
+      sendJson(response, 200, { login });
       return;
     }
     if (rateLimited) {
@@ -228,12 +247,18 @@ export async function startFakeGitHub(
     const [resource, owner = "", repo = "", ...rest] = segments;
     const repository =
       resource === "repos" ? findRepository(owner, repo) : undefined;
-    if (
-      !repository ||
-      (repository.private &&
-        request.headers.authorization !== "Bearer ghu_fixture")
-    ) {
+    if (!repository || (repository.private && !login)) {
       sendNotFound(response);
+      return;
+    }
+    const sso = login && ssoHeaders.get(owner.toLowerCase());
+    if (sso) {
+      response.setHeader("X-GitHub-SSO", sso);
+      sendJson(response, 403, {
+        message:
+          "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.",
+        status: "403",
+      });
       return;
     }
     if (rest.length === 0) {
@@ -360,6 +385,8 @@ export async function startFakeGitHub(
 
   return {
     branchRequests,
+    apiRequests,
+    origin,
     apiBaseUrl: `${origin}/api`,
     rawBaseUrl: `${origin}/raw`,
 
@@ -419,8 +446,17 @@ export async function startFakeGitHub(
       retryAfter = retryAfterSeconds;
       rateLimited = true;
     },
-    revokeAccess() {
-      revoked = true;
+    acceptToken(token, login) {
+      logins.set(token, login);
+    },
+    rejectToken(token) {
+      logins.delete(token);
+    },
+    requireSso(owner, header) {
+      ssoHeaders.set(owner.toLowerCase(), header);
+    },
+    authorizeSso(owner) {
+      ssoHeaders.delete(owner.toLowerCase());
     },
 
     async close() {

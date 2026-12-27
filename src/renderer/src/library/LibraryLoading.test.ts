@@ -58,7 +58,7 @@ describe("loading", () => {
       "Opening your Library…",
       "Looking for AI tools on this computer…",
       "Loading theme…",
-      "Checking sign-in…",
+      "Checking GitHub…",
     ]);
     for (const response of held) response.answer();
     await vi.waitFor(() => expect(region.textContent).toBe(""));

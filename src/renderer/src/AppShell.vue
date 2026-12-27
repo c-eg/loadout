@@ -14,8 +14,7 @@ import {
 } from "../../shared/loadout-bridge";
 import { topBarHeight } from "../../shared/window-chrome";
 import type { Announcement } from "./announcements";
-import { provideGitHubAccount } from "./github/github-account";
-import GitHubSignInDialog from "./github/GitHubSignInDialog.vue";
+import { provideGitHubConnection } from "./github/github-connection";
 import LibraryDialogs from "./library/dialogs/LibraryDialogs.vue";
 import { provideLibrary } from "./library/library-store";
 import LibraryScreen from "./library/LibraryScreen.vue";
@@ -30,11 +29,14 @@ defineProps<{ announcements: Announcement[] }>();
 
 const { platform } = useLoadoutBridge();
 const currentScreen = ref<ScreenId>("library");
-const account = provideGitHubAccount(() => void library.checks.refreshWait());
+const connection = provideGitHubConnection({
+  accountChanged: () => void library.checks.refreshWait(),
+  openSettings: () => void showGitHub(),
+});
 const library = provideLibrary({
   screen: currentScreen,
   openUpdates: () => void openUpdates(),
-  signIn: account.signIn,
+  setUpGitHub: connection.openSettings,
 });
 
 const content = useTemplateRef("content");
@@ -79,7 +81,7 @@ async function show(id: ScreenId) {
   currentScreen.value = id;
   // Only what couldn't be opened needs another read.
   library.retry();
-  account.refresh();
+  connection.retryLoad();
   await nextTick();
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
 }
@@ -113,6 +115,11 @@ async function goHome() {
 async function showTools() {
   await show("settings");
   views.settings.value?.focusTools();
+}
+
+async function showGitHub() {
+  await show("settings");
+  views.settings.value?.focusGitHub();
 }
 
 // The tray lists Updates beside Library, so there Library means its list.
@@ -186,7 +193,6 @@ watch(
       :screen="library.currentPlace.value"
       :focus-fallback="focusMain"
     />
-    <GitHubSignInDialog v-if="account.signingIn.value" />
     <div class="visually-hidden" aria-live="polite">
       <div v-for="{ id, message } in announcements" :key="id">
         {{ message }}

@@ -240,7 +240,7 @@ test("keeps the last action on a page reachable below a persistent notification"
   await remove.focus();
   await window.keyboard.press("Tab");
   await expect(
-    toast.getByRole("button", { name: "Sign in with GitHub" })
+    toast.getByRole("button", { name: "Set up in Settings" })
   ).toBeFocused();
   await window.keyboard.press("Tab");
   await expect(dismiss).toBeFocused();

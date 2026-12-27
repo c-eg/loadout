@@ -83,33 +83,3 @@
   border-color: var(--danger-text);
   background: var(--danger-surface);
 }
-
-.device-code {
-  padding: 12px;
-  border: 1px solid var(--control-border);
-  border-radius: 10px;
-  background: var(--surface);
-  font-size: 1.6rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-align: center;
-  user-select: all;
-}
-
-.sign-in-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
-
-.sign-in-foot p {
-  flex: 1 1 160px;
-}
-
-.sign-in-foot button {
-  margin-left: auto;
-}

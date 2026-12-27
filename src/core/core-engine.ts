@@ -1,5 +1,6 @@
 import { join } from "node:path";
-import type { CoreEngine, GitHubAccount } from "./api";
+import { gitHubOrCliPage } from "../shared/github-cli";
+import type { CoreEngine } from "./api";
 import { createSkillDescriber } from "./engine/describe-skills";
 import type { EngineContext } from "./engine/engine-context";
 import { createInstallOperations } from "./engine/install-operations";
@@ -12,24 +13,22 @@ import { createUpdateOperations } from "./engine/update-operations";
 import type { FileManager } from "./file-manager";
 import type { HostEnvironment } from "./host-environment";
 import { openAppearanceFile } from "./library/appearance-file";
-import {
-  openGitHubAllowance,
-  type CreateSourceAdapter,
-} from "./library/github-allowance-file";
+import { openGitHubAllowance } from "./library/github-allowance-file";
+import { openGitHubConnectionFile } from "./library/github-connection-file";
 import { createLibraryTurns } from "./library/library-turns";
 import { openScheduledAlertsFile } from "./library/scheduled-alerts-file";
 import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings-file";
 import { openWindowSettingsFile } from "./library/window-settings-file";
+import type { OpenGitHub } from "./sources/github-source-adapter";
 import { openTargetSettingsFile } from "./targets/target-settings-file";
 
 export interface CoreEngineOptions {
   now?: () => number;
   dataDir: string;
   host: HostEnvironment;
-  createSourceAdapter: CreateSourceAdapter;
-  gitHub: GitHubAccount;
+  openGitHub: OpenGitHub;
   fileManager: FileManager;
   openExternal(url: string): Promise<void>;
 }
@@ -40,8 +39,7 @@ export function createCoreEngine({
   now = () => Date.now(),
   dataDir,
   host,
-  createSourceAdapter,
-  gitHub,
+  openGitHub,
   fileManager,
   openExternal,
 }: CoreEngineOptions): CoreEngine {
@@ -62,9 +60,17 @@ export function createCoreEngine({
 
   const turns = createLibraryTurns({ dataDir, host, targetSettings });
   const shutdown = createShutdown();
+  const savedLogin = openGitHubConnectionFile(
+    join(dataDir, "github-connection.json")
+  );
+  const { connection, createSourceAdapter } = openGitHub({
+    read: savedLogin.read,
+    save: (login) => turns.changeLibrary(() => savedLogin.save(login)),
+    forget: () => turns.changeLibrary(savedLogin.forget),
+  });
   const allowance = openGitHubAllowance(
     join(dataDir, "github-allowance.json"),
-    gitHub,
+    connection,
     now,
     createSourceAdapter,
     turns.saveIfWritable
@@ -94,7 +100,12 @@ export function createCoreEngine({
   };
 
   return {
-    ...gitHub,
+    ...connection,
+    async openGitHubPage(url) {
+      const page = gitHubOrCliPage(url);
+      if (!page) throw new Error("Loadout only opens pages on GitHub.");
+      await openExternal(page);
+    },
     ...createOverviewOperations(context),
     ...createInstallOperations(context),
     ...createSkillOperations(context),

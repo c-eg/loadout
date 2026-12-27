@@ -4,7 +4,7 @@ Keeping the Library lets users reinstall Loadout without losing their work, but 
 
 Only the current Windows user's [default packaged profile](../../GLOSSARY.md#profiles) is eligible for profile deletion. Its location is `%APPDATA%\Loadout Desktop`. Preserve custom profiles, the [development and earlier source-run profiles](0010-isolate-development-from-packaged-loadout.md) and other users' data.
 
-Before deleting any profile data, ask for separate confirmation and warn that Skills stored only in the Library will be permanently lost. Deletion includes settings, tracking records and the local GitHub sign-in. It does not revoke authorization on GitHub.
+Before deleting any profile data, ask for separate confirmation and warn that Skills stored only in the Library will be permanently lost. Deletion includes settings, tracking records and the **GitHub CLI connection**. GitHub CLI stays signed in.
 
 Leave every Skill in every Target untouched. As [the Library and Target copies are independent](0003-canonical-library-and-managed-copies.md), a fresh profile sees those copies as Unmanaged Skills when the user enables the Targets again.
 

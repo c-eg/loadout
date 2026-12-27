@@ -24,6 +24,7 @@ import {
   findSkills,
   openTool,
   showUpdates,
+  tab,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 import {
@@ -58,7 +59,7 @@ describe("a check GitHub or the network interrupts", () => {
           ? [/internet connection/i, /internet connection/i]
           : [
               /rate limit.*retry at/i,
-              /rate limit.*sign in with GitHub in Settings for higher rate limits/i,
+              /rate limit.*connect GitHub CLI in Settings for a higher limit/i,
             ];
       expect(await screen.findByRole("alert")).toHaveTextContent(checkReason!);
       await openTool(user, "All Skills");
@@ -286,7 +287,7 @@ describe("a check GitHub or the network interrupts", () => {
     expect(
       within(screen.getByRole("main")).getByText(/reserve five GitHub requests/)
     ).toBeVisible();
-    expect(button("Sign in with GitHub")).toBeEnabled();
+    expect(button("Set up in Settings")).toBeEnabled();
     await vi.advanceTimersByTimeAsync(60_000);
     const retry = await screen.findByRole("button", { name: "Retry" });
     expect(sandbox.github.branchRequests).toHaveLength(before);
@@ -305,7 +306,7 @@ describe("a check GitHub or the network interrupts", () => {
     expect(screen.queryByText(allClear)).toBeNull();
   });
 
-  it("offers sign-in for a long wait, then an explicit Retry", async () => {
+  it("leads to Settings during a long wait, then offers an explicit Retry", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     const { request } = sandbox.account;
     let attempts = 0;
@@ -330,14 +331,13 @@ describe("a check GitHub or the network interrupts", () => {
     expect(
       screen.getByText("GitHub's rate limit is preventing more checks.")
     ).toBeVisible();
-    await fireEvent.click(button("Sign in with GitHub"));
-    expect(
-      await screen.findByRole("dialog", { name: "Sign in to GitHub" })
-    ).toBeVisible();
-    await screen.findByText("WDJB-MJHT");
-    await vi.advanceTimersByTimeAsync(5000);
+    await fireEvent.click(button("Set up in Settings"));
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "GitHub" })).toHaveFocus()
+    );
+    await fireEvent.click(button("Connect GitHub CLI"));
     const retry = await screen.findByRole("button", { name: "Retry" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await fireEvent.click(tab("Library"));
     expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30:00/);

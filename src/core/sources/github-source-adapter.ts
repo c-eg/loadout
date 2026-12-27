@@ -1,10 +1,15 @@
 import { describeSourceLocation } from "../../shared/source-location";
-import type { GitHubRequestAllowance } from "../library/github-allowance-file";
+import type { GitHubConnection } from "../api";
+import type {
+  CreateSourceAdapter,
+  GitHubRequestAllowance,
+} from "../library/github-allowance-file";
+import type { SavedGitHubLogin } from "../library/github-connection-file";
 import { skillEntryPoint } from "../skills/folder-contents";
 import { assertSafeSkillFilePath } from "../skills/skill-file-paths";
 import { downloadInBatches } from "./download-batches";
+import type { GitHubCli } from "./github-cli";
 import { createGitHubClient } from "./github-client";
-import type { GitHubFetch } from "./github-device-flow";
 import { createSkillDiscovery } from "./github-discovery";
 import {
   createBranchCache,
@@ -17,40 +22,56 @@ import {
   defaultApiBaseUrl,
   defaultRawBaseUrl,
   encodePath,
+  type GitHubFetch,
 } from "./github-request";
-import {
-  createGitHubSession,
-  type GitHubSession,
-  type GitHubSignInOptions,
-} from "./github-session";
+import { createGitHubSession, type GitHubSession } from "./github-session";
 import { isSymlink, symlinkMessage } from "./skill-folder-index";
 import { SourceUnavailableError, type SourceAdapter } from "./source-adapter";
 
 export interface GitHubSourceAdapterOptions {
   apiBaseUrl?: string;
   rawBaseUrl?: string;
-  signIn?: GitHubSignInOptions;
+  // Without it, Loadout is always anonymous.
+  cli?: GitHubCli;
   request?: GitHubFetch;
 }
 
+// Opens GitHub for a profile, which remembers the account the user connected.
+export type OpenGitHub = (saved: SavedGitHubLogin) => {
+  connection: GitHubConnection;
+  createSourceAdapter: CreateSourceAdapter;
+};
+
 const executableFileMode = "100755";
 
-export function createGitHubConnection(
-  options: GitHubSourceAdapterOptions = {}
-) {
+export function configureGitHub({
+  apiBaseUrl,
+  rawBaseUrl,
+  cli,
+  // Look fetch up per request, so a test harness that replaces it in the main
+  // process routes every request.
+  request = (url, init) => fetch(url, init),
+}: GitHubSourceAdapterOptions = {}): OpenGitHub {
   // Endpoint overrides are for anonymous development fixtures only.
-  const signIn =
-    options.apiBaseUrl || options.rawBaseUrl ? undefined : options.signIn;
-  const session = createGitHubSession(signIn, options.request);
-  const branchCache = createBranchCache();
-
-  return {
-    gitHub: session.account,
-    createSourceAdapter: (
-      allowance: GitHubRequestAllowance,
-      mode: "check" | "manual"
-    ) =>
-      createGitHubSourceAdapter(options, session, allowance, mode, branchCache),
+  const overridden = apiBaseUrl || rawBaseUrl;
+  return (saved) => {
+    const session = createGitHubSession(
+      overridden ? undefined : cli,
+      saved,
+      request
+    );
+    const branchCache = createBranchCache();
+    return {
+      connection: session.connection,
+      createSourceAdapter: (allowance, mode) =>
+        createGitHubSourceAdapter(
+          { apiBaseUrl, rawBaseUrl, request },
+          session,
+          allowance,
+          mode,
+          branchCache
+        ),
+    };
   };
 }
 
@@ -58,30 +79,38 @@ function createGitHubSourceAdapter(
   {
     apiBaseUrl = defaultApiBaseUrl,
     rawBaseUrl = defaultRawBaseUrl,
-    // Look fetch up per request, like the GitHub session does, so a test
-    // harness that replaces it in the main process routes every request.
-    request = (url, init) => fetch(url, init),
-  }: GitHubSourceAdapterOptions,
+    request,
+  }: Pick<GitHubSourceAdapterOptions, "apiBaseUrl" | "rawBaseUrl"> & {
+    request: GitHubFetch;
+  },
   session: GitHubSession,
   allowance: GitHubRequestAllowance,
   mode: "check" | "manual",
   branchCache: BranchCache
 ): SourceAdapter {
+  const access = session.openAccess();
+  const { canConnect } = session;
   const client = createGitHubClient({
     apiBaseUrl,
     request,
-    session,
+    access,
+    canConnect,
     allowance,
     mode,
   });
   const repositories = createGitHubRepositories(
     client,
-    session,
+    access,
+    canConnect,
     branchCache,
     rawBaseUrl
   );
 
   return {
+    async account() {
+      return (await access.login())?.toLowerCase() ?? "";
+    },
+
     discoverSkills: createSkillDiscovery(repositories),
 
     async fetchPreviewedRevision(source, onFileDownloaded) {

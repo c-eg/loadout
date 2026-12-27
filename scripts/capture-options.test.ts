@@ -42,8 +42,8 @@ describe("screenshot options", () => {
         "480",
         "--theme",
         "dark",
-        "--github-account",
-        "signed-out",
+        "--github-connection",
+        "disconnected",
       ])
     ).toMatchObject({
       nativeWindow: true,
@@ -52,7 +52,7 @@ describe("screenshot options", () => {
       width: 640,
       height: 480,
       theme: "dark",
-      githubAccount: "signed-out",
+      githubConnection: "disconnected",
     });
   });
 
@@ -73,7 +73,7 @@ describe("screenshot options", () => {
     "--out --native-window",
     "--temp-root --native-window",
     "--unknown",
-    "--github-account real",
+    "--github-connection real",
   ])("rejects %s", (input) => {
     expect(() => parseCliArgs(input.split(" "))).toThrow(
       /option|argument|invalid|width|height|scale factor|zoom|theme|github/i
@@ -81,7 +81,7 @@ describe("screenshot options", () => {
   });
 
   it("validates programmatic sessions too", () => {
-    expect(captureOptions({ fakeGitHub: true }).githubAccount).toBe(
+    expect(captureOptions({ fakeGitHub: true }).githubConnection).toBe(
       "unavailable"
     );
     for (const options of [

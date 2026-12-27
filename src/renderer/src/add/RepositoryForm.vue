@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useId, useTemplateRef, watch } from "vue";
-import { useGitHubAccount } from "../github/github-account";
+import { useGitHubConnection } from "../github/github-connection";
+import SsoLink from "../github/SsoLink.vue";
 import type { SourceLookup } from "./source-lookup";
 
 const { source, visible } = defineProps<{
@@ -11,7 +12,7 @@ const { source, visible } = defineProps<{
 }>();
 
 const { input, lookup, find } = source;
-const account = useGitHubAccount();
+const { needsAttention, openSettings } = useGitHubConnection();
 const field = useTemplateRef("field");
 const fieldId = useId();
 const problemId = useId();
@@ -23,13 +24,8 @@ defineExpose({ focus });
 const failed = computed(
   () =>
     lookup.value.kind === "failed" ||
-    lookup.value.kind === "missing-public-repository"
-);
-const canSignIn = computed(
-  () =>
-    account.access.value !== "unavailable" &&
-    lookup.value.kind === "missing-public-repository" &&
-    lookup.value.signInAvailable
+    lookup.value.kind === "missing-public-repository" ||
+    lookup.value.kind === "sso-required"
 );
 
 // Back to what the user has to correct.
@@ -37,12 +33,6 @@ watch(lookup, async () => {
   if (!failed.value) return;
   await nextTick();
   if (visible && document.activeElement?.closest(".repository-form")) focus();
-});
-// The dialog can't return focus to a button that went away meanwhile.
-watch(account.signingIn, async (open) => {
-  if (open) return;
-  await nextTick();
-  if (visible && document.activeElement === document.body) focus();
 });
 </script>
 
@@ -73,14 +63,23 @@ watch(account.signingIn, async (open) => {
     </div>
   </form>
 
-  <p
+  <div
     v-if="lookup.kind === 'failed'"
     :id="problemId"
     role="alert"
     class="error-message"
   >
-    {{ lookup.message }}
-  </p>
+    <p>{{ lookup.message }}</p>
+    <div v-if="needsAttention" class="notice-actions">
+      <button
+        type="button"
+        class="secondary-button small-button"
+        @click="openSettings"
+      >
+        Set up in Settings
+      </button>
+    </div>
+  </div>
   <div
     v-else-if="lookup.kind === 'missing-public-repository'"
     :id="problemId"
@@ -89,22 +88,28 @@ watch(account.signingIn, async (open) => {
   >
     <p>
       Loadout can’t see <b>{{ lookup.repository }}</b>.
-      <template v-if="canSignIn">
-        If it’s private, sign in to GitHub. If not, check the spelling.
+      <template v-if="lookup.canConnect">
+        If it’s private, connect GitHub CLI. If not, check the spelling.
       </template>
-      <template v-else>
-        Check the spelling. Signing in to GitHub isn’t available on this
-        computer, so only public repositories work.
-      </template>
+      <template v-else>Check the spelling.</template>
     </p>
     <button
-      v-if="canSignIn"
+      v-if="lookup.canConnect"
       type="button"
       class="secondary-button small-button"
-      @click="account.signIn('Your search will run again by itself.')"
+      @click="openSettings"
     >
-      Sign in to GitHub
+      Set up in Settings
     </button>
+  </div>
+  <div
+    v-else-if="lookup.kind === 'sso-required'"
+    :id="problemId"
+    role="alert"
+    class="card lookup-problem"
+  >
+    <p>{{ lookup.message }}</p>
+    <SsoLink :url="lookup.ssoUrl" />
   </div>
   <p v-else-if="lookup.kind === 'finding'" class="muted">Looking for Skills…</p>
 </template>

@@ -234,8 +234,7 @@ export async function review(
     forcedColors = "none",
     scaleFactor,
     setupSandbox,
-    signedIn = false,
-    isDeviceApproved,
+    connected = false,
   },
   run
 ) {
@@ -247,8 +246,7 @@ export async function review(
       theme,
       scaleFactor,
       setupSandbox,
-      githubAccount: "signed-out",
-      isDeviceApproved,
+      githubConnection: "disconnected",
       env: { LOADOUT_HEADLESS: "1" },
     },
     async (session) => {
@@ -271,9 +269,9 @@ export async function review(
       console.log("Review evidence", dir, { zoom, theme, forcedColors });
 
       try {
-        // Even automatic sign-in must run with desktop actions intercepted.
-        if (signedIn) {
-          await ui.signInWithGitHub(page);
+        // Even connecting must run with desktop actions intercepted.
+        if (connected) {
+          await ui.connectGitHubCli(page);
           await ui.openLibrary(page);
         }
         return await run({

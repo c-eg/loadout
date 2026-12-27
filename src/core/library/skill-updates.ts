@@ -10,6 +10,7 @@ import {
   type UpdateCheckState,
   type UpdateSettings,
 } from "../api";
+import { GitHubConnectionError } from "../sources/github-session";
 import {
   SourceNetworkError,
   SourceUnavailableError,
@@ -116,6 +117,14 @@ export async function createLibraryUpdates(
     return findWait(budget, lastCheck, interruption, now());
   }
 
+  function reasonFor(error: unknown, branches: number) {
+    if (error instanceof GitHubReserveError)
+      return allowance.defer(error, branches);
+    if (error instanceof GitHubRateLimitError) return "github";
+    if (error instanceof SourceNetworkError) return "network";
+    return error instanceof GitHubConnectionError ? "connection" : "failed";
+  }
+
   // Undefined if there is nothing for a retry to carry on with.
   function interruptionBy(
     error: unknown,
@@ -127,14 +136,7 @@ export async function createLibraryUpdates(
   ): LastCheck["interruption"] {
     // Other failures (for example HTTP 503) don't impose a new delay,
     // but must not erase a previous batch or a committed automatic update.
-    const reason =
-      error instanceof GitHubReserveError
-        ? allowance.defer(error, branches)
-        : error instanceof GitHubRateLimitError
-          ? "github"
-          : error instanceof SourceNetworkError
-            ? "network"
-            : "failed";
+    const reason = reasonFor(error, branches);
     const recoverable = pendingManual
       ? new Map([...reconcile(skills, pendingManual.progress), ...progress])
       : progress;
@@ -161,6 +163,7 @@ export async function createLibraryUpdates(
     autoApply: AutoApply,
     adapter: SourceAdapter
   ): Promise<CheckRun> {
+    const account = await adapter.account();
     if ((await eligibility()).kind === "waiting") return skip("waiting");
     const { frequency, autoApplyUpdates } = await getSettings();
     const due =
@@ -182,7 +185,7 @@ export async function createLibraryUpdates(
     // successful results and revisit access failures only on an actual check.
     const budget = await allowance.current();
     for (const [name, entry] of progress) {
-      if (entry.kind === "unavailable" && entry.account !== budget.key)
+      if (entry.kind === "unavailable" && entry.account !== account)
         progress.delete(name);
     }
     const resumed = progress.size > 0;
@@ -201,7 +204,7 @@ export async function createLibraryUpdates(
         adapter,
         autoApplyUpdates,
         autoApply,
-        account: budget.key,
+        account,
         isQuitting,
       });
       if (!finished) return skip("closing");
@@ -296,7 +299,11 @@ export async function createLibraryUpdates(
 
     summary(skill: ManagedSkill): LibrarySkill["update"] {
       const result = resultFor(skill);
-      if (result?.kind !== "available") return result;
+      if (!result) return undefined;
+      if (result.kind === "unavailable") {
+        const ssoUrl = results.ssoUrlOf(result);
+        return { ...result, ...(ssoUrl && { ssoUrl }) };
+      }
       const { kind, commitSha } = result;
       const compareUrl = allowance.compareUrl?.(skill.source, commitSha);
       return { kind, commitSha, compareUrl };
