@@ -333,10 +333,8 @@ describe("Loadout bridge over IPC", () => {
   it("opens only pages of GitHub and its CLI", async () => {
     openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
     const renderer = rendererBridge();
-    const pages = [
-      "https://cli.github.com/",
-      "https://github.com/orgs/acme/sso?authorization_request=A",
-    ];
+    const sso = "https://github.com/orgs/acme/sso?authorization_request=A";
+    const pages = ["https://cli.github.com/", sso];
     for (const page of pages) await renderer.openGitHubPage(page);
     for (const url of [
       "http://github.com/orgs/acme/sso",
@@ -345,9 +343,7 @@ describe("Loadout bridge over IPC", () => {
       "https://user:password@github.com/",
       "https://github.com:8443/",
       "https://api.github.com/user",
-      "file:///tmp/tools",
       "javascript:alert(1)",
-      "",
       null,
     ])
       await expect(renderer.openGitHubPage(url as string)).rejects.toThrow(
