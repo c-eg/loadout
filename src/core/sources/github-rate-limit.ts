@@ -1,4 +1,6 @@
-﻿function header(value: string | null) {
+import { needsSso } from "./github-sso";
+
+function header(value: string | null) {
   if (!value || !/^\d+$/.test(value)) return;
   const n = Number(value);
   if (Number.isSafeInteger(n)) return n;
@@ -39,6 +41,7 @@ export async function readGitHubObservation(
   const limited =
     status === 429 ||
     (status === 403 &&
+      !needsSso(response) &&
       (remaining === 0 ||
         headers.has("retry-after") ||
         (await limitMessage(response))));

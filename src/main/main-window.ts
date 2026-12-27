@@ -1,6 +1,10 @@
-import { app, clipboard, shell } from "electron";
-import { gitHubVerificationUrl, type CoreEngine } from "../core";
-import { previewSourceForRenderer } from "../shared/loadout-bridge";
+import { app, clipboard } from "electron";
+import type { CoreEngine } from "../core";
+import { gitHubLoginCommand } from "../shared/github-cli";
+import {
+  installSkillsForRenderer,
+  previewSourceForRenderer,
+} from "../shared/loadout-bridge";
 import { desktopPlatform } from "../shared/window-chrome";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import type { Profile } from "./profile";
@@ -83,33 +87,21 @@ export async function createMainWindow(
     });
   }
 
-  async function pendingCode() {
-    const status = await engine.getGitHubStatus();
-    if (status.kind !== "pending")
-      throw new Error("Start GitHub sign-in again to get a new code.");
-    return status.userCode;
-  }
   registerLoadoutBridgeHandlers(contents, rendererUrl, {
     ...engine,
     previewSource: previewSourceForRenderer(engine),
+    installSkills: installSkillsForRenderer(engine),
     checkForUpdates: checks.checkForUpdates,
     async changeZoom(action) {
       changeZoom(window, action);
     },
     getWindowSettings: tray?.getWindowSettings ?? engine.getWindowSettings,
     setWindowSettings: tray?.setWindowSettings ?? engine.setWindowSettings,
-    async copyGitHubCode() {
-      clipboard.writeText(await pendingCode());
-    },
-    async openGitHubVerification() {
-      await pendingCode();
-      await shell.openExternal(gitHubVerificationUrl);
-    },
+    copyGitHubLoginCommand: () => clipboard.writeText(gitHubLoginCommand),
   });
 
   window.once("closed", () => {
     relaunch.restore = undefined;
-    void engine.cancelGitHubSignIn();
   });
   void window.loadURL(rendererUrl);
 }

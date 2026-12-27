@@ -237,10 +237,7 @@ export function useCoreSandbox(): CoreSandbox {
         now,
         dataDir: dataDir(),
         host,
-        ...createGitHubConnection({
-          signIn: account,
-          request: account.request,
-        }),
+        openGitHub: createGitHubConnection(account),
         fileManager,
         async openExternal(url) {
           openedUrls.push(url);

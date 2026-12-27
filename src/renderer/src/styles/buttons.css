@@ -45,11 +45,6 @@
   font-size: 0.87rem;
 }
 
-.primary-button.wide {
-  width: 100%;
-  min-height: 40px;
-}
-
 .primary-button:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent-hover);
   background: var(--accent-hover);

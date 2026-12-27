@@ -163,10 +163,9 @@ test("a repository Loadout can't see stays keyboard accessible at 200% in forced
       height: 480,
       zoom: 200,
       theme: "light",
-      githubAccount: "signed-out",
-      isDeviceApproved: () => false,
+      githubConnection: "disconnected",
     },
-    async ({ page }) => {
+    async ({ page, gh }) => {
       await page.emulateMedia({
         forcedColors: "active",
         reducedMotion: "reduce",
@@ -180,34 +179,39 @@ test("a repository Loadout can't see stays keyboard accessible at 200% in forced
       await expectContentFits(page);
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
-      const signIn = alert.getByRole("button", { name: "Sign in to GitHub" });
-      await expectFocusRing(signIn);
-      await expectContrast(signIn);
+      const setUp = alert.getByRole("button", { name: "Set up in Settings" });
+      await expectFocusRing(setUp);
+      await expectContrast(setUp);
+      await gh!.set({ tokens: {} });
       await page.keyboard.press("Space");
-      const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
-      const copy = dialog.getByRole("button", {
-        name: "Copy code and open GitHub",
-      });
+      const heading = page.getByRole("heading", { name: "GitHub" });
+      await expectFocusRing(heading);
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press("Tab");
+      const connect = page.getByRole("button", { name: "Connect GitHub CLI" });
+      await expectFocusRing(connect);
+      await expectContrast(connect);
+      await page.keyboard.press("Enter");
+      const again = page.getByRole("button", { name: "Try again" });
+      await expectFocusRing(again);
+      await page.keyboard.press("Shift+Tab");
+      const copy = page.getByRole("button", { name: "Copy command" });
       await expectFocusRing(copy);
       await expectContrast(copy);
-      await page.keyboard.press("Tab");
-      const cancel = dialog.getByRole("button", { name: "Cancel" });
-      await expectFocusRing(cancel);
-      await page.keyboard.press("Enter");
-      await expect(signIn).toBeFocused();
+      await expectContentFits(page);
     }
   );
 });
 
-test("Add Skills, sign-in and Settings reflow at 200% through 500% zoom", async () => {
+test("Add Skills, Settings and setting up GitHub CLI reflow at 200% through 500% zoom", async () => {
   await withCaptureSession(
     {
       width: 640,
       height: 480,
-      githubAccount: "signed-out",
-      isDeviceApproved: () => false,
+      githubConnection: "disconnected",
     },
-    async ({ page, app }) => {
+    async ({ page, app, gh }) => {
+      await gh!.set({ tokens: {} });
       await openLibrary(page);
       await page.getByRole("button", { name: "Add Skills" }).click();
       await page
@@ -232,6 +236,9 @@ test("Add Skills, sign-in and Settings reflow at 200% through 500% zoom", async 
       await frequency.selectOption({ label: "Every 6 hours" });
       await expect(frequency).toHaveValue("6h");
       const needed = await valueRoom();
+      await page.getByRole("button", { name: "Connect GitHub CLI" }).click();
+      const steps = page.getByRole("region", { name: "GitHub" });
+      await expect(steps).toContainText("isn’t signed in to github.com");
       for (const factor of [2, 3, 4, 5]) {
         await win.evaluate(
           (window, zoom) => window.webContents.setZoomFactor(zoom),
@@ -245,20 +252,12 @@ test("Add Skills, sign-in and Settings reflow at 200% through 500% zoom", async 
         await openSettings(page);
         await expectContentFits(page);
         expect.soft(await valueRoom()).toBeGreaterThanOrEqual(needed - 0.2);
-        await page.getByRole("button", { name: "Sign in with GitHub" }).click();
-        const dialog = page.getByRole("dialog");
-        await expect(dialog).toContainText("WDJB-MJHT");
-        expect(
-          await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)
-        ).toBeLessThanOrEqual(1);
-        for (const name of ["Copy code and open GitHub", "Cancel"]) {
-          const button = dialog.getByRole("button", { name });
+        for (const name of ["Copy command", "Try again"]) {
+          const button = steps.getByRole("button", { name });
           await button.focus();
           await expect(button).toBeInViewport({ ratio: 1 });
           await button.click({ trial: true });
         }
-        await page.keyboard.press("Escape");
-        await expect(dialog).toHaveCount(0);
       }
     }
   );
@@ -312,7 +311,7 @@ test("update preferences wrap and keep keyboard focus in forced colours at 200% 
       height: 480,
       zoom: 200,
       theme: "light",
-      githubAccount: "signed-out",
+      githubConnection: "disconnected",
     },
     async ({ page }) => {
       await page.emulateMedia({

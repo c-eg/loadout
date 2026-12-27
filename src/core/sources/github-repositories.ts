@@ -48,7 +48,7 @@ export function joinPath(...parts: string[]): string {
   return parts.filter(Boolean).join("/");
 }
 
-// Never reuse private branch data across sign-ins. Immutable tree listings
+// Never reuse private branch data across connections. Immutable tree listings
 // live only as long as the branch snapshot they describe.
 export function createBranchCache() {
   const anonymous = {};
@@ -80,10 +80,10 @@ export function createGitHubRepositories(
       if (!credential)
         throw new PublicRepositoryNotFound(
           repository,
-          await session.canStoreSignIn()
+          await session.canConnect()
         );
       throw new Error(
-        `GitHub couldn't find ${repository}. Check the owner and repository name and make sure both you and the Loadout GitHub App have access.`
+        `GitHub couldn't find ${repository}. Check the owner and repository name, and that @${credential.login} has access.`
       );
     }
     if (!response.ok) throw unexpectedResponseError(response);
@@ -110,7 +110,7 @@ export function createGitHubRepositories(
     if (!response.ok)
       throw unexpectedResponseError(
         response,
-        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or sign in through Settings.`
+        `GitHub couldn't find the ${branch} branch of ${repository}. The repository may have moved, been deleted or become private. Check its address and your access, or connect GitHub CLI in Settings.`
       );
     const { commit } = await readJson<BranchJson>(response);
     const snapshot: BranchSnapshot = {

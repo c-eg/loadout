@@ -4,7 +4,6 @@ import {
   loadoutBridgeChannels,
   checkFinished,
   type InstallProgress,
-  type LibrarySkill,
   navigate,
   type LoadoutBridge,
   type LoadoutOperations,
@@ -48,7 +47,7 @@ const loadoutBridge: LoadoutBridge = {
         loadoutBridgeChannels.installSkills,
         requests,
         id
-      )) as LibrarySkill[];
+      )) as Awaited<ReturnType<LoadoutOperations["installSkills"]>>;
     } finally {
       ipcRenderer.off(channel, notify);
     }

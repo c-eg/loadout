@@ -1,4 +1,4 @@
-import type { SkillUpdateRequest } from "../api";
+import { GitHubSsoError, type SkillUpdateRequest } from "../api";
 import {
   SourceUnavailableError,
   type SourceAdapter,
@@ -72,7 +72,8 @@ export async function checkSkills({
       installation,
       kind: "unavailable",
       reason: error.message,
-      account,
+      // The user can authorize the account at any time, so a retry looks again.
+      account: error instanceof GitHubSsoError ? undefined : account,
     });
   }
 

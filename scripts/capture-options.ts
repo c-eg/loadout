@@ -16,8 +16,8 @@ export const usage = `node scripts/capture-screenshots.mjs [options]
   --zoom <percent>           Page zoom from 25 to 500 (example: 150)
   --scale-factor <number>    Display scale (default 1, example: 1.5)
   --theme light|dark         Appearance (default: system)
-  --github-account unavailable|signed-out|signed-in
-                              Use a local fake account
+  --github-connection unavailable|disconnected|connected
+                              Use a local fake GitHub and GitHub CLI
   --native-window            Capture Windows controls, viewport only
   --help                     Show usage`;
 
@@ -27,7 +27,7 @@ interface CaptureOptions {
   scaleFactor?: number;
   zoom?: number;
   theme?: string;
-  githubAccount?: string;
+  githubConnection?: string;
   fakeGitHub?: boolean;
 }
 
@@ -45,7 +45,7 @@ export function captureOptions({
   zoom,
   theme,
   fakeGitHub,
-  githubAccount = fakeGitHub ? "unavailable" : undefined,
+  githubConnection = fakeGitHub ? "unavailable" : undefined,
 }: CaptureOptions) {
   if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
     throw new Error("Use a positive scale factor, such as 1.5 for 150%.");
@@ -60,13 +60,13 @@ export function captureOptions({
     throw new Error("Use light or dark for the theme.");
   }
   if (
-    githubAccount !== undefined &&
-    githubAccount !== "unavailable" &&
-    githubAccount !== "signed-out" &&
-    githubAccount !== "signed-in"
+    githubConnection !== undefined &&
+    githubConnection !== "unavailable" &&
+    githubConnection !== "disconnected" &&
+    githubConnection !== "connected"
   ) {
     throw new Error(
-      "Use unavailable, signed-out or signed-in for the GitHub account."
+      "Use unavailable, disconnected or connected for the GitHub connection."
     );
   }
   return {
@@ -75,7 +75,7 @@ export function captureOptions({
     scaleFactor,
     zoom,
     theme,
-    githubAccount,
+    githubConnection,
   };
 }
 
@@ -98,7 +98,7 @@ export function parseCliArgs(args: string[]) {
       "scale-factor": { type: "string" },
       zoom: { type: "string" },
       theme: { type: "string" },
-      "github-account": { type: "string" },
+      "github-connection": { type: "string" },
       "native-window": { type: "boolean", default: false },
       "temp-root": { type: "string" },
     },
@@ -118,7 +118,7 @@ export function parseCliArgs(args: string[]) {
       scaleFactor: numeric("scale-factor", values["scale-factor"]),
       zoom: numeric("zoom", values.zoom),
       theme: values.theme,
-      githubAccount: values["github-account"],
+      githubConnection: values["github-connection"],
     }),
   };
 }

@@ -32,7 +32,8 @@ type Stage =
   | InstallProgress
   | { kind: "queued" }
   | { kind: "preparing" }
-  | { kind: "failed"; message: string; notified: boolean };
+  // With where to authorize GitHub CLI, if that is what it needs.
+  | { kind: "failed"; message: string; notified: boolean; ssoUrl?: string };
 export interface InstallJob {
   batch: InstallBatch;
   stage: Stage;
@@ -44,9 +45,9 @@ export interface PendingSkill {
   index: number;
   offset: number;
 }
-export function installFailure(skills: SkillPreview[], error: unknown) {
+export function installFailure(skills: SkillPreview[], reason: string) {
   const names = joinNames(skills.map((skill) => skill.name));
-  return "Loadout couldn't install " + names + ": " + messageOf(error);
+  return "Loadout couldn't install " + names + ": " + reason;
 }
 export function savingLabel({ targets, requests }: InstallBatch) {
   const saving = targets.filter((target) =>
@@ -129,6 +130,13 @@ export function useSkillInstalls(
     acknowledge(job);
     jobs.splice(index, 1);
   }
+  function fail(job: InstallJob, reason: string, ssoUrl?: string) {
+    const message = installFailure(job.batch.skills, reason);
+    const notified =
+      !canSeeLibrary() || !job.visible.has(job.batch.skills[0]!.name);
+    job.stage = { kind: "failed", message, notified, ssoUrl };
+    if (notified) notify({ id: toastId(job), kind: "error", message });
+  }
   async function drain() {
     const job = active.value;
     if (!job || job.stage.kind !== "queued") return;
@@ -140,15 +148,14 @@ export function useSkillInstalls(
           job.stage = progress;
         }
       );
-      job.stage = { kind: "refreshing" };
-      await added(installed);
-      remove(job);
+      if ("kind" in installed) fail(job, installed.message, installed.url);
+      else {
+        job.stage = { kind: "refreshing" };
+        await added(installed);
+        remove(job);
+      }
     } catch (error) {
-      const message = installFailure(job.batch.skills, error);
-      const notified =
-        !canSeeLibrary() || !job.visible.has(job.batch.skills[0]!.name);
-      job.stage = { kind: "failed", message, notified };
-      if (notified) notify({ id: toastId(job), kind: "error", message });
+      fail(job, messageOf(error));
     }
     void drain();
   }

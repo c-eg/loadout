@@ -6,6 +6,8 @@ import type {
 } from "../api";
 import type { InspectedSkill } from "../skills/skill-inspector";
 
+export { SourceUnavailableError } from "../api";
+
 export interface SkillFile {
   path: string;
   content: Uint8Array;
@@ -17,7 +19,6 @@ export interface SourceDiscovery extends LinkedSource {
   rejectedFolders: RejectedSkillFolder[];
 }
 
-export class SourceUnavailableError extends Error {}
 export class SourceNetworkError extends Error {}
 
 export interface SourceUpdate extends Omit<AvailableUpdate, "compareUrl"> {

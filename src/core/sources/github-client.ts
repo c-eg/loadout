@@ -2,21 +2,15 @@ import {
   GitHubRateLimitError,
   type GitHubRequestAllowance,
 } from "../library/github-allowance-file";
-import type { GitHubFetch } from "./github-device-flow";
 import { readGitHubObservation } from "./github-rate-limit";
-import { send } from "./github-request";
 import {
-  GitHubAuthorizationError,
-  type ActiveCredential,
-  type GitHubSession,
-} from "./github-session";
-
-const userAgentHeaders = { "User-Agent": "loadout" };
-const apiHeaders = {
-  ...userAgentHeaders,
-  Accept: "application/vnd.github+json",
-  "X-GitHub-Api-Version": "2022-11-28",
-};
+  apiHeaders,
+  send,
+  userAgentHeaders,
+  type GitHubFetch,
+} from "./github-request";
+import type { ActiveCredential, GitHubSession } from "./github-session";
+import { explainSso, needsSso } from "./github-sso";
 
 interface GetOptions {
   // Where anyone can read the same file without using up the allowance.
@@ -32,7 +26,7 @@ interface GitHubClientOptions {
   mode: "check" | "manual";
 }
 
-// Sends requests as whoever is signed in, within what GitHub allows them.
+// Sends requests as the connected account, within what GitHub allows it.
 export function createGitHubClient({
   apiBaseUrl,
   request,
@@ -40,13 +34,10 @@ export function createGitHubClient({
   allowance,
   mode,
 }: GitHubClientOptions) {
-  // Signing in only helps if the limit was for anonymous requests.
-  async function signInHint(credential: ActiveCredential | undefined) {
-    const { kind } = await session.account.getGitHubStatus();
-    return !credential &&
-      (kind === "signed-out" || kind === "reauthorize") &&
-      (await session.canStoreSignIn())
-      ? " Sign in with GitHub in Settings for higher rate limits."
+  // Connecting only helps if the limit was for anonymous requests.
+  async function connectHint(credential: ActiveCredential | undefined) {
+    return !credential && (await session.canConnect())
+      ? " Connect GitHub CLI in Settings for a higher limit."
       : "";
   }
 
@@ -73,15 +64,14 @@ export function createGitHubClient({
       let response = raw
         ? await send(request, publicFileUrl, userAgentHeaders)
         : await sendApiRequest(credential);
-      if (credential?.refresh && response.status === 401) {
-        // GitHub can expire the token before our local deadline. Retry once.
+      if (credential && response.status === 401) {
+        // GitHub CLI may have replaced the token since. Retry once.
         credential = await session.currentCredential(credential);
-        if (!credential) throw new GitHubAuthorizationError();
         response = await sendApiRequest(credential);
       }
-      if (credential && response.status === 401) {
-        await session.invalidate(credential);
-        throw new GitHubAuthorizationError();
+      if (credential) {
+        if (response.status === 401) throw session.refused(credential);
+        session.accepted(credential);
       }
       const observation = await readGitHubObservation(
         response,
@@ -89,7 +79,8 @@ export function createGitHubClient({
       );
       const retryAt = await allowance.observe(observation, credential?.login);
       if (retryAt !== undefined)
-        throw new GitHubRateLimitError(retryAt, await signInHint(credential));
+        throw new GitHubRateLimitError(retryAt, await connectHint(credential));
+      if (needsSso(response)) throw explainSso(path, response);
       return response;
     } finally {
       release?.();

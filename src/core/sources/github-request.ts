@@ -1,8 +1,16 @@
-import type { GitHubFetch } from "./github-device-flow";
 import { SourceNetworkError, SourceUnavailableError } from "./source-adapter";
+
+export type GitHubFetch = (url: string, init: RequestInit) => Promise<Response>;
 
 export const defaultApiBaseUrl = "https://api.github.com";
 export const defaultRawBaseUrl = "https://raw.githubusercontent.com";
+
+export const userAgentHeaders = { "User-Agent": "loadout" };
+export const apiHeaders = {
+  ...userAgentHeaders,
+  Accept: "application/vnd.github+json",
+  "X-GitHub-Api-Version": "2022-11-28",
+};
 
 export function encodePath(path: string): string {
   return path.split("/").map(encodeURIComponent).join("/");

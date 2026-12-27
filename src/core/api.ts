@@ -1,3 +1,7 @@
+import type { GitHubConnection } from "./api-github";
+
+export * from "./api-github";
+
 export type BuiltInTargetId =
   | "claude-code"
   | "codex"
@@ -72,15 +76,6 @@ export interface RejectedSkillFolder {
 export interface SourcePreview extends LinkedSource {
   skills: SkillPreview[];
   rejectedFolders: RejectedSkillFolder[];
-}
-
-export class PublicRepositoryNotFound extends Error {
-  constructor(
-    readonly repository: string,
-    readonly signInAvailable: boolean
-  ) {
-    super(`There's no public GitHub repository at ${repository}.`);
-  }
 }
 
 // Tells what the user was asked about from anything newer. They agree to lose a
@@ -172,7 +167,14 @@ export interface CheckReport {
 }
 
 export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
-  reason: "network" | "github" | "reserve" | "oversized" | "failed";
+  reason:
+    | "network"
+    | "github"
+    | "reserve"
+    | "oversized"
+    // Loadout couldn't use the GitHub CLI connection any more.
+    | "connection"
+    | "failed";
   retryAt: number;
   total: number;
   manual: boolean;
@@ -222,6 +224,13 @@ export interface AvailableUpdate {
   compareUrl?: string;
 }
 
+export interface UnavailableUpdate {
+  kind: "unavailable";
+  reason: string;
+  // Where the user can give GitHub CLI access, if that is what it needs.
+  ssoUrl?: string;
+}
+
 export interface SkillUpdateRequest {
   skillName: string;
   commitSha: string;
@@ -244,7 +253,7 @@ export type SkillUpdateOutcome =
     };
 
 export interface LibrarySkill {
-  update?: AvailableUpdate | { kind: "unavailable"; reason: string };
+  update?: AvailableUpdate | UnavailableUpdate;
   name: string;
   description: string;
   source: SkillSource;
@@ -402,25 +411,9 @@ export interface SkillTargetsOutcome {
   )[];
 }
 
-export type GitHubStatus =
-  | { kind: "signed-out" }
-  | { kind: "expired" }
-  | { kind: "denied" }
-  | { kind: "reauthorize" }
-  | { kind: "storage-error"; message: string }
-  | { kind: "pending"; userCode: string; retryAfterMs: number }
-  | { kind: "signed-in"; login: string; expiresAt?: number }
-  | { kind: "unavailable"; message: string };
-
-export interface GitHubAccount {
-  getGitHubStatus(): Promise<GitHubStatus>;
-  startGitHubSignIn(): Promise<GitHubStatus>;
-  pollGitHubSignIn(): Promise<GitHubStatus>;
-  cancelGitHubSignIn(): Promise<void>;
-  signOutOfGitHub(): Promise<void>;
-}
-
-export interface CoreEngine extends GitHubAccount {
+export interface CoreEngine extends GitHubConnection {
+  // Only opens pages on GitHub.
+  openGitHubPage(url: string): Promise<void>;
   // Says which reminders the user hasn't had yet.
   recordCheckAlerts(
     report: CheckReport

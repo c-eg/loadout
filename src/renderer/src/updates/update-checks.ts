@@ -39,7 +39,7 @@ interface Library {
   // Shows what it read, unless something newer is there by then.
   readOverview: () => Promise<Checked & { apply(): boolean }>;
   scheduledError: (message?: string) => void;
-  signIn: () => void;
+  setUpGitHub: () => void;
   openUpdates: () => void;
 }
 
@@ -81,7 +81,7 @@ export function useUpdateChecks(library: Library) {
     canCheck,
     checkForUpdates: () => void checkForUpdates(),
     refreshWait: () => void refreshWait(),
-    signIn: library.signIn,
+    setUpGitHub: library.setUpGitHub,
     openUpdates: library.openUpdates,
   });
   useWaitAnnouncement(wait, library.skills, () => {

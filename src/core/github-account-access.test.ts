@@ -2,23 +2,23 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { pdfToolsFiles, slidesFiles } from "./testing/skill-fixtures";
+import { connectSteps } from "./testing/connect-github";
 import { withAllowance } from "./testing/fake-github-account";
 import {
   delayBranchResponse,
   disconnectGitHub,
   useCoreSandbox,
 } from "./testing/core-sandbox";
-import { signInSteps } from "./testing/sign-in";
 
 const sandbox = useCoreSandbox();
-const { installPdfTools, signIn } = signInSteps(sandbox);
+const { installPdfTools, connect } = connectSteps(sandbox);
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("GitHub Device Flow", () => {
-  it("rechecks a previously private Source on explicit retry after signing in", async () => {
+describe("what a GitHub CLI connection changes", () => {
+  it("rechecks a previously private Source on explicit retry after connecting", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     await sandbox.installSkill("acme/slides", slidesFiles, []);
     sandbox.github.publish("acme/tools", {
@@ -37,9 +37,9 @@ describe("GitHub Device Flow", () => {
     });
     sandbox.account.request = request;
     const before = sandbox.github.branchRequests.length;
-    const signedIn = await signIn();
+    const connected = await connect();
     expect(sandbox.github.branchRequests).toHaveLength(before);
-    expect(await signedIn.checkForUpdates()).toMatchObject({
+    expect(await connected.checkForUpdates()).toMatchObject({
       checked: 2,
       unavailable: 0,
     });
@@ -59,13 +59,13 @@ describe("GitHub Device Flow", () => {
     await engine.previewSource("acme/tools");
     const before = sandbox.github.branchRequests.length;
     await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
-    const signedIn = await signIn();
-    expect(await signedIn.getUpdateCheckState()).toMatchObject({
+    await connect(engine);
+    expect(await engine.getUpdateCheckState()).toMatchObject({
       kind: "idle",
       interruption: { reason: "reserve", manual: true },
     });
-    await signedIn.signOutOfGitHub();
-    expect(await signedIn.getUpdateCheckState()).toMatchObject({
+    await engine.disconnectGitHub();
+    expect(await engine.getUpdateCheckState()).toMatchObject({
       kind: "waiting",
       reason: "reserve",
       anonymous: true,
@@ -93,7 +93,7 @@ describe("GitHub Device Flow", () => {
         5000
       );
     };
-    const engine = await signIn();
+    const engine = await connect();
     await engine.setUpdateSettings({
       frequency: "manual",
       autoApplyUpdates: true,
@@ -115,11 +115,9 @@ describe("GitHub Device Flow", () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(0);
-    let login = "octocat";
     let attempts = 0;
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
-      if (url.endsWith("/user")) return Response.json({ login });
       if (url.includes("/branches/")) {
         attempts++;
         if (new Headers(init.headers).has("Authorization"))
@@ -156,32 +154,37 @@ describe("GitHub Device Flow", () => {
       retryAt: 900_000,
     };
     expect(await engine.getUpdateCheckState()).toMatchObject(anonymous);
-    vi.setSystemTime(120_000);
-    async function authorize() {
-      await engine.startGitHubSignIn();
-      vi.setSystemTime(Date.now() + 5000);
-      await engine.pollGitHubSignIn();
-    }
-    await authorize();
+    vi.setSystemTime(125_000);
+    await engine.connectGitHub();
     await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
-    const signedIn = {
+    const connected = {
       kind: "waiting",
       reason: "github",
       anonymous: false,
       retryAt: 245_000,
     };
-    expect(await engine.getUpdateCheckState()).toMatchObject(signedIn);
-    await engine.signOutOfGitHub();
+    expect(await engine.getUpdateCheckState()).toMatchObject(connected);
+    await engine.disconnectGitHub();
     expect(await engine.getUpdateCheckState()).toMatchObject(anonymous);
-    login = "other";
-    await authorize();
+    const { cli } = sandbox.account;
+    cli.tokens.set("other", "gho_other");
+    sandbox.github.acceptToken("gho_other", "other");
+    cli.active = "other";
+    await engine.connectGitHub();
     expect(await engine.getUpdateCheckState()).toMatchObject({ kind: "idle" });
-    await engine.signOutOfGitHub();
-    login = "Octocat";
-    await authorize();
+    await engine.disconnectGitHub();
+    sandbox.github.acceptToken("gho_fixture", "Octocat");
+    cli.active = "octocat";
+    await engine.connectGitHub();
     const restarted = sandbox.launchEngine();
-    expect(await restarted.getUpdateCheckState()).toMatchObject(signedIn);
-    await restarted.signOutOfGitHub();
+    expect(await restarted.getUpdateCheckState()).toMatchObject(connected);
+    // The account still has its wait if Loadout can't use it for now.
+    cli.problem = { kind: "missing" };
+    expect(await restarted.retryGitHub()).toMatchObject({
+      kind: "needs-attention",
+    });
+    expect(await restarted.getUpdateCheckState()).toMatchObject(connected);
+    await restarted.disconnectGitHub();
     expect(await restarted.getUpdateCheckState()).toMatchObject(anonymous);
     expect(await restarted.checkForUpdates()).toMatchObject({
       kind: "skipped",
@@ -198,16 +201,14 @@ describe("GitHub Device Flow", () => {
     const engine = sandbox.launchEngine();
     const checking = engine.checkForUpdates();
     await delayed.started;
-    await engine.startGitHubSignIn();
-    vi.setSystemTime(Date.now() + 5000);
-    await engine.pollGitHubSignIn();
+    await engine.connectGitHub();
     delayed.release();
     await expect(checking).rejects.toThrow(/rate limit/);
     expect(await engine.getUpdateCheckState()).toMatchObject({
       kind: "idle",
       interruption: { reason: "github", manual: true },
     });
-    await engine.signOutOfGitHub();
+    await engine.disconnectGitHub();
     expect(await engine.getUpdateCheckState()).toMatchObject({
       kind: "waiting",
       reason: "github",
@@ -215,7 +216,7 @@ describe("GitHub Device Flow", () => {
     });
   });
 
-  it("keeps a failed manual check pending when signing in after its retry time", async () => {
+  it("keeps a failed manual check pending when connecting after its retry time", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const reconnect = disconnectGitHub(sandbox);
     const engine = sandbox.launchEngine(undefined, () => 0);
@@ -224,24 +225,24 @@ describe("GitHub Device Flow", () => {
     );
     reconnect();
     const requests = sandbox.github.branchRequests.length;
-    const signedIn = await signIn();
-    expect(await signedIn.getUpdateCheckState()).toMatchObject({
+    const connected = await connect();
+    expect(await connected.getUpdateCheckState()).toMatchObject({
       kind: "idle",
       interruption: { reason: "network", manual: true },
     });
     expect(sandbox.github.branchRequests).toHaveLength(requests);
   });
 
-  it("keeps the same check cooldown when signing in and out", async () => {
+  it("keeps the same check cooldown when connecting and disconnecting", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     await sandbox.launchEngine().checkForUpdates();
     const requests = sandbox.github.branchRequests.length;
-    const engine = await signIn();
+    const engine = await connect();
     expect(await engine.checkForUpdates()).toMatchObject({
       kind: "skipped",
       reason: "waiting",
     });
-    await engine.signOutOfGitHub();
+    await engine.disconnectGitHub();
     expect(await engine.checkForUpdates()).toMatchObject({
       kind: "skipped",
       reason: "waiting",
@@ -249,18 +250,18 @@ describe("GitHub Device Flow", () => {
     expect(sandbox.github.branchRequests).toHaveLength(requests);
   });
 
-  it("suggests signing in for higher rate limits only after signing out", async () => {
+  it("suggests connecting for a higher limit only while disconnected", async () => {
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
-    const engine = await signIn();
+    const engine = await connect();
     sandbox.github.simulateRateLimit();
 
     await expect(engine.checkForUpdates()).rejects.toThrow(
       /^GitHub's rate limit has been reached\. Wait a while and try again\.$/
     );
 
-    await engine.signOutOfGitHub();
+    await engine.disconnectGitHub();
     await expect(engine.checkForUpdates()).rejects.toThrow(
-      "Sign in with GitHub in Settings for higher rate limits."
+      "Connect GitHub CLI in Settings for a higher limit."
     );
   });
 
@@ -283,11 +284,11 @@ describe("GitHub Device Flow", () => {
         active--;
       }
     };
-    const engine = await signIn();
+    const engine = await connect();
     expect(await installPdfTools(engine, "acme/large")).toEqual(files);
   });
 
-  it("follows a public repository rename on the GitHub API without signing in", async () => {
+  it("follows a public repository rename on the GitHub API without a connection", async () => {
     sandbox.github.publish("acme/renamed", { files: pdfToolsFiles });
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
@@ -315,7 +316,8 @@ describe("GitHub Device Flow", () => {
         },
       });
     publish("original", "v1");
-    const engine = await signIn();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = await connect();
     const { skills } = await engine.previewSource(repository);
     await engine.installSkills([{ source: skills[0]!.source, targetIds: [] }]);
     publish("original", "v2");
@@ -323,7 +325,7 @@ describe("GitHub Device Flow", () => {
     publish("updated", "v2");
     vi.setSystemTime(Date.now() + 60_000);
     expect(await engine.checkForUpdates()).toMatchObject({ available: 1 });
-    await engine.signOutOfGitHub();
+    await engine.disconnectGitHub();
     vi.setSystemTime(Date.now() + 60_000);
     expect(await engine.checkForUpdates()).toMatchObject({
       unavailable: 1,
@@ -352,10 +354,10 @@ describe("GitHub Device Flow", () => {
     });
     sandbox.account.request = async (url, init) =>
       withAllowance(await request(url, init), 40, reset);
-    const signedIn = await signIn();
-    expect(await signedIn.checkForUpdates()).toMatchObject({ available: 1 });
-    await signedIn.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-    expect((await signedIn.listLibrarySkills())[0]?.source.commitSha).toBe(
+    const connected = await connect();
+    expect(await connected.checkForUpdates()).toMatchObject({ available: 1 });
+    await connected.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    expect((await connected.listLibrarySkills())[0]?.source.commitSha).toBe(
       commitSha
     );
   });

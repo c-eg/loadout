@@ -1,12 +1,33 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import { removePath } from "../src/core/testing/folder-files";
 import { pdfToolsFiles } from "../src/core/testing/skill-fixtures";
-import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
-import { findSkills, openSettings } from "./loadout-ui";
+import {
+  loadoutBridgeChannels,
+  type GitHubCliSetup,
+} from "../src/shared/loadout-bridge";
+import {
+  findSkills,
+  openSettings,
+  regainFocus,
+  showScreen,
+} from "./loadout-ui";
 import { expectTheme, scan } from "./axe";
+
+// Without a GitHub CLI it can use, Loadout would look for one that is really on
+// this computer.
+function answerConnect(app: ElectronApplication, setup: GitHubCliSetup) {
+  return app.evaluate(
+    ({ BrowserWindow }, { channel, value }) => {
+      const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
+      ipc.removeHandler(channel);
+      ipc.handle(channel, () => ({ ok: true, value }));
+    },
+    { channel: loadoutBridgeChannels.connectGitHub, value: setup }
+  );
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): update preferences and recovery from a failed save`, async () => {
@@ -16,7 +37,7 @@ for (const theme of ["light", "dark"] as const) {
         width: 640,
         height: 480,
         zoom: 200,
-        githubAccount: "signed-out",
+        githubConnection: "disconnected",
       },
       async ({ page, userDataDir }) => {
         await openSettings(page);
@@ -62,7 +83,7 @@ for (const theme of ["light", "dark"] as const) {
     await withCaptureSession(
       {
         theme,
-        githubAccount: "signed-out",
+        githubConnection: "disconnected",
         width: 640,
         height: 480,
         zoom: 250,
@@ -89,18 +110,18 @@ for (const theme of ["light", "dark"] as const) {
     );
   });
 
-  test(`axe (${theme}): Settings and GitHub sign-in`, async () => {
-    let approved = false;
+  test(`axe (${theme}): Settings and connecting to GitHub CLI`, async () => {
     await withCaptureSession(
-      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
-      async ({ page, githubRequests }) => {
+      { theme, githubConnection: "disconnected" },
+      async ({ page, gh, github }) => {
         await openSettings(page);
         await expectTheme(page, theme);
         await expect(page.getByRole("radio", { name: theme })).toBeChecked();
-        const signIn = page.getByRole("button", {
-          name: "Sign in with GitHub",
+        const panel = page.getByRole("region", { name: "GitHub" });
+        const connect = panel.getByRole("button", {
+          name: "Connect GitHub CLI",
         });
-        await expect(signIn).toBeVisible();
+        await expect(connect).toBeVisible();
         if (process.platform === "win32") {
           for (const name of [
             "Start Loadout with Windows",
@@ -109,58 +130,132 @@ for (const theme of ["light", "dark"] as const) {
           ])
             await expect(page.getByRole("switch", { name })).toBeVisible();
         }
-        await scan(page, "Settings, signed out");
-        await signIn.press("Enter");
-        await expect
-          .poll(() => githubRequests)
-          .toContain("https://github.com/login/oauth/access_token");
-        const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
-        await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
-        await expect(dialog).toContainText("WDJB-MJHT");
-        await expect(
-          dialog.getByRole("button", { name: "Copy code and open GitHub" })
-        ).toBeFocused();
-        await scan(page, "A one-time code");
-        approved = true;
-        await expect(dialog).toHaveCount(0);
-        await expect(page.getByText("Signed in as @octocat")).toBeVisible();
-        await scan(page, "Settings, signed in");
+        await scan(page, "Settings, not connected");
+
+        await gh!.set({ tokens: {} });
+        await connect.press("Enter");
+        await expect(panel).toContainText("isn’t signed in to github.com");
+        const again = panel.getByRole("button", { name: "Try again" });
+        await expect(again).toBeFocused();
+        await scan(page, "GitHub CLI is signed out");
+
+        await gh!.set({ failure: "keychain is locked" });
+        await again.press("Enter");
+        await expect(panel.getByRole("alert")).toContainText(
+          "couldn't get a token"
+        );
+        await scan(page, "GitHub CLI failed");
+
+        await gh!.set({
+          failure: undefined,
+          tokens: { octocat: "gho_fixture" },
+        });
+        await again.press("Enter");
+        await expect(panel).toContainText(
+          "Connected to GitHub CLI as @octocat"
+        );
+        const disconnect = panel.getByRole("button", { name: "Disconnect" });
+        await expect(disconnect).toBeFocused();
+        await scan(page, "Settings, connected");
+
+        github!.rejectToken("gho_fixture");
+        await page.evaluate(() =>
+          window.loadout.previewSource("acme/tools").catch(() => {})
+        );
+        await regainFocus(page);
+        await expect(panel).toContainText("@octocat needs attention");
+        await scan(page, "A connection that needs attention");
+        await disconnect.press("Enter");
+        await expect(connect).toBeFocused();
       }
     );
   });
 
-  test(`axe (${theme}): signing in for a repository Loadout can't see`, async () => {
-    let approved = false;
+  test(`axe (${theme}): setting up GitHub CLI from the start`, async () => {
     await withCaptureSession(
-      { theme, githubAccount: "signed-out", isDeviceApproved: () => approved },
-      async ({ page, github, githubRequests }) => {
+      { theme, githubConnection: "disconnected" },
+      async ({ app, page }) => {
+        await answerConnect(app, { kind: "missing" });
+        await openSettings(page);
+        await expectTheme(page, theme);
+        await page.getByRole("button", { name: "Connect GitHub CLI" }).click();
+        await expect(
+          page.getByText("Loadout can’t find GitHub CLI", { exact: true })
+        ).toBeVisible();
+        // The real clipboard belongs to whoever runs this.
+        const copied = await app.evaluateHandle(({ clipboard }) => {
+          const texts: string[] = [];
+          clipboard.writeText = async (text) => {
+            texts.push(text);
+          };
+          return texts;
+        });
+        await page.getByRole("button", { name: "Copy command" }).click();
+        await expect(page.getByText("Command copied.").last()).toBeVisible();
+        expect(await copied.jsonValue()).toEqual([
+          "gh auth login --hostname github.com",
+        ]);
+        await scan(page, "How to set up GitHub CLI");
+        await answerConnect(app, { kind: "outdated", version: "2.39.2" });
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect(
+          page.getByText("GitHub CLI 2.39.2 is too old", { exact: true })
+        ).toBeVisible();
+        await scan(page, "GitHub CLI is too old");
+      }
+    );
+  });
+
+  test(`axe (${theme}): private repositories, and single sign-on`, async () => {
+    await withCaptureSession(
+      { theme, githubConnection: "disconnected" },
+      async ({ page, github }) => {
         github!.publish("acme/tools", { files: pdfToolsFiles, private: true });
         await findSkills(page, "acme/tools");
         const input = page.getByRole("textbox", { name: "GitHub repository" });
         await expect(input).toHaveAccessibleDescription(
-          /can’t see acme\/tools.*sign in to GitHub.*check the spelling/
+          /can’t see acme\/tools.*connect GitHub CLI.*check the spelling/
         );
         await expect(input).toBeFocused();
         await expectTheme(page, theme);
         await scan(page, "A repository that may be private");
         await page.keyboard.press("Tab");
         await page.keyboard.press("Tab");
-        const signIn = page.getByRole("button", { name: "Sign in to GitHub" });
-        await expect(signIn).toBeFocused();
+        const setUp = page.getByRole("button", { name: "Set up in Settings" });
+        await expect(setUp).toBeFocused();
         await page.keyboard.press("Enter");
-        const dialog = page.getByRole("dialog", { name: "Sign in to GitHub" });
-        await expect(dialog).toContainText("WDJB-MJHT");
-        await scan(page, "Signing in over Add Skills");
-        approved = true;
+        const heading = page.getByRole("heading", { name: "GitHub" });
+        await expect(heading).toBeFocused();
+        await expect(heading).toBeInViewport({ ratio: 1 });
+        await scan(page, "Settings, opened at GitHub");
+
+        github!.requireSso(
+          "acme",
+          "required; url=https://github.com/orgs/acme/sso"
+        );
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Enter");
+        await expect(
+          page.getByText("Connected to GitHub CLI as @octocat", { exact: true })
+        ).toBeVisible();
+        await showScreen(page, "Library");
+        await expect(page.getByRole("alert")).toContainText(
+          "acme uses SAML single sign-on."
+        );
+        await expect(
+          page.getByRole("link", { name: "Authorize GitHub CLI" })
+        ).toBeVisible();
+        await scan(page, "A repository behind single sign-on");
+
+        github!.authorizeSso("acme");
+        await input.press("Enter");
         await expect(
           page.getByRole("checkbox", { name: "pdf-tools" })
         ).toBeVisible();
-        await expect(dialog).toHaveCount(0);
-        await expect(input).toBeFocused();
-        await scan(page, "A private repository after signing in");
+        await scan(page, "A private repository");
         expect(
-          githubRequests!.filter((url) => url.endsWith("/repos/acme/tools"))
-        ).toHaveLength(2);
+          github!.apiRequests.filter((path) => path === "/repos/acme/tools")
+        ).toHaveLength(3);
       }
     );
   });

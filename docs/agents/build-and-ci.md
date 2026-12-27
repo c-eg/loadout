@@ -49,11 +49,11 @@ Use this standalone check for test downloads. Release preparation invokes the sa
 
 ### Verification record
 
-Record the run URL and attempt, commit SHA, version, OS, filenames, SHA-256 values and results in the candidate's issue. For each manual check record the desktop, warnings and outcome, including anything still pending. Keep account details, credentials and device codes out of CI and evidence.
+Record the run URL and attempt, commit SHA, version, OS, filenames, SHA-256 values and results in the candidate's issue. For each manual check record the desktop, warnings and outcome, including anything still pending. Keep account details and credentials out of CI and evidence.
 
 - **Windows** — Follow the [standard-user installation guide checks](#manual-checks-for-the-installation-guide), including the folder picker, elevation, Start, Settings removal and data after reinstall.
 - **Linux, when selected** — Record the [graphical AppImage check](#linux-appimage) and passing install, launch, upgrade, reinstall and data-preservation results for that candidate before including it in a release.
-- **Each selected platform** — [Sign in and out of GitHub](#manual-github-check) by hand with strong storage, using the installed executable or downloaded AppImage.
+- **Each selected platform** — [Connect and disconnect GitHub CLI](#manual-github-check) by hand, using the installed executable or downloaded AppImage.
 
 For [#74](https://github.com/c-eg/loadout/issues/74), record the [first Windows-only run after merge](../research/manual-workflow-validation.md) before closing the issue.
 
@@ -159,19 +159,19 @@ The installer is unsigned. A browser download can trigger a [Microsoft Defender 
 
 **Guide verification, 2026-12-19**. On Windows 11 Pro, the [Windows-only verification run](https://github.com/c-eg/loadout/issues/74#issuecomment-7856390814) supplied `Loadout-0.1.0-Windows-x64.exe` and its `.exe.sha256` file. The README checksum command matched the checksum. The installer was unsigned and opened at **Choose Install Location** with the default folder above, **Browse** and **Install**. Setup was cancelled before installation.
 
-The packaged app extracted from that installer passed the smoke test on a hidden desktop. With temporary profiles and Target files, first launch showed an earlier copy as Unmanaged after enabling its Target. Keyboard cleanup rejected a changed Skill count, returned focus to the Target menu button and succeeded on retry. It removed only Synced copies. With the profile set aside, both the Modified and Unmanaged copies appeared as Unmanaged. The linked run covers automated installation, Start, upgrade, removal and reinstall. Interactive installation as a standard user, browser warnings, Windows Settings removal and live GitHub sign-in still need manual checks.
+The packaged app extracted from that installer passed the smoke test on a hidden desktop. With temporary profiles and Target files, first launch showed an earlier copy as Unmanaged after enabling its Target. Keyboard cleanup rejected a changed Skill count, returned focus to the Target menu button and succeeded on retry. It removed only Synced copies. With the profile set aside, both the Modified and Unmanaged copies appeared as Unmanaged. The linked run covers automated installation, Start, upgrade, removal and reinstall. Interactive installation as a standard user, browser warnings, Windows Settings removal and a live GitHub CLI connection still need manual checks.
 
 ### Manual GitHub check
 
-Use a disposable OS account with strong storage available. Quit Loadout, then launch the installed Windows executable or the downloaded AppImage with `--user-data-dir=<absolute path to a new temporary directory>`. On Windows, adjust the default installation path below if you chose another folder.
+Use an OS account signed in through [GitHub CLI](https://cli.github.com/) 2.40 or later. Loadout only reads from it. Quit Loadout, then launch the installed Windows executable or the downloaded AppImage with `--user-data-dir=<absolute path to a new temporary directory>`. On macOS and Linux also launch it from the desktop, which may not have the `PATH` a terminal does. On Windows, adjust the default installation path below if you chose another folder.
 
 ```powershell
 $profileDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP (New-Guid))
 & "$env:LOCALAPPDATA\Programs\loadout\Loadout.exe" "--user-data-dir=$($profileDir.FullName)"
 ```
 
-1. In Settings choose **Sign in with GitHub**. Enter the code at [GitHub's device page](https://github.com/login/device) and review the app and permissions. Keep credentials and codes out of logs, screenshots and CI.
-2. Confirm the account appears and `github.enc` exists under `Loadout Desktop` inside the temporary directory. Quit completely, launch with the same directory and confirm the account returns.
-3. Sign out. Confirm the file disappears and Settings stays signed out after another restart. Quit and remove only the disposable profile. Local sign-out leaves [GitHub app authorization](https://github.com/settings/apps/authorizations) in place.
+1. In **Settings → GitHub** choose **Connect GitHub CLI**. Confirm no console window flashes and the active account's name appears. Keep credentials out of logs, screenshots and CI.
+2. Add a Skill from a private repository. Confirm `github-connection.json` under `Loadout Desktop` in the temporary directory holds only the account's name. Quit completely, launch with the same directory and confirm the account returns.
+3. Choose **Disconnect**. Confirm the file disappears, Settings stays disconnected after another restart and `gh auth status` still shows the account. Quit and remove only the disposable profile.
 
-For unavailable storage and credential failures, run `pnpm exec vitest run src/core/github-sign-in`. The Core Engine tests use a fake account and secret store, including an anonymous public Skill installation. The unpackaged Linux smoke also exercises Electron's basic password store.
+For a missing, outdated or signed-out GitHub CLI and tokens that expire, run `pnpm exec vitest run src/core/github`. The Core Engine tests use a fake GitHub CLI, including an anonymous public Skill installation. `src/core/github-cli.test.ts` starts a fake `gh` program, built on Windows with the .NET Framework compiler that ships with it.

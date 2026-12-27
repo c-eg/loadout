@@ -252,9 +252,9 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
   const repository = first.getByRole("textbox", { name: "GitHub repository" });
   await expect(repository).toBeFocused();
   await expect(repository).toHaveAccessibleDescription(
-    /can’t see acme\/missing.*Check the spelling.*isn’t available/
+    "Loadout can’t see acme/missing. Check the spelling."
   );
-  await expect(first.getByRole("button", { name: /sign in/i })).toHaveCount(0);
+  await expect(first.getByRole("button", { name: /set up/i })).toHaveCount(0);
   await repository.fill("acme/pdf-tools");
   await repository.press("Enter");
   const skill = first.getByRole("checkbox", { name: "pdf-tools" });

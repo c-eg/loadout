@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import pkg from "../package.json" with { type: "json" };
@@ -10,6 +10,7 @@ import {
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
 import {
+  connectGitHubCli,
   findSkills,
   installSkill,
   libraryRow,
@@ -19,29 +20,27 @@ import {
   skillsFolderOf,
 } from "./loadout-ui";
 import {
+  expectConnected,
   expectEarlierCopyUnmanaged,
   expectFreshProfile,
+  gitHubConnectionFile,
   seedEarlierProfile,
-  signInWithFixture,
+  withFakeGh,
 } from "./profiles";
 import { useElectronFixture } from "./electron-fixture";
 
 const fixture = useElectronFixture();
-const { isolatedEnvironment, launchLoadout } = fixture;
+const { launchLoadout } = fixture;
 
-function launchPackagedProfile(env: Record<string, string>) {
+function launchPackagedProfile(
+  env: Record<string, string>,
+  preloads: string[] = []
+) {
   return launchLoadout(
     env,
     [],
-    ["-r", join(import.meta.dirname, "packaged-profile.cjs")]
+    [...preloads, "-r", join(import.meta.dirname, "packaged-profile.cjs")]
   );
-}
-
-function signInEnvironment() {
-  const env = isolatedEnvironment();
-  delete env.LOADOUT_GITHUB_API_URL;
-  delete env.LOADOUT_GITHUB_RAW_URL;
-  return env;
 }
 
 test("@smoke guards close, reload and quit during a Skill install", async () => {
@@ -162,84 +161,80 @@ test("the packaged profile starts fresh and leaves earlier copies Unmanaged rega
   expect(await filesIn(oldProfile)).toEqual(original);
 });
 
-test("refuses Linux basic_text storage before requesting a GitHub code", async () => {
-  test.skip(process.platform !== "linux", "Linux password store selection");
-  const app = await launchLoadout(signInEnvironment(), [
-    "--password-store=basic",
-  ]);
-  await app.evaluate(() => {
-    globalThis.fetch = async () => {
-      throw new Error("Unexpected request");
-    };
-  });
-  const window = await app.firstWindow();
-  await openSettings(window);
-  await window.getByRole("button", { name: "Sign in with GitHub" }).click();
-  await expect(window.getByRole("dialog").getByRole("alert")).toContainText(
-    "Secure storage is unavailable"
+test("@smoke keeps a GitHub CLI connection across restarts without ever saving its token", async () => {
+  const { gh, env } = await withFakeGh(
+    fixture.sandbox,
+    fixture.isolatedEnvironment()
   );
-  await expect(
-    readFile(join(fixture.userDataDir, "github.enc"))
-  ).rejects.toMatchObject({ code: "ENOENT" });
-});
+  delete env.LOADOUT_GITHUB_API_URL;
+  delete env.LOADOUT_GITHUB_RAW_URL;
+  env.LOADOUT_FIXTURE_GITHUB = fixture.github.origin;
+  const launch = () =>
+    launchPackagedProfile(env, [
+      "-r",
+      join(import.meta.dirname, "../scripts/github-fixture.cjs"),
+    ]);
+  const calls = async () =>
+    (await gh.calls()).map(({ args }) => args.join(" "));
+  const profile = join(fixture.sandbox.root, "Loadout Desktop");
+  fixture.github.publish("acme/pdf-tools", {
+    files: pdfToolsFiles,
+    private: true,
+  });
 
-test("@smoke protects a GitHub sign-in with Windows safeStorage across restarts and clears it on sign-out", async () => {
-  test.skip(
-    process.platform !== "win32",
-    "Exercises DPAPI without unlocking a desktop keychain."
-  );
-  const app = await launchPackagedProfile(signInEnvironment());
-  await signInWithFixture(app);
-  const path = join(fixture.sandbox.root, "Loadout Desktop", "github.enc");
-  const encrypted = await readFile(path);
-  expect(encrypted.includes("ghu_windowsfixture")).toBe(false);
-  expect(encrypted.includes("ghr_windowsfixture")).toBe(false);
-  await app.close();
-  const restarted = await launchPackagedProfile(signInEnvironment());
-  await restarted.evaluate(() => {
-    const tomorrow = Date.now() + 86400000;
-    Date.now = () => tomorrow;
-    globalThis.fetch = async (url, init) => {
-      if (
-        url === "https://github.com/login/oauth/access_token" &&
-        new URLSearchParams(String(init?.body)).get("refresh_token") ===
-          "ghr_windowsfixture"
-      ) {
-        return Response.json({
-          access_token: "ghu_renewed",
-          token_type: "bearer",
-          scope: "",
-          expires_in: 28800,
-          refresh_token: "ghr_renewed",
-          refresh_token_expires_in: 15897600,
-        });
-      }
-      if (
-        url === "https://api.github.com/repos/acme/missing" &&
-        new Headers(init?.headers).get("authorization") === "Bearer ghu_renewed"
-      )
-        return new Response(null, { status: 404 });
-      throw new Error("Unexpected request");
-    };
+  const first = await launch();
+  const page = await first.firstWindow();
+  await openSettings(page);
+  expect(await calls()).toEqual([]);
+  await connectGitHubCli(page);
+  await installSkill(page, "acme/pdf-tools", "pdf-tools");
+  await first.close();
+  expect(await calls()).toEqual([
+    "--version",
+    "auth token --hostname github.com",
+  ]);
+  const saved = await filesIn(profile);
+  expect(JSON.parse(saved[gitHubConnectionFile]!)).toEqual({
+    login: "octocat",
   });
-  const reopened = await restarted.firstWindow();
+  expect(JSON.stringify(saved)).not.toContain("gho_");
+
+  // GitHub CLI has replaced the token, and another account is active by now.
+  fixture.github.rejectToken("gho_fixture");
+  fixture.github.acceptToken("gho_rotated", "octocat");
+  await gh.set({
+    tokens: { octocat: "gho_rotated", work: "gho_work" },
+    active: "work",
+  });
+  const second = await launch();
+  const reopened = await second.firstWindow();
   await openSettings(reopened);
-  await expect(reopened.getByText(/Signed in as @octocat/)).toBeVisible();
+  await expectConnected(reopened);
+  expect(
+    await reopened.evaluate(() =>
+      window.loadout.previewSource("acme/pdf-tools")
+    )
+  ).toMatchObject({ repository: "acme/pdf-tools" });
+  expect((await calls()).at(-1)).toBe(
+    "auth token --hostname github.com --user octocat"
+  );
+  await reopened.getByRole("button", { name: "Disconnect" }).click();
   await expect(
-    reopened.evaluate(() => window.loadout.previewSource("acme/missing"))
-  ).rejects.toThrow(/GitHub couldn't find/);
-  expect(await readFile(path)).not.toEqual(encrypted);
-  await reopened.getByRole("button", { name: "Sign out" }).click();
-  await expect(
-    reopened.getByRole("button", { name: "Sign in with GitHub" })
+    reopened.getByRole("button", { name: "Connect GitHub CLI" })
   ).toBeVisible();
-  await expect(readFile(path)).rejects.toMatchObject({ code: "ENOENT" });
+  await openLibrary(reopened);
+  await expect(libraryRow(reopened, "pdf-tools")).toBeVisible();
+  await second.close();
+  expect(await readdir(profile)).not.toContain(gitHubConnectionFile);
+  expect((await calls()).some((call) => /login|logout/.test(call))).toBe(false);
 });
 
 test("keeps development endpoint overrides anonymous and shows the Loadout version", async () => {
   const window = await (await launchLoadout()).firstWindow();
   await openSettings(window);
-  await expect(window.getByRole("alert")).toContainText("isn't configured");
+  const github = window.getByRole("region", { name: "GitHub" });
+  await expect(github).toContainText("uses test data in place of GitHub");
+  await expect(github.getByRole("button")).toHaveCount(0);
   await expect(
     window.getByText(`Loadout ${pkg.version}`, { exact: true })
   ).toBeVisible();

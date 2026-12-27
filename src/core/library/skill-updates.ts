@@ -10,6 +10,7 @@ import {
   type UpdateCheckState,
   type UpdateSettings,
 } from "../api";
+import { GitHubConnectionError } from "../sources/github-session";
 import {
   SourceNetworkError,
   SourceUnavailableError,
@@ -116,6 +117,14 @@ export async function createLibraryUpdates(
     return findWait(budget, lastCheck, interruption, now());
   }
 
+  function reasonFor(error: unknown, branches: number) {
+    if (error instanceof GitHubReserveError)
+      return allowance.defer(error, branches);
+    if (error instanceof GitHubRateLimitError) return "github";
+    if (error instanceof SourceNetworkError) return "network";
+    return error instanceof GitHubConnectionError ? "connection" : "failed";
+  }
+
   // Undefined if there is nothing for a retry to carry on with.
   function interruptionBy(
     error: unknown,
@@ -127,18 +136,12 @@ export async function createLibraryUpdates(
   ): LastCheck["interruption"] {
     // Other failures (for example HTTP 503) don't impose a new delay,
     // but must not erase a previous batch or a committed automatic update.
-    const reason =
-      error instanceof GitHubReserveError
-        ? allowance.defer(error, branches)
-        : error instanceof GitHubRateLimitError
-          ? "github"
-          : error instanceof SourceNetworkError
-            ? "network"
-            : "failed";
+    const reason = reasonFor(error, branches);
     const recoverable = pendingManual
       ? new Map([...reconcile(skills, pendingManual.progress), ...progress])
       : progress;
-    if (reason === "failed" && !recoverable.size) return undefined;
+    if (["failed", "connection"].includes(reason) && !recoverable.size)
+      return undefined;
     return {
       reason,
       retryAt:
@@ -296,7 +299,11 @@ export async function createLibraryUpdates(
 
     summary(skill: ManagedSkill): LibrarySkill["update"] {
       const result = resultFor(skill);
-      if (result?.kind !== "available") return result;
+      if (!result) return undefined;
+      if (result.kind === "unavailable") {
+        const ssoUrl = results.ssoUrlOf(result);
+        return { ...result, ...(ssoUrl && { ssoUrl }) };
+      }
       const { kind, commitSha } = result;
       const compareUrl = allowance.compareUrl?.(skill.source, commitSha);
       return { kind, commitSha, compareUrl };

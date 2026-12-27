@@ -1,4 +1,5 @@
 import { sameRevision } from "../../shared/source-location";
+import { GitHubSsoError } from "../api";
 import type {
   SourceUnavailableError,
   SourceUpdate,
@@ -18,6 +19,9 @@ function wasInstalledSince(previous: SkillProgress, { source }: ManagedSkill) {
 // What the last look at each Skill's Source found. It only counts for the Skill
 // as it was installed then.
 export function createUpdateResults(checked: Map<string, CheckedRevision>) {
+  // Each link is only good for an hour, so it is never saved with its result.
+  const ssoUrls = new WeakMap<object, string>();
+
   function resultFor(
     skill: ManagedSkill
   ): CheckedRevision["result"] | undefined {
@@ -52,8 +56,12 @@ export function createUpdateResults(checked: Map<string, CheckedRevision>) {
     record,
 
     markUnavailable(skill: ManagedSkill, error: SourceUnavailableError) {
-      record(skill, { kind: "unavailable", reason: error.message });
+      const result = { kind: "unavailable", reason: error.message } as const;
+      if (error instanceof GitHubSsoError && error.url)
+        ssoUrls.set(result, error.url);
+      record(skill, result);
     },
+    ssoUrlOf: (result: object) => ssoUrls.get(result),
 
     requireUpdate(skill: ManagedSkill, commitSha: string): SourceUpdate {
       const update = resultFor(skill);

@@ -14,6 +14,8 @@ import {
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
+  installSkillsForRenderer,
+  previewSourceForRenderer,
 } from "../shared/loadout-bridge";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
 import { withWindowAppearance } from "./window-appearance";
@@ -109,8 +111,14 @@ function openWindow(bridge: LoadoutOperations) {
     if (!listener) throw new Error(`Nothing handles ${channel}.`);
     return listener({ senderFrame }, ...structuredClone(args));
   }
-  preload.invoke = (channel, ...args) => send(channel, mainFrame, ...args);
-  return { mainFrame, channels: [...listeners.keys()], send };
+  // Everything the renderer hears back.
+  const answers: unknown[] = [];
+  preload.invoke = async (channel, ...args) => {
+    const answer = await send(channel, mainFrame, ...args);
+    answers.push(answer);
+    return answer;
+  };
+  return { mainFrame, channels: [...listeners.keys()], send, answers };
 }
 
 function rendererBridge(): LoadoutBridge {
@@ -133,7 +141,7 @@ describe("Loadout bridge over IPC", () => {
       [{ source, targetIds: [] }],
       () => {}
     );
-    expect(installed.map((s) => s.name)).toEqual(["pdf-tools"]);
+    expect(installed).toMatchObject([{ name: "pdf-tools" }]);
     expect(preload.events.size).toBe(0);
   });
 
@@ -266,6 +274,87 @@ describe("Loadout bridge over IPC", () => {
       expect(sandbox.openedUrls).toEqual([]);
     }
   );
+
+  it("connects to GitHub CLI without a token ever reaching the renderer", async () => {
+    sandbox.github.publish("acme/private", {
+      files: pdfToolsFiles,
+      private: true,
+    });
+    const engine = sandbox.launchEngine();
+    const { answers } = openWindow({ ...echoingEngine(), ...engine });
+    const renderer = rendererBridge();
+    const connected = { kind: "connected", login: "octocat" };
+    expect(await renderer.getGitHubStatus()).toEqual({ kind: "disconnected" });
+    expect(await renderer.connectGitHub()).toEqual(connected);
+    expect(await renderer.previewSource("acme/private")).toMatchObject({
+      repository: "acme/private",
+    });
+    sandbox.github.rejectToken("gho_fixture");
+    await expect(renderer.previewSource("acme/private")).rejects.toThrow(
+      /no longer accepts/
+    );
+    expect(await renderer.retryGitHub()).toMatchObject({
+      kind: "needs-attention",
+      login: "octocat",
+    });
+    expect(await renderer.disconnectGitHub()).toEqual({ kind: "disconnected" });
+    expect(answers).toHaveLength(6);
+    expect(JSON.stringify(answers)).not.toContain("gho_");
+  });
+
+  it("carries single sign-on across as something the user can act on", async () => {
+    sandbox.github.publish("acme/tools", {
+      files: pdfToolsFiles,
+      private: true,
+    });
+    const engine = sandbox.launchEngine();
+    await engine.connectGitHub();
+    const { source } = await previewOnlySkill(engine, "acme/tools");
+    openWindow({
+      ...echoingEngine(),
+      ...engine,
+      previewSource: previewSourceForRenderer(engine),
+      installSkills: installSkillsForRenderer(engine),
+    });
+    const url = "https://github.com/orgs/acme/sso?authorization_request=A";
+    sandbox.github.requireSso("acme", `required; url=${url}`);
+    const required = {
+      kind: "sso-required",
+      message: expect.stringMatching(/^acme uses SAML single sign-on\./),
+      url,
+    };
+    const renderer = rendererBridge();
+    expect(await renderer.previewSource("acme/tools")).toEqual(required);
+    expect(
+      await renderer.installSkills([{ source, targetIds: [] }], () => {})
+    ).toEqual(required);
+  });
+
+  it("opens only pages of GitHub and its CLI", async () => {
+    openWindow({ ...echoingEngine(), ...sandbox.launchEngine() });
+    const renderer = rendererBridge();
+    const pages = [
+      "https://cli.github.com/",
+      "https://github.com/orgs/acme/sso?authorization_request=A",
+    ];
+    for (const page of pages) await renderer.openGitHubPage(page);
+    for (const url of [
+      "http://github.com/orgs/acme/sso",
+      "https://github.com.example.org/",
+      "https://github.com@evil.example/",
+      "https://user:password@github.com/",
+      "https://github.com:8443/",
+      "https://api.github.com/user",
+      "file:///tmp/tools",
+      "javascript:alert(1)",
+      "",
+      null,
+    ])
+      await expect(renderer.openGitHubPage(url as string)).rejects.toThrow(
+        "Loadout only opens pages on GitHub."
+      );
+    expect(sandbox.openedUrls).toEqual(pages);
+  });
 
   it("reads and saves Appearance through the preload bridge", async () => {
     const engine = await withWindowAppearance(sandbox.launchEngine());

@@ -20,6 +20,7 @@ const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const tools = useTemplateRef("tools");
 const toolsHeading = useTemplateRef("toolsHeading");
+const gitHubHeading = useTemplateRef("gitHubHeading");
 function focusTools() {
   focusScreenHeading(toolsHeading.value);
 }
@@ -36,7 +37,11 @@ watch(
 const detectedCount = computed(
   () => targets.value.filter((target) => target.detected).length
 );
-defineExpose({ focusHeading, focusTools });
+defineExpose({
+  focusHeading,
+  focusTools,
+  focusGitHub: () => focusScreenHeading(gitHubHeading.value),
+});
 </script>
 
 <template>
@@ -86,7 +91,7 @@ defineExpose({ focusHeading, focusTools });
       <WindowsPanel :visible="visible" />
     </section>
     <section class="settings-group" aria-labelledby="github-heading">
-      <h2 id="github-heading">GitHub</h2>
+      <h2 id="github-heading" ref="gitHubHeading">GitHub</h2>
       <GitHubPanel :visible="visible" />
     </section>
   </div>

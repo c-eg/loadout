@@ -23,12 +23,12 @@ import { useUpdateChanges } from "./store/update-changes";
 interface Shell {
   screen: Readonly<Ref<ScreenId>>;
   openUpdates(): void;
-  signIn(): void;
+  setUpGitHub(): void;
 }
 
 // Puts the store together. What each action does is in the file under store/ that
 // is named after it.
-function createLibrary({ screen, openUpdates, signIn }: Shell) {
+function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
   const { notify } = useToasts();
   const modalOpen = useModalOpen();
   const mention = useOverviewNotes();
@@ -52,7 +52,7 @@ function createLibrary({ screen, openUpdates, signIn }: Shell) {
     scheduledError(message = "") {
       questions.scheduledProblem.value = message;
     },
-    signIn,
+    setUpGitHub,
     openUpdates,
   });
 

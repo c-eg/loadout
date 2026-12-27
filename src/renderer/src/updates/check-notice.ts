@@ -38,7 +38,7 @@ interface CheckNoticeOptions {
   canCheck(): boolean;
   checkForUpdates(): void;
   refreshWait(): void;
-  signIn(): void;
+  setUpGitHub(): void;
   openUpdates(): void;
 }
 
@@ -51,7 +51,7 @@ export function useCheckNotice({
   canCheck,
   checkForUpdates,
   refreshWait,
-  signIn,
+  setUpGitHub,
   openUpdates,
 }: CheckNoticeOptions) {
   const { notify, dismiss, getToast } = useToasts();
@@ -110,9 +110,9 @@ export function useCheckNotice({
           : undefined,
         action: waiting?.github?.anonymous
           ? {
-              label: "Sign in with GitHub",
+              label: "Set up in Settings",
               dismissOnRun: false,
-              run: signIn,
+              run: setUpGitHub,
             }
           : {
               label: "Retry",
@@ -178,7 +178,7 @@ export function useCheckNotice({
     }
   }
 
-  // Update actions on sign-in or expiry, without announcing each countdown tick.
+  // Update actions on a new connection or expiry, without announcing each countdown tick.
   watch(
     [
       () => wait.value.kind === "waiting" && wait.value.retryAt,

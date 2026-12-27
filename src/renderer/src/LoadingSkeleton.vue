@@ -6,7 +6,7 @@ const messages = {
   targets: "Looking for AI tools on this computer…",
   appearance: "Loading theme…",
   updates: "Loading…",
-  github: "Checking sign-in…",
+  github: "Checking GitHub…",
 };
 const rows = { library: 6, targets: 3, updates: 2, github: 1, appearance: 0 };
 const { shape, visible } = defineProps<{

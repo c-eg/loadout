@@ -2,6 +2,7 @@ import { render } from "@testing-library/vue";
 import { ref } from "vue";
 import type { CoreEngine } from "../../../core/api";
 import {
+  installSkillsForRenderer,
   loadoutBridgeChannels,
   outcomeOf,
   previewSourceForRenderer,
@@ -70,6 +71,7 @@ export function renderLoadout(
           ...copyArguments({
             ...bridge,
             previewSource: previewSourceForRenderer(bridge),
+            installSkills: installSkillsForRenderer(bridge),
             checkForUpdates: () => outcomeOf(bridge.checkForUpdates()),
           }),
         },

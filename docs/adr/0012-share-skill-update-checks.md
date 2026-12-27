@@ -7,7 +7,7 @@ An interrupted manual check may have started hours before GitHub allows another 
 ## Consequences
 
 - Manual and scheduled checks share a 60-second cooldown from successful completion. After a network failure, users can retry after 10 seconds. The existing 15-minute retry interval applies to failed scheduled checks only. A manual failure never schedules a retry. A successful manual check counts towards the user's chosen schedule.
-- A check can span several GitHub rate limit windows. With five requests reserved, even a fresh anonymous allowance cannot cover [56 distinct repository branches](../research/skill-update-check-cooldown.md#what-a-check-costs). To keep sign-in optional, Loadout checks large **Libraries** in batches. A user who retries continues with the remaining **Managed Skills**.
+- A check can span several GitHub rate limit windows. With five requests reserved, even a fresh anonymous allowance cannot cover [56 distinct repository branches](../research/skill-update-check-cooldown.md#what-a-check-costs). To keep connecting GitHub CLI optional, Loadout checks large **Libraries** in batches. A user who retries continues with the remaining **Managed Skills**.
 - Loadout estimates the cost before starting, monitors the remaining allowance during a check and honours GitHub's retry times. The longest applicable wait wins. Deadlines survive restarts. Anonymous and connected allowances are separate so connecting GitHub CLI can clear an anonymous restriction (see [ADR-0002](0002-github-https-fetching-without-git.md) and [ADR-0021](0021-github-cli-for-authenticated-access.md)).
 - The cooldown applies only to **Skill Update Checks**. Users can still add **Skills** and apply known updates, subject to GitHub's limits.
 

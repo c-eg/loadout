@@ -26,6 +26,6 @@ Use 1–500 Skills (at least 3 for mixed and 2 for review). Keep Codex and pendi
 
 `create` prints the path and cleanup command before seeding, then verifies the state in a second hidden Electron launch. Report the observed counts, path and exact commands. The commands work from any directory using the same OS temp folder (PowerShell on Windows). Leave a requested manual sandbox available.
 
-- Give the user `open ID` for a visible relaunch. Keep its terminal running until Loadout quits. It restores the same home, tool folders, profile and local GitHub revisions. Sign-in, external links and Windows startup are disabled. Launching with just a profile flag loses that isolation.
+- Give the user `open ID` for a visible relaunch. Keep its terminal running until Loadout quits. It restores the same home, tool folders, profile and local GitHub revisions. Connecting to GitHub CLI, external links and Windows startup are disabled. Launching with just a profile flag loses that isolation.
 - Use `verify ID` for automation. It checks the original scenario and whether the renderer follows Electron's theme. Manual changes can make verification fail. Startup update checks can briefly disable Check now. Both launch commands refuse symlinks and junctions inside the sandbox.
 - Quit Loadout before verifying or cleaning. Run `clean ID` after disposable checks. After interruption, retry once the launcher and Electron have exited. If creation or deletion was interrupted, use the printed cleanup command and create a new sandbox.

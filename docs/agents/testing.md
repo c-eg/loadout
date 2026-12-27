@@ -2,7 +2,7 @@
 
 These are the pre-agreed seams for `/tdd`.
 
-Test external behavior through public boundaries against real temporary directories, faking only true external boundaries (local HTTP fake GitHub, secret store, file manager).
+Test external behavior through public boundaries against real temporary directories, faking only true external boundaries (local HTTP fake GitHub, GitHub CLI, file manager).
 
 1. **Core Engine** (`src/core/**/*.test.ts`, Vitest): drive `CoreEngine` via `useCoreSandbox()` on real temp folders with faked external boundaries.
 2. **Renderer** (`src/renderer/**/*.test.ts`, Vitest + Vue Testing Library): mount `App` via `renderLoadout(sandbox.launchEngine())`; inject faults by spreading the engine and overriding one method. Before asserting on disk, wait for the visible outcome that marks the change as landed: a switch reaching its new state (`waitForSwitch`), a notice about Drift leaving, or a Skill's row appearing (`findSkillRow`). An empty profile opens first-launch setup without a menu bar, so install a Skill or enable a Target first unless setup is what you're testing.
@@ -23,11 +23,11 @@ Run `pnpm test:accessibility` for the accessibility suites used in CI, which is 
 
 Add new views and states inside the theme loop of the spec for that part of the app: [accessibility.spec.ts](../../e2e/accessibility.spec.ts) for the Library, [accessibility-add-skills.spec.ts](../../e2e/accessibility-add-skills.spec.ts) or [accessibility-settings.spec.ts](../../e2e/accessibility-settings.spec.ts). Drive the UI, assert the distinguishing content is visible, then call `scan(page, "State name")` from `e2e/axe.ts` while the menu, dialog or notification is still open. Fix every reported violation without excluding elements or disabling rules. Keep Vitest coverage for focus and announcements, and verify screen-reader behaviour manually.
 
-For Settings, use `withCaptureSession` with `githubAccount: "signed-out"`. Its local GitHub gateway and fake secret store work across platforms without a keychain. Keep `isDeviceApproved` returning false through the pending device-code scan, then return true and wait for the account to appear. This lets the real sign-in flow poll without racing the scan.
+For Settings, use `withCaptureSession` with `githubConnection: "disconnected"`. It routes requests to a local fake GitHub (`session.github`) and puts a fake `gh` first on `PATH` (`session.gh`), so no real account or keychain is used. Change what GitHub CLI answers with `gh.set`. Loadout passes over a `gh` it can't use for another one, which could be the real one on this computer. For a missing or outdated GitHub CLI, answer over IPC as `accessibility-settings.spec.ts` does. Stub `clipboard.writeText` before copying anything.
 
 ## Shared fixtures
 
-- `src/core/testing/` — use `core-sandbox.ts` for engines and temporary profiles, `skill-fixtures.ts` for original, revised and locally modified Skills, `folder-files.ts` for folder contents and links, and `fs-mocks.ts` to make the filesystem fail or change partway through.
+- `src/core/testing/` — use `core-sandbox.ts` for engines and temporary profiles, `fake-github-account.ts` for a GitHub CLI and its account, `fake-gh-executable.ts` for a program that stands in for `gh`, `skill-fixtures.ts` for original, revised and locally modified Skills, `folder-files.ts` for folder contents and links, and `fs-mocks.ts` to make the filesystem fail or change partway through.
 - `src/renderer/src/testing/` — mount the app with `render-loadout.ts` and wait for visible changes with `loadout-queries.ts`. Steps that several test files share for one page are in a file named after it, such as `tool-page.ts`.
 
 ## UI review

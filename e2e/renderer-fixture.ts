@@ -8,6 +8,7 @@ import {
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
 import {
+  installSkillsForRenderer,
   loadoutBridgeChannels,
   previewSourceForRenderer,
   type LoadoutOperations,
@@ -36,16 +37,16 @@ export const test = base.extend<{ github: FakeGitHub }>({
       const engine = createCoreEngine({
         dataDir: join(temp.path, "data"),
         host: { platform: process.platform, homeDir, env: {} },
-        ...createGitHubConnection(github),
+        openGitHub: createGitHubConnection(github),
         fileManager: { async openFolder() {} },
         async openExternal() {},
       });
       const methods: LoadoutOperations = {
         ...engine,
         previewSource: previewSourceForRenderer(engine),
+        installSkills: installSkillsForRenderer(engine),
         changeZoom: nativeOnly,
-        openGitHubVerification: nativeOnly,
-        copyGitHubCode: nativeOnly,
+        copyGitHubLoginCommand: nativeOnly,
       };
       const names = Object.keys(
         loadoutBridgeChannels

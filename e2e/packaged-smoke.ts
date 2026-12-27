@@ -75,10 +75,10 @@ export async function checkPackagedApp(executablePath: string) {
     await expect(
       page.getByText(`Loadout ${version}`, { exact: true })
     ).toBeVisible();
-    // Either development endpoint would disable sign-in, even before
-    // requesting a device code. Check the status over the packaged preload.
+    // Either development endpoint would make a connection unavailable. Check
+    // the status over the packaged preload.
     expect(await page.evaluate(() => window.loadout.getGitHubStatus())).toEqual(
-      { kind: "signed-out" }
+      { kind: "disconnected" }
     );
     await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
     await setAppearance(page, "dark");

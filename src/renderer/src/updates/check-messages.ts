@@ -12,6 +12,8 @@ function explain(
   switch (reason) {
     case "failed":
       return "Loadout couldn't finish checking for updates.";
+    case "connection":
+      return "Loadout can't use your GitHub CLI connection. Settings says why.";
     case "oversized":
       return `This Library needs more than one GitHub allowance window. ${reserveMessage}`;
     case "reserve":
