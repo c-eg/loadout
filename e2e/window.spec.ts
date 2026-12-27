@@ -202,6 +202,47 @@ test("Settings changes the window zoom in shortcut steps and resets to actual si
   }
 });
 
+test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
+  // Chromium leaves Control and the wheel to the system on macOS.
+  test.skip(process.platform === "darwin");
+  const app = await launchLoadout();
+  const page = await app.firstWindow();
+  await openSettings(page);
+  const native = await app.browserWindow(page);
+  const zoom = page.getByRole("group", { name: "Zoom" });
+  const turnWheel = (ticks: number, modifiers: "control"[]) =>
+    native.evaluate(
+      (win, [wheelTicksY, held]) =>
+        win.webContents.sendInputEvent({
+          type: "mouseWheel",
+          x: 200,
+          y: 200,
+          deltaY: wheelTicksY * 120,
+          wheelTicksY,
+          canScroll: true,
+          modifiers: held,
+        }),
+      [ticks, modifiers] as const
+    );
+  for (const [ticks, percentage] of [
+    [1, "110%"],
+    [1, "120%"],
+    [-1, "110%"],
+    [-1, "100%"],
+    [-1, "91%"],
+  ] as const) {
+    await turnWheel(ticks, ["control"]);
+    await expect(zoom).toContainText(percentage);
+  }
+  // Without Ctrl the wheel only scrolls.
+  const scrollTop = () =>
+    page.getByRole("main").evaluate((region) => region.scrollTop);
+  const before = await scrollTop();
+  await turnWheel(-1, []);
+  await expect.poll(scrollTop).toBeGreaterThan(before);
+  await expect(zoom).toContainText("91%");
+});
+
 test("keeps zoom controls in view and marks the limits in a narrow window", async () => {
   const app = await launchNarrowWindowWithSkillSource();
   const page = await app.firstWindow();
