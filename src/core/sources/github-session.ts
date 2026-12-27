@@ -199,14 +199,18 @@ export function createGitHubSession(
   // Leaves behind whatever is still wrong with the account.
   async function tryAgain(current: Pin): Promise<void> {
     if (current.token.kind === "known") current.token = { kind: "unknown" };
-    try {
-      if (await readLogin(await findToken(current)))
-        setProblem(current, undefined);
-      else refuse(current);
-    } catch (error) {
-      if (!(error instanceof GitHubConnectionError))
-        setProblem(current, messageOf(error));
-    }
+    // Without a token, why not is the account's problem already.
+    const token = await findToken(current).catch(() => undefined);
+    if (!token || current !== pin) return;
+    const answer = await readLogin(token).then(
+      (login): "accepted" | "refused" => (login ? "accepted" : "refused"),
+      (error: unknown) => new Error(messageOf(error))
+    );
+    // A request may have found out more since, with a newer token.
+    if (!isStill(current, token)) return;
+    if (answer === "refused") refuse(current);
+    else
+      setProblem(current, answer === "accepted" ? undefined : answer.message);
   }
 
   const connection: GitHubConnection = {
@@ -220,8 +224,10 @@ export function createGitHubSession(
       if (active.kind === "failed" || active.kind === "account-missing")
         throw noToken();
       if (active.kind !== "token") return active;
+      if (choice !== attempt) return status();
       const login = await readLogin(active.token);
       if (!login) return { kind: "signed-out" };
+      if (choice !== attempt) return status();
       // Loadout asks for the account by name from now on, and GitHub CLI only
       // learns a new name when the user signs in.
       const named = await askGitHubCli(login);
@@ -302,8 +308,12 @@ export function createGitHubSession(
       // GitHub refused a token that GitHub CLI had only just given out.
       async refused({ accessToken }: ActiveCredential): Promise<Error> {
         const current = await start();
-        return current && current === pin && isStill(current, accessToken)
-          ? refuse(current)
+        if (!current || current !== pin) return new GitHubConnectionChanged();
+        if (isStill(current, accessToken)) return refuse(current);
+        // Another request heard the same first, unless GitHub CLI has replaced
+        // the token once more.
+        return current.problem
+          ? new GitHubConnectionError(current.problem)
           : new GitHubConnectionChanged();
       },
     };

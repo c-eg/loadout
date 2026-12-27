@@ -1,6 +1,6 @@
 import userEvent from "@testing-library/user-event";
 import { screen, waitFor, within } from "@testing-library/vue";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { gate } from "../../../core/testing/gate";
 import {
@@ -94,6 +94,28 @@ describe("a repository Loadout can't see", () => {
     ).toBeVisible();
   });
 
+  it("forgets a repository the user gave up on before connecting", async () => {
+    const engine = sandbox.launchEngine();
+    const user = userEvent.setup();
+    const looking = gate();
+    const previewSource = vi.fn<typeof engine.previewSource>(async (source) => {
+      const found = engine.previewSource(source);
+      await Promise.allSettled([found, looking.waiting]);
+      return found;
+    });
+    renderLoadout({ ...engine, previewSource });
+    await findSkills(user, "acme/private");
+    await user.type(repositoryField(), "-other");
+    await user.click(tab("Settings"));
+    await user.click(
+      await screen.findByRole("button", { name: "Connect GitHub CLI" })
+    );
+    await expectToast("Connected to GitHub CLI as @octocat.");
+    looking.release();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(previewSource).toHaveBeenCalledTimes(1);
+  });
+
   it("stays as it was if the user comes back without connecting", async () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
@@ -139,11 +161,40 @@ it("says that the connection stopped a check partway", async () => {
   await showUpdates(user);
   await user.click(await screen.findByRole("button", { name: "Check now" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    /can't use your GitHub CLI connection.*Settings.*Checked 1 of 2 Skills/
+    /couldn't use your GitHub CLI connection.*Checked 1 of 2 Skills/
   );
   expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   await user.click(screen.getByRole("button", setUp));
   expect(screen.getByText("@octocat needs attention")).toBeVisible();
+});
+
+it("offers one way to Settings when a limit from before also applies again", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  const { request } = sandbox.account;
+  sandbox.account.request = async (url, init) => {
+    if (!url.includes("/branches/")) return request(url, init);
+    if (!new Headers(init.headers).has("authorization"))
+      return new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "3600" },
+      });
+    const response = await request(url, init);
+    sandbox.github.rejectToken("gho_fixture");
+    return response;
+  };
+  const engine = sandbox.launchEngine();
+  await expect(engine.checkForUpdates()).rejects.toThrow(/rate limit/);
+  await engine.connectGitHub();
+  renderLoadout(engine);
+  const user = userEvent.setup();
+  await showUpdates(user);
+  await user.click(await screen.findByRole("button", { name: "Check now" }));
+  await screen.findByText(/couldn't use your GitHub CLI connection/);
+  await user.click(screen.getByRole("button", setUp));
+  await user.click(screen.getByRole("button", { name: "Disconnect" }));
+  expect(await screen.findByText(/You can retry at/)).toBeVisible();
+  expect(screen.getAllByRole("button", setUp)).toHaveLength(1);
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 });
 
 it("says so in Settings if a check finds out while the user is there", async () => {

@@ -14,7 +14,7 @@ import {
 import { useToasts, type Toast } from "../toasts";
 import { describeInterruption } from "./check-messages";
 import { currentOutcomes, matchingSkills } from "./check-outcomes";
-import type { CheckWait } from "./update-check-wait";
+import type { CheckWait, CheckWaiting } from "./update-check-wait";
 
 const checkToastId = "skill-update-check";
 
@@ -75,7 +75,8 @@ export function useCheckNotice({
     if (
       !revising ||
       owner?.message !== toast.message ||
-      owner.action?.label !== toast.action?.label
+      owner.action?.label !== toast.action?.label ||
+      owner.secondaryAction?.label !== toast.secondaryAction?.label
     ) {
       notify({ id: checkToastId, ...toast });
       owner = getToast(checkToastId);
@@ -83,11 +84,37 @@ export function useCheckNotice({
     notice = next;
   }
 
-  const inSettings = {
-    label: "Set up in Settings",
-    dismissOnRun: false,
-    run: setUpGitHub,
-  };
+  function recoveryActions(
+    { reason }: UpdateCheckInterruption,
+    unavailable: number,
+    waiting?: CheckWaiting
+  ): Pick<Toast, "action" | "secondaryAction"> {
+    const inSettings = {
+      label: "Set up in Settings",
+      dismissOnRun: false,
+      run: setUpGitHub,
+    };
+    const affected = unavailable
+      ? {
+          label: "View affected Skills",
+          dismissOnRun: false,
+          run: openUpdates,
+        }
+      : undefined;
+    // Waiting is all that would help without an account.
+    if (waiting?.github?.anonymous)
+      return { action: inSettings, secondaryAction: affected };
+    return {
+      action: {
+        label: "Retry",
+        dismissOnRun: false,
+        disabled: () => !canCheck(),
+        run: checkForUpdates,
+      },
+      secondaryAction: reason === "connection" ? inSettings : affected,
+    };
+  }
+
   function showInterruption(
     interruption: UpdateCheckInterruption,
     applied: number,
@@ -106,24 +133,7 @@ export function useCheckNotice({
           { applied: applied + interruption.applied, available, unavailable },
           waiting
         ),
-        secondaryAction:
-          interruption.reason === "connection"
-            ? inSettings
-            : unavailable
-              ? {
-                  label: "View affected Skills",
-                  dismissOnRun: false,
-                  run: openUpdates,
-                }
-              : undefined,
-        action: waiting?.github?.anonymous
-          ? inSettings
-          : {
-              label: "Retry",
-              dismissOnRun: false,
-              disabled: () => !canCheck(),
-              run: checkForUpdates,
-            },
+        ...recoveryActions(interruption, unavailable, waiting),
       },
       { kind: "failure", interruption, applied },
       revising

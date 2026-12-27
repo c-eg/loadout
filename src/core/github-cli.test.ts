@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { access, mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { basename, delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostEnvironment } from "./host-environment";
 import { createGitHubCli } from "./sources/github-cli";
@@ -12,11 +12,16 @@ vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return { ...actual, spawn: vi.fn<typeof actual.spawn>(actual.spawn) };
 });
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return { ...actual, access: vi.fn<typeof actual.access>(actual.access) };
+});
+const { access: reallyAccess } =
+  await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 
 let temp = "";
 const onPath = () => join(temp, "path");
 
-// Nothing here may lead to a GitHub CLI that is really on this computer.
 function hostWith(env: HostEnvironment["env"]): HostEnvironment {
   const inherited = Object.entries(process.env).filter(
     ([name]) =>
@@ -44,6 +49,14 @@ const programFiles = () => ({ ProgramFiles: join(temp, "Program Files") });
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), "loadout-gh-"));
   vi.mocked(spawn).mockClear();
+  // Loadout goes on looking after a GitHub CLI it can't use. It must never find
+  // one that is really on this computer, which would hand over a real token.
+  vi.mocked(access).mockImplementation(async (path, mode) => {
+    const file = String(path);
+    if (/^gh(\.exe)?$/.test(basename(file)) && !file.startsWith(temp))
+      throw new Error("Not one of the test's own.");
+    return reallyAccess(path, mode);
+  });
 });
 afterEach(() => removePath(temp));
 
@@ -71,10 +84,11 @@ describe("reading a token from GitHub CLI", () => {
       NO_COLOR: "1",
     };
     expect(await gh.calls()).toEqual([
-      { args: ["--version"], env, stdin: "" },
+      { args: ["--version"], env, overrides: [], stdin: "" },
       {
         args: ["auth", "token", "--hostname", "github.com"],
         env,
+        overrides: [],
         stdin: "",
       },
     ]);
@@ -156,6 +170,7 @@ describe("the GitHub CLI version", () => {
         version,
       });
       expect(await gh.calls()).toHaveLength(1);
+      expect(spawn).toHaveBeenCalledTimes(1);
     }
   );
 

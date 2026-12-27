@@ -201,6 +201,21 @@ describe("a connection that stops working", () => {
     expect(await engine.retryGitHub()).toEqual(connected);
   });
 
+  it("gives every request that GitHub refuses together the same reason", async () => {
+    publishPrivate();
+    publishPrivate("acme/slides", slidesFiles);
+    const engine = await connect();
+    sandbox.github.rejectToken("gho_fixture");
+    const previews = await Promise.allSettled([
+      engine.previewSource("acme/private"),
+      engine.previewSource("acme/slides"),
+    ]);
+    for (const preview of previews)
+      expect(preview).toMatchObject({
+        reason: { message: expect.stringMatching(/no longer accepts/) },
+      });
+  });
+
   it("says so even if its request allowance can't be saved", async () => {
     await mkdir(join(sandbox.dataDir, "github-allowance.json"), {
       recursive: true,
@@ -271,6 +286,32 @@ describe("a connection that stops working", () => {
     expectAttention(await engine.retryGitHub(), /can't sign in as @octocat/);
   });
 
+  it("doesn't hold a late refusal of an old token against a newer one", async () => {
+    publishPrivate();
+    await connect();
+    const { request, cli } = sandbox.account;
+    const asked = gate();
+    const held = gate();
+    sandbox.account.request = async (url, init) => {
+      const response = await request(url, init);
+      if (!url.endsWith("/user")) return response;
+      asked.release();
+      await held.waiting;
+      return response;
+    };
+    const engine = sandbox.launchEngine();
+    sandbox.github.rejectToken("gho_fixture");
+    const retry = engine.retryGitHub();
+    await asked.waiting;
+    rotateToken();
+    await engine.previewSource("acme/private");
+    held.release();
+    expect(await retry).toEqual(connected);
+    const before = cli.calls.length;
+    await engine.previewSource("acme/private");
+    expect(cli.calls).toHaveLength(before);
+  });
+
   it("explains a Retry that can't reach GitHub", async () => {
     const engine = await connect();
     sandbox.account.request = async () => {
@@ -324,6 +365,55 @@ describe("work that is under way when the connection changes", () => {
       /connection changed/
     );
     expect(anonymous).toEqual([]);
+  });
+
+  it.each(["connectGitHub", "retryGitHub"] as const)(
+    "sends GitHub nothing once the user disconnects during %s",
+    async (change) => {
+      if (change === "retryGitHub") await connect();
+      const { cli } = sandbox.account;
+      const { readToken } = cli;
+      const asked = gate();
+      const held = gate();
+      cli.readToken = async (login) => {
+        asked.release();
+        await held.waiting;
+        return readToken(login);
+      };
+      const before = cli.calls.length;
+      const requests = vi.spyOn(sandbox.account, "request");
+      const engine = sandbox.launchEngine();
+      const changing = engine[change]();
+      await asked.waiting;
+      await engine.disconnectGitHub();
+      held.release();
+      expect(await changing).toEqual({ kind: "disconnected" });
+      expect(requests).not.toHaveBeenCalled();
+      expect(cli.calls).toHaveLength(before + 1);
+    }
+  );
+
+  it("finishes an install that only waits for files it has already asked for", async () => {
+    publishPrivate("acme/alpha", namedSkillFiles("alpha"));
+    const { request } = sandbox.account;
+    const asked = gate();
+    const held = gate();
+    let installing = false;
+    sandbox.account.request = async (url, init) => {
+      if (installing && url.includes("/git/blobs/")) {
+        asked.release();
+        await held.waiting;
+      }
+      return request(url, init);
+    };
+    const engine = await connect();
+    const { source } = await previewOnlySkill(engine, "acme/alpha");
+    installing = true;
+    const install = engine.installSkills([{ source, targetIds: [] }]);
+    await asked.waiting;
+    await engine.disconnectGitHub();
+    held.release();
+    expect(await install).toMatchObject([{ name: "alpha" }]);
   });
 
   it("finishes anonymously if the user connects meanwhile, and looks again as the account", async () => {

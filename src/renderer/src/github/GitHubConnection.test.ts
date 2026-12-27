@@ -281,6 +281,26 @@ describe("a connection that needs attention", () => {
     expect(button("Disconnect")).toHaveFocus();
   });
 
+  it("shows even if Loadout finds out before Settings has opened", async () => {
+    await breakConnection();
+    const engine = sandbox.launchEngine();
+    const opening = gate();
+    const user = userEvent.setup();
+    renderLoadout({
+      ...engine,
+      async getGitHubStatus() {
+        const status = await engine.getGitHubStatus();
+        await opening.waiting;
+        return status;
+      },
+    });
+    await user.click(tab("Settings"));
+    await engine.retryGitHub();
+    opening.release();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(gitHub().getByText("@octocat needs attention")).toBeVisible();
+  });
+
   it("can be disconnected while a retry waits for GitHub CLI", async () => {
     await breakConnection();
     const pending = gate();

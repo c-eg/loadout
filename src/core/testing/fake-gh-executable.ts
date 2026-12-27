@@ -31,6 +31,9 @@ export interface FakeGhState {
 export interface FakeGhCall {
   args: string[];
   env: Record<string, string>;
+  // Which variables that could choose another account are set. Their values can
+  // be real tokens, so they are never written down.
+  overrides: string[];
   stdin: string;
 }
 
@@ -59,14 +62,17 @@ while (state.waiting) {
   state = readState();
 }
 const env = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => /^(GH_|GITHUB_|NO_COLOR$)/i.test(name))
+  ["GH_CONFIG_DIR", "GH_PROMPT_DISABLED", "GH_NO_UPDATE_NOTIFIER", "GH_PAGER", "NO_COLOR"]
+    .filter((name) => name in process.env)
+    .map((name) => [name, process.env[name]])
 );
+const overrides = ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST"].filter((name) => name in process.env);
 let stdin = "";
 try {
   // Hangs unless there is nothing to read.
   stdin = readFileSync(0, "utf8");
 } catch {}
-appendFileSync(join(__dirname, "calls.jsonl"), JSON.stringify({ args, env, stdin }) + "\\n");
+appendFileSync(join(__dirname, "calls.jsonl"), JSON.stringify({ args, env, overrides, stdin }) + "\\n");
 function fail(message) {
   process.stderr.write(message + "\\n");
   process.exit(1);

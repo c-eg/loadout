@@ -63,7 +63,11 @@ export function useSourceLookup(
     lookup.value = finding;
     let next = await look();
     // The user may have connected an account while this looked without one.
-    if (next.kind === "missing-public-repository" && login.value)
+    if (
+      lookup.value === finding &&
+      next.kind === "missing-public-repository" &&
+      login.value
+    )
       next = await look();
     if (lookup.value !== finding) return;
     lookup.value = next;

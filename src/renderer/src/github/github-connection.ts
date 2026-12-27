@@ -126,10 +126,10 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
     });
   }
 
-  // Whatever the user is waiting for answers with something newer.
   const stopListening = bridge.onGitHubStatusChange((status) => {
-    if (state.value.kind === "ready")
-      void settle(Promise.resolve({ kind: "ready", status }));
+    // Whatever the user is waiting for answers with something newer.
+    if (state.value.kind in progress) return;
+    void settle(Promise.resolve({ kind: "ready", status }));
   });
   onMounted(() => {
     window.addEventListener("focus", retryLoad);
