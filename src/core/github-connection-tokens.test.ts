@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import type { CoreEngine, GitHubStatus } from "./api";
 import type { GitHubCliAnswer } from "./sources/github-cli";
@@ -203,44 +204,41 @@ describe("a connection that stops working", () => {
       });
   });
 
-  it("gives the same reason however far apart GitHub refuses them, asking for one token", async () => {
-    publishPrivate();
-    publishPrivate("acme/slides", slidesFiles);
-    await connect();
-    sandbox.github.rejectToken("gho_fixture");
-    const { cli } = sandbox.account;
-    const { readToken } = cli;
-    const firstRetried = gate();
-    const secondMovedOn = gate();
-    cli.readToken = async (login) => {
-      if (cli.calls.length > connecting.length) secondMovedOn.release();
-      return readToken(login);
-    };
-    const { request } = sandbox.account;
-    const sent = { private: 0, slides: 0 };
-    sandbox.account.request = async (url, init) => {
-      const response = await request(url, init);
-      if (url.endsWith("/acme/slides")) {
-        sent.slides++;
-        if (sent.slides === 1) await firstRetried.waiting;
-        else secondMovedOn.release();
-      } else if (++sent.private === 2) {
-        firstRetried.release();
-        await secondMovedOn.waiting;
-      }
-      return response;
-    };
-    const engine = sandbox.launchEngine();
-    const previews = await Promise.allSettled([
-      engine.previewSource("acme/private"),
-      engine.previewSource("acme/slides"),
-    ]);
-    for (const preview of previews)
-      expect(preview).toMatchObject({
-        reason: { message: expect.stringMatching(/no longer accepts/) },
-      });
-    expect(cli.calls).toHaveLength(connecting.length + 2);
-  });
+  // Each repository is refused twice, the second time with another token.
+  it.each([
+    { order: ["alpha", "beta", "alpha", "beta"], lookups: 2 },
+    {
+      order: ["alpha", "beta", "beta", "gamma", "alpha", "gamma"],
+      lookups: 3,
+    },
+  ])(
+    "gives the same reason when GitHub refuses $order one after another",
+    async ({ order, lookups }) => {
+      const names = [...new Set(order)];
+      for (const name of names) publishPrivate(`acme/${name}`);
+      await connect();
+      sandbox.github.rejectToken("gho_fixture");
+      const { request, cli } = sandbox.account;
+      const waiting = [...order];
+      sandbox.account.request = async (url, init) => {
+        const response = await request(url, init);
+        while (!url.endsWith(`/acme/${waiting[0]}`)) await setImmediate();
+        // Loadout acts on this one before it hears the next.
+        void setImmediate().then(() => waiting.shift());
+        return response;
+      };
+      const before = cli.calls.length;
+      const engine = sandbox.launchEngine();
+      const previews = await Promise.allSettled(
+        names.map((name) => engine.previewSource(`acme/${name}`))
+      );
+      for (const preview of previews)
+        expect(preview).toMatchObject({
+          reason: { message: expect.stringMatching(/no longer accepts/) },
+        });
+      expect(cli.calls).toHaveLength(before + lookups);
+    }
+  );
 
   it("says so even if its request allowance can't be saved", async () => {
     await mkdir(join(sandbox.dataDir, "github-allowance.json"), {

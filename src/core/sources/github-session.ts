@@ -315,8 +315,11 @@ export function createGitHubSession(
       async refused({ token }: ActiveCredential): Promise<Error> {
         const current = await start();
         if (!current || current !== pin) return new GitHubConnectionChanged();
-        // GitHub CLI has given out another one since, which may well work.
-        if (current.token.kind === "known" && current.token !== token)
+        // GitHub CLI has given out a different one since, which may well work.
+        if (
+          current.token.kind === "known" &&
+          current.token.value !== token.value
+        )
           return new GitHubConnectionChanged();
         return refuse(current);
       },
