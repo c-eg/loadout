@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import { _electron as electron } from "@playwright/test";
 import {
   isolatedElectronEnvironment,
-  withOnPath,
+  withFakeGhIn,
 } from "../e2e/isolated-environment.ts";
 import {
   capturePagePng,
@@ -203,12 +203,13 @@ export async function launchCaptureSession(options = {}) {
     delete launchEnv.LOADOUT_GITHUB_API_URL;
     delete launchEnv.LOADOUT_GITHUB_RAW_URL;
     delete launchEnv.LOADOUT_FIXTURE_GITHUB;
+    delete launchEnv.LOADOUT_FIXTURE_GH;
     if (githubConnection === "unavailable") {
       launchEnv.LOADOUT_GITHUB_API_URL = github.apiBaseUrl;
       launchEnv.LOADOUT_GITHUB_RAW_URL = github.rawBaseUrl;
     }
     if (gh) {
-      launchEnv = withOnPath(launchEnv, gh.folder);
+      launchEnv = withFakeGhIn(launchEnv, gh.folder);
       launchEnv.LOADOUT_FIXTURE_GITHUB = github.origin;
     }
     // Offscreen rendering never reaches the native window, so show a real one

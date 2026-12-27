@@ -19,8 +19,9 @@ interface GetOptions {
 }
 
 // Any other answer can come from before GitHub looks at the token.
-function knowsAccount({ ok, status }: Response): boolean {
-  return ok || status === 304 || status === 404;
+function knowsAccount(response: Response): boolean {
+  const { ok, status } = response;
+  return ok || status === 304 || status === 404 || needsSso(response);
 }
 
 interface GitHubClientOptions {
@@ -62,7 +63,7 @@ export function createGitHubClient({
         ...apiHeaders,
         ...(etag && { "If-None-Match": etag }),
         ...(current && {
-          Authorization: `Bearer ${current.accessToken}`,
+          Authorization: `Bearer ${current.token.value}`,
         }),
         ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
       });

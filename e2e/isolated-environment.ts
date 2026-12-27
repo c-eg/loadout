@@ -16,6 +16,13 @@ const strippedEnvVars = new Set([
   "LOADOUT_GITHUB_API_URL",
   "LOADOUT_GITHUB_RAW_URL",
   "LOADOUT_FIXTURE_GITHUB",
+  "LOADOUT_FIXTURE_GH",
+  "GH_CONFIG_DIR",
+  "GH_HOST",
+  "GH_TOKEN",
+  "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
 ]);
 
 // Smoke and capture fixtures exercise normal detection against a temporary
@@ -40,14 +47,15 @@ export function isolatedElectronEnvironment(
   };
 }
 
-// Finds the programs in this folder before any others. Windows may spell PATH
-// another way.
-export function withOnPath(
+// Finds the fake GitHub CLI in this folder before any other, and with
+// scripts/github-fixture.cjs no other can start. Windows may spell PATH another
+// way.
+export function withFakeGhIn(
   env: Record<string, string>,
   folder: string
 ): Record<string, string> {
   const name =
     Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const path = [folder, env[name]].filter(Boolean).join(delimiter);
-  return { ...env, [name]: path };
+  return { ...env, [name]: path, LOADOUT_FIXTURE_GH: folder };
 }

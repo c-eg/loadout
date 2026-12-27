@@ -33,5 +33,22 @@ export function connectSteps(sandbox: CoreSandbox) {
     };
   }
 
-  return { installPdfTools, connect, publishPrivate, afterEachBranch };
+  // For engines launched from here on.
+  function watchAnonymousRequests() {
+    const { request } = sandbox.account;
+    const anonymous: string[] = [];
+    sandbox.account.request = (url, init) => {
+      if (!new Headers(init.headers).has("authorization")) anonymous.push(url);
+      return request(url, init);
+    };
+    return anonymous;
+  }
+
+  return {
+    installPdfTools,
+    connect,
+    publishPrivate,
+    afterEachBranch,
+    watchAnonymousRequests,
+  };
 }

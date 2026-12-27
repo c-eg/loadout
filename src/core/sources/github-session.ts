@@ -18,20 +18,26 @@ import {
   type GitHubFetch,
 } from "./github-request";
 
+interface KnownToken {
+  kind: "known";
+  value: string;
+}
+
 export interface ActiveCredential {
   login: string;
-  accessToken: string;
+  // GitHub CLI can give out the same value again. It is another token then.
+  token: KnownToken;
   // The same while GitHub CLI replaces the token, and new for each connection,
   // even to the same account.
   sessionKey: object;
 }
 
+// Only ever in memory.
 type Token =
   | { kind: "unknown" }
   // Shared by every request that needs it.
-  | { kind: "looking"; lookup: Promise<string> }
-  // Only ever in memory.
-  | { kind: "known"; value: string };
+  | { kind: "looking"; lookup: Promise<KnownToken> }
+  | KnownToken;
 
 // The GitHub CLI account the user connected, until they disconnect.
 interface Pin {
@@ -150,11 +156,12 @@ export function createGitHubSession(
     if (changed && current === pin) tellListeners();
   }
 
-  async function lookUpToken(current: Pin): Promise<string> {
+  async function lookUpToken(current: Pin): Promise<KnownToken> {
     const answer = await askGitHubCli(current.login);
     if (answer.kind === "token") {
-      current.token = { kind: "known", value: answer.token };
-      return answer.token;
+      const token: KnownToken = { kind: "known", value: answer.token };
+      current.token = token;
+      return token;
     }
     const problem = explain(current.login, answer);
     current.token = { kind: "unknown" };
@@ -162,21 +169,21 @@ export function createGitHubSession(
     throw new GitHubConnectionError(problem);
   }
 
-  async function findToken(current: Pin): Promise<string> {
-    if (current.token.kind === "known") return current.token.value;
+  async function findToken(current: Pin): Promise<KnownToken> {
+    if (current.token.kind === "known") return current.token;
     if (current.token.kind === "unknown")
       current.token = { kind: "looking", lookup: lookUpToken(current) };
     return current.token.lookup;
   }
 
-  // Another request may have replaced the token already.
-  function isStill({ token }: Pin, value: string): boolean {
-    return token.kind === "known" && token.value === value;
+  // Leaves a look for another one alone.
+  function forgetToken(current: Pin) {
+    if (current.token.kind === "known") current.token = { kind: "unknown" };
   }
 
   function refuse(current: Pin): GitHubConnectionError {
     const problem = `GitHub no longer accepts GitHub CLI's sign-in for @${current.login}. Run ${gitHubLoginCommand} in a terminal.`;
-    current.token = { kind: "unknown" };
+    forgetToken(current);
     setProblem(current, problem);
     return new GitHubConnectionError(problem);
   }
@@ -198,16 +205,16 @@ export function createGitHubSession(
 
   // Leaves behind whatever is still wrong with the account.
   async function tryAgain(current: Pin): Promise<void> {
-    if (current.token.kind === "known") current.token = { kind: "unknown" };
+    forgetToken(current);
     // Without a token, why not is the account's problem already.
     const token = await findToken(current).catch(() => undefined);
     if (!token || current !== pin) return;
-    const answer = await readLogin(token).then(
+    const answer = await readLogin(token.value).then(
       (login): "accepted" | "refused" => (login ? "accepted" : "refused"),
       (error: unknown) => new Error(messageOf(error))
     );
     // A request may have found out more since, with a newer token.
-    if (!isStill(current, token)) return;
+    if (current.token !== token) return;
     if (answer === "refused") refuse(current);
     else
       setProblem(current, answer === "accepted" ? undefined : answer.message);
@@ -290,31 +297,28 @@ export function createGitHubSession(
         const current = await start();
         if (!current) return undefined;
         if (current !== pin) throw new GitHubConnectionChanged();
-        if (rejected && isStill(current, rejected.accessToken))
-          current.token = { kind: "unknown" };
-        const accessToken = await findToken(current);
+        // Another request may have replaced it already.
+        if (rejected && current.token === rejected.token) forgetToken(current);
+        const token = await findToken(current);
         if (current !== pin) throw new GitHubConnectionChanged();
         const { login, sessionKey } = current;
-        return { login, accessToken, sessionKey };
+        return { login, token, sessionKey };
       },
 
       // GitHub answered as the account, so whatever was wrong with it is over.
-      async accepted({ accessToken }: ActiveCredential): Promise<void> {
+      async accepted({ token }: ActiveCredential): Promise<void> {
         const current = await start();
-        if (current && isStill(current, accessToken))
-          setProblem(current, undefined);
+        if (current?.token === token) setProblem(current, undefined);
       },
 
       // GitHub refused a token that GitHub CLI had only just given out.
-      async refused({ accessToken }: ActiveCredential): Promise<Error> {
+      async refused({ token }: ActiveCredential): Promise<Error> {
         const current = await start();
         if (!current || current !== pin) return new GitHubConnectionChanged();
-        if (isStill(current, accessToken)) return refuse(current);
-        // Another request heard the same first, unless GitHub CLI has replaced
-        // the token once more.
-        return current.problem
-          ? new GitHubConnectionError(current.problem)
-          : new GitHubConnectionChanged();
+        // GitHub CLI has given out another one since, which may well work.
+        if (current.token.kind === "known" && current.token !== token)
+          return new GitHubConnectionChanged();
+        return refuse(current);
       },
     };
   }

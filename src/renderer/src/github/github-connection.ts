@@ -19,6 +19,7 @@ import { describeSetup } from "./setup-guidance";
 
 type Known = GitHubStatus | GitHubCliSetup;
 
+const connectedToast = "github-connection";
 const progress = {
   connecting: "Connecting to GitHub CLI…",
   retrying: "Connecting to GitHub CLI…",
@@ -48,7 +49,7 @@ interface Shell {
 
 function createGitHubConnection({ accountChanged, openSettings }: Shell) {
   const bridge = useLoadoutBridge();
-  const { notify } = useToasts();
+  const { notify, dismiss } = useToasts();
   const announce = useAnnouncement();
   const state = shallowRef<ConnectionState>({ kind: "loading" });
 
@@ -60,6 +61,8 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
     if (current !== revision) return undefined;
     const previous = loginOf(state.value);
     state.value = next;
+    if (next.kind !== "ready" || next.status.kind !== "connected")
+      dismiss(connectedToast);
     if (loginOf(next) !== previous) accountChanged();
     return next;
   }
@@ -104,7 +107,7 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
     if (setup) announce(`${setup.title}.`);
     if (status.kind === "connected")
       notify({
-        id: "github-connection",
+        id: connectedToast,
         kind: "success",
         message: `Connected to GitHub CLI as @${status.login}.`,
       });

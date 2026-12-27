@@ -13,7 +13,7 @@ import {
   pdfToolsLocalChange,
 } from "../src/core/testing/skill-fixtures";
 import type { createElectronSandbox } from "./electron";
-import { withOnPath } from "./isolated-environment";
+import { withFakeGhIn } from "./isolated-environment";
 import { connectGitHubCli, openLibrary, openSettings } from "./loadout-ui";
 
 // Seed a real profile with the app closed. Only the fixture engine sees
@@ -79,7 +79,7 @@ export async function withFakeGh(
   env: Record<string, string>
 ) {
   const gh = await installFakeGh(join(root, "gh"));
-  return { gh, env: withOnPath(env, gh.folder) };
+  return { gh, env: withFakeGhIn(env, gh.folder) };
 }
 
 // For packaged launches, which nothing can be preloaded into.

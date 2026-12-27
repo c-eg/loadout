@@ -87,6 +87,7 @@ describe("connecting in Settings", () => {
     await user.keyboard("{Enter}");
     expect(await gitHub().findByText("Not connected")).toBeVisible();
     expect(button("Connect GitHub CLI")).toHaveFocus();
+    expect(screen.queryByText(`${connected}.`)).toBeNull();
     await waitFor(() =>
       expect(messages).toEqual([
         "Connecting to GitHub CLI…",

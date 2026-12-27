@@ -95,6 +95,21 @@ describe("an organization that requires SAML single sign-on", () => {
     });
   });
 
+  it("shows that the account works again", async () => {
+    publishPrivate("acme/tools");
+    await connect();
+    const { cli } = sandbox.account;
+    cli.problem = { kind: "missing" };
+    const engine = sandbox.launchEngine();
+    await expect(engine.previewSource("acme/tools")).rejects.toThrow(
+      /can't find GitHub CLI/
+    );
+    cli.problem = undefined;
+    sandbox.github.requireSso("acme", required);
+    await expect(engine.previewSource("acme/tools")).rejects.toThrow(reason);
+    expect(await engine.getGitHubStatus()).toMatchObject({ kind: "connected" });
+  });
+
   it("stops an install with the same explanation", async () => {
     publishPrivate("acme/tools");
     const engine = await connect();

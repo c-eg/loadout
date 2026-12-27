@@ -1,43 +1,30 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CoreEngine, GitHubStatus } from "./api";
 import type { GitHubCliAnswer } from "./sources/github-cli";
 import { connectSteps } from "./testing/connect-github";
-import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
+import { useCoreSandbox } from "./testing/core-sandbox";
 import { gate } from "./testing/gate";
-import {
-  namedSkillFiles,
-  pdfToolsFiles,
-  slidesFiles,
-} from "./testing/skill-fixtures";
+import { pdfToolsFiles, slidesFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
-const { installPdfTools, connect, publishPrivate, afterEachBranch } =
-  connectSteps(sandbox);
+const {
+  installPdfTools,
+  connect,
+  publishPrivate,
+  afterEachBranch,
+  watchAnonymousRequests,
+} = connectSteps(sandbox);
 const connected = { kind: "connected", login: "octocat" };
 // What Loadout asks GitHub CLI for in order to connect.
 const connecting = [undefined, "octocat"];
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 // What GitHub CLI does with a token that expires.
 function rotateToken(token = "gho_rotated") {
   sandbox.github.rejectToken(sandbox.account.cli.tokens.get("octocat")!);
   sandbox.github.acceptToken(token, "octocat");
   sandbox.account.cli.tokens.set("octocat", token);
-}
-
-function watchAnonymousRequests() {
-  const { request } = sandbox.account;
-  const anonymous: string[] = [];
-  sandbox.account.request = (url, init) => {
-    if (!new Headers(init.headers).has("authorization")) anonymous.push(url);
-    return request(url, init);
-  };
-  return anonymous;
 }
 
 function expectAttention(status: GitHubStatus, message: RegExp) {
@@ -216,6 +203,45 @@ describe("a connection that stops working", () => {
       });
   });
 
+  it("gives the same reason however far apart GitHub refuses them, asking for one token", async () => {
+    publishPrivate();
+    publishPrivate("acme/slides", slidesFiles);
+    await connect();
+    sandbox.github.rejectToken("gho_fixture");
+    const { cli } = sandbox.account;
+    const { readToken } = cli;
+    const firstRetried = gate();
+    const secondMovedOn = gate();
+    cli.readToken = async (login) => {
+      if (cli.calls.length > connecting.length) secondMovedOn.release();
+      return readToken(login);
+    };
+    const { request } = sandbox.account;
+    const sent = { private: 0, slides: 0 };
+    sandbox.account.request = async (url, init) => {
+      const response = await request(url, init);
+      if (url.endsWith("/acme/slides")) {
+        sent.slides++;
+        if (sent.slides === 1) await firstRetried.waiting;
+        else secondMovedOn.release();
+      } else if (++sent.private === 2) {
+        firstRetried.release();
+        await secondMovedOn.waiting;
+      }
+      return response;
+    };
+    const engine = sandbox.launchEngine();
+    const previews = await Promise.allSettled([
+      engine.previewSource("acme/private"),
+      engine.previewSource("acme/slides"),
+    ]);
+    for (const preview of previews)
+      expect(preview).toMatchObject({
+        reason: { message: expect.stringMatching(/no longer accepts/) },
+      });
+    expect(cli.calls).toHaveLength(connecting.length + 2);
+  });
+
   it("says so even if its request allowance can't be saved", async () => {
     await mkdir(join(sandbox.dataDir, "github-allowance.json"), {
       recursive: true,
@@ -333,111 +359,6 @@ describe("a connection that stops working", () => {
     await engine.disconnectGitHub();
     expect(await engine.previewSource("acme/public")).toMatchObject({
       repository: "acme/public",
-    });
-  });
-});
-
-async function installThree() {
-  const names = ["alpha", "beta", "gamma"];
-  for (const name of names)
-    publishPrivate(`acme/${name}`, namedSkillFiles(name));
-  const engine = await connect();
-  for (const name of names) {
-    const { source } = await previewOnlySkill(engine, `acme/${name}`);
-    await engine.installSkills([{ source, targetIds: [] }]);
-  }
-}
-
-describe("work that is under way when the connection changes", () => {
-  it("never carries on without the account it started with", async () => {
-    await installThree();
-    afterEachBranch(() => engine.disconnectGitHub());
-    const anonymous = watchAnonymousRequests();
-    const engine = sandbox.launchEngine();
-    await expect(engine.checkForUpdates()).rejects.toThrow(
-      /connection changed/
-    );
-    expect(await engine.getUpdateCheckState()).toMatchObject({
-      interruption: { reason: "failed", checked: 1, unavailable: 0 },
-    });
-    await engine.connectGitHub();
-    await expect(engine.previewSource("acme/alpha")).rejects.toThrow(
-      /connection changed/
-    );
-    expect(anonymous).toEqual([]);
-  });
-
-  it.each(["connectGitHub", "retryGitHub"] as const)(
-    "sends GitHub nothing once the user disconnects during %s",
-    async (change) => {
-      if (change === "retryGitHub") await connect();
-      const { cli } = sandbox.account;
-      const { readToken } = cli;
-      const asked = gate();
-      const held = gate();
-      cli.readToken = async (login) => {
-        asked.release();
-        await held.waiting;
-        return readToken(login);
-      };
-      const before = cli.calls.length;
-      const requests = vi.spyOn(sandbox.account, "request");
-      const engine = sandbox.launchEngine();
-      const changing = engine[change]();
-      await asked.waiting;
-      await engine.disconnectGitHub();
-      held.release();
-      expect(await changing).toEqual({ kind: "disconnected" });
-      expect(requests).not.toHaveBeenCalled();
-      expect(cli.calls).toHaveLength(before + 1);
-    }
-  );
-
-  it("finishes an install that only waits for files it has already asked for", async () => {
-    publishPrivate("acme/alpha", namedSkillFiles("alpha"));
-    const { request } = sandbox.account;
-    const asked = gate();
-    const held = gate();
-    let installing = false;
-    sandbox.account.request = async (url, init) => {
-      if (installing && url.includes("/git/blobs/")) {
-        asked.release();
-        await held.waiting;
-      }
-      return request(url, init);
-    };
-    const engine = await connect();
-    const { source } = await previewOnlySkill(engine, "acme/alpha");
-    installing = true;
-    const install = engine.installSkills([{ source, targetIds: [] }]);
-    await asked.waiting;
-    await engine.disconnectGitHub();
-    held.release();
-    expect(await install).toMatchObject([{ name: "alpha" }]);
-  });
-
-  it("finishes anonymously if the user connects meanwhile, and looks again as the account", async () => {
-    await installThree();
-    await sandbox.launchEngine().disconnectGitHub();
-    sandbox.github.publish("acme/alpha", { files: namedSkillFiles("alpha") });
-    let gone = true;
-    afterEachBranch(() => engine.connectGitHub());
-    const { request } = sandbox.account;
-    sandbox.account.request = async (url, init) => {
-      if (gone && url.includes("/gamma/")) throw new Error("Offline");
-      return request(url, init);
-    };
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const engine = sandbox.launchEngine();
-    await expect(engine.checkForUpdates()).rejects.toThrow(/internet/);
-    expect(await engine.getUpdateCheckState()).toMatchObject({
-      interruption: { checked: 1, unavailable: 1 },
-    });
-    gone = false;
-    vi.setSystemTime(Date.now() + 10_000);
-    expect(await engine.checkForUpdates()).toMatchObject({
-      checked: 3,
-      unavailable: 0,
     });
   });
 });

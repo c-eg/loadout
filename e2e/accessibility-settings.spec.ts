@@ -4,24 +4,17 @@ import { expect, test, type ElectronApplication } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import { removePath } from "../src/core/testing/folder-files";
 import { pdfToolsFiles } from "../src/core/testing/skill-fixtures";
-import {
-  loadoutBridgeChannels,
-  type GitHubCliSetup,
-} from "../src/shared/loadout-bridge";
+import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
 import { findSkills, openSettings, showScreen } from "./loadout-ui";
 import { expectTheme, scan } from "./axe";
 
-// Without a GitHub CLI it can use, Loadout would look for one that is really on
-// this computer.
-function answerConnect(app: ElectronApplication, setup: GitHubCliSetup) {
-  return app.evaluate(
-    ({ BrowserWindow }, { channel, value }) => {
-      const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
-      ipc.removeHandler(channel);
-      ipc.handle(channel, () => ({ ok: true, value }));
-    },
-    { channel: loadoutBridgeChannels.connectGitHub, value: setup }
-  );
+// Where this computer keeps its programs isn't up to the test.
+function hideGitHubCli(app: ElectronApplication) {
+  return app.evaluate(({ BrowserWindow }, channel) => {
+    const ipc = BrowserWindow.getAllWindows()[0]!.webContents.ipc;
+    ipc.removeHandler(channel);
+    ipc.handle(channel, () => ({ ok: true, value: { kind: "missing" } }));
+  }, loadoutBridgeChannels.connectGitHub);
 }
 
 for (const theme of ["light", "dark"] as const) {
@@ -127,15 +120,21 @@ for (const theme of ["light", "dark"] as const) {
         }
         await scan(page, "Settings, not connected");
 
-        await gh!.set({ tokens: {}, waiting: true });
+        await gh!.set({ version: "2.39.2", waiting: true });
         await connect.press("Enter");
         await expect(
           panel.getByRole("button", { name: "Connecting…" })
         ).toBeFocused();
         await scan(page, "Connecting to GitHub CLI");
         await gh!.set({ waiting: false });
-        await expect(panel).toContainText("isn’t signed in to github.com");
+        await expect(panel).toContainText("GitHub CLI 2.39.2 is too old");
         const again = panel.getByRole("button", { name: "Try again" });
+        await expect(again).toBeFocused();
+        await scan(page, "GitHub CLI is too old");
+
+        await gh!.set({ version: "2.108.0", tokens: {} });
+        await again.press("Enter");
+        await expect(panel).toContainText("isn’t signed in to github.com");
         await expect(again).toBeFocused();
         await scan(page, "GitHub CLI is signed out");
 
@@ -181,7 +180,7 @@ for (const theme of ["light", "dark"] as const) {
     await withCaptureSession(
       { theme, githubConnection: "disconnected" },
       async ({ app, page }) => {
-        await answerConnect(app, { kind: "missing" });
+        await hideGitHubCli(app);
         await openSettings(page);
         await expectTheme(page, theme);
         await page.getByRole("button", { name: "Connect GitHub CLI" }).click();
@@ -202,12 +201,6 @@ for (const theme of ["light", "dark"] as const) {
           "gh auth login --hostname github.com",
         ]);
         await scan(page, "How to set up GitHub CLI");
-        await answerConnect(app, { kind: "outdated", version: "2.39.2" });
-        await page.getByRole("button", { name: "Try again" }).click();
-        await expect(
-          page.getByText("GitHub CLI 2.39.2 is too old", { exact: true })
-        ).toBeVisible();
-        await scan(page, "GitHub CLI is too old");
       }
     );
   });
