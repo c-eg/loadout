@@ -22,6 +22,7 @@
 
 .side {
   border-right: 1px solid var(--border);
+  background: var(--surface-raised);
 }
 
 .side-list {
