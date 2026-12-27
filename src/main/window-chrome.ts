@@ -120,6 +120,10 @@ export function createLoadoutWindow(
     event.preventDefault();
     changeZoom(window, "in");
   });
+  // Ctrl and the mouse wheel. Electron reports it but leaves zooming to the app.
+  contents.on("zoom-changed", (_event, direction) =>
+    changeZoom(window, direction)
+  );
   // Chromium can restore an earlier zoom level for the page.
   contents.on("did-finish-load", refit);
   nativeTheme.on("updated", refit);
