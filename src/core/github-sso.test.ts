@@ -4,29 +4,18 @@ import { connectSteps } from "./testing/connect-github";
 import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { withAllowance } from "./testing/fake-github-account";
 import { filesIn } from "./testing/folder-files";
-import {
-  pdfToolsFiles,
-  revisedPdfToolsFiles,
-  slidesFiles,
-} from "./testing/skill-fixtures";
+import { revisedPdfToolsFiles, slidesFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
-const { connect } = connectSteps(sandbox);
+const { connect, publishPrivate } = connectSteps(sandbox);
 
 const ssoUrl = "https://github.com/orgs/acme/sso?authorization_request=AZSCK";
 const required = `required; url=${ssoUrl}`;
 const reason =
   "acme uses SAML single sign-on. Authorize GitHub CLI for it on GitHub, then try again.";
 
-function publishPrivate(
-  repository = "acme/tools",
-  files: Record<string, string> = pdfToolsFiles
-) {
-  return sandbox.github.publish(repository, { files, private: true });
-}
-
 async function installBoth() {
-  publishPrivate();
+  publishPrivate("acme/tools");
   publishPrivate("studio/slides", slidesFiles);
   const engine = await connect();
   for (const repository of ["acme/tools", "studio/slides"]) {
@@ -50,7 +39,7 @@ afterEach(() => {
 
 describe("an organization that requires SAML single sign-on", () => {
   it("says who has to authorize what, and where, when finding Skills", async () => {
-    publishPrivate();
+    publishPrivate("acme/tools");
     sandbox.github.requireSso("acme", required);
     const engine = await connect();
     const problem = await engine.previewSource("acme/tools").catch(String);
@@ -81,7 +70,7 @@ describe("an organization that requires SAML single sign-on", () => {
     "required; url=javascript:alert(1)",
     "required; url=",
   ])("offers no link for %s", async (header) => {
-    publishPrivate();
+    publishPrivate("acme/tools");
     sandbox.github.requireSso("acme", header);
     const engine = await connect();
     await expect(engine.previewSource("acme/tools")).rejects.toMatchObject({
@@ -91,7 +80,7 @@ describe("an organization that requires SAML single sign-on", () => {
   });
 
   it("isn't mistaken for a rate limit, or a Skill that can't be used", async () => {
-    publishPrivate();
+    publishPrivate("acme/tools");
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
       if (url.includes("/git/blobs/"))
@@ -107,7 +96,7 @@ describe("an organization that requires SAML single sign-on", () => {
   });
 
   it("stops an install with the same explanation", async () => {
-    publishPrivate();
+    publishPrivate("acme/tools");
     const engine = await connect();
     const { source } = await previewOnlySkill(engine, "acme/tools");
     sandbox.github.requireSso("acme", required);

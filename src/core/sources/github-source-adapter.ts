@@ -44,7 +44,7 @@ export type OpenGitHub = (saved: SavedGitHubLogin) => {
 
 const executableFileMode = "100755";
 
-export function createGitHubConnection({
+export function configureGitHub({
   apiBaseUrl,
   rawBaseUrl,
   cli,
@@ -62,7 +62,7 @@ export function createGitHubConnection({
     );
     const branchCache = createBranchCache();
     return {
-      connection: session.account,
+      connection: session.connection,
       createSourceAdapter: (allowance, mode) =>
         createGitHubSourceAdapter(
           { apiBaseUrl, rawBaseUrl, request },
@@ -88,21 +88,29 @@ function createGitHubSourceAdapter(
   mode: "check" | "manual",
   branchCache: BranchCache
 ): SourceAdapter {
+  const access = session.openAccess();
+  const { canConnect } = session;
   const client = createGitHubClient({
     apiBaseUrl,
     request,
-    session,
+    access,
+    canConnect,
     allowance,
     mode,
   });
   const repositories = createGitHubRepositories(
     client,
-    session,
+    access,
+    canConnect,
     branchCache,
     rawBaseUrl
   );
 
   return {
+    async account() {
+      return (await access.login())?.toLowerCase() ?? "";
+    },
+
     discoverSkills: createSkillDiscovery(repositories),
 
     async fetchPreviewedRevision(source, onFileDownloaded) {

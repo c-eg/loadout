@@ -81,7 +81,7 @@ async function show(id: ScreenId) {
   currentScreen.value = id;
   // Only what couldn't be opened needs another read.
   library.retry();
-  connection.refresh();
+  connection.retryLoad();
   await nextTick();
   if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
 }

@@ -2,7 +2,7 @@
 import { computed, useId, useTemplateRef, watch } from "vue";
 import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import { handOffRowFocus } from "../focus-handoff";
-import GitHubLink from "../github/GitHubLink.vue";
+import SsoLink from "../github/SsoLink.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
@@ -151,11 +151,8 @@ watch(newVersions, () =>
             :skill="skill"
           >
             <p class="small">{{ reason }}</p>
-            <template v-if="ssoUrl" #actions>
-              <GitHubLink :url="ssoUrl" class="small">
-                Authorize GitHub CLI
-                <span class="visually-hidden">for {{ skill.name }}</span>
-              </GitHubLink>
+            <template #actions>
+              <SsoLink :url="ssoUrl" :skill-name="skill.name" class="small" />
             </template>
           </UpdateRow>
         </ul>

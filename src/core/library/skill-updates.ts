@@ -140,8 +140,7 @@ export async function createLibraryUpdates(
     const recoverable = pendingManual
       ? new Map([...reconcile(skills, pendingManual.progress), ...progress])
       : progress;
-    if (["failed", "connection"].includes(reason) && !recoverable.size)
-      return undefined;
+    if (reason === "failed" && !recoverable.size) return undefined;
     return {
       reason,
       retryAt:
@@ -164,6 +163,7 @@ export async function createLibraryUpdates(
     autoApply: AutoApply,
     adapter: SourceAdapter
   ): Promise<CheckRun> {
+    const account = await adapter.account();
     if ((await eligibility()).kind === "waiting") return skip("waiting");
     const { frequency, autoApplyUpdates } = await getSettings();
     const due =
@@ -185,7 +185,7 @@ export async function createLibraryUpdates(
     // successful results and revisit access failures only on an actual check.
     const budget = await allowance.current();
     for (const [name, entry] of progress) {
-      if (entry.kind === "unavailable" && entry.account !== budget.key)
+      if (entry.kind === "unavailable" && entry.account !== account)
         progress.delete(name);
     }
     const resumed = progress.size > 0;
@@ -204,7 +204,7 @@ export async function createLibraryUpdates(
         adapter,
         autoApplyUpdates,
         autoApply,
-        account: budget.key,
+        account,
         isQuitting,
       });
       if (!finished) return skip("closing");

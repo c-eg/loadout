@@ -1,30 +1,13 @@
 <script setup lang="ts">
-import { messageOf } from "../../../shared/error-message";
 import OutlineIcon from "../icons/OutlineIcon.vue";
-import { useLoadoutBridge } from "../loadout-bridge";
-import { useToasts } from "../toasts";
+import { useLibrary } from "../library/library-store";
 
-const { url } = defineProps<{ url: string }>();
-const bridge = useLoadoutBridge();
-const { notify, dismiss } = useToasts();
-const toastId = "open-github-page";
-
-async function open() {
-  try {
-    await bridge.openGitHubPage(url);
-    dismiss(toastId);
-  } catch (error) {
-    notify({
-      id: toastId,
-      kind: "error",
-      message: `Loadout couldn't open that page: ${messageOf(error)}`,
-    });
-  }
-}
+defineProps<{ url: string }>();
+const { openGitHubPage } = useLibrary();
 </script>
 
 <template>
-  <a :href="url" @click.prevent="open">
+  <a :href="url" @click.prevent="openGitHubPage(url)">
     <slot />
     <span class="visually-hidden">(opens in browser)</span>
     <OutlineIcon name="external-link" />

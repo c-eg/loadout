@@ -15,7 +15,7 @@ import type {
 import { useAnnouncement } from "../announcements";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { useToasts } from "../toasts";
-import { isSetup, setupTitle } from "./setup-guidance";
+import { describeSetup } from "./setup-guidance";
 
 type Known = GitHubStatus | GitHubCliSetup;
 
@@ -64,23 +64,16 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
     return next;
   }
 
-  function read(problem?: string) {
+  function read() {
     return settle(
       bridge.getGitHubStatus().then(
-        (status) => ({ kind: "ready", status, problem }),
+        (status) => ({ kind: "ready", status }),
         (error) => ({ kind: "load-failed", problem: messageOf(error) })
       )
     );
   }
-
-  // A request may have found out since that Loadout can't use the account, or
-  // that it can again. This never asks GitHub CLI.
-  function refresh() {
-    const current = state.value;
-    if (current.kind === "load-failed") void read();
-    // What to set up stays on screen while the user does it.
-    else if (current.kind === "ready" && loginOf(current))
-      void read(current.problem);
+  function retryLoad() {
+    if (state.value.kind === "load-failed") void read();
   }
 
   async function change(
@@ -107,6 +100,8 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
   }
 
   function report(status: Known) {
+    const setup = describeSetup(status);
+    if (setup) announce(`${setup.title}.`);
     if (status.kind === "connected")
       notify({
         id: "github-connection",
@@ -115,23 +110,47 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
       });
     else if (status.kind === "needs-attention")
       announce(`@${status.login} still needs attention.`);
-    else if (isSetup(status)) announce(`${setupTitle(status)}.`);
   }
 
+  async function copyLoginCommand() {
+    const copied = await bridge.copyGitHubLoginCommand().then(
+      () => true,
+      () => false
+    );
+    notify({
+      id: "github-command",
+      kind: copied ? "success" : "error",
+      message: copied
+        ? "Command copied."
+        : "Loadout couldn't copy the command. Select it to copy it yourself.",
+    });
+  }
+
+  // Whatever the user is waiting for answers with something newer.
+  const stopListening = bridge.onGitHubStatusChange((status) => {
+    if (state.value.kind === "ready")
+      void settle(Promise.resolve({ kind: "ready", status }));
+  });
   onMounted(() => {
-    window.addEventListener("focus", refresh);
+    window.addEventListener("focus", retryLoad);
     void read();
   });
   onBeforeUnmount(() => {
-    window.removeEventListener("focus", refresh);
+    window.removeEventListener("focus", retryLoad);
+    stopListening();
     revision++;
   });
 
   return {
     state,
     login: computed(() => loginOf(state.value)),
+    needsAttention: computed(
+      () =>
+        "status" in state.value && state.value.status.kind === "needs-attention"
+    ),
     openSettings,
-    refresh,
+    retryLoad,
+    copyLoginCommand,
     connect: () => change("connecting", bridge.connectGitHub, report),
     retry: () => change("retrying", bridge.retryGitHub, report),
     disconnect: () =>

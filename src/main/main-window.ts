@@ -2,6 +2,7 @@ import { app, clipboard } from "electron";
 import type { CoreEngine } from "../core";
 import { gitHubLoginCommand } from "../shared/github-cli";
 import {
+  gitHubStatusChanged,
   installSkillsForRenderer,
   previewSourceForRenderer,
 } from "../shared/loadout-bridge";
@@ -100,8 +101,12 @@ export async function createMainWindow(
     copyGitHubLoginCommand: () => clipboard.writeText(gitHubLoginCommand),
   });
 
+  const stopTelling = engine.onGitHubStatusChange((status) => {
+    if (!contents.isDestroyed()) contents.send(gitHubStatusChanged, status);
+  });
   window.once("closed", () => {
     relaunch.restore = undefined;
+    stopTelling();
   });
   void window.loadURL(rendererUrl);
 }

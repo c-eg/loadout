@@ -2,6 +2,7 @@ import userEvent from "@testing-library/user-event";
 import { screen, waitFor, within } from "@testing-library/vue";
 import { beforeEach, describe, expect, it } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { gate } from "../../../core/testing/gate";
 import {
   pdfToolsFiles,
   slidesFiles,
@@ -66,6 +67,33 @@ describe("a repository Loadout can't see", () => {
     expect(await findSkillRow("pdf-tools")).toBeVisible();
   });
 
+  it("looks again if the user connected before it was done", async () => {
+    const engine = sandbox.launchEngine();
+    const user = userEvent.setup();
+    const looking = gate();
+    let held = true;
+    renderLoadout({
+      ...engine,
+      async previewSource(source) {
+        const found = engine.previewSource(source);
+        if (held) await Promise.allSettled([found, looking.waiting]);
+        return found;
+      },
+    });
+    await findSkills(user, "acme/private");
+    await user.click(tab("Settings"));
+    await user.click(
+      await screen.findByRole("button", { name: "Connect GitHub CLI" })
+    );
+    await expectToast("Connected to GitHub CLI as @octocat.");
+    held = false;
+    looking.release();
+    await user.click(tab("Library"));
+    expect(
+      await screen.findByRole("checkbox", { name: "pdf-tools" })
+    ).toBeVisible();
+  });
+
   it("stays as it was if the user comes back without connecting", async () => {
     const user = userEvent.setup();
     renderLoadout(sandbox.launchEngine());
@@ -92,8 +120,9 @@ describe("a repository Loadout can't see", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /no longer accepts.*@octocat.*retry in Settings/
     );
-    await user.click(tab("Settings"));
-    expect(await screen.findByText("@octocat needs attention")).toBeVisible();
+    await user.click(screen.getByRole("button", setUp));
+    expect(screen.getByRole("heading", { name: "GitHub" })).toHaveFocus();
+    expect(screen.getByText("@octocat needs attention")).toBeVisible();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });
 });
@@ -113,6 +142,25 @@ it("says that the connection stopped a check partway", async () => {
     /can't use your GitHub CLI connection.*Settings.*Checked 1 of 2 Skills/
   );
   expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  await user.click(screen.getByRole("button", setUp));
+  expect(screen.getByText("@octocat needs attention")).toBeVisible();
+});
+
+it("says so in Settings if a check finds out while the user is there", async () => {
+  await sandbox.launchEngine().connectGitHub();
+  const { cli } = sandbox.account;
+  const answering = gate();
+  cli.readToken = async () => {
+    await answering.waiting;
+    return { kind: "missing" };
+  };
+  const { user } = await openConnected();
+  await showUpdates(user);
+  await user.click(await screen.findByRole("button", { name: "Check now" }));
+  await user.click(tab("Settings"));
+  expect(screen.getByText("Connected to GitHub CLI as @octocat")).toBeVisible();
+  answering.release();
+  expect(await screen.findByText("@octocat needs attention")).toBeVisible();
 });
 
 describe("an organization that requires single sign-on", () => {

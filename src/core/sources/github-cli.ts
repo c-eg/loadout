@@ -2,15 +2,13 @@ import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { oldestGitHubCli } from "../../shared/github-cli";
+import type { GitHubCliSetup } from "../api";
 import { hostPaths, type HostEnvironment } from "../host-environment";
 
 export type GitHubCliAnswer =
   | { kind: "token"; token: string }
-  | { kind: "missing" }
-  | { kind: "outdated"; version: string }
-  // Nobody is signed in to github.com.
-  | { kind: "signed-out" }
-  // Someone may be, but not as the account Loadout asked for.
+  | GitHubCliSetup
+  // Someone may be signed in, but not as the account Loadout asked for.
   | { kind: "account-missing" }
   | { kind: "failed" };
 

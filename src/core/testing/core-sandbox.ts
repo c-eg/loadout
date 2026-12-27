@@ -11,7 +11,7 @@ import type {
 import { createCoreEngine } from "../core-engine";
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
-import { createGitHubConnection } from "../sources/github-source-adapter";
+import { configureGitHub } from "../sources/github-source-adapter";
 import { renameWithTransientLockRetry } from "../storage/atomic-rename";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 import { createFakeGitHubAccount } from "./fake-github-account";
@@ -237,7 +237,7 @@ export function useCoreSandbox(): CoreSandbox {
         now,
         dataDir: dataDir(),
         host,
-        openGitHub: createGitHubConnection(account),
+        openGitHub: configureGitHub(account),
         fileManager,
         async openExternal(url) {
           openedUrls.push(url);

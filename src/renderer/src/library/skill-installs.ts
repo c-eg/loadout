@@ -148,7 +148,7 @@ export function useSkillInstalls(
           job.stage = progress;
         }
       );
-      if ("kind" in installed) fail(job, installed.message, installed.url);
+      if ("kind" in installed) fail(job, installed.message, installed.ssoUrl);
       else {
         job.stage = { kind: "refreshing" };
         await added(installed);

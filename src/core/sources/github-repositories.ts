@@ -6,7 +6,7 @@ import {
   unexpectedResponseError,
   unreachable,
 } from "./github-request";
-import type { ActiveCredential, GitHubSession } from "./github-session";
+import type { ActiveCredential, GitHubAccess } from "./github-session";
 import { SourceUnavailableError } from "./source-adapter";
 
 export interface RepositoryJson {
@@ -66,22 +66,20 @@ export type BranchCache = ReturnType<typeof createBranchCache>;
 // What Loadout reads from a repository on GitHub.
 export function createGitHubRepositories(
   client: GitHubClient,
-  session: GitHubSession,
+  access: GitHubAccess,
+  canConnect: () => boolean,
   cacheFor: BranchCache,
   rawBaseUrl: string
 ) {
   async function getRepository(repository: string): Promise<RepositoryJson> {
-    const credential = await session.currentCredential();
+    const credential = await access.credential();
     const response = await client.getWithCredential(
       `/repos/${encodePath(repository)}`,
       credential
     );
     if (response.status === 404) {
       if (!credential)
-        throw new PublicRepositoryNotFound(
-          repository,
-          await session.canConnect()
-        );
+        throw new PublicRepositoryNotFound(repository, canConnect());
       throw new Error(
         `GitHub couldn't find ${repository}. Check the owner and repository name, and that @${credential.login} has access.`
       );
@@ -94,7 +92,7 @@ export function createGitHubRepositories(
     repository: string,
     branch: string
   ): Promise<BranchSnapshot> {
-    const credential = await session.currentCredential();
+    const credential = await access.credential();
     const cache = cacheFor(credential);
     const path = `/repos/${encodePath(repository)}/branches/${encodePath(branch)}`;
     const previous = cache.get(path);

@@ -9,7 +9,8 @@ Test external behavior through public boundaries against real temporary director
 3. **Electron** (`e2e/*.spec.ts`, Playwright): boot built `out/` against temp `userData` and fake GitHub, from `useElectronFixture()` in `e2e/electron-fixture.ts`, to verify preload/IPC wiring. Drive the UI with `e2e/loadout-ui.ts`, shared with `scripts/capture-screenshots.mjs`. Screens stay mounted and share one read of the Library, which looks at the disk again on window focus and after a change, not on every switch between them, so after changing files on disk call `regainFocus` before expecting the change on screen.
    The [opt-in packaged smoke](./build-and-ci.md#packaged-desktop-checks) in `e2e/packaged.ts` shares the Electron sandbox, branding and native control checks in `e2e/electron.ts`. Its separate Playwright config keeps packaged launches out of routine runs.
    The [Windows installer check](./build-and-ci.md#windows-x64-installer) runs the same smoke against an installed executable. Run it only on a disposable desktop. Its separate config keeps installation and removal out of both routine tests and `pnpm test:packaged`.
-4. **Main process IPC** (`src/main/**/*.test.ts`, Vitest): invoke `registerLoadoutBridgeHandlers` directly against a stub `WebContents`, with `electron` mocked so the preload's `window.loadout` calls round-trip to it, to verify channel wiring and `senderFrame` checks.
+4. **GitHub CLI** (`src/core/github-cli.test.ts`, Vitest): start a fake `gh` program with `createGitHubCli` to check its arguments, environment and where Loadout finds it. Everything above it fakes the `GitHubCli` interface.
+5. **Main process IPC** (`src/main/**/*.test.ts`, Vitest): invoke `registerLoadoutBridgeHandlers` directly against a stub `WebContents`, with `electron` mocked so the preload's `window.loadout` calls round-trip to it, to verify channel wiring and `senderFrame` checks.
 
 ## Chromium layout tests
 

@@ -80,7 +80,8 @@ describe("connecting in Settings", () => {
     pending.release();
     expect(await gitHub().findByText(connected)).toBeVisible();
     await expectToast(`${connected}.`);
-    expect(sandbox.account.cli.calls).toHaveLength(1);
+    // By name too, because that is how Loadout asks from now on.
+    expect(sandbox.account.cli.calls).toEqual([undefined, "octocat"]);
     expect(button("Disconnect")).toHaveFocus();
 
     await user.keyboard("{Enter}");
@@ -256,7 +257,6 @@ describe("a connection that needs attention", () => {
     await expect(engine.previewSource("acme/slides")).rejects.toThrow(
       /@octocat/
     );
-    await fireEvent.focus(window);
     expect(await gitHub().findByText("@octocat needs attention")).toBeVisible();
     const reason = /can't sign in as @octocat.*gh auth login/;
     const alert = gitHub().getByRole("alert");
@@ -288,7 +288,6 @@ describe("a connection that needs attention", () => {
       retryGitHub: () => pending.waiting.then(actual.retryGitHub),
     }));
     await engine.retryGitHub();
-    await fireEvent.focus(window);
     await click("Retry");
     expect(button("Retrying…")).toHaveAttribute("aria-disabled", "true");
     await click("Disconnect");

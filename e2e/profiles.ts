@@ -1,7 +1,7 @@
 import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type ElectronApplication, type Page } from "@playwright/test";
-import { createCoreEngine, createGitHubConnection } from "../src/core";
+import { createCoreEngine, configureGitHub } from "../src/core";
 import { installFakeGh } from "../src/core/testing/fake-gh-executable";
 import type {
   FakeGitHub,
@@ -37,7 +37,7 @@ export async function seedClaudeSkill({
   const engine = createCoreEngine({
     dataDir,
     host: { platform: process.platform, homeDir, env },
-    openGitHub: createGitHubConnection(github),
+    openGitHub: configureGitHub(github),
     fileManager: { async openFolder() {} },
     async openExternal() {},
   });

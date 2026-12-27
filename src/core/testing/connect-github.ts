@@ -2,6 +2,7 @@ import { join } from "node:path";
 import type { CoreEngine } from "../api";
 import { previewOnlySkill, type CoreSandbox } from "./core-sandbox";
 import { filesIn } from "./folder-files";
+import { pdfToolsFiles } from "./skill-fixtures";
 
 export function connectSteps(sandbox: CoreSandbox) {
   async function installPdfTools(engine: CoreEngine, repository: string) {
@@ -15,5 +16,22 @@ export function connectSteps(sandbox: CoreSandbox) {
     return engine;
   }
 
-  return { installPdfTools, connect };
+  function publishPrivate(
+    repository = "acme/private",
+    files: Record<string, string> = pdfToolsFiles
+  ) {
+    return sandbox.github.publish(repository, { files, private: true });
+  }
+
+  // For engines launched from here on.
+  function afterEachBranch(then: () => void | Promise<unknown>) {
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      const response = await request(url, init);
+      if (url.includes("/branches/")) await then();
+      return response;
+    };
+  }
+
+  return { installPdfTools, connect, publishPrivate, afterEachBranch };
 }

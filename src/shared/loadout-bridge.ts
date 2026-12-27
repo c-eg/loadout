@@ -4,6 +4,7 @@ import {
   UpdateCheckError,
   type CompletedUpdateCheck,
   type CoreEngine,
+  type GitHubStatus,
   type LibrarySkill,
   type SourcePreview,
   type UpdateCheckFailure,
@@ -32,6 +33,7 @@ export type Destination = (typeof destinations)[number]["id"];
 
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
+export const gitHubStatusChanged = "loadout:github-status-changed";
 export const installProgressChannel = (id: string) =>
   `loadout:install-progress:${id}`;
 export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
@@ -54,13 +56,13 @@ export interface SsoRequired {
   kind: "sso-required";
   message: string;
   // Where to do that, if GitHub said.
-  url?: string;
+  ssoUrl?: string;
 }
 
 function ssoRequired(error: unknown): SsoRequired {
   if (!(error instanceof GitHubSsoError)) throw error;
   const { message, url } = error;
-  return { kind: "sso-required", message, url };
+  return { kind: "sso-required", message, ssoUrl: url };
 }
 
 // Electron only carries the message of a thrown error across the bridge.
@@ -107,6 +109,7 @@ export interface LoadoutOperations extends Omit<
   | "checkForUpdatesIfDue"
   | "previewSource"
   | "installSkills"
+  | "onGitHubStatusChange"
 > {
   checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
   previewSource(
@@ -125,6 +128,7 @@ export interface LoadoutBridge extends LoadoutOperations {
   getZoomFactor(): number;
   onNavigate(listener: (destination: Destination) => void): () => void;
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
+  onGitHubStatusChange(listener: (status: GitHubStatus) => void): () => void;
 }
 
 export type LoadoutBridgeResponse<T> =

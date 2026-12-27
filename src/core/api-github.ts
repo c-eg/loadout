@@ -1,4 +1,4 @@
-// The part of the API about GitHub. Import it from api.ts.
+// The part of the API about GitHub and the Sources there. Import it from api.ts.
 
 export type GitHubStatus =
   // This launch uses other GitHub endpoints, which must never get a token.
@@ -22,6 +22,9 @@ export interface GitHubConnection {
   retryGitHub(): Promise<GitHubStatus>;
   // Leaves GitHub CLI signed in.
   disconnectGitHub(): Promise<GitHubStatus>;
+  // A request can find out that Loadout can't use the account, or that it can
+  // again. Returns a way to stop listening.
+  onGitHubStatusChange(listener: (status: GitHubStatus) => void): () => void;
 }
 
 export class PublicRepositoryNotFound extends Error {

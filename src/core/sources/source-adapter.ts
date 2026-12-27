@@ -25,7 +25,10 @@ export interface SourceUpdate extends Omit<AvailableUpdate, "compareUrl"> {
   treeSha: string;
 }
 
+// Reads Sources for one operation.
 export interface SourceAdapter {
+  // Who the Source sees asking, or an empty string for nobody in particular.
+  account(): Promise<string>;
   compareUrl?(source: SkillSource, commitSha: string): string;
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   fetchPreviewedRevision(

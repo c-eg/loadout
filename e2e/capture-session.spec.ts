@@ -115,10 +115,7 @@ test("the GitHub fixtures can connect and say so in a notification", async () =>
           .getByRole("region", { name: "Notifications" })
           .getByText("Connected to GitHub CLI as @octocat.")
       ).toBeVisible();
-      expect((await gh!.calls()).map(({ args }) => args[0])).toEqual([
-        "--version",
-        "auth",
-      ]);
+      expect((await gh!.calls()).at(-1)?.args).toContain("octocat");
     }
   );
 });

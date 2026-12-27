@@ -5,7 +5,7 @@ export type { FileManager } from "./file-manager";
 export { createGitHubCli, type GitHubCli } from "./sources/github-cli";
 export { SourceNetworkError } from "./sources/source-adapter";
 export {
-  createGitHubConnection,
+  configureGitHub,
   type GitHubSourceAdapterOptions,
 } from "./sources/github-source-adapter";
 export {

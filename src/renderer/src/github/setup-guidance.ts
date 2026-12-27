@@ -3,19 +3,37 @@ import type {
   GitHubStatus,
 } from "../../../shared/loadout-bridge";
 
-export function isSetup(
-  status: GitHubStatus | GitHubCliSetup
-): status is GitHubCliSetup {
-  return ["missing", "outdated", "signed-out"].includes(status.kind);
+export interface SetupGuidance {
+  title: string;
+  // What the user has to do before trying again.
+  install: boolean;
+  signIn: boolean;
 }
 
-export function setupTitle(setup: GitHubCliSetup): string {
-  switch (setup.kind) {
+// Undefined if GitHub CLI needs nothing.
+export function describeSetup(
+  status: GitHubStatus | GitHubCliSetup
+): SetupGuidance | undefined {
+  switch (status.kind) {
     case "missing":
-      return "Loadout can’t find GitHub CLI";
+      return {
+        title: "Loadout can’t find GitHub CLI",
+        install: true,
+        signIn: true,
+      };
     case "outdated":
-      return `GitHub CLI ${setup.version} is too old`;
+      return {
+        title: `GitHub CLI ${status.version} is too old`,
+        install: true,
+        signIn: false,
+      };
     case "signed-out":
-      return "GitHub CLI isn’t signed in to github.com";
+      return {
+        title: "GitHub CLI isn’t signed in to github.com",
+        install: false,
+        signIn: true,
+      };
+    default:
+      return undefined;
   }
 }

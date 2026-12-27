@@ -13,7 +13,10 @@ import {
   type GitHubRepositories,
   type RepositoryJson,
 } from "./github-repositories";
-import { GitHubConnectionError } from "./github-session";
+import {
+  GitHubConnectionChanged,
+  GitHubConnectionError,
+} from "./github-session";
 import {
   parseGitHubSourceLink,
   type GitHubSourceLink,
@@ -59,7 +62,9 @@ function requireLink(sourceInput: string): GitHubSourceLink {
 // Whether it is about the user's access, whatever Loadout was looking for.
 function isAboutAccess(error: unknown) {
   return (
-    error instanceof GitHubConnectionError || error instanceof GitHubSsoError
+    error instanceof GitHubConnectionError ||
+    error instanceof GitHubConnectionChanged ||
+    error instanceof GitHubSsoError
   );
 }
 

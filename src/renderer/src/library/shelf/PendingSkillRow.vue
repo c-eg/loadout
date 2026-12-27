@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, useTemplateRef, watch } from "vue";
-import GitHubLink from "../../github/GitHubLink.vue";
+import SsoLink from "../../github/SsoLink.vue";
 import OutlineIcon from "../../icons/OutlineIcon.vue";
 import {
   savingLabel,
@@ -86,9 +86,7 @@ watch(
       class="error-message"
     >
       <p>{{ stage.message }}</p>
-      <GitHubLink v-if="stage.ssoUrl" :url="stage.ssoUrl">
-        Authorize GitHub CLI
-      </GitHubLink>
+      <SsoLink :url="stage.ssoUrl" />
       <div class="notice-actions">
         <button
           type="button"

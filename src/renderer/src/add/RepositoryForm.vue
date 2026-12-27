@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, useId, useTemplateRef, watch } from "vue";
 import { useGitHubConnection } from "../github/github-connection";
-import GitHubLink from "../github/GitHubLink.vue";
+import SsoLink from "../github/SsoLink.vue";
 import type { SourceLookup } from "./source-lookup";
 
 const { source, visible } = defineProps<{
@@ -12,7 +12,7 @@ const { source, visible } = defineProps<{
 }>();
 
 const { input, lookup, find } = source;
-const connection = useGitHubConnection();
+const { needsAttention, openSettings } = useGitHubConnection();
 const field = useTemplateRef("field");
 const fieldId = useId();
 const problemId = useId();
@@ -21,10 +21,11 @@ function focus() {
 }
 defineExpose({ focus });
 
-const failed = computed(() =>
-  ["failed", "missing-public-repository", "sso-required"].includes(
-    lookup.value.kind
-  )
+const failed = computed(
+  () =>
+    lookup.value.kind === "failed" ||
+    lookup.value.kind === "missing-public-repository" ||
+    lookup.value.kind === "sso-required"
 );
 
 // Back to what the user has to correct.
@@ -62,14 +63,23 @@ watch(lookup, async () => {
     </div>
   </form>
 
-  <p
+  <div
     v-if="lookup.kind === 'failed'"
     :id="problemId"
     role="alert"
     class="error-message"
   >
-    {{ lookup.message }}
-  </p>
+    <p>{{ lookup.message }}</p>
+    <div v-if="needsAttention" class="notice-actions">
+      <button
+        type="button"
+        class="secondary-button small-button"
+        @click="openSettings"
+      >
+        Set up in Settings
+      </button>
+    </div>
+  </div>
   <div
     v-else-if="lookup.kind === 'missing-public-repository'"
     :id="problemId"
@@ -87,7 +97,7 @@ watch(lookup, async () => {
       v-if="lookup.canConnect"
       type="button"
       class="secondary-button small-button"
-      @click="connection.openSettings"
+      @click="openSettings"
     >
       Set up in Settings
     </button>
@@ -99,9 +109,7 @@ watch(lookup, async () => {
     class="card lookup-problem"
   >
     <p>{{ lookup.message }}</p>
-    <GitHubLink v-if="lookup.url" :url="lookup.url">
-      Authorize GitHub CLI
-    </GitHubLink>
+    <SsoLink :url="lookup.ssoUrl" />
   </div>
   <p v-else-if="lookup.kind === 'finding'" class="muted">Looking for Skills…</p>
 </template>

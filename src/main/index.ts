@@ -3,7 +3,7 @@ import { app, BrowserWindow, Menu, shell } from "electron";
 import {
   createCoreEngine,
   createGitHubCli,
-  createGitHubConnection,
+  configureGitHub,
   currentHostEnvironment,
   type CoreEngine,
   type FileManager,
@@ -53,7 +53,7 @@ function openCoreEngine(): Promise<CoreEngine> {
     createCoreEngine({
       dataDir: profile.dataDir,
       host,
-      openGitHub: createGitHubConnection({
+      openGitHub: configureGitHub({
         ...gitHubEndpointOverrides(),
         cli: createGitHubCli(host),
       }),

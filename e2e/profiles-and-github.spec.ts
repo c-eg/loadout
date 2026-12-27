@@ -192,6 +192,8 @@ test("@smoke keeps a GitHub CLI connection across restarts without ever saving i
   expect(await calls()).toEqual([
     "--version",
     "auth token --hostname github.com",
+    "--version",
+    "auth token --hostname github.com --user octocat",
   ]);
   const saved = await filesIn(profile);
   expect(JSON.parse(saved[gitHubConnectionFile]!)).toEqual({

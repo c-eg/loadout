@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCoreEngine } from "./core-engine";
-import { createGitHubConnection } from "./sources/github-source-adapter";
+import { configureGitHub } from "./sources/github-source-adapter";
 import { connectSteps } from "./testing/connect-github";
 import { useCoreSandbox } from "./testing/core-sandbox";
 import { filesIn } from "./testing/folder-files";
@@ -10,13 +10,9 @@ import { gate } from "./testing/gate";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
-const { installPdfTools, connect } = connectSteps(sandbox);
+const { installPdfTools, connect, publishPrivate } = connectSteps(sandbox);
 const connected = { kind: "connected", login: "octocat" };
 const disconnected = { kind: "disconnected" };
-
-function publishPrivate(repository = "acme/private") {
-  sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
-}
 
 const savedConnection = () => join(sandbox.dataDir, "github-connection.json");
 
@@ -97,16 +93,17 @@ describe("connecting to GitHub CLI", () => {
     expect(await installPdfTools(engine, "acme/private")).toEqual(
       pdfToolsFiles
     );
-    expect(cli.calls).toEqual([undefined]);
+    // By name too, because that is how Loadout asks from now on.
+    expect(cli.calls).toEqual([undefined, "octocat"]);
 
     // Another account in the terminal doesn't change which one Loadout uses.
     cli.tokens.set("work", "gho_work");
     cli.active = "work";
     const restarted = sandbox.launchEngine();
     expect(await restarted.getGitHubStatus()).toEqual(connected);
-    expect(cli.calls).toHaveLength(1);
+    expect(cli.calls).toHaveLength(2);
     expect(await restarted.checkForUpdates()).toMatchObject({ checked: 1 });
-    expect(cli.calls).toEqual([undefined, "octocat"]);
+    expect(cli.calls).toEqual([undefined, "octocat", "octocat"]);
   });
 
   it("saves only the name of the account", async () => {
@@ -170,6 +167,15 @@ describe("connecting to GitHub CLI", () => {
     // Connecting again changes nothing until the user disconnects.
     cli.active = "octocat";
     expect(await engine.connectGitHub()).toEqual(work);
+  });
+
+  it("needs a new sign-in if GitHub CLI has the account under an older name", async () => {
+    sandbox.github.acceptToken("gho_fixture", "octodog");
+    const engine = sandbox.launchEngine();
+    await expect(engine.connectGitHub()).rejects.toThrow(
+      /doesn't know .*@octodog.*gh auth login/
+    );
+    expect(await engine.getGitHubStatus()).toEqual(disconnected);
   });
 
   it("stays disconnected if the user disconnects before it is done", async () => {
@@ -242,7 +248,7 @@ it.each(["apiBaseUrl", "rawBaseUrl"] as const)(
     const engine = createCoreEngine({
       dataDir: sandbox.dataDir,
       host: sandbox.localHost(),
-      openGitHub: createGitHubConnection({
+      openGitHub: configureGitHub({
         [endpoint]: sandbox.github[endpoint],
         cli,
         request: sent,

@@ -174,7 +174,8 @@ describe("what a GitHub CLI connection changes", () => {
     expect(await engine.getUpdateCheckState()).toMatchObject({ kind: "idle" });
     await engine.disconnectGitHub();
     sandbox.github.acceptToken("gho_fixture", "Octocat");
-    cli.active = "octocat";
+    cli.tokens.set("Octocat", "gho_fixture");
+    cli.active = "Octocat";
     await engine.connectGitHub();
     const restarted = sandbox.launchEngine();
     expect(await restarted.getUpdateCheckState()).toMatchObject(connected);

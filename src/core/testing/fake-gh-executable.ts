@@ -24,6 +24,8 @@ export interface FakeGhState {
   // Printed to stderr, along with a token or in place of one.
   warning?: string;
   failure?: string;
+  // Doesn't answer for as long as this is set.
+  waiting?: boolean;
 }
 
 export interface FakeGhCall {
@@ -43,7 +45,19 @@ const script = `
 const { appendFileSync, readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const args = process.argv.slice(2);
-const state = JSON.parse(readFileSync(join(__dirname, "state.json"), "utf8"));
+function readState() {
+  try {
+    return JSON.parse(readFileSync(join(__dirname, "state.json"), "utf8"));
+  } catch {
+    // A test is just writing it.
+    return { waiting: true };
+  }
+}
+let state = readState();
+while (state.waiting) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  state = readState();
+}
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([name]) => /^(GH_|GITHUB_|NO_COLOR$)/i.test(name))
 );

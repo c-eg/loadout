@@ -9,11 +9,11 @@ import { pdfToolsFiles } from "../core/testing/skill-fixtures";
 import {
   loadoutBridgeChannels,
   checkFinished,
+  gitHubStatusChanged,
   type InstallProgress,
   type LibraryOverview,
   type LoadoutBridge,
   type LoadoutOperations,
-  type CheckEvent,
   installSkillsForRenderer,
   previewSourceForRenderer,
 } from "../shared/loadout-bridge";
@@ -321,7 +321,7 @@ describe("Loadout bridge over IPC", () => {
     const required = {
       kind: "sso-required",
       message: expect.stringMatching(/^acme uses SAML single sign-on\./),
-      url,
+      ssoUrl: url,
     };
     const renderer = rendererBridge();
     expect(await renderer.previewSource("acme/tools")).toEqual(required);
@@ -407,6 +407,7 @@ describe("Loadout bridge over IPC", () => {
         "getZoomFactor",
         "onNavigate",
         "onCheckFinished",
+        "onGitHubStatusChange",
         "platform",
       ].toSorted()
     );
@@ -427,15 +428,28 @@ describe("Loadout bridge over IPC", () => {
     expect(rendererBridge().platform).toBe(expected ?? "linux");
   });
 
-  it("forwards only check feedback and stops when the Library unsubscribes", () => {
-    const feedback = vi.fn<(result: CheckEvent) => void>();
-    const unsubscribe = rendererBridge().onCheckFinished(feedback);
-    const failure = { kind: "error", message: "Offline" } as const;
-    preload.events.get(checkFinished)?.({ sender: "main" }, failure);
-    unsubscribe();
-    preload.events.get(checkFinished)?.({ sender: "main" }, failure);
-    expect(feedback.mock.calls).toEqual([[failure]]);
-  });
+  it.each([
+    {
+      channel: checkFinished,
+      subscribe: "onCheckFinished",
+      value: { kind: "error", message: "Offline" },
+    },
+    {
+      channel: gitHubStatusChanged,
+      subscribe: "onGitHubStatusChange",
+      value: { kind: "disconnected" },
+    },
+  ] as const)(
+    "forwards only the value through $subscribe, until it stops",
+    ({ channel, subscribe, value }) => {
+      const heard = vi.fn<(value: unknown) => void>();
+      const stop = rendererBridge()[subscribe](heard);
+      preload.events.get(channel)?.({ sender: "main" }, value);
+      stop();
+      preload.events.get(channel)?.({ sender: "main" }, value);
+      expect(heard.mock.calls).toEqual([[value]]);
+    }
+  );
 
   it("never exposes internal check methods to the renderer", () => {
     const engine = echoingEngine();

@@ -1,20 +1,27 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreEngine, GitHubStatus } from "./api";
 import type { GitHubCliAnswer } from "./sources/github-cli";
 import { connectSteps } from "./testing/connect-github";
-import { useCoreSandbox } from "./testing/core-sandbox";
+import { previewOnlySkill, useCoreSandbox } from "./testing/core-sandbox";
 import { gate } from "./testing/gate";
-import { pdfToolsFiles, slidesFiles } from "./testing/skill-fixtures";
+import {
+  namedSkillFiles,
+  pdfToolsFiles,
+  slidesFiles,
+} from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
-const { installPdfTools, connect } = connectSteps(sandbox);
+const { installPdfTools, connect, publishPrivate, afterEachBranch } =
+  connectSteps(sandbox);
 const connected = { kind: "connected", login: "octocat" };
+// What Loadout asks GitHub CLI for in order to connect.
+const connecting = [undefined, "octocat"];
 
-function publishPrivate(repository = "acme/private") {
-  sandbox.github.publish(repository, { files: pdfToolsFiles, private: true });
-}
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // What GitHub CLI does with a token that expires.
 function rotateToken(token = "gho_rotated") {
@@ -56,7 +63,7 @@ describe("a token that GitHub CLI replaces", () => {
     expect(await installPdfTools(engine, "acme/private")).toEqual(
       pdfToolsFiles
     );
-    expect(sandbox.account.cli.calls).toEqual([undefined, "octocat"]);
+    expect(sandbox.account.cli.calls).toEqual([...connecting, "octocat"]);
     expect(await engine.getGitHubStatus()).toEqual(connected);
   });
 
@@ -81,10 +88,10 @@ describe("a token that GitHub CLI replaces", () => {
         engine.previewSource("acme/slides"),
       ]);
     await previewBoth();
-    expect(cli.calls).toEqual([undefined, "octocat"]);
+    expect(cli.calls).toEqual([...connecting, "octocat"]);
     rotateToken();
     await previewBoth();
-    expect(cli.calls).toEqual([undefined, "octocat", "octocat"]);
+    expect(cli.calls).toEqual([...connecting, "octocat", "octocat"]);
   });
 
   it("keeps what Loadout knows about a branch", async () => {
@@ -118,7 +125,7 @@ describe("a token that GitHub CLI replaces", () => {
     await engine.connectGitHub();
     pending.release();
     await expect(preview).rejects.toThrow(/connection changed/);
-    expect(cli.calls).toEqual([undefined, undefined]);
+    expect(cli.calls).toEqual([...connecting, ...connecting]);
     expect(await engine.getGitHubStatus()).toEqual(connected);
   });
 
@@ -208,12 +215,7 @@ describe("a connection that stops working", () => {
   it("is why a check stopped partway, even after a restart", async () => {
     await sandbox.installSkill("acme/slides", slidesFiles, []);
     await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
-    const { request } = sandbox.account;
-    sandbox.account.request = async (url, init) => {
-      const response = await request(url, init);
-      if (url.includes("/branches/")) sandbox.github.rejectToken("gho_fixture");
-      return response;
-    };
+    afterEachBranch(() => sandbox.github.rejectToken("gho_fixture"));
     const engine = await connect();
     await expect(engine.checkForUpdates()).rejects.toThrow(/no longer accepts/);
     const stopped = { interruption: { reason: "connection", checked: 1 } };
@@ -236,13 +238,37 @@ describe("a connection that stops working", () => {
     expect(await engine.getGitHubStatus()).toEqual(connected);
   });
 
-  it("doesn't confirm an account that GitHub has renamed", async () => {
+  it("still needs attention while GitHub gives no real answer", async () => {
+    publishPrivate();
+    const { request } = sandbox.account;
+    let status = 503;
+    sandbox.account.request = async (url, init) =>
+      url.includes("/repos/") && status
+        ? new Response(null, { status })
+        : request(url, init);
+    const engine = await connect();
+    sandbox.github.rejectToken("gho_fixture");
+    expectAttention(await engine.retryGitHub(), /no longer accepts/);
+    rotateToken();
+    for (status of [503, 429]) {
+      await expect(engine.previewSource("acme/private")).rejects.toThrow(
+        /GitHub/
+      );
+      expectAttention(await engine.getGitHubStatus(), /no longer accepts/);
+    }
+    status = 0;
+    await engine.previewSource("acme/private");
+    expect(await engine.getGitHubStatus()).toEqual(connected);
+  });
+
+  it("still works if GitHub renames the account, for as long as GitHub CLI has it", async () => {
+    publishPrivate();
     const engine = await connect();
     sandbox.github.acceptToken("gho_fixture", "octodog");
-    expect(await engine.retryGitHub()).toMatchObject({
-      kind: "needs-attention",
-      message: expect.stringMatching(/@octocat is now @octodog/),
-    });
+    expect(await engine.retryGitHub()).toEqual(connected);
+    sandbox.account.cli.tokens.delete("octocat");
+    sandbox.account.cli.tokens.set("octodog", "gho_fixture");
+    expectAttention(await engine.retryGitHub(), /can't sign in as @octocat/);
   });
 
   it("explains a Retry that can't reach GitHub", async () => {
@@ -268,4 +294,83 @@ describe("a connection that stops working", () => {
       repository: "acme/public",
     });
   });
+});
+
+async function installThree() {
+  const names = ["alpha", "beta", "gamma"];
+  for (const name of names)
+    publishPrivate(`acme/${name}`, namedSkillFiles(name));
+  const engine = await connect();
+  for (const name of names) {
+    const { source } = await previewOnlySkill(engine, `acme/${name}`);
+    await engine.installSkills([{ source, targetIds: [] }]);
+  }
+}
+
+describe("work that is under way when the connection changes", () => {
+  it("never carries on without the account it started with", async () => {
+    await installThree();
+    afterEachBranch(() => engine.disconnectGitHub());
+    const anonymous = watchAnonymousRequests();
+    const engine = sandbox.launchEngine();
+    await expect(engine.checkForUpdates()).rejects.toThrow(
+      /connection changed/
+    );
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      interruption: { reason: "failed", checked: 1, unavailable: 0 },
+    });
+    await engine.connectGitHub();
+    await expect(engine.previewSource("acme/alpha")).rejects.toThrow(
+      /connection changed/
+    );
+    expect(anonymous).toEqual([]);
+  });
+
+  it("finishes anonymously if the user connects meanwhile, and looks again as the account", async () => {
+    await installThree();
+    await sandbox.launchEngine().disconnectGitHub();
+    sandbox.github.publish("acme/alpha", { files: namedSkillFiles("alpha") });
+    let gone = true;
+    afterEachBranch(() => engine.connectGitHub());
+    const { request } = sandbox.account;
+    sandbox.account.request = async (url, init) => {
+      if (gone && url.includes("/gamma/")) throw new Error("Offline");
+      return request(url, init);
+    };
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const engine = sandbox.launchEngine();
+    await expect(engine.checkForUpdates()).rejects.toThrow(/internet/);
+    expect(await engine.getUpdateCheckState()).toMatchObject({
+      interruption: { checked: 1, unavailable: 1 },
+    });
+    gone = false;
+    vi.setSystemTime(Date.now() + 10_000);
+    expect(await engine.checkForUpdates()).toMatchObject({
+      checked: 3,
+      unavailable: 0,
+    });
+  });
+});
+
+it("tells whoever is watching each time the status changes", async () => {
+  const engine = sandbox.launchEngine();
+  const seen: GitHubStatus[] = [];
+  const stop = engine.onGitHubStatusChange((status) => seen.push(status));
+  publishPrivate();
+  await connect(engine);
+  await engine.previewSource("acme/private");
+  expect(seen).toEqual([connected]);
+  sandbox.github.rejectToken("gho_fixture");
+  await expect(engine.previewSource("acme/private")).rejects.toThrow(
+    /no longer accepts/
+  );
+  expect(seen).toHaveLength(2);
+  expectAttention(seen[1]!, /no longer accepts/);
+  rotateToken();
+  await engine.previewSource("acme/private");
+  await engine.disconnectGitHub();
+  expect(seen.slice(2)).toEqual([connected, { kind: "disconnected" }]);
+  stop();
+  await connect(engine);
+  expect(seen).toHaveLength(4);
 });

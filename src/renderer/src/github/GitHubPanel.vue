@@ -5,18 +5,16 @@ import { handOffLostFocus } from "../focus-handoff";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useGitHubConnection } from "./github-connection";
 import GitHubSetup from "./GitHubSetup.vue";
-import { isSetup } from "./setup-guidance";
+import { describeSetup } from "./setup-guidance";
 
 defineProps<{ visible: boolean }>();
-const { state, connect, retry, disconnect, refresh } = useGitHubConnection();
+const { state, connect, retry, disconnect, retryLoad } = useGitHubConnection();
 const panel = useTemplateRef("panel");
 
 const status = computed(() =>
   "status" in state.value ? state.value.status : undefined
 );
-const setup = computed(() =>
-  status.value && isSetup(status.value) ? status.value : undefined
-);
+const setup = computed(() => status.value && describeSetup(status.value));
 const problem = computed(() =>
   "problem" in state.value ? state.value.problem : undefined
 );
@@ -60,7 +58,7 @@ watch(state, () =>
         v-if="is('load-failed')"
         type="button"
         class="secondary-button"
-        @click="refresh"
+        @click="retryLoad"
       >
         Try again
       </button>

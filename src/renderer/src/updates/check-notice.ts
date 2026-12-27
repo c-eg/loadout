@@ -83,6 +83,11 @@ export function useCheckNotice({
     notice = next;
   }
 
+  const inSettings = {
+    label: "Set up in Settings",
+    dismissOnRun: false,
+    run: setUpGitHub,
+  };
   function showInterruption(
     interruption: UpdateCheckInterruption,
     applied: number,
@@ -101,19 +106,18 @@ export function useCheckNotice({
           { applied: applied + interruption.applied, available, unavailable },
           waiting
         ),
-        secondaryAction: unavailable
-          ? {
-              label: "View affected Skills",
-              dismissOnRun: false,
-              run: openUpdates,
-            }
-          : undefined,
+        secondaryAction:
+          interruption.reason === "connection"
+            ? inSettings
+            : unavailable
+              ? {
+                  label: "View affected Skills",
+                  dismissOnRun: false,
+                  run: openUpdates,
+                }
+              : undefined,
         action: waiting?.github?.anonymous
-          ? {
-              label: "Set up in Settings",
-              dismissOnRun: false,
-              run: setUpGitHub,
-            }
+          ? inSettings
           : {
               label: "Retry",
               dismissOnRun: false,

@@ -8,12 +8,7 @@ import {
   loadoutBridgeChannels,
   type GitHubCliSetup,
 } from "../src/shared/loadout-bridge";
-import {
-  findSkills,
-  openSettings,
-  regainFocus,
-  showScreen,
-} from "./loadout-ui";
+import { findSkills, openSettings, showScreen } from "./loadout-ui";
 import { expectTheme, scan } from "./axe";
 
 // Without a GitHub CLI it can use, Loadout would look for one that is really on
@@ -132,8 +127,13 @@ for (const theme of ["light", "dark"] as const) {
         }
         await scan(page, "Settings, not connected");
 
-        await gh!.set({ tokens: {} });
+        await gh!.set({ tokens: {}, waiting: true });
         await connect.press("Enter");
+        await expect(
+          panel.getByRole("button", { name: "Connecting…" })
+        ).toBeFocused();
+        await scan(page, "Connecting to GitHub CLI");
+        await gh!.set({ waiting: false });
         await expect(panel).toContainText("isn’t signed in to github.com");
         const again = panel.getByRole("button", { name: "Try again" });
         await expect(again).toBeFocused();
@@ -162,9 +162,15 @@ for (const theme of ["light", "dark"] as const) {
         await page.evaluate(() =>
           window.loadout.previewSource("acme/tools").catch(() => {})
         );
-        await regainFocus(page);
         await expect(panel).toContainText("@octocat needs attention");
         await scan(page, "A connection that needs attention");
+        await gh!.set({ waiting: true });
+        await panel.getByRole("button", { name: "Retry" }).press("Enter");
+        const retrying = panel.getByRole("button", { name: "Retrying…" });
+        await expect(retrying).toBeFocused();
+        await scan(page, "Retrying a connection");
+        await gh!.set({ waiting: false });
+        await expect(retrying).toHaveCount(0);
         await disconnect.press("Enter");
         await expect(connect).toBeFocused();
       }
