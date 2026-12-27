@@ -1,6 +1,6 @@
 # Isolate development builds from packaged Loadout
 
-Development builds keep their own **Library**, settings and GitHub credentials. Separate profiles alone still let two independent **Libraries** write to the same **Skills Folders**, so development builds use sandboxed **Targets** by default.
+Development builds keep their own **Library**, settings and **GitHub CLI connection**. Separate profiles alone still let two independent **Libraries** write to the same **Skills Folders**, so development builds use sandboxed **Targets** by default.
 
 Testing against real **Targets** requires an explicit developer opt-in. Packaged Loadout always uses the user's real **Targets** and ignores development overrides.
 
