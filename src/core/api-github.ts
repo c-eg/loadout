@@ -6,7 +6,13 @@ export type GitHubStatus =
   | { kind: "disconnected" }
   | { kind: "connected"; login: string }
   // Still connected to the account, but Loadout can't use it.
-  | { kind: "needs-attention"; login: string; message: string };
+  | ({ kind: "needs-attention"; login: string } & GitHubConnectionProblem);
+
+export interface GitHubConnectionProblem {
+  message: string;
+  // Whether signing in to GitHub CLI again can fix it.
+  signIn: boolean;
+}
 
 // What the user has to do about GitHub CLI before Loadout can connect to it.
 export type GitHubCliSetup =

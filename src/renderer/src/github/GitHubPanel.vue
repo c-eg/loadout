@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import gitHubLogo from "@lobehub/icons-static-svg/icons/github.svg";
 import { computed, useTemplateRef, watch } from "vue";
 import { oldestGitHubCliVersion } from "../../../shared/github-cli";
 import { handOffLostFocus } from "../focus-handoff";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { useGitHubConnection } from "./github-connection";
 import GitHubSetup from "./GitHubSetup.vue";
-import { describeSetup } from "./setup-guidance";
+import LoginCommand from "./LoginCommand.vue";
+import { describeSetup, titleOf } from "./setup-guidance";
 
 defineProps<{ visible: boolean }>();
 const { state, connect, retry, disconnect, retryLoad } = useGitHubConnection();
@@ -14,6 +16,7 @@ const panel = useTemplateRef("panel");
 const status = computed(() =>
   "status" in state.value ? state.value.status : undefined
 );
+const title = computed(() => titleOf(status.value));
 const setup = computed(() => status.value && describeSetup(status.value));
 const problem = computed(() =>
   "problem" in state.value ? state.value.problem : undefined
@@ -32,22 +35,16 @@ watch(state, () =>
   <div ref="panel" class="card">
     <LoadingSkeleton v-if="is('loading')" shape="github" :visible="visible" />
     <div v-else class="set-row">
-      <GitHubSetup v-if="setup" :setup="setup" />
-      <div v-else-if="status?.kind === 'connected'" class="set-label">
-        <b>Connected to GitHub CLI as @{{ status.login }}</b>
-      </div>
-      <div v-else-if="status?.kind === 'needs-attention'" class="set-label">
-        <b>@{{ status.login }} needs attention</b>
-      </div>
-      <b v-else-if="!status" class="set-label"
-        >Couldn’t look for a connection</b
-      >
-      <div v-else class="set-label">
-        <b>Not connected</b>
-        <p v-if="status.kind === 'unavailable'" class="small muted">
+      <div class="set-label">
+        <b class="github-title">
+          <img class="tool-icon monochrome" :src="gitHubLogo" alt="" />
+          {{ title }}
+        </b>
+        <GitHubSetup v-if="setup" :setup="setup" />
+        <p v-else-if="status?.kind === 'unavailable'" class="small muted">
           This copy of Loadout uses test data in place of GitHub.
         </p>
-        <p v-else class="small muted">
+        <p v-else-if="status?.kind === 'disconnected'" class="small muted">
           GitHub CLI {{ oldestGitHubCliVersion }} or later lets Loadout read
           your private repositories, and raises GitHub’s limit from 60 to 5,000
           requests an hour.
@@ -92,13 +89,14 @@ watch(state, () =>
         {{ is("disconnecting") ? "Disconnecting…" : "Disconnect" }}
       </button>
     </div>
-    <p
+    <div
       v-if="status?.kind === 'needs-attention'"
       role="alert"
       class="error-message"
     >
-      {{ status.message }}
-    </p>
+      <p>{{ status.message }}</p>
+      <LoginCommand v-if="status.signIn" />
+    </div>
     <p v-if="problem" role="alert" class="error-message">{{ problem }}</p>
   </div>
 </template>

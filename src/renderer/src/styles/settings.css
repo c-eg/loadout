@@ -61,8 +61,17 @@ li.set-row .set-label {
   margin-top: 8px;
 }
 
+.github-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .github-setup {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  margin-top: 6px;
 }
 
 .command {
@@ -77,6 +86,7 @@ li.set-row .set-label {
   border: 1px solid var(--border);
   border-radius: 7px;
   background: var(--surface);
+  color: var(--text);
   font-size: 0.87rem;
   user-select: all;
 }

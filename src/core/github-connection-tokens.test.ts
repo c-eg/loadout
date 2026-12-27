@@ -33,6 +33,8 @@ function expectAttention(status: GitHubStatus, message: RegExp) {
     kind: "needs-attention",
     login: "octocat",
     message: expect.stringMatching(message),
+    // Settings has the command whenever the message asks for it.
+    signIn: "message" in status && /sign in again/i.test(status.message),
   });
 }
 
@@ -150,7 +152,7 @@ describe("a connection that stops working", () => {
     [
       "the account signed out",
       { kind: "account-missing" },
-      /@octocat.*gh auth login/,
+      /@octocat.*sign in again from a terminal/,
     ],
     ["GitHub CLI fails", { kind: "failed" }, /couldn't get a token/],
   ];
@@ -180,7 +182,7 @@ describe("a connection that stops working", () => {
   it("needs attention when GitHub refuses a fresh token too", async () => {
     const anonymous = watchAnonymousRequests();
     const engine = await connect();
-    const refused = /no longer accepts/;
+    const refused = /no longer accepts.*@octocat.*Sign in again/;
     sandbox.github.rejectToken("gho_fixture");
     await expectBroken(engine, refused);
     expect(anonymous).toEqual([]);

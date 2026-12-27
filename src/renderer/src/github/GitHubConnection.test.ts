@@ -259,9 +259,8 @@ describe("a connection that needs attention", () => {
       /@octocat/
     );
     expect(await gitHub().findByText("@octocat needs attention")).toBeVisible();
-    const reason = /can't sign in as @octocat.*gh auth login/;
     const alert = gitHub().getByRole("alert");
-    expect(alert).toHaveTextContent(reason);
+    expect(alert).toHaveTextContent(/can't sign in as @octocat/);
 
     button("Retry").focus();
     await user.keyboard("{Enter}");
@@ -280,6 +279,23 @@ describe("a connection that needs attention", () => {
     expect(gitHub().getByText(connected)).toBeVisible();
     expect(gitHub().queryByRole("alert")).toBeNull();
     expect(button("Disconnect")).toHaveFocus();
+  });
+
+  it("gives the command to copy if signing in again can fix it", async () => {
+    await breakConnection();
+    const { click, engine, copyGitHubLoginCommand } = await openSettings();
+    await engine.retryGitHub();
+    const alert = within(await gitHub().findByRole("alert"));
+    expect(alert.getByText(loginCommand)).toBeVisible();
+    await click("Copy command");
+    expect(copyGitHubLoginCommand).toHaveBeenCalledTimes(1);
+    await expectToast("Command copied.");
+
+    sandbox.account.cli.problem = { kind: "missing" };
+    await click("Retry");
+    await alert.findByText(/can't find GitHub CLI/);
+    expect(gitHub().queryByText(loginCommand)).toBeNull();
+    expect(gitHub().queryByRole("button", { name: "Copy command" })).toBeNull();
   });
 
   it("shows even if Loadout finds out before Settings has opened", async () => {

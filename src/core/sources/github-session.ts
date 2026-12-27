@@ -3,7 +3,11 @@ import {
   gitHubLoginCommand,
   oldestGitHubCliVersion,
 } from "../../shared/github-cli";
-import type { GitHubConnection, GitHubStatus } from "../api";
+import type {
+  GitHubConnection,
+  GitHubConnectionProblem,
+  GitHubStatus,
+} from "../api";
 import {
   isLogin,
   type SavedGitHubLogin,
@@ -46,14 +50,14 @@ interface Pin {
   token: Token;
   // Why Loadout can't use the account, and what the user can do about it. It
   // stays until GitHub accepts a token.
-  problem?: string;
+  problem?: GitHubConnectionProblem;
 }
 
 // Loadout can't use the connected account. Nothing carries on without it, or a
 // private Source would look like it is gone.
 export class GitHubConnectionError extends Error {
-  constructor(problem: string) {
-    super(`${problem} Then retry in Settings.`);
+  constructor({ message }: GitHubConnectionProblem) {
+    super(`${message} Then retry in Settings.`);
   }
 }
 
@@ -66,17 +70,29 @@ export class GitHubConnectionChanged extends Error {
 function explain(
   login: string,
   answer: Exclude<GitHubCliAnswer, { kind: "token" }>
-): string {
+): GitHubConnectionProblem {
   switch (answer.kind) {
     case "missing":
-      return `Loadout can't find GitHub CLI. Install version ${oldestGitHubCliVersion} or later.`;
+      return {
+        message: `Loadout can't find GitHub CLI. Install version ${oldestGitHubCliVersion} or later.`,
+        signIn: false,
+      };
     case "outdated":
-      return `GitHub CLI ${answer.version} is too old. Update it to ${oldestGitHubCliVersion} or later.`;
+      return {
+        message: `GitHub CLI ${answer.version} is too old. Update it to ${oldestGitHubCliVersion} or later.`,
+        signIn: false,
+      };
     case "signed-out":
     case "account-missing":
-      return `GitHub CLI can't sign in as @${login}. Unlock your keychain, or run ${gitHubLoginCommand} in a terminal.`;
+      return {
+        message: `GitHub CLI can't sign in as @${login}. Unlock your keychain, or sign in again from a terminal.`,
+        signIn: true,
+      };
     case "failed":
-      return `GitHub CLI couldn't get a token for @${login}. Check that it works in a terminal.`;
+      return {
+        message: `GitHub CLI couldn't get a token for @${login}. Check that it works in a terminal.`,
+        signIn: false,
+      };
   }
 }
 
@@ -131,7 +147,7 @@ export function createGitHubSession(
     if (!pin) return { kind: "disconnected" };
     const { login, problem } = pin;
     return problem
-      ? { kind: "needs-attention", login, message: problem }
+      ? { kind: "needs-attention", login, ...problem }
       : { kind: "connected", login };
   }
 
@@ -150,8 +166,8 @@ export function createGitHubSession(
     if (changed) tellListeners();
   }
 
-  function setProblem(current: Pin, problem: string | undefined) {
-    const changed = current.problem !== problem;
+  function setProblem(current: Pin, problem?: GitHubConnectionProblem) {
+    const changed = current.problem?.message !== problem?.message;
     current.problem = problem;
     if (changed && current === pin) tellListeners();
   }
@@ -182,7 +198,10 @@ export function createGitHubSession(
   }
 
   function refuse(current: Pin): GitHubConnectionError {
-    const problem = `GitHub no longer accepts GitHub CLI's sign-in for @${current.login}. Run ${gitHubLoginCommand} in a terminal.`;
+    const problem = {
+      message: `GitHub no longer accepts GitHub CLI's sign-in for @${current.login}. Sign in again from a terminal.`,
+      signIn: true,
+    };
     forgetToken(current);
     setProblem(current, problem);
     return new GitHubConnectionError(problem);
@@ -210,14 +229,13 @@ export function createGitHubSession(
     const token = await findToken(current).catch(() => undefined);
     if (!token || current !== pin) return;
     const answer = await readLogin(token.value).then(
-      (login): "accepted" | "refused" => (login ? "accepted" : "refused"),
-      (error: unknown) => new Error(messageOf(error))
+      (login) => (login ? "accepted" : "refused"),
+      (error: unknown) => ({ message: messageOf(error), signIn: false })
     );
     // A request may have found out more since, with a newer token.
     if (current.token !== token) return;
     if (answer === "refused") refuse(current);
-    else
-      setProblem(current, answer === "accepted" ? undefined : answer.message);
+    else setProblem(current, answer === "accepted" ? undefined : answer);
   }
 
   const connection: GitHubConnection = {
@@ -308,7 +326,7 @@ export function createGitHubSession(
       // GitHub answered as the account, so whatever was wrong with it is over.
       async accepted({ token }: ActiveCredential): Promise<void> {
         const current = await start();
-        if (current?.token === token) setProblem(current, undefined);
+        if (current?.token === token) setProblem(current);
       },
 
       // GitHub refused a token that GitHub CLI had only just given out.
