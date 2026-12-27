@@ -235,10 +235,11 @@ test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
     await expect(zoom).toContainText(percentage);
   }
   // Without Ctrl the wheel only scrolls.
+  const scrollTop = () =>
+    page.getByRole("main").evaluate((region) => region.scrollTop);
+  const before = await scrollTop();
   await turnWheel(-1, []);
-  await expect
-    .poll(() => page.getByRole("main").evaluate((region) => region.scrollTop))
-    .toBeGreaterThan(0);
+  await expect.poll(scrollTop).toBeGreaterThan(before);
   await expect(zoom).toContainText("91%");
 });
 
