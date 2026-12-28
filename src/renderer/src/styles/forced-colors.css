@@ -39,17 +39,14 @@
     border: 1px solid CanvasText;
   }
 
-  .side-badge,
   .nav-attention-dot {
     forced-color-adjust: none;
     background: ButtonText;
-    color: ButtonFace;
     box-shadow: none;
   }
 
-  [aria-current="page"] :is(.nav-attention-dot, .side-badge) {
+  [aria-current="page"] .nav-attention-dot {
     background: HighlightText;
-    color: Highlight;
   }
 
   .app-menu-item[aria-current="page"]:focus-visible {
