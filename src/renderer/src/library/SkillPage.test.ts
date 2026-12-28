@@ -157,7 +157,7 @@ describe("a Skill's own page", () => {
   });
 
   it.each(["disabled", "paused", "undetected"])(
-    "says it isn't checking a copy left in an AI tool that is %s",
+    "leaves out an AI tool that is %s, even with a copy left there",
     async (state) => {
       await sandbox.enableTargets("claude-code", "cursor");
       await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
@@ -169,10 +169,8 @@ describe("a Skill's own page", () => {
           ? sandbox.launchEngineWithOpenCodeClash("cursor")
           : sandbox.launchEngine()
       );
-      expect(
-        page.getByText("Loadout isn’t checking the copy in Cursor.")
-      ).toBeVisible();
-      expect(page.queryByRole("switch", { name: "Cursor" })).toBeNull();
+      expect(page.getByRole("switch", { name: "Claude Code" })).toBeVisible();
+      expect(page.queryByText(/Cursor/)).toBeNull();
     }
   );
 
