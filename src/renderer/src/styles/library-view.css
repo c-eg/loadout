@@ -44,7 +44,6 @@
   display: none;
 }
 
-/* Gives up width before Add Skills has to move to a line of its own. */
 .search-field {
   flex: 1 1 110px;
   max-width: 200px;
@@ -59,6 +58,18 @@
   border-radius: 8px;
   background: var(--surface-raised);
   color: var(--text-muted);
+}
+
+/* Add Skills stays beside it. The search box gives up width first, then a long
+   name takes two lines. */
+@media (width > 520px) {
+  .view-head:has(> .search-field) {
+    flex-wrap: nowrap;
+  }
+
+  .search-field {
+    min-width: 110px;
+  }
 }
 
 .search-field:has(input:focus-visible) {

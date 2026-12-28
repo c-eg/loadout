@@ -35,6 +35,8 @@ test("Add Skills stays beside the search box in any AI tool", async ({
     const { targets } = await window.loadout.getLibraryOverview();
     return targets.map(({ name }) => name);
   });
+  // Fonts on other systems can be wider.
+  await page.addStyleTag({ content: "h1 { letter-spacing: 2px }" });
   const add = page.getByRole("button", { name: "Add Skills" });
   const search = page.locator(".search-field");
   for (const width of [960, 761, 521]) {
