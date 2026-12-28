@@ -74,8 +74,9 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
       // A step starts at its top, however far down the last one was.
       await expect(page.getByText("Step 2 of 2")).toBeInViewport({ ratio: 1 });
       const back = page.getByRole("button", { name: "Back" });
+      // Any further down, focusing the question would scroll it into view.
       await page.getByRole("main").evaluate((main) => {
-        main.scrollTop = main.scrollHeight;
+        main.scrollTop = 24;
       });
       await back.press("Enter");
       await expect(page.getByText("Step 1 of 2")).toBeInViewport({ ratio: 1 });
