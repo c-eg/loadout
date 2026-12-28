@@ -34,19 +34,16 @@ const answered = computed(
   () => kind.value === "picked" || turningOn.value.length > 0
 );
 const names = computed(() => turningOn.value.map(({ name }) => name));
-const ready = computed(() =>
-  names.value.filter((name) => !library.hasOwnVersion(name, target))
-);
+const hasOwn = (name: string) => library.hasOwnVersion(name, target);
 
 function submit() {
   if (!answered.value || busy) return;
-  if (kind.value === "picked") emit("pick");
-  else
-    emit(
-      "turnOn",
-      ready.value,
-      names.value.filter((name) => !ready.value.includes(name))
-    );
+  if (kind.value === "picked") return emit("pick");
+  emit(
+    "turnOn",
+    names.value.filter((name) => !hasOwn(name)),
+    names.value.filter(hasOwn)
+  );
 }
 </script>
 
@@ -104,11 +101,7 @@ function submit() {
         :disabled="!answered"
         :aria-disabled="busy || undefined"
       >
-        {{
-          ready.length
-            ? `Turn on ${countLabel(ready.length, "Skill")}`
-            : "Continue"
-        }}
+        Continue
       </button>
     </div>
   </form>

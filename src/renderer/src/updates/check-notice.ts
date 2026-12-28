@@ -8,7 +8,6 @@ import type {
 } from "../../../shared/loadout-bridge";
 import {
   appliedMessage,
-  coverage,
   outcomeMessages,
 } from "../../../shared/update-messages";
 import { useToasts, type Toast } from "../toasts";
@@ -96,7 +95,7 @@ export function useCheckNotice({
     };
     const affected = unavailable
       ? {
-          label: "View affected Skills",
+          label: "Open Updates",
           dismissOnRun: false,
           run: openUpdates,
         }
@@ -106,7 +105,7 @@ export function useCheckNotice({
       return { action: inSettings, secondaryAction: affected };
     return {
       action: {
-        label: "Retry",
+        label: "Try again",
         dismissOnRun: false,
         disabled: () => !canCheck(),
         run: checkForUpdates,
@@ -145,7 +144,7 @@ export function useCheckNotice({
     result: CompletedUpdateCheck,
     previous?: ResultNotice
   ) {
-    const { checked, applied } = result;
+    const { applied } = result;
     // A Library refresh can only shrink this warning. A new scheduled result
     // owns a fresh action even when its counts and message are identical.
     const refreshing = previous?.result === result;
@@ -161,14 +160,13 @@ export function useCheckNotice({
       return;
     }
     const messages = outcomeMessages({ applied, available, unavailable });
-    if (unavailable) messages.unshift(coverage(checked, result.skills.length));
     if (messages.length) {
       publish(
         {
           kind: unavailable ? "warning" : available ? "info" : "success",
           message: messages.join(" "),
           action: unavailable
-            ? { label: "View affected Skills", run: openUpdates }
+            ? { label: "Open Updates", run: openUpdates }
             : undefined,
         },
         unavailable || available
@@ -183,12 +181,7 @@ export function useCheckNotice({
       // A Skill may have been added or replaced while this check was running.
       publish({ kind: "info", message: "Update check finished." });
     } else {
-      publish({
-        kind: "success",
-        message: result.resumed
-          ? "No updates found across all batches."
-          : "All Skills are up to date.",
-      });
+      publish({ kind: "success", message: "All Skills are up to date." });
     }
   }
 

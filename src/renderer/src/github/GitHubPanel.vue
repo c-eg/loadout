@@ -77,7 +77,7 @@ watch(state, () =>
         :aria-disabled="!is('ready') || undefined"
         @click="retry"
       >
-        {{ is("retrying") ? "Retrying…" : "Retry" }}
+        {{ is("retrying") ? "Trying again…" : "Try again" }}
       </button>
       <button
         v-if="status && 'login' in status"

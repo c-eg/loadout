@@ -7,7 +7,11 @@ import {
   type CheckOutcome,
   type LoadoutOperations,
 } from "../shared/loadout-bridge";
-import { coverage, outcomeMessages } from "../shared/update-messages";
+import {
+  coverage,
+  outcomeMessages,
+  tryAgainAt,
+} from "../shared/update-messages";
 
 interface WindowsFeedback {
   background(): boolean;
@@ -47,10 +51,7 @@ export function registerWindowUpdateChecks(
         messages.push(coverage(progress.checked, total));
       messages.push(...outcomeMessages(progress));
     }
-    if (state?.kind === "waiting")
-      messages.push(
-        `Try again at ${new Date(state.retryAt).toLocaleTimeString()}.`
-      );
+    if (state?.kind === "waiting") messages.push(tryAgainAt(state.retryAt));
     if (result.kind === "error") messages.push(result.message);
     if (result.kind === "completed" && !messages.length) {
       const { checked } = result;

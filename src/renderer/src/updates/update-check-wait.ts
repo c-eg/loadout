@@ -3,6 +3,7 @@ import type {
   UpdateCheckInterruption,
   UpdateCheckState,
 } from "../../../shared/loadout-bridge";
+import { clockTime } from "../../../shared/update-messages";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
@@ -40,7 +41,7 @@ export function useUpdateCheckWait() {
       origin: wait.value.kind === "ready" ? "silent" : wait.value.origin,
       retryAt,
       github,
-      announcement: `Check again at ${new Date(retryAt).toLocaleTimeString()}`,
+      announcement: `Check again at ${clockTime(retryAt)}`,
     };
     timer = window.setTimeout(catchUp, Math.min(retryAt - now, longestTimer));
   }

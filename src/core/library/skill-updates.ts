@@ -189,7 +189,6 @@ export async function createLibraryUpdates(
       if (entry.kind === "unavailable" && entry.account !== account)
         progress.delete(name);
     }
-    const resumed = progress.size > 0;
     const branches = countBranches(
       skills.filter(({ name }) => !progress.has(name))
     );
@@ -211,7 +210,6 @@ export async function createLibraryUpdates(
       if (!finished) return skip("closing");
       const result: CompletedUpdateCheck = {
         kind: "completed",
-        ...(resumed && { resumed: true }),
         ...outcomes(skills, progress),
       };
       if (reachedAny(result)) newest = newestRevisions(progress);

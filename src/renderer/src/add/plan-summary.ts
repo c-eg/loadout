@@ -14,8 +14,6 @@ export interface Plan {
   ticked: Target[];
   // The ticked AI tools that get at least one of the Skills.
   receiving: Target[];
-  // The Skills each ticked AI tool goes without, to keep a folder it has.
-  keptOut: ReadonlyMap<Target, string[]>;
 }
 
 // Long lists would make the footer cover what they're about.
@@ -49,29 +47,11 @@ function describeLibraryOnly({ picked, ticked }: Plan) {
   return `${goes} in your Library only, because ${namesOf(ticked)} ${keep}.`;
 }
 
-function describeExceptions({ receiving, keptOut }: Plan) {
-  const partly = receiving.filter((target) => keptOut.get(target)!.length);
-  if (!partly.length) return "";
-  if (partly.length > 2) return ", except where an existing folder stays";
-  const exceptions = partly.map((target) => {
-    const skills = nameSkills(keptOut.get(target)!);
-    return receiving.length > 1 ? `${skills} in ${target.name}` : skills;
-  });
-  return `, except ${joinNames(exceptions)}`;
-}
-
-function describeReceiving(plan: Plan) {
-  const { picked, receiving, enabled } = plan;
-  const [theyll, them] =
-    picked.length === 1 ? ["It’ll", "it"] : ["They’ll", "them"];
-  const on = `${theyll} be on in ${namesOf(receiving)}${describeExceptions(plan)}.`;
-  const rest = enabled.filter((target) => !receiving.includes(target));
-  return rest.length ? `${on} ${namesOf(rest)} won’t get ${them}.` : on;
-}
-
-// What the user still has to decide or, once they have, what Add would do.
+// What the user still has to decide or, once they have, anything Add would do
+// that their ticks don't already say.
 export function summarise(plan: Plan): string {
-  const { picked, needsFolder, undecided, replacing, receiving } = plan;
+  const { picked, needsFolder, undecided, replacing, enabled, receiving } =
+    plan;
   if (!picked.length) return "";
   if (needsFolder.length)
     return `First choose which folder to use for ${nameSkills(needsFolder)}.`;
@@ -79,7 +59,8 @@ export function summarise(plan: Plan): string {
     return `First choose what happens to ${describeFolders(undecided)}.`;
   if (replacing.length)
     return `${capitalise(describeFolders(replacing))} will be deleted for good.`;
-  return receiving.length ? describeReceiving(plan) : describeLibraryOnly(plan);
+  // Without any AI tools to tick, the page says it already.
+  return receiving.length || !enabled.length ? "" : describeLibraryOnly(plan);
 }
 
 export function labelAdd({ picked, replacing }: Plan): string {

@@ -17,7 +17,7 @@ function describePlace(target: Target) {
   const copy = copyIn(skill, target);
   if (copy === "modified") return "Modified outside Loadout";
   const own = !copy && library.hasOwnVersion(skill.name, target);
-  return own ? "Has its own" : "";
+  return own ? "Has its own version" : "";
 }
 const places = computed(() =>
   enabledTargets.value.map((target) => ({
@@ -62,7 +62,7 @@ function toggleAll(some: Target[], active: boolean) {
           :aria-disabled="busy || !offTargets.length || undefined"
           @click="toggleAll(offTargets, true)"
         >
-          All on
+          Turn on all
         </button>
         <button
           type="button"
@@ -70,7 +70,7 @@ function toggleAll(some: Target[], active: boolean) {
           :aria-disabled="busy || !syncedTargets.length || undefined"
           @click="toggleAll(syncedTargets, false)"
         >
-          All off
+          Turn off all
         </button>
       </template>
     </div>

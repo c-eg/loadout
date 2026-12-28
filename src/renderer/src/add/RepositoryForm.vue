@@ -111,5 +111,4 @@ watch(lookup, async () => {
     <p>{{ lookup.message }}</p>
     <SsoLink :url="lookup.ssoUrl" />
   </div>
-  <p v-else-if="lookup.kind === 'finding'" class="muted">Looking for Skills…</p>
 </template>

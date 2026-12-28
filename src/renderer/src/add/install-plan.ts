@@ -49,7 +49,6 @@ export function useInstallPlan(
     enabled: enabledTargets.value,
     ticked: ticked.value,
     receiving: receiving.value,
-    keptOut: keptOut.value,
   }));
   const blocked = computed(
     () =>
@@ -88,7 +87,7 @@ export function useInstallPlan(
     blocked,
     summary: computed(() => summarise(plan.value)),
     label: computed(() => labelAdd(plan.value)),
-    // Exactly what the summary describes. Nothing while something is undecided.
+    // Nothing while something is undecided.
     batch: computed(() => {
       if (blocked.value) return undefined;
       const skills = picked.value.map(({ name, folders: options }) =>

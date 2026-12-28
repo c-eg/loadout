@@ -9,10 +9,6 @@
   overflow-wrap: anywhere;
 }
 
-.nothing p {
-  margin: 0 0 6px;
-}
-
 .all-clear h2,
 .nothing h2 {
   font-size: 1.15rem;

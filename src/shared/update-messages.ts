@@ -4,6 +4,18 @@ export function coverage(checked: number, total: number) {
   return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
 }
 
+// Rounded up to the minute, because it's too early until then.
+export function clockTime(at: number) {
+  const minute = 60_000;
+  return new Date(Math.ceil(at / minute) * minute).toLocaleTimeString([], {
+    timeStyle: "short",
+  });
+}
+
+export function tryAgainAt(at: number) {
+  return `Try again at ${clockTime(at)}.`;
+}
+
 export function appliedMessage(count: number) {
   return `${count} ${count === 1 ? "Skill" : "Skills"} updated automatically.`;
 }
@@ -21,7 +33,7 @@ export function outcomeMessages({
     );
   if (unavailable)
     messages.push(
-      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
+      `Couldn't check ${unavailable} ${unavailable === 1 ? "Skill" : "Skills"}.`
     );
   return messages;
 }

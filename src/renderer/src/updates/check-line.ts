@@ -1,5 +1,5 @@
 import { computed, shallowRef, watch } from "vue";
-import { reserveMessage } from "./check-messages";
+import { limitMessage } from "./check-messages";
 import { timeAgo } from "./time-ago";
 import type { UpdateChecks } from "./update-checks";
 
@@ -29,14 +29,9 @@ export function useCheckLine(
       ? "Not checked yet"
       : `Last checked ${timeAgo(lastCheckedAt.value, now.value)}`;
   });
-  const waitReason = computed(() => {
-    const github =
-      wait.value.kind === "waiting" ? wait.value.github : undefined;
-    if (!github) return "";
-    return github.reason === "reserve"
-      ? reserveMessage
-      : "GitHub's rate limit is preventing more checks.";
-  });
+  const waitReason = computed(() =>
+    wait.value.kind === "waiting" && wait.value.github ? limitMessage : ""
+  );
 
   return { checkLine, waitReason };
 }
