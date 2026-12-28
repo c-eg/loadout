@@ -380,6 +380,20 @@ describe("turning off many Skills in one AI tool", () => {
     ).toEqual(["notes", "slides"]);
   });
 
+  it("only mentions modified copies that are in the list", async () => {
+    await installUnevenly();
+    await sandbox.seedTargetFolder("claude-code", "notes", { mine: "mine" });
+    const { user, click } = await openCursor();
+    await openTool(user, "Claude Code");
+    await user.click(await findFilter("On 4"));
+    await click("Turn off all… from acme/tools");
+    await agreeToTurnOff(user, "2 Skills", "Claude Code");
+    await expectToast("Turned off 2 Skills in Claude Code.");
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["notes", "slides"]);
+  });
+
   it("takes away what Loadout last said about turning some on", async () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);

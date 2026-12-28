@@ -17,7 +17,7 @@ An interrupted manual check may have started hours before GitHub allows another 
 
 Show one result for a manual check, wherever the user is by then. Report updates applied automatically as well as those still available. Only report that all **Skills** are up to date after checking every **Managed Skill**, and stop once a **Skill** is added or a later check fails. A **Skill** that is removed and added again counts as a new one, even at the same revision. Scheduled successes stay silent unless the user joined the check. Failed scheduled checks explain themselves on **Updates**.
 
-- If GitHub interrupts a check, show progress and the earliest retry time. For example, “Couldn't finish checking for updates. Checked 42 of 68 Skills. Try again at 14:32.” Offer **Set up in Settings** to anonymous users.
+- If GitHub interrupts a check, show progress and the earliest retry time. For example, “GitHub limits how often Loadout can check. Checked 42 of 68 Skills. Try again at 14:32.” Offer **Set up in Settings** to anonymous users.
 - If some **Sources** were unavailable, say how many **Skills** Loadout couldn't check. **Open Updates** shows which.
 
 Use reusable bottom-right notifications so feedback never moves the list. Show up to three at once, queue the rest and replace duplicates. Success and information messages last four seconds, or ten with an action such as **Undo**, paused on hover or keyboard focus. Warnings and errors stay until dismissed or resolved. Support dismissal, optional actions, screen reader announcements and reduced motion.

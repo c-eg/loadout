@@ -25,9 +25,9 @@ export function confirmLeavingInstalls(
       buttons: ["Keep open", "Leave anyway"],
       defaultId: 0,
       cancelId: 0,
-      message: "Skill installations are still in progress",
+      message: "Loadout is still adding Skills",
       detail:
-        "Closing or reloading this window discards queued installs and may interrupt the current one.",
+        "Closing or reloading this window cancels the ones still waiting and may interrupt the current one.",
     });
     // In Electron, cancelling this event allows the unload to proceed.
     if (choice === 1) event.preventDefault();

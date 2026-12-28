@@ -30,8 +30,12 @@ for (const { id } of destinations)
     () => focusFallback()
   );
 const choice = computed(() => library.choiceOn(screen));
-const isModifiedIn = (target: Target) =>
-  library.skills.value.some((skill) => copyIn(skill, target) === "modified");
+function anyModifiedIn(target: Target, skillNames: string[]) {
+  return library.skills.value.some(
+    (skill) =>
+      skillNames.includes(skill.name) && copyIn(skill, target) === "modified"
+  );
+}
 </script>
 
 <!-- One dialog for each kind of question a change can leave. -->
@@ -106,14 +110,14 @@ const isModifiedIn = (target: Target) =>
   >
     <p>
       Loadout deletes the copies it put in {{ choice.target.name }}.
-      {{ describeStaying(isModifiedIn(choice.target)) }}
+      {{ describeStaying(anyModifiedIn(choice.target, choice.among)) }}
     </p>
   </ConfirmationDialog>
   <StopManagingDialog
     v-else-if="choice?.kind === 'stop-managing'"
     :target="choice.target"
     :count="choice.skillNames.length"
-    :modified="isModifiedIn(choice.target)"
+    :modified="anyModifiedIn(choice.target, choice.skillNames)"
     @leave="library.answer('keep')"
     @remove="library.answer('delete')"
     @cancel="library.settle"
