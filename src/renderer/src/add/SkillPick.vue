@@ -7,6 +7,8 @@ import type {
 import { countLabel } from "../count-label";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import KeepOrReplace, { type KeepOrReplaceAnswer } from "../KeepOrReplace.vue";
+import { fileTree } from "./file-tree";
+import FileTree from "./FileTree.vue";
 
 const { name, folders, picked, folder, conflicts, answerOf } = defineProps<{
   name: string;
@@ -30,6 +32,7 @@ const preview = computed(
     folders.find((candidate) => candidate.source.path === folder) ?? folders[0]!
 );
 const scripts = computed(() => preview.value.scriptFiles.length);
+const files = computed(() => fileTree(preview.value));
 function folderName(path: string) {
   return path || "Repository root";
 }
@@ -68,18 +71,14 @@ function folderName(path: string) {
         Skills you trust.
       </p>
       <div v-show="filesShown" :id="`${id}-files`" class="pick-files small">
-        <p class="muted">
-          <code>{{ folderName(preview.source.path) }}</code> on
-          <code>{{ preview.source.branch }}</code>
-        </p>
-        <ul aria-label="Files">
-          <li v-for="file in preview.files" :key="file">
-            <code>{{ file }}</code>
-            <span v-if="preview.scriptFiles.includes(file)" class="muted">
-              script</span
-            >
-          </li>
-        </ul>
+        <div class="file-row muted">
+          <OutlineIcon name="folder" />
+          <p>
+            <code>{{ folderName(preview.source.path) }}</code> on
+            <code>{{ preview.source.branch }}</code>
+          </p>
+        </div>
+        <FileTree :entries="files" aria-label="Files" />
       </div>
       <div
         v-if="picked && folders.length > 1"

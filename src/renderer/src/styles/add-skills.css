@@ -115,15 +115,47 @@
 }
 
 .pick-files {
+  margin-top: 6px;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--surface);
 }
 
-.pick-files ul {
-  max-height: 220px;
+.pick-files > ul {
+  max-height: 520px;
   overflow-y: auto;
-  padding-top: 4px;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+}
+
+.file-row > .icon {
+  color: var(--text-muted);
+}
+
+.file-row > code {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A line down from the middle of its folder's icon. */
+.pick-files .file-tree {
+  margin-left: 7px;
+  padding-left: 14px;
+  border-left: 1px solid rgb(from var(--control-border) r g b / 45%);
+}
+
+.script-tag {
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: var(--modified-text);
+  background: var(--modified-surface);
+  font-weight: 600;
 }
 
 .pick-folders {

@@ -241,6 +241,15 @@
     margin-inline: 4px;
   }
 
+  .pick-files {
+    padding-inline: 6px;
+  }
+
+  .pick-files .file-tree {
+    margin-left: 2px;
+    padding-left: 4px;
+  }
+
   .toast {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -274,6 +283,28 @@
 
   .empty-library .primary-button {
     font-size: 0.9rem;
+  }
+
+  /* Starts under the checkbox, for room to indent. */
+  .pick-files {
+    margin-left: -30px;
+  }
+
+  /* The file's name needs the whole line, with its label below. */
+  .file-row {
+    flex-wrap: wrap;
+  }
+
+  .file-row > .icon {
+    display: none;
+  }
+
+  .file-row > code {
+    flex-basis: 100%;
+  }
+
+  .script-tag {
+    padding-inline: 0;
   }
 
   .primary-button,

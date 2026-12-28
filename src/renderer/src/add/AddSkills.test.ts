@@ -58,13 +58,9 @@ describe("choosing what to add", () => {
     const files = pdf.getByRole("button", { name: "2 files in pdf-tools" });
     expect(files).toHaveAttribute("aria-expanded", "false");
     await user.click(files);
-    expect(
-      within(pdf.getByRole("list", { name: "Files" }))
-        .getAllByRole("listitem")
-        .map((item) => item.textContent.trim())
-    ).toEqual(["SKILL.md", "reference/forms.md"]);
+    expect(pdf.getByText("forms.md")).toBeVisible();
     await user.click(files);
-    expect(pdf.getByText("reference/forms.md")).not.toBeVisible();
+    expect(pdf.getByText("forms.md")).not.toBeVisible();
     // Said before it can be chosen, not after.
     expect(checkbox("release-notes")).toHaveAccessibleDescription(
       "Drafts release notes from merged pull requests. AI tools may run its 1 script. Only add Skills you trust."

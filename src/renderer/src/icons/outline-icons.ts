@@ -38,6 +38,8 @@ export const outlineIcons = {
   folder: [
     "M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h7.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5Z",
   ],
+  file: ["M6 3h8l5 5v13H6Z", "M14 3v5h5"],
+  script: ["m5 7 5 5-5 5", "M13 17h6"],
   trash: [
     "M4 7h16",
     "M9 7V4.5h6V7",
