@@ -23,7 +23,7 @@ Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai
 
 - **Install from GitHub** - Paste a repository or folder link, inspect files and script warnings, and choose which AI tools receive a copy. Public repositories work without Git or an account; connect [GitHub CLI](https://cli.github.com/) under **Settings → GitHub** for private repositories and higher API rate limits.
 - **Manage per AI tool** - Turn Skills on or off for each AI tool from one Library, or enable everything from selected repositories at once.
-- **Safe updates** - Check for Skill updates on a schedule or on demand. Loadout never overwrites copies modified outside the app.
+- **Safe updates** - Check for Skill updates on a schedule or on demand. Loadout never overwrites modified copies without your permission.
 - **Copies, not symlinks** - One-way copies (`Source → Library → Skills Folders`) work offline, avoid symlink quirks and permission issues, and keep modified copies isolated.
 - **Optional Windows tray** - Start quietly at sign-in and keep update checks running in the background.
 

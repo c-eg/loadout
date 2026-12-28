@@ -215,6 +215,39 @@ describe("batch placement", () => {
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual(["alpha"]);
   });
 
+  it("says where a modified new copy is if it can't be put back", async () => {
+    await sandbox.enableTargets("cursor");
+    for (const name of ["alpha", "beta"])
+      await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
+    const engine = sandbox.launchEngine();
+    const alpha = sandbox.skillFolderIn("cursor", "alpha");
+    const beta = sandbox.skillFolderIn("cursor", "beta");
+    const fs =
+      await vi.importActual<typeof import("node:fs/promises")>(
+        "node:fs/promises"
+      );
+    let aside = "";
+    vi.mocked(rename).mockImplementation(async (from, to) => {
+      if (to === beta) {
+        await writeFile(join(alpha, "mine.md"), "personal notes");
+        throw new Error("beta is locked");
+      }
+      if (aside && to === alpha) throw new Error("alpha is locked");
+      await fs.rename(from, to);
+      if (from === alpha) aside = String(to);
+    });
+    const result = engine.turnOnSkills({
+      targetId: "cursor",
+      skillNames: ["alpha", "beta"],
+    });
+    await expect(result).rejects.toThrow("Modified new copy preserved at");
+    await expect(result).rejects.toThrow(aside);
+    expect(await filesIn(aside)).toEqual({
+      ...namedSkillFiles("alpha"),
+      "mine.md": "personal notes",
+    });
+  });
+
   it("keeps edits made to a replacement, and the folder it replaced, when a later copy fails", async () => {
     const { original, engine, requests } = await prepareBatch();
     const second = sandbox.skillFolderIn("cursor", "release-notes");

@@ -23,7 +23,7 @@ Loadout never picks an answer for the user. Pages use the words people would use
 - One store reads the **Library** and makes one change at a time for every screen (`src/renderer/src/library/library-store.ts`). A question or problem stays on the screen where it began, so it never holds up the others. A change elsewhere can settle it.
 - An answer covers only what the user was asked about. If the **Skills**, **AI Tools**, version or files change, Loadout asks again (see [ADR-0020](0020-save-the-library-before-deleting-old-files.md)). Keeping edits deletes nothing, so it covers later edits too.
 - An update and the answer about its **Modified** copies go through together or not at all. Automatic updates have nobody to ask, so they leave those copies alone. Once the edits are undone, a copy catches up by itself.
-- **Resolve…** is beside a **Modified** copy wherever it can be turned off. Keeping the edits makes it an **Unmanaged Skill**. Only an answer that says so deletes them.
+- **Resolve…** is beside a **Modified** copy wherever it can be turned off. Keeping the modified copy makes it an **Unmanaged Skill**. Only an answer that says so deletes it.
 - A list has one filter, with a count for each choice. A search changes those counts, so a match the filter hides still shows. A button for many **Skills** changes only those in the list and says how many.
 - An **AI Tool**'s page is only about its **Skills**, and Settings says nothing about them.
 - Pages don't explain themselves. Text about what a page or button does means the design needs work.
