@@ -63,20 +63,31 @@ async function countIn(place: Locator) {
   });
 }
 
-test("the number of updates looks and lines up like the other counts", async ({
+test("the number of updates lines up with the other counts, with a dot by its label", async ({
   page,
   github,
 }) => {
   const files = namedSkillFiles("writing");
   github.publish("acme/writing", { files });
   await installSkill(page, "acme/writing", "writing");
-  github.publish("acme/writing", { files: { ...files, "new.md": "New" } });
-  await checkForUpdates(page);
   const side = page.getByRole("navigation", { name: "Skills by AI tool" });
   const allSkills = side.getByRole("button", { name: /^All Skills/ });
   const updates = side.getByRole("button", { name: /^Updates/ });
+  const dot = updates.locator(".nav-attention-dot");
+  await expect(updates).toHaveText("Updates");
+  await expect(dot).toBeHidden();
 
+  github.publish("acme/writing", { files: { ...files, "new.md": "New" } });
+  await checkForUpdates(page);
   const skillCount = await countIn(allSkills);
   await allSkills.click();
   expect(await countIn(updates)).toEqual(skillCount);
+
+  const label = (await updates.getByText("Updates").boundingBox())!;
+  const mark = (await dot.boundingBox())!;
+  const gap = mark.x - (label.x + label.width);
+  expect(gap).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(12);
+  const middle = label.y + label.height / 2;
+  expect(Math.abs(mark.y + mark.height / 2 - middle)).toBeLessThan(1);
 });
