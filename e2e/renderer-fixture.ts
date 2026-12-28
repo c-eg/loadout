@@ -67,6 +67,7 @@ export const test = base.extend<{ github: FakeGitHub }>({
             onGitHubStatusChange: () => () => {},
             onNavigate: () => () => {},
             installSkills: (requests) => operations.installSkills(requests),
+            updateSkills: (requests) => operations.updateSkills(requests),
           };
         },
         { keys: names, platform: desktopPlatform(process.platform) }

@@ -34,8 +34,9 @@ export type Destination = (typeof destinations)[number]["id"];
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
 export const gitHubStatusChanged = "loadout:github-status-changed";
-export const installProgressChannel = (id: string) =>
-  `loadout:install-progress:${id}`;
+export const progressChannel = (id: string) => `loadout:progress:${id}`;
+// They report how far along they are to whoever called them.
+export const methodsWithProgress = ["installSkills", "updateSkills"] as const;
 export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
 
 export type CheckOutcome = UpdateCheckResult | UpdateCheckFailure;

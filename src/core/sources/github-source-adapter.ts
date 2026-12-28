@@ -138,7 +138,7 @@ function createGitHubSourceAdapter(
           blobs,
           async (entry) => {
             const content = await repositories.downloadFile(source, entry);
-            onFileDownloaded?.();
+            onFileDownloaded?.(blobs.length);
             return {
               path: entry.path,
               content,

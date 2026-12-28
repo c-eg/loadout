@@ -33,7 +33,7 @@ export interface SourceAdapter {
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   fetchPreviewedRevision(
     source: SkillSource,
-    onFileDownloaded?: () => void
+    onFileDownloaded?: (totalFiles: number) => void
   ): Promise<SkillFile[]>;
   createUpdateCheck(): (
     source: SkillSource

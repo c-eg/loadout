@@ -94,6 +94,17 @@ export type InstallProgress =
   | { kind: "downloading"; skillIndex: number; downloadedFiles: number }
   | { kind: "placing" };
 
+// Counts one Skill's files at a time. How many it has is only known once the
+// first arrives.
+export type UpdateProgress =
+  | {
+      kind: "downloading";
+      skillIndex: number;
+      downloadedFiles: number;
+      totalFiles?: number;
+    }
+  | { kind: "placing" };
+
 export type TargetCopyState = "synced" | "modified" | "missing";
 
 export interface ActiveTarget extends TargetReference {
@@ -449,7 +460,10 @@ export interface CoreEngine extends GitHubConnection {
   checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
   openSkillSource(skillName: string): Promise<void>;
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
-  updateSkills(requests: SkillUpdateRequest[]): Promise<SkillUpdateOutcome>;
+  updateSkills(
+    requests: SkillUpdateRequest[],
+    onProgress?: (progress: UpdateProgress) => void
+  ): Promise<SkillUpdateOutcome>;
   getLibraryOverview(): Promise<LibraryOverview>;
   listLibrarySkills(): Promise<LibrarySkill[]>;
   setSkillActiveInTarget(

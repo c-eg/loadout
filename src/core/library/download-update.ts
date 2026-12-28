@@ -18,12 +18,13 @@ export async function downloadUpdate(
   skill: ManagedSkill,
   treeSha: string,
   adapter: SourceAdapter,
-  check?: ReturnType<SourceAdapter["createUpdateCheck"]>
+  check?: ReturnType<SourceAdapter["createUpdateCheck"]>,
+  onFileDownloaded?: (totalFiles: number) => void
 ): Promise<SkillUpdateDownload> {
   const { skillName, commitSha } = request;
   await check?.(skill.source);
   const source = { ...skill.source, commitSha, treeSha };
-  const download = await downloadSkill(adapter, source);
+  const download = await downloadSkill(adapter, source, onFileDownloaded);
   if (download.name !== skillName)
     throw new SourceUnavailableError(
       `The Source now declares ${download.name} instead of ${skillName}. Check its location.`

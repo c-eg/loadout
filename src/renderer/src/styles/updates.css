@@ -39,3 +39,39 @@
 .update-what b {
   font-weight: 600;
 }
+
+/* Both take the same room, so nothing moves when an update starts. */
+.update-progress {
+  display: inline-grid;
+  align-items: center;
+}
+
+.update-progress > * {
+  grid-area: 1 / 1;
+}
+
+.behind-progress {
+  visibility: hidden;
+}
+
+.update-progress > .skill-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.update-progress progress {
+  flex: 1;
+  width: 0;
+  min-width: 40px;
+  height: 10px;
+  accent-color: var(--accent);
+}
+
+/* The bar keeps its length while the words beside it change. */
+.update-progress progress + span {
+  min-width: 4.6em;
+  text-align: left;
+}

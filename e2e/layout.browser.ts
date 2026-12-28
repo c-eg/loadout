@@ -2,12 +2,14 @@ import { gate } from "../src/core/testing/gate";
 import { expect, type Locator, type Page } from "@playwright/test";
 import {
   collectionFiles,
+  namedSkillFiles,
   pdfToolsFiles,
   slidesFiles,
 } from "../src/core/testing/skill-fixtures";
 import { test } from "./renderer-fixture";
 import { expectFocusRing, expectTargetSize } from "./layout";
 import {
+  checkForUpdates,
   dismissNotifications,
   findSkills,
   installSkill,
@@ -423,4 +425,51 @@ test("the Add footer never covers what it asks about in a short window", async (
   await page
     .getByRole("button", { name: "Add 20 Skills" })
     .click({ trial: true });
+});
+
+test("starting an update leaves its button where it was at any width", async ({
+  page,
+  github,
+}) => {
+  const files = namedSkillFiles("writing");
+  github.publish("acme/writing", { files });
+  await installSkill(page, "acme/writing", "writing");
+  github.publish("acme/writing", { files: { ...files, "new.md": "New" } });
+  await checkForUpdates(page);
+  await dismissNotifications(page);
+  const inRow = page
+    .getByRole("listitem", { name: "writing" })
+    .getByRole("button", { name: "Update" });
+  const onPage = page
+    .getByRole("article", { name: "writing" })
+    .getByRole("button", { name: "Update" });
+
+  async function placesOf(button: Locator) {
+    const places: Record<number, unknown> = {};
+    for (let width = 320; width <= 1000; width += 40) {
+      await page.setViewportSize({ width, height: 700 });
+      await waitForFontsAndFrame(page);
+      places[width] = await button.boundingBox();
+    }
+    return places;
+  }
+  const rowPlaces = await placesOf(inRow);
+  await openLibrary(page);
+  await openSkill(page, "writing");
+  const pagePlaces = await placesOf(onPage);
+
+  const pending = gate();
+  github.pauseResponsesUntil(pending.waiting);
+  try {
+    await onPage.click();
+    const bar = page.getByRole("progressbar", { name: "Updating writing" });
+    await expect(bar).toBeVisible();
+    expect(await placesOf(onPage)).toEqual(pagePlaces);
+    await openUpdates(page);
+    await expect(bar).toBeVisible();
+    expect(await placesOf(inRow)).toEqual(rowPlaces);
+  } finally {
+    pending.release();
+  }
+  await expect(inRow).toBeHidden();
 });

@@ -8,6 +8,7 @@ import {
   type UpdateCheckProgress,
   type UpdateCheckResult,
   type UpdateCheckState,
+  type UpdateProgress,
   type UpdateSettings,
 } from "../api";
 import { GitHubConnectionError } from "../sources/github-session";
@@ -337,22 +338,42 @@ export async function createLibraryUpdates(
     async download(
       requests: SkillUpdateRequest[],
       mode: "manual" | "automatic",
-      adapter: SourceAdapter
+      adapter: SourceAdapter,
+      onProgress?: (progress: UpdateProgress) => void
     ): Promise<SkillUpdateDownload[]> {
       const installed = await readManifest();
       const check = mode === "manual" ? adapter.createUpdateCheck() : undefined;
       const seen = new Set<string>();
       const downloads: SkillUpdateDownload[] = [];
-      for (const request of requests) {
+      for (const [skillIndex, request] of requests.entries()) {
         const { skillName, commitSha } = request;
         const skill = installed.findSkill(skillName);
         if (!skill || seen.has(skillName))
           throw new Error(`Invalid update for ${skillName}.`);
         seen.add(skillName);
         const update = requireUpdate(skill, commitSha);
+        let downloadedFiles = 0;
+        const report = (totalFiles?: number) =>
+          onProgress?.({
+            kind: "downloading",
+            skillIndex,
+            downloadedFiles,
+            totalFiles,
+          });
+        report();
         try {
           downloads.push(
-            await downloadUpdate(request, skill, update.treeSha, adapter, check)
+            await downloadUpdate(
+              request,
+              skill,
+              update.treeSha,
+              adapter,
+              check,
+              (totalFiles) => {
+                downloadedFiles++;
+                report(totalFiles);
+              }
+            )
           );
         } catch (error) {
           // Unless another check has answered since.
