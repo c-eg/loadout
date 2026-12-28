@@ -119,12 +119,6 @@ input[type="radio"] {
   outline-offset: 2px;
 }
 
-/* It narrows what is on screen, so it is marked like the place the user is in. */
-.segments.filter input:checked + span {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-
 .segments input:disabled + span,
 .segments input[aria-disabled="true"]:not(:checked) + span {
   opacity: 0.55;

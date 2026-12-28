@@ -288,7 +288,7 @@ test("long searches wrap and clear by keyboard at 200% in forced colours", async
       for (const control of [
         clear.first(),
         page.getByRole("button", { name: "Add Skills" }),
-        page.getByRole("radio", { name: /^All / }),
+        page.getByRole("button", { name: /^Show: All / }),
         clear.last(),
       ]) {
         await page.keyboard.press("Tab");

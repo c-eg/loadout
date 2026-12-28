@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { withCaptureSession } from "../scripts/capture-screenshots.mjs";
 import type { FakeGitHub } from "../src/core/testing/fake-github";
@@ -7,11 +9,14 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import {
   checkForUpdates,
+  chooseFilter,
   installSkill,
   libraryRow,
   openSettings,
   openTool,
+  regainFocus,
   setTargetEnabled,
+  skillsFolderOf,
 } from "./loadout-ui";
 import { seedClaudeAndCodex } from "./profiles";
 import { expectContrast } from "./contrast";
@@ -27,6 +32,13 @@ async function showUpdate(page: Page, github: FakeGitHub) {
 async function expectSwitchContrast(toggle: Locator) {
   await expectContrast(toggle, "fill");
   await expectContrast(toggle, "thumb");
+}
+
+// Changes Claude Code's copy as another program would.
+async function modifyPdfTools(page: Page) {
+  const folder = (await skillsFolderOf(page, "Claude Code"))!;
+  await writeFile(join(folder, "pdf-tools", "local.md"), "mine");
+  await regainFocus(page);
 }
 
 for (const theme of ["light", "dark"]) {
@@ -81,10 +93,30 @@ for (const theme of ["light", "dark"]) {
         await group.press("Enter");
         await expect(group).toBeFocused();
         await expect(band).toHaveCSS("outline-style", "solid");
-        const filter = page.getByRole("radiogroup", { name: "Show" });
+        const filter = page.getByRole("button", { name: /^Show: / });
         await expectContrast(filter, "border");
-        await expectContrast(filter.getByText(/^All /));
-        await expectContrast(filter.getByText(/^Off /));
+        await expectContrast(filter);
+        await filter.click();
+        for (const name of [/^All /, /^Off /]) {
+          const choice = page.getByRole("button", { name });
+          await expectContrast(choice.locator("span").first());
+          await expectContrast(choice.locator("span").last());
+        }
+        await page.getByRole("button", { name: /^Off / }).click();
+        await expectContrast(filter, "border");
+        await expectContrast(filter);
+        await toggle.click();
+        // None are off now, so the list is back to all of them.
+        await expect(filter).toHaveAccessibleName("Show: All 1");
+        await modifyPdfTools(page);
+        await chooseFilter(page, "Modified 1");
+        await expectContrast(filter, "border");
+        await expectContrast(filter);
+        await filter.click();
+        const modified = page.getByRole("button", { name: /^Modified 1$/ });
+        for (const part of await modified.locator("span").all())
+          await expectContrast(part);
+        await page.keyboard.press("Escape");
 
         await page.getByRole("button", { name: "Add Skills" }).click();
         const source = page.getByRole("textbox", { name: "GitHub repository" });
@@ -164,6 +196,17 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
         "outline-style",
         "solid"
       );
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      await modifyPdfTools(page);
+      await chooseFilter(page, "Modified 1");
+      await page.getByRole("button", { name: "Show: Modified 1" }).click();
+      const modified = page.getByRole("button", { name: /^Modified 1$/ });
+      await expect(modified).toHaveAttribute("aria-current", "true");
+      await expectContrast(modified, "fill");
+      for (const part of await modified.locator("span").all())
+        await expectContrast(part);
+      await page.keyboard.press("Escape");
       await openSettings(page);
       const choice = page
         .getByRole("radiogroup", { name: "Theme" })

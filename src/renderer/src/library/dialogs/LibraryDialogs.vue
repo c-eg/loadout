@@ -10,6 +10,7 @@ import { useDialogFocusRestoration } from "../../dialogs/restore-dialog-focus";
 import { useLibrary } from "../library-store";
 import EditedCopiesDialog from "./EditedCopiesDialog.vue";
 import RemoveFromLibraryDialog from "./RemoveFromLibraryDialog.vue";
+import ResolveEditsDialog from "./ResolveEditsDialog.vue";
 import StopManagingDialog from "./StopManagingDialog.vue";
 import UpdateAllDialog from "./UpdateAllDialog.vue";
 
@@ -57,6 +58,12 @@ const choice = computed(() => library.choiceOn(screen));
       modified copy for good.
     </p>
   </ConfirmationDialog>
+  <ResolveEditsDialog
+    v-else-if="choice?.kind === 'resolve-edits' && choice.copies.length > 1"
+    :skill="choice.skill"
+    :copies="choice.copies"
+    :again="choice.again"
+  />
   <EditedCopiesDialog
     v-else-if="
       choice?.kind === 'resolve-edits' || choice?.kind === 'update-edited'

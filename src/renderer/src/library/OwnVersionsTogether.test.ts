@@ -4,12 +4,8 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { filesIn } from "../../../core/testing/folder-files";
 import { observeAnnouncements } from "../testing/announcements";
 import { expectToast } from "../testing/loadout-queries";
-import {
-  findFilter,
-  ownFiles,
-  toolPageSteps,
-  undoInCursor,
-} from "../testing/tool-page";
+import { findFilter } from "../testing/skill-filter";
+import { ownFiles, toolPageSteps, undoInCursor } from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const {
@@ -120,7 +116,7 @@ describe("an AI tool's own versions in several repositories", () => {
     await click("Turn on all Skills");
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await findQuestion("2 Skills")).toBeVisible();
-    expect(await findFilter("Off 2")).toBeVisible();
+    expect(await findFilter("Off 2")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
   });
 

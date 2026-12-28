@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { runHidden } from "../scripts/hidden-process";
 import { filesIn } from "../src/core/testing/folder-files";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import { isHeadlessLaunch } from "../src/main/headless-mode";
 import {
+  chooseFilter,
   checkForUpdates,
   disableTarget,
   dismissNotifications,
@@ -34,6 +35,11 @@ import {
 
 const fixture = useElectronFixture();
 const { isolatedEnvironment, launchLoadout } = fixture;
+
+// The filter's menu says how many there are of each, even while it is closed.
+function countInFilter(page: Page, name: string) {
+  return page.getByRole("button", { name, exact: true, includeHidden: true });
+}
 
 test("@smoke opens the main window and lists Targets detected by the Core Engine over IPC", async () => {
   await fixture.sandbox.installClaudeCode();
@@ -383,7 +389,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
   await expect(
     notifications.getByText("Turned on alpha in Cursor.")
   ).toBeVisible();
-  await expect(window.getByRole("radio", { name: "On 1" })).toBeVisible();
+  await expect(countInFilter(window, "On 1")).toBeAttached();
   await window.getByRole("button", { name: /^Undo/ }).click();
   await expect(question).toBeVisible();
   expect(await readdir(cursor)).toEqual(["notes"]);
@@ -409,9 +415,9 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
   app = await launchLoadout();
   window = await app.firstWindow();
   await openTool(window, "Cursor");
-  await window.getByRole("radio", { name: "Off 1" }).check();
+  await chooseFilter(window, "Off 1");
   await window.getByRole("switch", { name: "later in Cursor" }).click();
-  await expect(window.getByRole("radio", { name: "On 3" })).toBeVisible();
+  await expect(countInFilter(window, "On 3")).toBeAttached();
   expect((await readdir(cursor)).toSorted()).toEqual([
     "alpha",
     "later",

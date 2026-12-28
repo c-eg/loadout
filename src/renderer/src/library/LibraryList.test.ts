@@ -25,6 +25,7 @@ import {
 } from "../testing/loadout-queries";
 import { installWithMixedDrift } from "../testing/mixed-drift";
 import { renderLoadout } from "../testing/render-loadout";
+import { chooseFilter } from "../testing/skill-filter";
 
 const sandbox = useCoreSandbox();
 
@@ -103,12 +104,11 @@ describe("every Skill in the Library", () => {
     await sandbox.hideAiTool("cursor");
     const user = openLibrary();
     await findSkillRow("slides");
-    const filter = within(screen.getByRole("radiogroup", { name: "Show" }));
-    await user.click(filter.getByRole("radio", { name: "In use 2" }));
+    await chooseFilter(user, "In use 2");
     expect(shownSkills()).toEqual(["pdf-tools", "slides"]);
-    await user.click(filter.getByRole("radio", { name: "Not in use 1" }));
+    await chooseFilter(user, "Not in use 1");
     expect(shownSkills()).toEqual(["notes"]);
-    await user.click(filter.getByRole("radio", { name: "All 3" }));
+    await chooseFilter(user, "All 3");
     expect(shownSkills()).toHaveLength(3);
   });
 
@@ -128,7 +128,7 @@ describe("every Skill in the Library", () => {
       await screen.findByRole("region", { name: "acme/tools" })
     );
     expect(tools.getByText("2 Skills")).toBeVisible();
-    await user.click(screen.getByRole("radio", { name: "In use 1" }));
+    await chooseFilter(user, "In use 1");
     expect(tools.getByText("1 of 2 Skills")).toBeVisible();
   });
 

@@ -13,7 +13,7 @@
 
   .switch:checked,
   .segments :is(label, .destructive) input:checked + span,
-  .segments.filter input:checked + span,
+  .filter-choice[aria-current],
   .side-item[aria-current],
   .app-nav-link[aria-current="page"],
   .app-menu-item[aria-current="page"] {
@@ -23,6 +23,7 @@
     outline-color: CanvasText;
   }
 
+  .filter-choice[aria-current][data-choice] > *,
   .side-item[aria-current] .side-count {
     color: HighlightText;
   }
@@ -56,8 +57,9 @@
     background: HighlightText;
   }
 
+  .filter-choice[aria-current]:focus-visible,
   .app-menu-item[aria-current="page"]:focus-visible {
-    /* This menu's focus outline sits inside the selected item. */
+    /* A menu's focus outline sits inside the selected item. */
     outline-color: HighlightText;
   }
 }

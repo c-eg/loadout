@@ -14,7 +14,7 @@ const library = useLibrary();
 const question = computed(() => {
   if (choice.kind === "resolve-edits")
     return {
-      copies: [choice.copy],
+      copies: choice.copies,
       confirmLabel: "Use the Library version",
       replacing: "go back to the version in your Library",
     };

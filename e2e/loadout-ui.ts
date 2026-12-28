@@ -261,13 +261,24 @@ export async function disableTarget(
     .waitFor();
 }
 
+/** Chooses what a list of Skills shows, such as `/^On /`. */
+export async function chooseFilter(
+  page: Page,
+  name: string | RegExp
+): Promise<void> {
+  await page.getByRole("button", { name: /^Show: / }).click();
+  const menu = page.getByRole("list", { name: "Show" });
+  await menu.getByRole("button", { name }).click();
+  await menu.waitFor({ state: "hidden" });
+}
+
 /** Turns off every Skill in one AI tool and returns the report once it shows. */
 export async function turnOffEverySkill(
   page: Page,
   targetName: string
 ): Promise<string> {
   await openTool(page, targetName);
-  await page.getByRole("radio", { name: /^On / }).check();
+  await chooseFilter(page, /^On /);
   await page.getByRole("button", { name: "Turn off all Skills…" }).click();
   await page
     .getByRole("alertdialog")

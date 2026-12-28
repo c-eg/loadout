@@ -12,7 +12,8 @@ const emit = defineEmits<{ clear: []; searchAll: [] }>();
     <h2>No Skills match “{{ query }}”</h2>
     <template v-if="filter">
       <p class="muted">
-        This only looked at Skills that are {{ filter.toLowerCase() }}.
+        This only looked at Skills that are
+        {{ filter.charAt(0).toLowerCase() + filter.slice(1) }}.
       </p>
       <button type="button" class="secondary-button" @click="emit('searchAll')">
         Search every Skill

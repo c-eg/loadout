@@ -1,28 +1,83 @@
 <script lang="ts">
-export type SkillFilterChoice = "all" | "on" | "off";
+export type SkillFilterChoice = "all" | "on" | "off" | "edited" | "outside";
+
+export interface SkillFilterOption {
+  value: SkillFilterChoice;
+  label: string;
+  count: number;
+}
 </script>
 
 <script setup lang="ts">
-import { useId } from "vue";
+import { computed, useId, useTemplateRef } from "vue";
+import { useDismissibleMenu } from "../../dismissible-menu";
+import OutlineIcon from "../../icons/OutlineIcon.vue";
 
-defineProps<{
-  options: { value: SkillFilterChoice; label: string; count: number }[];
-}>();
+const { options } = defineProps<{ options: SkillFilterOption[] }>();
 const chosen = defineModel<SkillFilterChoice>({ required: true });
-const name = useId();
+
+const menuId = useId();
+const button = useTemplateRef("button");
+const menu = useTemplateRef("menu");
+const { open, closeAndRestoreFocus, dismissOnFocusElsewhere } =
+  useDismissibleMenu(button, menu);
+
+const describe = ({ label, count }: SkillFilterOption) => `${label} ${count}`;
+const current = computed(() =>
+  describe(options.find(({ value }) => value === chosen.value)!)
+);
+
+function choose(value: SkillFilterChoice) {
+  chosen.value = value;
+  closeAndRestoreFocus();
+}
 </script>
 
 <template>
-  <div class="segments filter" role="radiogroup" aria-label="Show">
-    <label v-for="{ value, label, count } in options" :key="value">
-      <input
-        v-model="chosen"
-        type="radio"
-        :name="name"
-        :value="value"
-        :disabled="!count && value !== chosen"
-      />
-      <span>{{ label }} {{ count }}</span>
-    </label>
+  <div class="filter" @keydown.esc="open && closeAndRestoreFocus()">
+    <button
+      ref="button"
+      type="button"
+      class="secondary-button filter-button"
+      :data-choice="chosen"
+      :aria-label="`Show: ${current}`"
+      :aria-expanded="open"
+      :aria-controls="menuId"
+      @click="open = !open"
+      @focusout="dismissOnFocusElsewhere"
+    >
+      <OutlineIcon name="filter" />
+      {{ current }}
+      <OutlineIcon name="chevron-right" class="filter-chevron" />
+    </button>
+    <ul
+      v-show="open"
+      :id="menuId"
+      ref="menu"
+      class="popover filter-menu"
+      aria-label="Show"
+      @mousedown.prevent
+      @focusout="dismissOnFocusElsewhere"
+    >
+      <li
+        v-for="option in options"
+        :key="option.value"
+        :class="{ 'filter-divider': option.value === 'edited' }"
+      >
+        <button
+          type="button"
+          class="menu-item filter-choice"
+          :data-choice="option.value"
+          :aria-current="option.value === chosen || undefined"
+          :disabled="!option.count"
+          @click="choose(option.value)"
+        >
+          <OutlineIcon name="check" />
+          <!-- The space keeps them apart when read aloud. -->
+          <span>{{ option.label }}</span>{{ " " }}
+          <span class="side-count">{{ option.count }}</span>
+        </button>
+      </li>
+    </ul>
   </div>
 </template>

@@ -9,22 +9,25 @@ import { editedIn } from "./skill-places";
 
 const { skill, target } = defineProps<{
   skill: LibrarySkill;
-  target: TargetReference;
+  // Every AI tool it was modified in without one.
+  target?: TargetReference;
 }>();
 const library = useLibrary();
 const { busy } = library;
-const copy = computed(() => editedIn(skill).find(({ id }) => id === target.id));
+const copies = computed(() =>
+  editedIn(skill).filter(({ id }) => !target || id === target.id)
+);
 </script>
 
 <!-- Goes beside anything that says a copy was modified outside Loadout. -->
 <template>
   <button
-    v-if="copy"
+    v-if="copies.length"
     type="button"
     class="secondary-button small-button"
-    :aria-label="`Resolve… ${skill.name} in ${target.name}`"
+    :aria-label="`Resolve… ${skill.name}${target ? ` in ${target.name}` : ''}`"
     :aria-disabled="busy || undefined"
-    @click="library.ask({ kind: 'resolve-edits', skill, copy })"
+    @click="library.ask({ kind: 'resolve-edits', skill, copies })"
   >
     Resolve…
   </button>

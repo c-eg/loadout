@@ -306,9 +306,11 @@ test("High Contrast shows every chosen answer in the user's own colours", async 
   github.publish("acme/slides", { files: slidesFiles });
   await installSkill(page, "acme/slides", "slides");
   await page.emulateMedia({ forcedColors: "active" });
+  await page.getByRole("button", { name: "Show: All 1" }).click();
   await expectSelected(
-    page.getByRole("radiogroup", { name: "Show" }).getByText("All 1")
+    page.getByRole("button", { name: "All 1", exact: true })
   );
+  await page.keyboard.press("Escape");
   github.publish("acme/tools", { files: collectionFiles(["alpha"]) });
   await pretendClaudeCodeHas(page, ["alpha"]);
   await findSkills(page, "acme/tools");
@@ -318,6 +320,26 @@ test("High Contrast shows every chosen answer in the user's own colours", async 
     await page.getByRole("radio", { name: answer }).check({ force: true });
     await expectSelected(page.getByText(answer, { exact: true }));
   }
+});
+
+test("a filter with no Skills can't be chosen, and leaves the menu open", async ({
+  page,
+  github,
+}) => {
+  github.publish("acme/slides", { files: slidesFiles });
+  await installSkill(page, "acme/slides", "slides");
+  const filter = page.getByRole("button", { name: "Show: All 1" });
+  await filter.click();
+  const menu = page.getByRole("list", { name: "Show" });
+  const none = menu.getByRole("button", { name: "Modified 0" });
+  await expect(none).toBeDisabled();
+  await none.hover({ force: true });
+  await expect(none).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await none.click({ force: true });
+  await expect(menu).toBeVisible();
+  await expect(filter).toBeFocused();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(menu).toBeHidden();
 });
 
 test("a page's heading is where the last page had it", async ({

@@ -14,12 +14,8 @@ import {
   findSkillRow,
   openTool,
 } from "../testing/loadout-queries";
-import {
-  toolPageSteps,
-  ownFiles,
-  undoInCursor,
-  findFilter,
-} from "../testing/tool-page";
+import { chooseFilter, findFilter, findShown } from "../testing/skill-filter";
+import { toolPageSteps, ownFiles, undoInCursor } from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const { installInClaude, installUnevenly, openCursor, skillsInCursor } =
@@ -41,7 +37,7 @@ describe("turning on many Skills in one AI tool", () => {
   it("shows what each repository has on and turns on the rest of one", async () => {
     await installUnevenly();
     const { user, click } = await openCursor();
-    expect(await findFilter("On 1")).toBeVisible();
+    expect(await findFilter("On 1")).toBeInTheDocument();
     // Three repositories start closed, as an overview.
     expect(screen.queryByRole("listitem", { name: "alpha" })).toBeNull();
     const tools = within(screen.getByRole("region", { name: "acme/tools" }));
@@ -69,11 +65,9 @@ describe("turning on many Skills in one AI tool", () => {
   it("lists only what is off, or only what is on", async () => {
     await installUnevenly();
     const { user } = await openCursor();
-    const filter = within(screen.getByRole("radiogroup", { name: "Show" }));
-    expect(filter.getAllByRole("radio")).toHaveLength(3);
-    expect(filter.getByRole("radio", { name: "All 4" })).toBeChecked();
+    expect(await findShown("All 4")).toBeVisible();
     const messages = observeAnnouncements();
-    await user.click(filter.getByRole("radio", { name: "Off 3" }));
+    await chooseFilter(user, "Off 3");
     expect(
       screen.getByRole("button", { name: "Turn on all Skills" })
     ).toBeVisible();
@@ -92,12 +86,12 @@ describe("turning on many Skills in one AI tool", () => {
     expect(
       within(await findSkillRow("beta")).getByRole("button", { name: "beta" })
     ).toHaveFocus();
-    await user.click(filter.getByRole("radio", { name: "On 2" }));
+    await chooseFilter(user, "On 2");
     expect(shownSwitches()).toEqual(["alpha in Cursor", "notes in Cursor"]);
     // Those would turn on Skills this list leaves out.
     expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
 
-    await user.click(filter.getByRole("radio", { name: "All 4" }));
+    await chooseFilter(user, "All 4");
     expect(screen.getByRole("button", { name: "acme/tools" })).toHaveAttribute(
       "aria-expanded",
       "false"
@@ -109,21 +103,21 @@ describe("turning on many Skills in one AI tool", () => {
     await turnOnInCursor("alpha", "beta", "slides");
     await sandbox.installSkill("studio/notes", namedSkillFiles("notes"), []);
     const { user, click } = await openCursor();
-    await user.click(await findFilter("Off 1"));
+    await chooseFilter(user, "Off 1");
     await user.click(screen.getByRole("switch", { name: "notes in Cursor" }));
     expect(await findFilter("Off 0")).toBeDisabled();
-    expect(await findFilter("All 4")).toBeChecked();
+    expect(await findShown("All 4")).toBeVisible();
     await click("studio/notes");
     await user.click(screen.getByRole("switch", { name: "notes in Cursor" }));
     await findFilter("Off 1");
-    expect(await findFilter("All 4")).toBeChecked();
+    expect(await findShown("All 4")).toBeVisible();
     expect(screen.getByRole("region", { name: "acme/tools" })).toBeVisible();
   });
 
   it("says when the filter hides what a search is for", async () => {
     await installUnevenly();
     const { user, click } = await openCursor();
-    await user.click(await findFilter("On 1"));
+    await chooseFilter(user, "On 1");
     await user.type(screen.getByRole("searchbox"), "alpha");
     expect(
       screen.getByRole("heading", { name: "No Skills match “alpha”" })
@@ -133,7 +127,7 @@ describe("turning on many Skills in one AI tool", () => {
     ).toBeVisible();
     await click("Search every Skill");
     expect(await findSkillRow("alpha")).toBeVisible();
-    expect(await findFilter("All 1")).toBeChecked();
+    expect(await findShown("All 1")).toBeVisible();
     expect(screen.getByRole("searchbox")).toHaveFocus();
   });
 
@@ -141,24 +135,24 @@ describe("turning on many Skills in one AI tool", () => {
     await installUnevenly();
     await turnOnInCursor("alpha");
     const { user } = await openCursor();
-    await user.click(await findFilter("On 2"));
+    await chooseFilter(user, "On 2");
     await user.type(screen.getByRole("searchbox"), "acme");
     expect(shownSwitches()).toEqual(["alpha in Cursor"]);
-    expect(await findFilter("On 1")).toBeChecked();
-    await user.click(await findFilter("All 2"));
+    expect(await findShown("On 1")).toBeVisible();
+    await chooseFilter(user, "All 2");
     expect(shownSwitches()).toEqual(["alpha in Cursor", "beta in Cursor"]);
     await user.clear(screen.getByRole("searchbox"));
-    expect(await findFilter("All 4")).toBeChecked();
+    expect(await findShown("All 4")).toBeVisible();
   });
 
   it("counts matches added outside Loadout too, which the filter hides", async () => {
     await installUnevenly();
     await sandbox.seedTargetFolder("cursor", "note-taker", ownFiles);
     const { user } = await openCursor();
-    await user.click(await findFilter("On 1"));
+    await chooseFilter(user, "On 1");
     await user.type(screen.getByRole("searchbox"), "note");
-    expect(await findFilter("On 1")).toBeChecked();
-    await user.click(await findFilter("All 2"));
+    expect(await findShown("On 1")).toBeVisible();
+    await chooseFilter(user, "All 2");
     expect(
       screen.getByRole("listitem", {
         name: "note-taker, added outside Loadout",
@@ -169,11 +163,11 @@ describe("turning on many Skills in one AI tool", () => {
   it("starts each AI tool on all of its Skills", async () => {
     await installUnevenly();
     const { user } = await openCursor();
-    await user.click(await findFilter("Off 3"));
+    await chooseFilter(user, "Off 3");
     await openTool(user, "Claude Code");
-    expect(await findFilter("All 4")).toBeChecked();
+    expect(await findShown("All 4")).toBeVisible();
     await openTool(user, "Cursor");
-    expect(await findFilter("All 4")).toBeChecked();
+    expect(await findShown("All 4")).toBeVisible();
   });
 
   it("offers one button for everything when several repositories are off", async () => {
@@ -181,7 +175,7 @@ describe("turning on many Skills in one AI tool", () => {
     const { click } = await openCursor();
     await click("Turn on all Skills");
     await expectToast("Turned on 3 Skills in Cursor.");
-    expect(await findFilter("On 4")).toBeVisible();
+    expect(await findFilter("On 4")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
   });
 
@@ -193,7 +187,7 @@ describe("turning on many Skills in one AI tool", () => {
     const { click } = await openCursor();
     await click("Turn on all Skills");
     await expectToast("Turned on 2 Skills in Cursor.");
-    expect(await findFilter("On 5")).toBeVisible();
+    expect(await findFilter("On 5")).toBeInTheDocument();
   });
 
   it("puts back copies deleted outside Loadout along with the rest", async () => {
@@ -203,7 +197,7 @@ describe("turning on many Skills in one AI tool", () => {
     const { click } = await openCursor();
     await click("Turn on all Skills");
     await expectToast("Turned on 3 Skills in Cursor.");
-    expect(await findFilter("On 4")).toBeVisible();
+    expect(await findFilter("On 4")).toBeInTheDocument();
     expect(await skillsInCursor()).toEqual([
       "alpha",
       "beta",

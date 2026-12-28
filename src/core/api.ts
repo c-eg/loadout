@@ -406,6 +406,12 @@ export type SkillTargetOutcome =
   | { kind: "modified-copy"; version: FolderVersion }
   | { kind: "unmanaged-skill"; version: FolderVersion };
 
+// The user can undo their changes, or delete the copy, before Loadout gets to it.
+// Then there is nothing left to replace.
+export type TargetCopyRestoreOutcome =
+  | { kind: "changed"; skill: LibrarySkill; replaced: boolean }
+  | Exclude<SkillTargetOutcome, { kind: "changed" }>;
+
 export interface SkillTargetsChange {
   skillName: string;
   targetIds: BuiltInTargetId[];
@@ -477,7 +483,9 @@ export interface CoreEngine extends GitHubConnection {
     skillName: string,
     expectedTargetIds?: BuiltInTargetId[]
   ): Promise<LibraryRemoval>;
-  restoreTargetCopy(restore: TargetCopyRestore): Promise<SkillTargetOutcome>;
+  restoreTargetCopy(
+    restore: TargetCopyRestore
+  ): Promise<TargetCopyRestoreOutcome>;
   stopManagingTargetCopy(copy: TargetCopyReference): Promise<LibrarySkill>;
   findPlacementConflicts(
     skillNames: string[],

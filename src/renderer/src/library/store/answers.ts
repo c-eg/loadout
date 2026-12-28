@@ -17,6 +17,11 @@ type Answers = {
   ) => void;
 };
 
+// Deleting a modified copy puts a version from the Library in its place.
+function forCopies(answer: Answer) {
+  return answer === "keep" ? "keep" : "replace";
+}
+
 // Goes ahead with what a question held up. The question says which version of
 // the files the user saw, so an answer never covers anything newer.
 export function createAnswers(
@@ -28,12 +33,13 @@ export function createAnswers(
       changes.setSkillActive(skill, target, true, version),
     "turn-off-edited": ({ skill, target, version }) =>
       changes.setSkillActive(skill, target, false, version),
-    "resolve-edits": ({ skill, copy }, answer) =>
-      answer === "keep"
-        ? changes.keepEdits(skill, copy)
-        : changes.replaceEdits(skill, copy),
+    "resolve-edits": ({ skill, copies }, answer) =>
+      changes.resolveEdits(
+        skill,
+        copies.map((copy) => ({ copy, answer: forCopies(answer) }))
+      ),
     "update-edited": ({ skill }, answer) =>
-      changes.installUpdates([skill], answer === "keep" ? "keep" : "replace"),
+      changes.installUpdates([skill], forCopies(answer)),
     // Keeping edits here leaves out the Skills that have them.
     "update-all": ({ skills }, answer) =>
       answer === "keep"

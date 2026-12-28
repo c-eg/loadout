@@ -15,6 +15,7 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import { createElectronSandbox } from "./electron";
 import {
+  chooseFilter,
   checkForUpdates,
   dismissNotifications,
   installSkill,
@@ -140,6 +141,10 @@ for (const theme of ["light", "dark"] as const) {
       ).toBeVisible();
       await scan(page, "A search with no matches");
       await search.fill("");
+      await page.getByRole("button", { name: /^Show: / }).click();
+      await expect(page.getByRole("list", { name: "Show" })).toBeVisible();
+      await scan(page, "What a list of Skills can show");
+      await page.keyboard.press("Escape");
 
       const skill = await openSkill(page, "pdf-tools");
       const claude = skill.getByRole("switch", { name: "Claude Code" });
@@ -180,6 +185,39 @@ for (const theme of ["light", "dark"] as const) {
         page.getByRole("button", { name: "Set up in Settings" })
       ).toBeVisible();
       await scan(page, "A check GitHub limited");
+    });
+  });
+
+  test(`axe (${theme}): a Skill modified in several AI tools`, async () => {
+    await withSeededLibrary(theme, async ({ page, homeDir }) => {
+      const cursor = join(homeDir, ".cursor", "skills", "pdf-tools");
+      await mkdir(cursor, { recursive: true });
+      await writeFile(join(cursor, "SKILL.md"), "modified here too");
+      await regainFocus(page);
+      await expect(libraryRow(page, "pdf-tools")).toContainText(
+        "Modified in Claude Code and Cursor"
+      );
+      await chooseFilter(page, "Modified 1");
+      await scan(page, "Every modified Skill");
+      const resolve = page.getByRole("button", { name: "Resolve… pdf-tools" });
+      await resolve.press("Enter");
+      const dialog = page.getByRole("alertdialog", {
+        name: "pdf-tools was modified in 2 AI tools",
+      });
+      await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();
+      await expect(
+        dialog.getByRole("button", { name: "Cancel" })
+      ).toBeFocused();
+      await scan(page, "Modified in several AI tools, before an answer");
+      await dialog.getByRole("radio", { name: "Keep it" }).first().check();
+      await dialog.getByRole("radio", { name: "Replace it" }).last().check();
+      await expect(
+        dialog.getByRole("button", { name: "Resolve both" })
+      ).toBeEnabled();
+      await scan(page, "Modified in several AI tools, with an answer each");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(resolve).toBeFocused();
     });
   });
 
@@ -240,7 +278,7 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("switch", { name: "pdf-tools in Claude Code" })
         ).toHaveAccessibleDescription("Modified outside Loadout");
         await scan(page, "An AI tool's Skills");
-        await page.getByRole("radio", { name: /^On / }).check();
+        await chooseFilter(page, /^On /);
         const off = page.getByRole("button", { name: "Turn off all Skills…" });
         await expect(off).toBeVisible();
         await scan(page, "What is on in an AI tool");
@@ -337,7 +375,7 @@ for (const theme of ["light", "dark"] as const) {
       await own.getByRole("radio", { name: "Keep it" }).first().check();
       await own.getByRole("button", { name: "Done" }).click();
       await dismissNotifications(page);
-      await page.getByRole("radio", { name: "Off 2" }).check();
+      await chooseFilter(page, "Off 2");
       await scan(page, "What is off in an AI tool");
     } finally {
       await Promise.all([sandbox.close(), github.close()]);

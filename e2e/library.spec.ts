@@ -123,7 +123,10 @@ test("fits every page from the smallest window up to 500% zoom", async () => {
     await expectFits(window, `Library ${at}`);
     await openTool(window, "Claude Code");
     await expectFits(window, `AI tool ${at}`);
-    await window.getByRole("radio", { name: /^On / }).check();
+    await window.getByRole("button", { name: /^Show: / }).click();
+    await expect(window.getByRole("list", { name: "Show" })).toBeVisible();
+    await expectFits(window, `The filter's menu ${at}`);
+    await window.getByRole("button", { name: /^On / }).click();
     await expectFits(window, `What is on in an AI tool ${at}`);
     await openSkill(window, "pdf-tools");
     await expectFits(window, `Skill ${at}`);
