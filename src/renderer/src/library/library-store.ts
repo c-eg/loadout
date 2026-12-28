@@ -119,6 +119,7 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
     setSkillActiveEverywhere: changes.setSkillActiveEverywhere,
     deleteUnmanagedSkill: changes.deleteUnmanagedSkill,
     updateSkills: changes.updateSkills,
+    updateProgressOf: changes.updateProgressOf,
     turnOnSkills: changes.turnOnSkills,
     setTargetEnabled: changes.setTargetEnabled,
     setTargetsEnabled: changes.setTargetsEnabled,

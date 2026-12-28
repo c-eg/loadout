@@ -1,9 +1,9 @@
 import type { WebContents } from "electron";
 import { messageOf } from "../shared/error-message";
 import {
-  installProgressChannel,
-  type InstallProgress,
   loadoutBridgeChannels,
+  methodsWithProgress,
+  progressChannel,
   type LoadoutOperations,
   type LoadoutBridgeResponse,
 } from "../shared/loadout-bridge";
@@ -17,6 +17,7 @@ export function registerLoadoutBridgeHandlers(
     const operation = bridge[method as keyof LoadoutOperations] as (
       ...args: unknown[]
     ) => Promise<unknown>;
+    const reportsProgress = methodsWithProgress.some((name) => name === method);
     contents.ipc.handle(
       channel,
       async (event, ...args): Promise<LoadoutBridgeResponse<unknown>> => {
@@ -29,13 +30,13 @@ export function registerLoadoutBridgeHandlers(
           return { ok: false, message: "This page cannot access Loadout." };
         }
         try {
-          if (method === "installSkills" && typeof args[1] === "string") {
-            const progressChannel = installProgressChannel(args[1]);
-            args[1] = (progress: InstallProgress) => {
+          if (reportsProgress && typeof args[1] === "string") {
+            const replyChannel = progressChannel(args[1]);
+            args[1] = (progress: unknown) => {
               try {
-                if (isTrusted()) frame.send(progressChannel, progress);
+                if (isTrusted()) frame.send(replyChannel, progress);
               } catch {
-                // A disposed frame must not abort the underlying installation.
+                // A disposed frame must not abort the underlying change.
               }
             };
           }

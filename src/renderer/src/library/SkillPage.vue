@@ -7,6 +7,7 @@ import SsoLink from "../github/SsoLink.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
+import UpdateProgress from "../updates/UpdateProgress.vue";
 import { useLibrary } from "./library-store";
 import { isEdited, namesOf } from "./skill-places";
 import { hasAvailableUpdate } from "./skill-status";
@@ -75,7 +76,9 @@ function update() {
     <div v-if="hasAvailableUpdate(skill)" class="new-version">
       <p>
         There’s a new version.
-        <ChangesLink :skill="skill" />
+        <UpdateProgress :skill="skill">
+          <ChangesLink :skill="skill" />
+        </UpdateProgress>
       </p>
       <button
         type="button"

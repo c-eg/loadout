@@ -1,10 +1,12 @@
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { UpdateProgress } from "./api";
 import { type CoreEngine } from "./index";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { useCoreSandbox, type HiddenAiTool } from "./testing/core-sandbox";
 import {
+  namedSkillFiles,
   pdfToolsFiles,
   pdfToolsSkill,
   skillMarkdown,
@@ -375,6 +377,31 @@ describe("applying updates", () => {
       "synced",
     ]);
     expect(await filesIn(cursor)).toEqual(revised);
+  });
+  it("reports how many of each Skill's files have arrived before saving them", async () => {
+    for (const name of ["alpha", "beta"])
+      await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
+    const engine = sandbox.launchEngine();
+    const requests = ["alpha", "beta"].map((name) => ({
+      skillName: name,
+      commitSha: sandbox.github.publish(`acme/${name}`, {
+        files: { ...namedSkillFiles(name), "new.txt": "new" },
+      }).commitSha,
+    }));
+    await engine.checkForUpdates();
+    const progress: UpdateProgress[] = [];
+    await engine.updateSkills(requests, (step) => progress.push(step));
+    expect(progress).toEqual([
+      ...[0, 1].flatMap((skillIndex) =>
+        [0, 1, 2].map((downloadedFiles) => ({
+          kind: "downloading",
+          skillIndex,
+          downloadedFiles,
+          totalFiles: downloadedFiles ? 2 : undefined,
+        }))
+      ),
+      { kind: "placing" },
+    ]);
   });
   it("replaces the Library and enabled copies with the reviewed revision and records their new hashes", async () => {
     await sandbox.enableTargets("cursor", "claude-code");

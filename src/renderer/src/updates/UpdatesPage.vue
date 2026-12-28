@@ -11,6 +11,7 @@ import { hasAvailableUpdate } from "../library/skill-status";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "./ChangesLink.vue";
 import { useCheckLine } from "./check-line";
+import UpdateProgress from "./UpdateProgress.vue";
 import UpdateRow from "./UpdateRow.vue";
 
 const { visible } = defineProps<{ visible: boolean }>();
@@ -121,7 +122,9 @@ watch(newVersions, () =>
               {{ statusEverywhere(skill, enabledTargets).text }}
             </p>
             <template #actions>
-              <ChangesLink :skill="skill" class="small" />
+              <UpdateProgress :skill="skill">
+                <ChangesLink :skill="skill" class="small" />
+              </UpdateProgress>
               <button
                 type="button"
                 class="small-button"

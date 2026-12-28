@@ -11,10 +11,12 @@ import {
   checkFinished,
   gitHubStatusChanged,
   type InstallProgress,
+  type UpdateProgress,
   type LibraryOverview,
   type LoadoutBridge,
   type LoadoutOperations,
   installSkillsForRenderer,
+  methodsWithProgress,
   previewSourceForRenderer,
 } from "../shared/loadout-bridge";
 import { registerLoadoutBridgeHandlers } from "./loadout-bridge-handlers";
@@ -145,30 +147,29 @@ describe("Loadout bridge over IPC", () => {
     expect(preload.events.size).toBe(0);
   });
 
-  it("forwards install progress only to the requesting call and cleans up after failure", async () => {
-    sandbox.github.publish("acme/tools", { files: pdfToolsFiles });
+  it("forwards progress only to the requesting call and cleans up after failure", async () => {
+    await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
     const engine = sandbox.launchEngine();
     const { source } = await previewOnlySkill(engine, "acme/tools");
+    const files = { ...pdfToolsFiles, "new.txt": "new" };
+    const { commitSha } = sandbox.github.publish("acme/tools", { files });
+    await engine.checkForUpdates();
     openWindow({ ...echoingEngine(), ...engine });
     const renderer = rendererBridge();
-    const progress: InstallProgress[] = [];
+    const updated: UpdateProgress[] = [];
     const failed: InstallProgress[] = [];
-    const install = renderer.installSkills(
-      [{ source, targetIds: [] }],
-      (step) => progress.push(step)
+    const update = renderer.updateSkills(
+      [{ skillName: "pdf-tools", commitSha }],
+      (step) => updated.push(step)
     );
     const missing = renderer.installSkills(
       [{ source: { ...source, treeSha: "missing" }, targetIds: [] }],
       (step) => failed.push(step)
     );
     await expect(missing).rejects.toThrow("couldn't find the files");
-    await install;
-    expect(progress).toEqual([
-      { kind: "downloading", skillIndex: 0, downloadedFiles: 0 },
-      { kind: "downloading", skillIndex: 0, downloadedFiles: 1 },
-      { kind: "downloading", skillIndex: 0, downloadedFiles: 2 },
-      { kind: "placing" },
-    ]);
+    await update;
+    expect(updated).toHaveLength(5);
+    expect(updated.at(-1)).toEqual({ kind: "placing" });
     expect(failed).toEqual([
       { kind: "downloading", skillIndex: 0, downloadedFiles: 0 },
     ]);
@@ -409,11 +410,9 @@ describe("Loadout bridge over IPC", () => {
     );
     for (const method of bridgeMethods) {
       const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;
-      const args = method === "installSkills" ? ["first"] : ["first", 2];
-      await expect(call(...args)).resolves.toEqual({
-        method,
-        args,
-      });
+      const args = ["first", 2];
+      if (methodsWithProgress.some((name) => name === method)) args.pop();
+      await expect(call(...args)).resolves.toEqual({ method, args });
     }
   });
 

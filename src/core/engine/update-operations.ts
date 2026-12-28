@@ -4,6 +4,7 @@ import type {
   SkillUpdateRequest,
   Target,
   TargetReference,
+  UpdateProgress,
   UpdateSettings,
 } from "../api";
 import type { SkillUpdateDownload } from "../library/download-update";
@@ -99,10 +100,17 @@ export function createUpdateOperations(
   async function downloadAndPlace(
     requests: SkillUpdateRequest[],
     mode: UpdateMode,
-    adapter: SourceAdapter
+    adapter: SourceAdapter,
+    onProgress?: (progress: UpdateProgress) => void
   ): Promise<Applied> {
     const updates = await libraryUpdates;
-    const downloads = await updates.download(requests, mode, adapter);
+    const downloads = await updates.download(
+      requests,
+      mode,
+      adapter,
+      onProgress
+    );
+    onProgress?.({ kind: "placing" });
     return turns.changeLibrary(async (turn) => {
       if (mode === "automatic" && !(await getUpdateSettings()).autoApplyUpdates)
         return undefined;
@@ -180,13 +188,13 @@ export function createUpdateOperations(
       return (await libraryUpdates).check("scheduled", autoApply);
     },
 
-    async updateSkills(requests) {
+    async updateSkills(requests, onProgress) {
       // Better to ask before a download than after it.
       if (await isUndecided(requests)) return { kind: "undecided" };
       try {
         const outcome = await allowance.runSourceOperation(
           "manual",
-          (adapter) => applyUpdates(requests, "manual", adapter)
+          (adapter) => applyUpdates(requests, "manual", adapter, onProgress)
         );
         if (!outcome) throw new Error("Loadout is closing.");
         return outcome;

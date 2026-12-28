@@ -1,12 +1,12 @@
 import { contextBridge, ipcRenderer, webFrame } from "electron";
 import {
-  installProgressChannel,
   loadoutBridgeChannels,
+  type methodsWithProgress,
   checkFinished,
   gitHubStatusChanged,
   type GitHubStatus,
-  type InstallProgress,
   navigate,
+  progressChannel,
   type LoadoutBridge,
   type LoadoutOperations,
   type CheckEvent,
@@ -41,27 +41,36 @@ function listen<T>(channel: string, listener: (value: T) => void) {
   };
 }
 
+// A callback can't cross to the main process, so progress arrives on a channel
+// of its own.
+async function invokeWithProgress<Progress>(
+  method: (typeof methodsWithProgress)[number],
+  requests: unknown[],
+  onProgress?: (progress: Progress) => void
+): Promise<unknown> {
+  const channel = loadoutBridgeChannels[method];
+  if (!onProgress) return invoke(channel, requests);
+  const id = crypto.randomUUID();
+  const stopListening = listen(progressChannel(id), onProgress);
+  try {
+    return await invoke(channel, requests, id);
+  } finally {
+    stopListening();
+  }
+}
+
 const loadoutBridge: LoadoutBridge = {
   ...operations,
   platform: desktopPlatform(process.platform),
   getZoomFactor: () => webFrame.getZoomFactor(),
-  async installSkills(requests, onProgress) {
-    if (!onProgress) return operations.installSkills(requests);
-    const id = crypto.randomUUID();
-    const channel = installProgressChannel(id);
-    const notify = (_event: unknown, progress: InstallProgress) =>
-      onProgress(progress);
-    ipcRenderer.on(channel, notify);
-    try {
-      return (await invoke(
-        loadoutBridgeChannels.installSkills,
-        requests,
-        id
-      )) as Awaited<ReturnType<LoadoutOperations["installSkills"]>>;
-    } finally {
-      ipcRenderer.off(channel, notify);
-    }
-  },
+  installSkills: (...install) =>
+    invokeWithProgress("installSkills", ...install) as ReturnType<
+      LoadoutOperations["installSkills"]
+    >,
+  updateSkills: (...update) =>
+    invokeWithProgress("updateSkills", ...update) as ReturnType<
+      LoadoutOperations["updateSkills"]
+    >,
   onNavigate: (listener) => listen<Destination>(navigate, listener),
   onCheckFinished: (listener) => listen<CheckEvent>(checkFinished, listener),
   onGitHubStatusChange: (listener) =>

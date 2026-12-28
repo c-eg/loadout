@@ -6,6 +6,7 @@ import {
   startFakeGitHub,
   type FakeGitHub,
 } from "../src/core/testing/fake-github";
+import { gate } from "../src/core/testing/gate";
 import {
   namedSkillFiles,
   pdfToolsFiles,
@@ -207,7 +208,17 @@ for (const theme of ["light", "dark"] as const) {
       const update = page.getByRole("button", { name: "Update… pdf-tools" });
       await scanConfirmation(update, "pdf-tools was edited in Claude Code");
       await update.click();
-      await page.getByRole("button", { name: "Use the new version" }).click();
+      const pending = gate();
+      github.pauseResponsesUntil(pending.waiting);
+      try {
+        await page.getByRole("button", { name: "Use the new version" }).click();
+        await expect(
+          page.getByRole("progressbar", { name: "Updating pdf-tools" })
+        ).toBeVisible();
+        await scan(page, "A new version on its way");
+      } finally {
+        pending.release();
+      }
       await expect(
         page.getByRole("status").filter({ hasText: "Updated pdf-tools." })
       ).toBeVisible();
