@@ -144,9 +144,10 @@ async function withPageStyle<T>(
   }
 }
 
-// Loadout scrolls below its pinned top bar. Let the page grow to fit the content.
+// Loadout scrolls below its pinned top bar. Let the page grow to fit the content,
+// but never shrink below the window, or the side list stops short.
 const fullHeightStyle =
-  ".app-shell, .app-content { height: auto; overflow: visible; }";
+  ".app-shell { min-height: max-content; } .app-shell, .app-content { overflow: visible; }";
 
 export function withFullHeightPage<T>(
   page: Page,

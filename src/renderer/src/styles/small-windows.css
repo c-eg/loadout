@@ -34,11 +34,15 @@
     clip-path: inset(50%);
   }
 
+  .view-note {
+    padding-top: 6px;
+  }
+
   .list-tools {
     padding-top: 8px;
   }
 
-  :is(.list-tools, .list-note) + .band-group {
+  .list-tools + .band-group {
     padding-top: 10px;
   }
 
@@ -82,7 +86,7 @@
     padding-top: 6px;
   }
 
-  :is(.list-tools, .list-note) + .band-group {
+  .list-tools + .band-group {
     padding-top: 8px;
   }
 
@@ -98,6 +102,7 @@
   .view-head .search-field {
     order: 3;
     flex: 1 1 100%;
+    max-width: none;
     margin-left: 0;
   }
 

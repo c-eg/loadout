@@ -170,6 +170,9 @@ defineExpose({
       @pick="library.pickByHand(target)"
     />
     <template v-else>
+      <p v-if="sharing && shownSkills.length" class="view-note small muted">
+        {{ sharing }}
+      </p>
       <div v-if="shownSkills.length" class="list-tools">
         <SkillFilter v-model="filter" :options="filters" />
         <button
@@ -182,9 +185,6 @@ defineExpose({
           {{ everything.label }}
         </button>
       </div>
-      <p v-if="sharing && shownSkills.length" class="list-note muted">
-        {{ sharing }}
-      </p>
       <OwnVersions
         v-if="target && ownVersions.length"
         :key="target.id"
