@@ -241,7 +241,7 @@ for (const theme of ["light", "dark"] as const) {
         ).toHaveAccessibleDescription("Modified outside Loadout");
         await scan(page, "An AI tool's Skills");
         await page.getByRole("radio", { name: /^On / }).check();
-        const off = page.getByRole("button", { name: "Turn off 2 Skills…" });
+        const off = page.getByRole("button", { name: "Turn off all Skills…" });
         await expect(off).toBeVisible();
         await scan(page, "What is on in an AI tool");
         await scanConfirmation(off, "Turn off 2 Skills in Claude Code?");

@@ -228,7 +228,7 @@ test("highlights and opens a repository from anywhere on its row", async () => {
   await expect(name).toHaveAttribute("aria-expanded", "false");
 
   // Its other button is on its own.
-  const rest = band.getByRole("button", { name: /^Turn on the other one/ });
+  const rest = band.getByRole("button", { name: /^Turn on all/ });
   await rest.hover();
   await expect.poll(background).toBe(plain);
   await rest.click();

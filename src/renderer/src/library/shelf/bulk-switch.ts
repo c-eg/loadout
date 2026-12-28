@@ -28,47 +28,40 @@ export function useBulkSwitch(
   function change(some: LibrarySkill[]) {
     const target = shownTarget();
     if (!target || library.busy.value) return;
-    const skillNames = some.map(({ name }) => name);
+    const skillNames = changeable(some).map(({ name }) => name);
     if (turningOff.value)
-      library.ask({ kind: "turn-off-skills", target, skillNames });
-    else library.turnOnSkills(target, skillNames);
+      return library.ask({ kind: "turn-off-skills", target, skillNames });
+    const asking = some
+      .map(({ name }) => name)
+      .filter((name) => library.hasOwnVersion(name, target));
+    library.turnOnSkills(target, skillNames, { asking });
   }
 
-  function hasSomeOn(some: LibrarySkill[]) {
-    const target = shownTarget();
-    return !!target && some.some((skill) => isOn(skill, target));
-  }
-
-  function describeMany(shown: LibrarySkill[], count: number) {
-    if (searching.value && count > 1) return `these ${count}`;
-    if (count === shown.length) return `all ${count}`;
-    return hasSomeOn(shown) && !turningOff.value
-      ? `the other ${count}`
-      : `${count}`;
-  }
+  // The filter and each repository already say how many are on.
+  const which = computed(() => (searching.value ? "these" : "all"));
 
   // Nothing if there is no button to show.
-  function labelFor(shown: LibrarySkill[], ready: number) {
+  function labelFor(shown: LibrarySkill[]) {
+    const ready = changeable(shown).length;
     // One Skill has its switch to turn it off.
-    if (turningOff.value)
-      return ready > 1 ? `Turn off ${describeMany(shown, ready)}…` : "";
-    if (ready === 1 && shown.length === 1) return "Turn it on";
-    if (ready === 1 && hasSomeOn(shown)) return "Turn on the other one";
-    return ready ? `Turn on ${describeMany(shown, ready)}` : "";
+    if (turningOff.value) return ready > 1 ? `Turn off ${which.value}…` : "";
+    if (!ready) return "";
+    return shown.length === 1 ? "Turn on" : `Turn on ${which.value}`;
   }
 
   // Several repositories have something to change, so offer them together.
   const everything = computed(() => {
     const ready = changeable(listed.value);
     if (new Set(ready.map(repositoryKey)).size < 2) return undefined;
-    const what = `${describeMany(listed.value, ready.length)} Skills`;
     return {
-      label: turningOff.value ? `Turn off ${what}…` : `Turn on ${what}`,
-      act: () => change(ready),
+      label: turningOff.value
+        ? `Turn off ${which.value} Skills…`
+        : `Turn on ${which.value} Skills`,
+      act: () => change(listed.value),
     };
   });
 
-  return { changeable, change, labelFor, everything };
+  return { change, labelFor, everything };
 }
 
 export type BulkSwitch = ReturnType<typeof useBulkSwitch>;

@@ -326,7 +326,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await findFilter("On 3");
     await openTool(user, "Claude Code");
     expect(screen.queryByRole("region", notice)).toBeNull();
-    await click("Turn it on from studio/notes");
+    await click("Turn on from studio/notes");
     await expectToast("Turned on notes in Claude Code.");
     await openTool(user, "Cursor");
     expect(screen.getByRole("region", notice)).toBeVisible();
