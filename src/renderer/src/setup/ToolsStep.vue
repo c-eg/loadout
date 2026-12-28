@@ -8,6 +8,7 @@ import { requestedState } from "../requested-state";
 import PausedTag from "../settings/PausedTag.vue";
 import PauseNote from "../settings/PauseNote.vue";
 
+defineProps<{ questionId: string }>();
 const emit = defineEmits<{ next: [] }>();
 
 const library = useLibrary();
@@ -41,47 +42,49 @@ function toggleAll(event: Event) {
 </script>
 
 <template>
-  <div v-if="detected.length" class="card setup-tools">
-    <label v-if="many" class="tick-row">
-      <input
-        type="checkbox"
-        :checked="allTicked"
-        :indeterminate="ticked.length > 0 && !allTicked"
-        :aria-disabled="busy || undefined"
-        @change="toggleAll"
-      />
-      All {{ detected.length }} tools
-    </label>
-    <div :class="{ pairs: many }">
-      <label v-for="target in detected" :key="target.id" class="tick-row">
+  <section :aria-labelledby="questionId">
+    <div v-if="detected.length" class="card setup-tools">
+      <label v-if="many" class="tick-row">
         <input
           type="checkbox"
-          :checked="target.enabled"
+          :checked="allTicked"
+          :indeterminate="ticked.length > 0 && !allTicked"
           :aria-disabled="busy || undefined"
-          @change="toggle(target, $event)"
+          @change="toggleAll"
         />
-        <TargetIcon :id="target.id" />
-        <b>{{ target.name }}</b>
+        All {{ detected.length }} tools
       </label>
+      <div :class="{ pairs: many }">
+        <label v-for="target in detected" :key="target.id" class="tick-row">
+          <input
+            type="checkbox"
+            :checked="target.enabled"
+            :aria-disabled="busy || undefined"
+            @change="toggle(target, $event)"
+          />
+          <TargetIcon :id="target.id" />
+          <b>{{ target.name }}</b>
+        </label>
+      </div>
     </div>
-  </div>
-  <ul v-if="paused.length" class="card">
-    <li
-      v-for="target in paused"
-      :key="target.id"
-      class="set-row"
-      :aria-label="target.name"
-    >
-      <TargetIcon :id="target.id" />
-      <b class="set-label">{{ target.name }}</b>
-      <PausedTag />
-      <PauseNote :pause="target.pause!" />
-    </li>
-  </ul>
-  <p v-if="!detected.length && !paused.length" class="small muted">
-    Loadout didn’t find any AI tools on this computer yet. Loadout works with
-    {{ namesOf(targets) }} once installed.
-  </p>
+    <ul v-if="paused.length" class="card">
+      <li
+        v-for="target in paused"
+        :key="target.id"
+        class="set-row"
+        :aria-label="target.name"
+      >
+        <TargetIcon :id="target.id" />
+        <b class="set-label">{{ target.name }}</b>
+        <PausedTag />
+        <PauseNote :pause="target.pause!" />
+      </li>
+    </ul>
+    <p v-if="!detected.length && !paused.length" class="small muted">
+      Loadout didn’t find any AI tools on this computer yet. Loadout works with
+      {{ namesOf(targets) }} once installed.
+    </p>
+  </section>
   <div class="setup-actions">
     <button
       type="button"

@@ -4,8 +4,9 @@ import { nextTick } from "vue";
 import { afterEach, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../core/testing/skill-fixtures";
-import { findSetup, openSkill } from "./testing/loadout-queries";
+import { openSkill } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
+import { findSetup } from "./testing/setup-page";
 
 const sandbox = useCoreSandbox();
 

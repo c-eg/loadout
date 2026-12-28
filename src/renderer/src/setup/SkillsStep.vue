@@ -2,8 +2,7 @@
 import { onMounted, useTemplateRef } from "vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 
-// The page's heading is its label.
-defineProps<{ fieldId: string }>();
+defineProps<{ questionId: string }>();
 const repository = defineModel<string>({ required: true });
 const emit = defineEmits<{
   find: [repository: string];
@@ -22,9 +21,9 @@ function find() {
 <template>
   <form @submit.prevent="find">
     <input
-      :id="fieldId"
       ref="field"
       v-model="repository"
+      :aria-labelledby="questionId"
       class="text-input"
       type="text"
       placeholder="owner/repo or a GitHub link"

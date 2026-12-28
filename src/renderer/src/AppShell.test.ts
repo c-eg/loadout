@@ -9,7 +9,6 @@ import { observeAnnouncements } from "./testing/announcements";
 import { holdResponses } from "./testing/hold-responses";
 import {
   findPlace,
-  findSetup,
   findSkillRow,
   findSkills,
   openSkill,
@@ -18,6 +17,7 @@ import {
   waitForSwitch,
 } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
+import { findSetup } from "./testing/setup-page";
 import { appShellSteps, controlFrames } from "./testing/app-shell";
 
 const sandbox = useCoreSandbox();

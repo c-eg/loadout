@@ -12,8 +12,12 @@ const library = useLibrary();
 const { state, targets } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
-const repositoryId = useId();
-const step = ref<"tools" | "skills">("tools");
+const questionId = useId();
+const steps = {
+  tools: { number: 1, question: "Which AI tools should Loadout manage?" },
+  skills: { number: 2, question: "Where are your first Skills?" },
+};
+const step = ref<keyof typeof steps>("tools");
 // Kept here so going back doesn't lose it.
 const repository = ref("");
 
@@ -34,13 +38,8 @@ async function back() {
 <template>
   <div ref="root" class="page setup-page">
     <header>
-      <p class="small muted">Step {{ step === "tools" ? 1 : 2 }} of 2</p>
-      <h1 ref="heading">
-        <template v-if="step === 'tools'">
-          Which AI tools should Loadout manage?
-        </template>
-        <label v-else :for="repositoryId">Where are your first Skills?</label>
-      </h1>
+      <p class="small muted">Step {{ steps[step].number }} of 2</p>
+      <h1 :id="questionId" ref="heading">{{ steps[step].question }}</h1>
     </header>
     <p
       v-if="state.view === 'loaded' && library.problemOn('library')"
@@ -49,11 +48,15 @@ async function back() {
     >
       {{ library.problemOn("library") }}
     </p>
-    <ToolsStep v-if="step === 'tools'" @next="step = 'skills'" />
+    <ToolsStep
+      v-if="step === 'tools'"
+      :question-id="questionId"
+      @next="step = 'skills'"
+    />
     <SkillsStep
       v-else
       v-model="repository"
-      :field-id="repositoryId"
+      :question-id="questionId"
       @find="emit('find', $event)"
       @back="back"
       @skip="emit('skip')"

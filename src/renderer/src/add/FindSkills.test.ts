@@ -11,8 +11,9 @@ import {
   slidesFiles,
 } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "../testing/announcements";
-import { findSetup, findSkills, openTool } from "../testing/loadout-queries";
+import { findSkills, openTool } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import { findSetup } from "../testing/setup-page";
 import {
   addSkillsSteps,
   acmeSkillsFiles,

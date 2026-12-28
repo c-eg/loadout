@@ -16,6 +16,7 @@ import {
   tab,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import { findSetup } from "../testing/setup-page";
 
 const sandbox = useCoreSandbox();
 const toolsHeading = { name: "Which AI tools should Loadout manage?" };
@@ -33,10 +34,13 @@ it("sets up AI tools and finds the first Skills in one go", async () => {
   await sandbox.installAiTool("cursor");
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const user = openLoadout();
-  const heading = await screen.findByRole("heading", toolsHeading);
+  const heading = await findSetup();
   expect(document.title).toBe("Set up Loadout — Loadout");
   // Nothing is chosen for the user, and there is nowhere else to go yet.
-  const claude = screen.getByRole("checkbox", { name: "Claude Code" });
+  const claude = within(screen.getByRole("region", toolsHeading)).getByRole(
+    "checkbox",
+    { name: "Claude Code" }
+  );
   expect(claude).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Cursor" })).not.toBeChecked();
   expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
@@ -126,7 +130,7 @@ it("keeps both answers when the user goes back", async () => {
 
 it("notices an AI tool installed while it is open", async () => {
   openLoadout();
-  await screen.findByRole("heading", toolsHeading);
+  await findSetup();
   expect(screen.queryByRole("checkbox")).toBeNull();
   await sandbox.installAiTool("cursor");
   await fireEvent.focus(window);
@@ -172,6 +176,7 @@ it("explains why it can't manage a paused AI tool", async () => {
   expect(paused).toHaveTextContent("Paused");
   expect(paused).toHaveTextContent(/so Loadout won't add Skills to either/);
   expect(screen.queryByRole("checkbox", { name: "Claude Code" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Next" })).toBeVisible();
 });
 
 it("moves focus on when the AI tool under it goes away", async () => {
@@ -188,7 +193,7 @@ it("moves focus on when the AI tool under it goes away", async () => {
 
 it("keeps focus when the user returns to it from Settings", async () => {
   const user = openLoadout();
-  await screen.findByRole("heading", toolsHeading);
+  await findSetup();
   navigate("settings");
   await user.click(await screen.findByRole("button", { name: "Library" }));
   expect(screen.getByRole("heading", toolsHeading)).toHaveFocus();

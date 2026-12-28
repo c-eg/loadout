@@ -27,6 +27,7 @@ import {
   openUpdates,
   regainFocus,
   setTargetEnabled,
+  setupHeading,
 } from "./loadout-ui";
 import {
   environmentWithFakeGitHub,
@@ -393,11 +394,7 @@ for (const theme of ["light", "dark"] as const) {
         setupSandbox: seedClaudeAndCodex,
       },
       async ({ page, github }) => {
-        await expect(
-          page.getByRole("heading", {
-            name: "Which AI tools should Loadout manage?",
-          })
-        ).toBeVisible();
+        await expect(setupHeading(page)).toBeVisible();
         await expectTheme(page, theme);
         await scan(page, "First launch at 200%");
         github!.publish("acme/pdf-tools", { files: pdfToolsFiles });
