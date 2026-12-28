@@ -67,6 +67,13 @@
   min-height: calc(var(--toast-room, 0px) - var(--rise) - var(--view-end));
 }
 
+/* Notifications are beside the content here. A list above it is wider. */
+@media (width >= 1180px) {
+  .empty-library.alone::after {
+    min-height: 0;
+  }
+}
+
 .empty-library h2 {
   font-size: 1.6rem;
   font-weight: 700;

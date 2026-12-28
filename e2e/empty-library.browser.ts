@@ -71,10 +71,32 @@ test("an empty Library stays where it is when a notification leaves", async ({
     return found;
   }
   const before = await places();
+  // In windows with no room to spare, the button can still be used.
+  for (const [width, height] of [
+    [800, 200],
+    [320, 240],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await addButton(page).click({ trial: true, timeout: 1000 });
+  }
   await expect(page.locator(".toast")).toBeVisible();
   await dismissNotifications(page);
   await expect(page.locator(".toast")).toHaveCount(0);
   expect(await places()).toEqual(before);
+});
+
+test("an empty Library ignores notifications that are beside it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 600 });
+  const before = (await addButton(page).boundingBox())!;
+  // As high as two notifications that wrap.
+  await page
+    .getByRole("main")
+    .evaluate((el) => el.style.setProperty("--toast-room", "180px"));
+  expect(await addButton(page).boundingBox()).toEqual(before);
+  // Notifications are 360px wide, 16px from the edge.
+  expect(before.x + before.width).toBeLessThan(1180 - 376);
 });
 
 test("an empty Library's picture follows reduced motion and High Contrast", async ({
