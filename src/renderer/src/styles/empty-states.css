@@ -9,10 +9,9 @@
   overflow-wrap: anywhere;
 }
 
-.updates-page .all-clear {
-  justify-content: center;
-  /* As tall as with its icon, so finishing a check never moves the page. */
-  min-height: calc(170px + 1.4375rem);
+/* Leaves the room an icon would take, so finishing a check never moves the page. */
+.all-clear:not(:has(.all-clear-icon)) {
+  padding-block: 84px;
 }
 
 .all-clear h2,
