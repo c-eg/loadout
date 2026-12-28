@@ -6,12 +6,14 @@ import type {
   TargetReference,
   UnmanagedSkill,
 } from "../../../../shared/loadout-bridge";
+import { messageOf } from "../../../../shared/error-message";
 import { countLabel } from "../../count-label";
 import type { KeepOrReplaceAnswer } from "../../KeepOrReplace.vue";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts } from "../../toasts";
 import { copyIn, isOn } from "../skill-places";
 import {
+  describeLeftAlone,
   describeNotTurnedOn,
   describeRemoved,
   describeResolved,
@@ -21,7 +23,7 @@ import type { Settled } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
 
 // What to do with a Skill's modified copy in one AI tool.
-export interface EditsAnswer {
+export interface CopyAnswer {
   copy: ActiveTarget;
   answer: KeepOrReplaceAnswer;
 }
@@ -37,8 +39,6 @@ function settledIn(
 // alter the files between a check and the change itself.
 export function useSkillChanges({
   library,
-  followUps,
-  reread,
   runChange,
   announceChange,
   completed,
@@ -117,26 +117,24 @@ export function useSkillChanges({
     );
   }
 
-  // Each AI tool has its own answer. If the files in one have changed since, the
-  // others still get theirs, and only that one is asked about again.
-  function resolveEdits(skill: LibrarySkill, answers: EditsAnswer[]) {
-    let action = "";
+  // Each AI tool has its own answer, so one that fails doesn't hold up the rest.
+  // One whose files have changed since is asked about again.
+  function resolveEdits(skill: LibrarySkill, answers: CopyAnswer[]) {
     void runChange(
       async () => {
         const kept: ActiveTarget[] = [];
         const replaced: ActiveTarget[] = [];
         const resolved: ActiveTarget[] = [];
         const changed: ActiveTarget[] = [];
-        try {
-          for (const { copy, answer } of answers) {
-            const place = { skillName: skill.name, targetId: copy.id };
+        const failures: string[] = [];
+        for (const { copy, answer } of answers) {
+          const place = { skillName: skill.name, targetId: copy.id };
+          try {
             // The user may have deleted it by now, or undone the edits.
             if (answer === "keep") {
-              action = `keep the modified copy of ${skill.name} in ${copy.name}`;
               const now = await bridge.stopManagingTargetCopy(place);
               if (!copyIn(now, copy)) kept.push(copy);
             } else {
-              action = `replace ${skill.name} in ${copy.name}`;
               const outcome = await bridge.restoreTargetCopy({
                 ...place,
                 agreedVersion: copy.version,
@@ -148,18 +146,29 @@ export function useSkillChanges({
               if (isOn(outcome.skill, copy)) replaced.push(copy);
             }
             resolved.push(copy);
+          } catch (error) {
+            const action =
+              answer === "keep" ? "keep the modified copy of" : "replace";
+            failures.push(
+              `Loadout couldn't ${action} ${skill.name} in ${copy.name}: ${messageOf(error)}`
+            );
           }
-        } finally {
-          // Even if another one failed.
-          followUps.settle(settledIn(resolved, skill));
-          const message = describeResolved(skill, kept, replaced);
-          if (message) completed(message);
         }
-        if (!changed.length) return { settled: [] };
-        if (resolved.length) await reread();
-        return { question: { kind: "resolve-edits", skill, copies: changed } };
+        const done = describeResolved(skill, kept, replaced);
+        if (done) completed(done);
+        const settled = settledIn(resolved, skill);
+        if (!failures.length)
+          return {
+            settled,
+            question: changed.length
+              ? { kind: "resolve-edits", skill, copies: changed }
+              : undefined,
+          };
+        // A question would cover up what went wrong.
+        if (changed.length) failures.push(describeLeftAlone(skill, changed));
+        return { settled, problem: failures.join(" ") };
       },
-      (message) => `Loadout couldn't ${action}: ${message}`
+      (message) => `Loadout couldn't resolve ${skill.name}: ${message}`
     );
   }
 

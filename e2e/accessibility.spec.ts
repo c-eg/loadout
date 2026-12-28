@@ -201,7 +201,7 @@ for (const theme of ["light", "dark"] as const) {
       await scan(page, "Every modified Skill");
       const resolve = page.getByRole("button", { name: "Resolve… pdf-tools" });
       await resolve.press("Enter");
-      const dialog = page.getByRole("dialog", {
+      const dialog = page.getByRole("alertdialog", {
         name: "pdf-tools was modified in 2 AI tools",
       });
       await expect(dialog.and(page.locator("dialog:modal"))).toBeVisible();

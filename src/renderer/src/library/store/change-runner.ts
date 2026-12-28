@@ -8,9 +8,16 @@ import type { ScreenQuestions } from "./screen-questions";
 
 // What a change leaves behind: a question that needs an answer or, once it is
 // made, what the user has settled by it. That can take away an earlier report,
-// so a report that replaces it is shown afterwards.
+// so a report that replaces it is shown afterwards. A change made in only some
+// AI tools can leave a question or a problem about the rest.
 export type Outcome =
-  { question: PendingChoice } | { settled: Settled[]; report?: Toast };
+  | { question: PendingChoice; settled?: undefined }
+  | {
+      settled: Settled[];
+      report?: Toast;
+      question?: PendingChoice;
+      problem?: string;
+    };
 
 // Makes one change at a time, then reads the Library again. Its question or
 // problem stays on the screen where the change began.
@@ -36,17 +43,22 @@ export function createChangeRunner(
     let problem: string | undefined;
     try {
       const outcome = await change();
-      if ("question" in outcome) {
+      if (!outcome.settled) {
         view.setActivity({ kind: "idle" });
         setQuestion(screen, { ...outcome.question, again });
         return;
       }
       followUps.settle(outcome.settled);
       if (outcome.report) notify(outcome.report);
+      problem = outcome.problem;
+      // Reading the Library drops it if it no longer applies.
+      if (outcome.question) setQuestion(screen, { ...outcome.question, again });
     } catch (error) {
       problem = describeFailure(messageOf(error));
     }
     await view.load();
+    // Nothing can be answered until the Library is back.
+    if (state.value.view !== "loaded") setQuestion(screen);
     // What went wrong is only explained once the user can do something about it.
     if (problem) setProblem(screen, problem);
   };

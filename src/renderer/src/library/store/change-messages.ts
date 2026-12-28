@@ -61,6 +61,13 @@ export function describeResolved(
   return sentences.join(" ");
 }
 
+export function describeLeftAlone(
+  skill: LibrarySkill,
+  changed: TargetReference[]
+) {
+  return `${skill.name} changed in ${namesOf(changed)} since you chose, so Loadout left ${changed.length === 1 ? "it" : "them"} alone.`;
+}
+
 export function describeStillOn(
   skill: LibrarySkill,
   places: TargetReference[]

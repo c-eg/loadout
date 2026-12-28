@@ -25,10 +25,6 @@ const id = useId();
 const dialog = useTemplateRef<HTMLDialogElement>("dialog");
 useModalDialog(dialog);
 
-const outcomes: Record<KeepOrReplaceAnswer, string> = {
-  keep: "Loadout stops managing this copy",
-  replace: "The Library version replaces it for good",
-};
 const answers = ref(new Map<Target["id"], KeepOrReplaceAnswer | undefined>());
 const answered = computed(() =>
   copies.flatMap((copy) => {
@@ -47,10 +43,6 @@ const confirmLabel = computed(() => {
   return copies.length === 2 ? "Resolve both" : `Resolve all ${copies.length}`;
 });
 
-function outcomeIn(copy: ActiveTarget) {
-  const answer = answers.value.get(copy.id);
-  return answer && outcomes[answer];
-}
 function answerAll(answer: KeepOrReplaceAnswer) {
   for (const copy of copies) answers.value.set(copy.id, answer);
 }
@@ -61,18 +53,27 @@ function answerAll(answer: KeepOrReplaceAnswer) {
   <dialog
     ref="dialog"
     class="dialog"
+    role="alertdialog"
     aria-modal="true"
     :aria-labelledby="`${id}-title`"
-    :aria-describedby="again ? `${id}-again` : undefined"
+    :aria-describedby="`${id}-message`"
     @cancel.prevent="library.settle"
     @keydown.tab="wrapTab"
   >
     <h2 :id="`${id}-title`" class="dialog-title">
       {{ skill.name }} was modified in {{ copies.length }} AI tools
     </h2>
-    <p v-if="again" :id="`${id}-again`">
-      The files have changed since you were asked.
-    </p>
+    <div :id="`${id}-message`" class="dialog-message">
+      <p v-if="again">The files have changed since you were asked.</p>
+      <p>
+        Keep a modified copy and its AI tool goes on using it. Loadout stops
+        managing that copy.
+      </p>
+      <p>
+        Or replace it with the version in your Library, which deletes the
+        modified copy for good.
+      </p>
+    </div>
     <ul class="dialog-answers">
       <li v-if="copies.length > 2" class="dialog-answer">
         <b class="dialog-answer-place">All {{ copies.length }}</b>
@@ -95,16 +96,10 @@ function answerAll(answer: KeepOrReplaceAnswer) {
       </li>
       <li v-for="copy in copies" :key="copy.id" class="dialog-answer">
         <TargetIcon :id="copy.id" />
-        <span class="dialog-answer-place">
-          <b>{{ copy.name }}</b>
-          <span :id="`${id}-${copy.id}`" class="small muted">{{
-            outcomeIn(copy)
-          }}</span>
-        </span>
+        <b class="dialog-answer-place">{{ copy.name }}</b>
         <KeepOrReplace
           :model-value="answers.get(copy.id)"
           :label="`Modified copy in ${copy.name}`"
-          :aria-describedby="`${id}-${copy.id}`"
           @update:model-value="answers.set(copy.id, $event)"
         />
       </li>
