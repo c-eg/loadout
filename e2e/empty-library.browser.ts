@@ -1,0 +1,92 @@
+import { expect, type Page } from "@playwright/test";
+import { slidesFiles } from "../src/core/testing/skill-fixtures";
+import {
+  dismissNotifications,
+  installSkill,
+  openSkill,
+  waitForFontsAndFrame,
+} from "./loadout-ui";
+import { test } from "./renderer-fixture";
+
+const emptyTitle = (page: Page) =>
+  page.getByRole("heading", { name: "Your Library is empty" });
+const addButton = (page: Page) =>
+  page.getByRole("main").getByRole("button", { name: "Add Skills" });
+const picture = (page: Page) => page.locator(".empty-picture");
+
+test("an empty Library fits its page at any size", async ({ page }) => {
+  await expect(emptyTitle(page)).toBeVisible();
+  for (const [width, height] of [
+    [960, 700],
+    [960, 581],
+    [640, 480],
+    [320, 240],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    expect(
+      await page
+        .getByRole("main")
+        .evaluate((el) => el.scrollHeight - el.clientHeight),
+      `${width} × ${height}`
+    ).toBe(0);
+  }
+  // The smallest window at 500% zoom, where the button only just fits.
+  await page.setViewportSize({ width: 128, height: 96 });
+  expect((await addButton(page).boundingBox())!.height).toBe(44);
+});
+
+test("an empty Library shows where focus is while its page heading is hidden", async ({
+  page,
+}) => {
+  // The heading is what gets focus, and the visible title shows the outline.
+  await page.getByRole("link", { name: "Skip to main content" }).press("Enter");
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect(emptyTitle(page)).toHaveCSS("outline-style", "solid");
+});
+
+test("an empty Library stays where it is when a notification leaves", async ({
+  page,
+  github,
+}) => {
+  github.publish("acme/slides", { files: slidesFiles });
+  await installSkill(page, "acme/slides", "slides");
+  await dismissNotifications(page);
+  await openSkill(page, "slides");
+  const remove = { name: /^Remove from Library/ };
+  await page.getByRole("button", remove).click();
+  await page.getByRole("alertdialog").getByRole("button", remove).click();
+  await expect(emptyTitle(page)).toBeVisible();
+  await expect(page.locator(".toast")).toBeVisible();
+  await waitForFontsAndFrame(page);
+  const before = await addButton(page).boundingBox();
+  await dismissNotifications(page);
+  await expect(page.locator(".toast")).toHaveCount(0);
+  expect(await addButton(page).boundingBox()).toEqual(before);
+});
+
+test("an empty Library keeps its heading above Skills added outside Loadout", async ({
+  page,
+}) => {
+  await expect(picture(page)).toBeVisible();
+  await page.evaluate(() => {
+    const { getLibraryOverview } = window.loadout;
+    Object.assign(window.loadout, {
+      async getLibraryOverview() {
+        const overview = await getLibraryOverview();
+        const target = overview.targets[0]!;
+        Object.assign(target, { enabled: true, detected: true });
+        const { id, name } = target;
+        const unmanagedSkills = [
+          { name: "notes", folder: "/notes", target: { id, name } },
+        ];
+        return { ...overview, unmanagedSkills };
+      },
+    });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(page.getByRole("button", { name: "notes" })).toBeVisible();
+  await expect(picture(page)).toHaveCount(0);
+  await expect(emptyTitle(page)).toBeVisible();
+  const heading = page.getByRole("heading", { level: 1, name: "All Skills" });
+  expect((await heading.boundingBox())!.height).toBeGreaterThan(20);
+});

@@ -473,25 +473,3 @@ test("starting an update leaves its button where it was at any width", async ({
   }
   await expect(inRow).toBeHidden();
 });
-
-test("an empty Library fits its page and shows where focus is", async ({
-  page,
-}) => {
-  const main = page.getByRole("main");
-  const title = page.getByRole("heading", { name: "Your Library is empty" });
-  await expect(title).toBeVisible();
-  // Its own heading is hidden, so the visible one has the outline.
-  await page.getByRole("link", { name: "Skip to main content" }).press("Enter");
-  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
-  await expect(title).toHaveCSS("outline-style", "solid");
-  for (const [width, height] of [
-    [960, 700],
-    [640, 480],
-    [320, 240],
-  ] as const) {
-    await page.setViewportSize({ width, height });
-    expect(await main.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(
-      0
-    );
-  }
-});

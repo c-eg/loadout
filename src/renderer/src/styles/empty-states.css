@@ -29,7 +29,7 @@
   font-size: 1.5rem;
 }
 
-/* An empty Library has the page to itself, a little above the middle. */
+/* An empty Library fills the page, with its content a little above the middle. */
 .view:has(.empty-library),
 .shelf-view:has(.empty-library) {
   display: flex;
@@ -39,18 +39,32 @@
 .shelf-view:has(.empty-library) {
   flex: 1;
   width: 100%;
+  /* It leaves its own room for notifications, below. */
+  margin-bottom: calc(-1 * var(--toast-room, 0px));
 }
 
 .empty-library {
+  --rise: 9vh;
   flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: 20px;
-  padding: 24px 0 9vh;
+  padding-bottom: var(--rise);
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+/* The space above and below is equal, so it's usually enough for a notification
+   too. The content only moves for one that would cover it. */
+.empty-library::before,
+.empty-library::after {
+  content: "";
+  flex: 1 1 0;
+}
+
+.empty-library::after {
+  min-height: calc(var(--toast-room, 0px) - var(--rise));
 }
 
 .empty-library h2 {
@@ -93,20 +107,15 @@
   stroke-linecap: round;
 }
 
-/* It settles onto the others. */
+/* The dashed layer settles onto the others. */
 .empty-library:has(.primary-button:hover) .next-layer {
   transform: translateY(20px);
 }
 
-/* Skills added outside Loadout are already on the page. */
-.band-group ~ .empty-library .empty-picture {
-  display: none;
-}
-
-@media (max-height: 520px) {
+@media (max-height: 580px) {
   .empty-library {
+    --rise: 0px;
     gap: 12px;
-    padding-block: 12px 0;
   }
 
   .empty-picture {
@@ -114,10 +123,10 @@
   }
 }
 
-/* The side list says where the user is. Smaller windows have a menu for that,
-   and never show the heading. */
+/* The side list says where the user is, so the page's h1 is hidden. In smaller
+   windows small-windows.css hides it on every page. */
 @media (min-width: 761px) {
-  .view-head:has(~ .empty-library):not(:has(~ .band-group)) {
+  .view-head:has(~ .empty-library.alone) {
     min-height: 0;
 
     & h1 {

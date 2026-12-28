@@ -271,6 +271,7 @@ defineExpose({
       />
       <EmptyLibrary
         v-else-if="!skills.length && !incoming.length"
+        :alone="!outside.length"
         @add="emit('add')"
       />
     </template>
