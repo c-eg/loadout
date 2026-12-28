@@ -1,0 +1,74 @@
+/* What a list of Skills shows. One button, however many choices there are. */
+.filter {
+  position: relative;
+}
+
+.filter .icon {
+  width: 15px;
+  height: 15px;
+}
+
+.filter-button .filter-chevron {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+
+/* It narrows what is on screen, so it is marked like the place the user is in. */
+.filter-button:not([data-choice="all"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+/* The same as the rows it finds. */
+.filter-button[data-choice="edited"] {
+  border-color: var(--modified-border);
+  background: var(--modified-surface);
+  color: var(--modified-text);
+}
+
+.filter-menu {
+  --room: calc(100vw - var(--side-width) - 2 * var(--page-gutter));
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 4;
+  width: max-content;
+  min-width: min(250px, var(--room));
+  max-width: var(--room);
+}
+
+.filter-choice > .icon {
+  flex-shrink: 0;
+}
+
+.filter-choice:not([aria-current]) > .icon {
+  visibility: hidden;
+}
+
+.filter-choice[aria-current] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.filter-choice[aria-current] .side-count {
+  color: inherit;
+}
+
+.filter-choice[data-choice="edited"] > :not(.icon) {
+  color: var(--modified-text);
+}
+
+.filter-choice:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* What happened outside Loadout, after where the Skills are on. */
+.filter-divider {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+}

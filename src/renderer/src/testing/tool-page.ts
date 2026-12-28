@@ -17,11 +17,6 @@ import { renderLoadout, type RenderedLoadout } from "./render-loadout";
 export const ownFiles = { "SKILL.md": "my own Skill" };
 export const undoInCursor = "Undo turning on Skills in Cursor";
 
-// The filter says how many there are of each.
-export function findFilter(name: string) {
-  return screen.findByRole("radio", { name });
-}
-
 export interface ToolPage extends RenderedLoadout {
   user: UserEvent;
   click(name: string | RegExp): Promise<void>;

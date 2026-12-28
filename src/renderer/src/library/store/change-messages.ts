@@ -42,6 +42,25 @@ export function describeUpdated(skillNames: string[], kept: TargetReference[]) {
   return `${updated} Loadout no longer updates the ${copies} in ${namesOf(kept)}.`;
 }
 
+// Nothing if there was no modified copy left to keep or replace.
+export function describeResolved(
+  skill: LibrarySkill,
+  kept: TargetReference[],
+  replaced: TargetReference[]
+) {
+  const sentences = [];
+  const copies = kept.length === 1 ? "copy" : "copies";
+  if (kept.length)
+    sentences.push(
+      `Kept the modified ${copies} of ${skill.name} in ${namesOf(kept)}. Loadout no longer updates ${kept.length === 1 ? "that" : "those"} ${copies}.`
+    );
+  if (replaced.length)
+    sentences.push(
+      `Replaced ${skill.name} in ${namesOf(replaced)} with the version in your Library.`
+    );
+  return sentences.join(" ");
+}
+
 export function describeStillOn(
   skill: LibrarySkill,
   places: TargetReference[]

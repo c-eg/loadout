@@ -28,10 +28,14 @@ export function createAnswers(
       changes.setSkillActive(skill, target, true, version),
     "turn-off-edited": ({ skill, target, version }) =>
       changes.setSkillActive(skill, target, false, version),
-    "resolve-edits": ({ skill, copy }, answer) =>
-      answer === "keep"
-        ? changes.keepEdits(skill, copy)
-        : changes.replaceEdits(skill, copy),
+    "resolve-edits": ({ skill, copies }, answer) =>
+      changes.resolveEdits(
+        skill,
+        copies.map((copy) => ({
+          copy,
+          answer: answer === "keep" ? "keep" : "replace",
+        }))
+      ),
     "update-edited": ({ skill }, answer) =>
       changes.installUpdates([skill], answer === "keep" ? "keep" : "replace"),
     // Keeping edits here leaves out the Skills that have them.

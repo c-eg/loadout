@@ -15,6 +15,7 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import { loadoutBridgeChannels } from "../src/shared/loadout-bridge";
 import {
+  chooseFilter,
   checkForUpdates,
   disableTarget,
   dismissNotifications,
@@ -269,7 +270,7 @@ test("turns off every Skill in an AI tool on request, still managing it", async 
   expect(await turnOffEverySkill(window, "Claude Code")).toBe(
     "Turned off 2 Skills in Claude Code."
   );
-  await window.getByRole("radio", { name: "Off 2" }).check();
+  await chooseFilter(window, "Off 2");
   await expect(
     window.getByRole("switch", { name: "pdf-tools in Claude Code" })
   ).not.toBeChecked();

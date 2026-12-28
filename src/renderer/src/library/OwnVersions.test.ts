@@ -14,12 +14,8 @@ import {
   tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
-import {
-  toolPageSteps,
-  ownFiles,
-  undoInCursor,
-  findFilter,
-} from "../testing/tool-page";
+import { findFilter } from "../testing/skill-filter";
+import { toolPageSteps, ownFiles, undoInCursor } from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const {
@@ -105,7 +101,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     const { source } = skills.find(({ name }) => name === "beta")!;
     await engine.installSkills([{ source, targetIds: [] }]);
     await fireEvent.focus(window);
-    expect(await findFilter("Off 1")).toBeVisible();
+    expect(await findFilter("Off 1")).toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: /its own version/ })
     ).toBeNull();
@@ -231,7 +227,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await removePath(sandbox.skillFolderIn("cursor", "beta"));
     await click("Turn on 2 Skills");
     await expectToast("Turned on 2 Skills in Cursor.");
-    expect(await findFilter("Off 1")).toBeVisible();
+    expect(await findFilter("Off 1")).toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: /its own version/ })
     ).toBeNull();

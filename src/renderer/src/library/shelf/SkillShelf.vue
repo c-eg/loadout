@@ -226,6 +226,7 @@ defineExpose({
             v-else
             :skill="row"
             :target="target"
+            :resolvable="filter === 'edited'"
             @open="emit('open', { kind: 'skill', name: row.name })"
           />
         </template>

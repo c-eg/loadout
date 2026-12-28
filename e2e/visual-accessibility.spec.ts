@@ -81,10 +81,18 @@ for (const theme of ["light", "dark"]) {
         await group.press("Enter");
         await expect(group).toBeFocused();
         await expect(band).toHaveCSS("outline-style", "solid");
-        const filter = page.getByRole("radiogroup", { name: "Show" });
+        const filter = page.getByRole("button", { name: /^Show: / });
         await expectContrast(filter, "border");
-        await expectContrast(filter.getByText(/^All /));
-        await expectContrast(filter.getByText(/^Off /));
+        await expectContrast(filter);
+        await filter.click();
+        for (const name of [/^All /, /^Off /]) {
+          const choice = page.getByRole("button", { name });
+          await expectContrast(choice.locator("span").first());
+          await expectContrast(choice.locator("span").last());
+        }
+        await page.getByRole("button", { name: /^Off / }).click();
+        await expectContrast(filter, "border");
+        await expectContrast(filter);
 
         await page.getByRole("button", { name: "Add Skills" }).click();
         const source = page.getByRole("textbox", { name: "GitHub repository" });

@@ -29,7 +29,7 @@ export type PendingChoice = (
       target: Target;
       version: FolderVersion;
     }
-  | { kind: "resolve-edits"; skill: LibrarySkill; copy: ActiveTarget }
+  | { kind: "resolve-edits"; skill: LibrarySkill; copies: ActiveTarget[] }
   // Each edited Skill says what the user would lose by updating it.
   | { kind: "update-edited"; skill: UpdatableSkill }
   | { kind: "update-all"; skills: UpdatableSkill[] }
@@ -117,10 +117,12 @@ export function reviseChoice(
   switch (choice.kind) {
     case "remove-from-library":
       return choice;
-    case "resolve-edits":
-      return copyIn(skill, choice.copy) === "modified"
-        ? { ...choice, skill }
-        : undefined;
+    case "resolve-edits": {
+      const copies = choice.copies.filter(
+        (copy) => copyIn(skill, copy) === "modified"
+      );
+      return copies.length ? { ...choice, skill, copies } : undefined;
+    }
     case "turn-off-edited":
       return target && copyIn(skill, target) === "modified"
         ? { ...choice, skill, target }

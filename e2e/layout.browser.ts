@@ -306,9 +306,11 @@ test("High Contrast shows every chosen answer in the user's own colours", async 
   github.publish("acme/slides", { files: slidesFiles });
   await installSkill(page, "acme/slides", "slides");
   await page.emulateMedia({ forcedColors: "active" });
+  await page.getByRole("button", { name: "Show: All 1" }).click();
   await expectSelected(
-    page.getByRole("radiogroup", { name: "Show" }).getByText("All 1")
+    page.getByRole("button", { name: "All 1", exact: true })
   );
+  await page.keyboard.press("Escape");
   github.publish("acme/tools", { files: collectionFiles(["alpha"]) });
   await pretendClaudeCodeHas(page, ["alpha"]);
   await findSkills(page, "acme/tools");

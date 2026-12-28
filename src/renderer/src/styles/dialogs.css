@@ -43,6 +43,32 @@
   margin-top: 4px;
 }
 
+/* One answer for each AI tool */
+.dialog-answers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dialog-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 60px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.dialog-answer > .dialog-answer-place {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+
+.dialog-answer-place > span {
+  display: block;
+}
+
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;

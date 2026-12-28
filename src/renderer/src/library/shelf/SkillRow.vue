@@ -12,10 +12,12 @@ import {
 } from "../skill-places";
 import SkillLink from "./SkillLink.vue";
 
-const { skill, target } = defineProps<{
+const { skill, target, resolvable } = defineProps<{
   skill: LibrarySkill;
   // The AI tool its switch is for. No switch without one.
   target?: Target;
+  // Without one, whether to offer an answer for all its modified copies together.
+  resolvable?: boolean;
 }>();
 const emit = defineEmits<{ open: [] }>();
 
@@ -47,10 +49,10 @@ function toggle(event: Event) {
       :description="skill.description"
       :status="status"
       :status-id="statusId"
-      :chevron="!target"
+      :chevron="!target && !resolvable"
       @open="emit('open')"
     />
-    <ResolveEdits v-if="target" :skill="skill" :target="target" />
+    <ResolveEdits v-if="target || resolvable" :skill="skill" :target="target" />
     <input
       v-if="target"
       type="checkbox"

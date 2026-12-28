@@ -7,16 +7,24 @@ import type {
   UnmanagedSkill,
 } from "../../../../shared/loadout-bridge";
 import { countLabel } from "../../count-label";
+import type { KeepOrReplaceAnswer } from "../../KeepOrReplace.vue";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts } from "../../toasts";
 import { copyIn, isOn } from "../skill-places";
 import {
   describeNotTurnedOn,
   describeRemoved,
+  describeResolved,
   describeStillOn,
 } from "./change-messages";
 import type { Settled } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
+
+// What to do with a Skill's modified copy in one AI tool.
+export interface EditsAnswer {
+  copy: ActiveTarget;
+  answer: KeepOrReplaceAnswer;
+}
 
 function settledIn(
   places: TargetReference[],
@@ -29,6 +37,8 @@ function settledIn(
 // alter the files between a check and the change itself.
 export function useSkillChanges({
   library,
+  followUps,
+  reread,
   runChange,
   announceChange,
   completed,
@@ -107,51 +117,49 @@ export function useSkillChanges({
     );
   }
 
-  function replaceEdits(skill: LibrarySkill, copy: ActiveTarget) {
+  // Each AI tool has its own answer. If the files in one have changed since, the
+  // others still get theirs, and only that one is asked about again.
+  function resolveEdits(skill: LibrarySkill, answers: EditsAnswer[]) {
+    let action = "";
     void runChange(
       async () => {
-        const outcome = await bridge.restoreTargetCopy({
-          skillName: skill.name,
-          targetId: copy.id,
-          agreedVersion: copy.version,
-        });
-        if (outcome.kind !== "changed") {
-          const { version } = outcome;
-          return {
-            question: {
-              kind: "resolve-edits",
-              skill,
-              copy: { ...copy, version },
-            },
-          };
+        const kept: ActiveTarget[] = [];
+        const replaced: ActiveTarget[] = [];
+        const resolved: ActiveTarget[] = [];
+        const changed: ActiveTarget[] = [];
+        try {
+          for (const { copy, answer } of answers) {
+            const place = { skillName: skill.name, targetId: copy.id };
+            // The user may have deleted it by now, or undone the edits.
+            if (answer === "keep") {
+              action = `keep the modified copy of ${skill.name} in ${copy.name}`;
+              const now = await bridge.stopManagingTargetCopy(place);
+              if (!copyIn(now, copy)) kept.push(copy);
+            } else {
+              action = `replace ${skill.name} in ${copy.name}`;
+              const outcome = await bridge.restoreTargetCopy({
+                ...place,
+                agreedVersion: copy.version,
+              });
+              if (outcome.kind !== "changed") {
+                changed.push({ ...copy, version: outcome.version });
+                continue;
+              }
+              if (isOn(outcome.skill, copy)) replaced.push(copy);
+            }
+            resolved.push(copy);
+          }
+        } finally {
+          // Even if another one failed.
+          followUps.settle(settledIn(resolved, skill));
+          const message = describeResolved(skill, kept, replaced);
+          if (message) completed(message);
         }
-        // The user may have deleted it by now, or undone the edits.
-        if (isOn(outcome.skill, copy))
-          completed(
-            `Replaced ${skill.name} in ${copy.name} with the version in your Library.`
-          );
-        return { settled: settledIn([copy], skill) };
+        if (!changed.length) return { settled: [] };
+        if (resolved.length) await reread();
+        return { question: { kind: "resolve-edits", skill, copies: changed } };
       },
-      (message) =>
-        `Loadout couldn't replace ${skill.name} in ${copy.name}: ${message}`
-    );
-  }
-
-  function keepEdits(skill: LibrarySkill, copy: ActiveTarget) {
-    void runChange(
-      async () => {
-        const kept = await bridge.stopManagingTargetCopy({
-          skillName: skill.name,
-          targetId: copy.id,
-        });
-        if (!copyIn(kept, copy))
-          completed(
-            `Kept the modified copy of ${skill.name} in ${copy.name}. Loadout no longer updates that copy.`
-          );
-        return { settled: settledIn([copy], skill) };
-      },
-      (message) =>
-        `Loadout couldn't keep the modified copy of ${skill.name}: ${message}`
+      (message) => `Loadout couldn't ${action}: ${message}`
     );
   }
 
@@ -204,8 +212,7 @@ export function useSkillChanges({
   return {
     setSkillActive,
     setSkillActiveEverywhere,
-    replaceEdits,
-    keepEdits,
+    resolveEdits,
     removeFromLibrary,
     deleteUnmanagedSkill,
   };
