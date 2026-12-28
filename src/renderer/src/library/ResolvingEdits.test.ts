@@ -9,6 +9,7 @@ import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { expectToast, findSkillRow } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
 import { chooseFilter, findShown } from "../testing/skill-filter";
+import { answer } from "../testing/skill-page";
 
 const sandbox = useCoreSandbox();
 const tools = ["claude-code", "codex", "cursor"] as const;
@@ -56,11 +57,11 @@ async function ask(user: UserEvent) {
   return {
     dialog,
     click: (name: string) => user.click(dialog.getByRole("button", { name })),
-    choose: (tool: string, answer: "Keep it" | "Replace it") =>
+    choose: (tool: string, name: "Keep it" | "Replace it") =>
       user.click(
         within(
           dialog.getByRole("radiogroup", { name: `Modified copy in ${tool}` })
-        ).getByRole("radio", { name: answer })
+        ).getByRole("radio", { name })
       ),
   };
 }
@@ -171,18 +172,39 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     );
   });
 
-  it("also says what it left alone when another one failed", async () => {
+  it("asks again about a changed one even when another one failed", async () => {
     const user = await openModified(failInCodex);
     const { click } = await ask(user);
     await click("Replace all");
     const later = { later: "more" };
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", later);
     await click("Resolve all 3");
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Loadout couldn't replace pdf-tools in OpenAI Codex: the disk is full. pdf-tools changed in Claude Code since you chose, so Loadout left it alone."
-    );
+    const title = "pdf-tools was modified in Claude Code";
+    await screen.findByRole("alertdialog", { name: title });
     expect(await filesInTool("claude-code")).toEqual({ ...mine, ...later });
     expect(await filesInTool("cursor")).toEqual(pdfToolsFiles);
+    await answer(user, title, "Use the Library version");
+    await vi.waitFor(async () =>
+      expect(await filesInTool("claude-code")).toEqual(pdfToolsFiles)
+    );
+    // Answering doesn't take away what went wrong.
+    await expectToast(
+      "Loadout couldn't replace pdf-tools in OpenAI Codex: the disk is full."
+    );
+  });
+
+  it("doesn't claim to have replaced a copy whose changes were undone", async () => {
+    const user = await openModified();
+    const { click } = await ask(user);
+    await click("Replace all");
+    await removePath(
+      join(sandbox.skillFolderIn("claude-code", "pdf-tools"), "local")
+    );
+    await click("Resolve all 3");
+    await expectToast(
+      "Replaced pdf-tools in OpenAI Codex and Cursor with the version in your Library."
+    );
+    expect(await findShown("All 1")).toBeVisible();
   });
 
   it("doesn't ask again about a copy that is no longer modified", async () => {

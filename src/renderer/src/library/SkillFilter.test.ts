@@ -101,6 +101,7 @@ describe("choosing what a list of Skills shows", () => {
     await chooseFilter(user, "Added outside Loadout 1");
     expect(shownSkills()).toEqual(["drafts"]);
     await user.type(screen.getByRole("searchbox"), "pdf");
+    expect(await findFilter("Added outside Loadout 0")).toBeDisabled();
     expect(
       screen.getByText(
         "This only looked at Skills that are added outside Loadout."

@@ -127,14 +127,19 @@ export function createSkillOperations({
         const copy = await lookAtCopy(skill, target);
         // Without its edits, there is nothing left to replace. A copy deleted
         // since stays off.
-        if (copy.state === "modified") {
+        const replaced = copy.state === "modified";
+        if (replaced) {
           const agreed = restore.agreedVersion;
           const mode = planReplacing(skill, target, copy, agreed);
           if (!mode) return askAboutEdits(skill, target);
           const files = await turn.readLibraryCopy(skill);
           await turn.place([{ skill, files, copies: [{ target, mode }] }]);
         }
-        return describeChange(skill, turn);
+        return {
+          kind: "changed",
+          skill: await describer.describeSkill(skill.name, turn),
+          replaced,
+        };
       });
     },
 

@@ -322,6 +322,26 @@ test("High Contrast shows every chosen answer in the user's own colours", async 
   }
 });
 
+test("a filter with no Skills can't be chosen, and leaves the menu open", async ({
+  page,
+  github,
+}) => {
+  github.publish("acme/slides", { files: slidesFiles });
+  await installSkill(page, "acme/slides", "slides");
+  const filter = page.getByRole("button", { name: "Show: All 1" });
+  await filter.click();
+  const menu = page.getByRole("list", { name: "Show" });
+  const none = menu.getByRole("button", { name: "Modified 0" });
+  await expect(none).toBeDisabled();
+  await none.hover({ force: true });
+  await expect(none).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await none.click({ force: true });
+  await expect(menu).toBeVisible();
+  await expect(filter).toBeFocused();
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(menu).toBeHidden();
+});
+
 test("a page's heading is where the last page had it", async ({
   page,
   github,

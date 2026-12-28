@@ -56,6 +56,7 @@ function choose(value: SkillFilterChoice) {
       ref="menu"
       class="popover filter-menu"
       aria-label="Show"
+      @mousedown.prevent
       @focusout="dismissOnFocusElsewhere"
     >
       <li
@@ -68,7 +69,7 @@ function choose(value: SkillFilterChoice) {
           class="menu-item filter-choice"
           :data-choice="option.value"
           :aria-current="option.value === chosen || undefined"
-          :disabled="!option.count && option.value !== chosen"
+          :disabled="!option.count"
           @click="choose(option.value)"
         >
           <OutlineIcon name="check" />

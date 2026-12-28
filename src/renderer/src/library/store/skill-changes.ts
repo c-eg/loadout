@@ -11,9 +11,8 @@ import { countLabel } from "../../count-label";
 import type { KeepOrReplaceAnswer } from "../../KeepOrReplace.vue";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts } from "../../toasts";
-import { copyIn, isOn } from "../skill-places";
+import { copyIn } from "../skill-places";
 import {
-  describeLeftAlone,
   describeNotTurnedOn,
   describeRemoved,
   describeResolved,
@@ -143,7 +142,7 @@ export function useSkillChanges({
                 changed.push({ ...copy, version: outcome.version });
                 continue;
               }
-              if (isOn(outcome.skill, copy)) replaced.push(copy);
+              if (outcome.replaced) replaced.push(copy);
             }
             resolved.push(copy);
           } catch (error) {
@@ -157,16 +156,19 @@ export function useSkillChanges({
         const done = describeResolved(skill, kept, replaced);
         if (done) completed(done);
         const settled = settledIn(resolved, skill);
-        if (!failures.length)
-          return {
-            settled,
-            question: changed.length
-              ? { kind: "resolve-edits", skill, copies: changed }
-              : undefined,
-          };
-        // A question would cover up what went wrong.
-        if (changed.length) failures.push(describeLeftAlone(skill, changed));
-        return { settled, problem: failures.join(" ") };
+        const problem = failures.join(" ");
+        if (!changed.length) return { settled, problem };
+        // The question covers the page, and answering it clears any problem there.
+        if (problem)
+          notify({
+            id: `unresolved:${skill.name}`,
+            kind: "error",
+            message: problem,
+          });
+        return {
+          settled,
+          question: { kind: "resolve-edits", skill, copies: changed },
+        };
       },
       (message) => `Loadout couldn't resolve ${skill.name}: ${message}`
     );

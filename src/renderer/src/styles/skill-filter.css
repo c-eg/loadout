@@ -23,7 +23,7 @@
 
 /* The same as the rows it finds. */
 .filter-button[data-choice="edited"] {
-  border-color: var(--modified-border);
+  border-color: var(--modified-text);
   background: var(--modified-surface);
   color: var(--modified-text);
 }
@@ -61,9 +61,10 @@
   color: var(--modified-text);
 }
 
+/* Pressing one lands on the menu, which keeps focus and so stays open. */
 .filter-choice:disabled {
   opacity: 0.55;
-  cursor: default;
+  pointer-events: none;
 }
 
 /* What happened outside Loadout, after where the Skills are on. */

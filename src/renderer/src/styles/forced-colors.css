@@ -23,7 +23,7 @@
     outline-color: CanvasText;
   }
 
-  .filter-choice[aria-current] > *,
+  .filter-choice[aria-current][data-choice] > *,
   .side-item[aria-current] .side-count {
     color: HighlightText;
   }
