@@ -134,9 +134,7 @@ for (const theme of ["light", "dark"] as const) {
         await showScreen(page, "Library");
         await page.getByRole("checkbox", { name: "Claude Code" }).check();
         await page.getByRole("checkbox", { name: "OpenAI Codex" }).check();
-        await expect(
-          page.getByText("3 of these folders already exist.")
-        ).toBeVisible();
+        await expect(page.getByText("3 folders already exist.")).toBeVisible();
         await scan(page, "Existing folders waiting for a decision");
         await page.getByRole("button", { name: "Replace all" }).click();
         const replace = page.getByRole("button", {
@@ -194,7 +192,7 @@ for (const theme of ["light", "dark"] as const) {
           await scan(page, "Downloaded, downloading and waiting Skills");
           await openSettings(page);
           await expect(
-            page.getByRole("progressbar", { name: "Installing Skills" })
+            page.getByRole("progressbar", { name: "Adding Skills" })
           ).toBeVisible();
           await scan(page, "Progress in the top bar");
           await openLibrary(page);

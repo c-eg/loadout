@@ -39,13 +39,13 @@ describe("new versions", () => {
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(
-      "Keep the modified copies and Claude Code and Cursor go on using them. Loadout stops managing those copies. Or use the new version, which deletes the modified copies for good."
+      "Replacing them with the new version deletes the modified copies for good. If you keep them, Loadout stops updating those copies."
     );
     await click("Cancel");
     expect(update).toHaveFocus();
     expect(await codexFiles()).toEqual(pdfToolsFiles);
     await user.click(update);
-    await click("Use the new version");
+    await click("Replace them");
     await expectToast("Updated pdf-tools.");
     for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)])
       expect(await files).toEqual(revisedPdfToolsFiles);
@@ -59,7 +59,7 @@ describe("new versions", () => {
     const { engine, cursor, claude } = await installWithEdits();
     const { click } = await openUpdates(engine);
     await click("Update… pdf-tools");
-    await click("Keep the modified copies");
+    await click("Keep them");
     await expectToast(
       "Updated pdf-tools. Loadout no longer updates the copies in Claude Code and Cursor."
     );
@@ -78,7 +78,7 @@ describe("new versions", () => {
       updateSkills: () => Promise.reject(new Error("the disk is full")),
     });
     await click("Update… pdf-tools");
-    await click("Use the new version");
+    await click("Replace them");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't apply the update: the disk is full"
     );
@@ -93,12 +93,12 @@ describe("new versions", () => {
     const copy = await sandbox.seedTargetFolder("cursor", "alpha", {
       notes: "mine",
     });
-    await click("Update all 2");
+    await click("Update all");
     const title = { name: "1 Skill was modified outside Loadout" };
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(
-      "alpha in Cursor Updating all 2 deletes the modified copy for good."
+      "alpha in Cursor Updating all deletes the modified copy for good."
     );
     await click("Cancel");
     expect(await engine.listLibrarySkills()).toMatchObject([
@@ -106,8 +106,8 @@ describe("new versions", () => {
       { name: "beta", update: { kind: "available" } },
     ]);
 
-    await click("Update all 2…");
-    await click("Update the other one");
+    await click("Update all…");
+    await click("Update all except modified");
     await expectToast("Updated beta.");
     await waitFor(() =>
       expect(screen.queryByRole("listitem", { name: "beta" })).toBeNull()
@@ -126,11 +126,11 @@ describe("new versions", () => {
     const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
     await sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" });
     const { click } = await openUpdates(engine);
-    await click("Update all 2…");
+    await click("Update all…");
     const beta = await sandbox.seedTargetFolder("cursor", "beta", {
       notes: "also mine",
     });
-    await click("Update the other one");
+    await click("Update all except modified");
     const title = { name: "beta was modified in Cursor" };
     expect(
       await screen.findByRole("alertdialog", title)
@@ -200,8 +200,8 @@ describe("new versions", () => {
   );
 
   it.each([
-    { names: ["alpha"], ask: "Update alpha", agree: "Use the new version" },
-    { names: ["alpha", "beta"], ask: "Update all 2", agree: "Update all 2" },
+    { names: ["alpha"], ask: "Update alpha", agree: "Replace it" },
+    { names: ["alpha", "beta"], ask: "Update all", agree: "Update all" },
   ])(
     "only covers the edits there were when it asked: $ask",
     async ({ names, ask, agree }) => {
@@ -253,7 +253,7 @@ describe("new versions", () => {
         /^The files have changed since you were asked\. /
       )
     );
-    await click("Use the new version");
+    await click("Replace it");
     await expectToast("Updated alpha.");
     expect(await filesIn(sandbox.skillFolderIn("cursor", "alpha"))).toEqual(
       newest
@@ -287,7 +287,7 @@ describe("new versions", () => {
     const { engine, comeBack } = watchReads(sandbox.launchEngine());
     const { user, click } = await openUpdates(engine);
     await click("Update… pdf-tools");
-    await click("Use the new version");
+    await click("Replace them");
     await download.started;
     await user.click(tab("Settings"));
     await sandbox.seedTargetFolder("cursor", "pdf-tools", {
@@ -312,7 +312,7 @@ describe("new versions", () => {
     });
     expect(await filesIn(claude)).toMatchObject({ local: "also mine" });
     expect(await codexFiles()).toEqual(pdfToolsFiles);
-    await click("Use the new version");
+    await click("Replace them");
     await expectToast("Updated pdf-tools.");
     expect(await filesIn(cursor)).toEqual(revisedPdfToolsFiles);
   });

@@ -165,14 +165,14 @@ describe("checking for new versions", () => {
     const messages = observeAnnouncements();
     first.finishScheduledCheck(await scheduledResult(engine));
     await showUpdates();
-    expect(await findWait()).toHaveTextContent("11:31:00");
+    expect(await findWait()).toHaveTextContent(/11:31(?!:)/);
     expect(messages).toEqual([]);
     const requests = sandbox.github.branchRequests.length;
     first.unmount();
     vi.setSystemTime(Date.now() + 30_000);
     renderLoadout(sandbox.launchEngine());
     await showUpdates();
-    expect(await findWait()).toHaveTextContent("11:31:00");
+    expect(await findWait()).toHaveTextContent(/11:31(?!:)/);
     vi.setSystemTime(Date.now() + 90_000);
     await fireEvent(document, new Event("visibilitychange"));
     expect(checkButton()).not.toHaveAttribute("aria-disabled");
@@ -349,15 +349,13 @@ describe("what a check reports", () => {
       const warning = await vi.waitFor(() => screen.getByRole("status"), {
         timeout: 4000,
       });
-      expect(warning).toHaveTextContent(
-        `Checked 1 of 3 Skills. ${outcome} 2 Sources unavailable.`
-      );
+      expect(warning).toHaveTextContent(`${outcome} Couldn't check 2 Skills.`);
       await vi.advanceTimersByTimeAsync(20_000);
       expect(warning).toBeVisible();
       vi.useRealTimers();
       expect(screen.queryByRole("alert")).toBeNull();
       await user.click(tab("Settings"));
-      await user.click(button("View affected Skills"));
+      await user.click(button("Open Updates"));
       expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
       expect(await findPlace("Updates")).toHaveAttribute(
         "aria-current",
@@ -380,19 +378,17 @@ describe("what a check reports", () => {
     await check(user);
     const warning = await screen.findByRole("status");
     expect(warning).toHaveTextContent(
-      "Checked 1 of 2 Skills. 1 update available. 1 Source unavailable."
+      "1 update available. Couldn't check 1 Skill."
     );
     await user.click(button("Update pdf-tools"));
     await waitFor(() =>
-      expect(warning).toHaveTextContent(
-        /^Checked 1 of 2 Skills\. 1 Source unavailable\.$/
-      )
+      expect(warning).toHaveTextContent(/^Couldn't check 1 Skill\.$/)
     );
     const { confirm } = await askToRemove(user, "slides");
     await confirm();
     await expectToast("Removed slides from your Library.");
     await waitFor(() =>
-      expect(screen.queryByText(/Source unavailable/)).toBeNull()
+      expect(screen.queryByText(/Couldn't check/)).toBeNull()
     );
   });
 
@@ -414,7 +410,7 @@ describe("what a check reports", () => {
     // The page mustn't claim it either.
     await showUpdates(user);
     expect(
-      await screen.findByRole("heading", { name: "Nothing needs a decision" })
+      await screen.findByRole("heading", { name: "No new versions found yet" })
     ).toBeVisible();
   });
 

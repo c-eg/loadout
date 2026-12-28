@@ -40,7 +40,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
     await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
-    const { user, click } = await turnOnEverything("Turn on 1 Skill");
+    const { user, click } = await turnOnEverything();
 
     const notice = within(
       await screen.findByRole("region", {
@@ -78,7 +78,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
     const engine = sandbox.launchEngine();
-    const { user, click } = await turnOnEverything("Turn on 2 Skills", engine);
+    const { user, click } = await turnOnEverything(engine);
     expect(
       await screen.findByRole("region", { name: /its own version/ })
     ).toBeVisible();
@@ -125,7 +125,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
           "later.md": "another one",
         });
       const engine = sandbox.launchEngine();
-      const { user, click } = await turnOnEverything("Turn on 2 Skills", {
+      const { user, click } = await turnOnEverything({
         ...engine,
         async removeUnmanagedSkill(request) {
           const outcome = await engine.removeUnmanagedSkill(request);
@@ -191,7 +191,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
       await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
       const engine = sandbox.launchEngine();
       const looks: string[] = [];
-      const { user } = await turnOnEverything("Turn on 2 Skills", {
+      const { user } = await turnOnEverything({
         ...engine,
         async getLibraryOverview() {
           const overview = await engine.getLibraryOverview();
@@ -225,7 +225,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     const { choose, click } = await openCursor();
     await choose(/^Every Skill/);
     await removePath(sandbox.skillFolderIn("cursor", "beta"));
-    await click("Turn on 2 Skills");
+    await click("Continue");
     await expectToast("Turned on 2 Skills in Cursor.");
     expect(await findFilter("Off 1")).toBeInTheDocument();
     expect(
@@ -239,7 +239,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     for (const name of ["alpha", "beta", "slides"])
       await sandbox.seedTargetFolder("cursor", name, ownFiles);
     // None of them can be turned on yet.
-    const { click } = await turnOnEverything("Continue");
+    const { click } = await turnOnEverything();
     await click("Keep all");
     expect(screen.getByText("Nothing will change.")).toBeVisible();
     await click("Done");
@@ -258,11 +258,11 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await installCollection("acme/tools", ["alpha", "beta"], []);
     for (const id of ["cursor", "codex"] as const)
       await sandbox.seedTargetFolder(id, "alpha", ownFiles);
-    const { user, click, choose } = await turnOnEverything("Turn on 1 Skill");
+    const { user, click, choose } = await turnOnEverything();
     await screen.findByRole("region", { name: /^Cursor already had/ });
     await openTool(user, "OpenAI Codex");
     await choose(/^Every Skill/);
-    await click("Turn on 1 Skill");
+    await click("Continue");
     await screen.findByRole("region", { name: /^OpenAI Codex already had/ });
     await openTool(user, "Cursor");
     await user.click(screen.getByRole("radio", { name: "Replace it" }));
@@ -277,7 +277,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
   it("asks again about a folder that changed after the user chose to replace it", async () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
-    const { user, click } = await turnOnEverything("Turn on 2 Skills");
+    const { user, click } = await turnOnEverything();
     await user.click(await screen.findByRole("radio", { name: "Replace it" }));
     const edited = { ...ownFiles, "notes.md": "written since" };
     await sandbox.seedTargetFolder("cursor", "beta", edited);
@@ -300,7 +300,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     async () => {
       await installInClaude();
       await sandbox.seedTargetFolder("cursor", "BETA", ownFiles);
-      const { user, click } = await turnOnEverything("Turn on 2 Skills");
+      const { user, click } = await turnOnEverything();
       await user.click(
         within(
           await screen.findByRole("radiogroup", { name: "Cursor’s own beta" })
@@ -345,7 +345,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
     const engine = sandbox.launchEngine();
     let failing = false;
-    await turnOnEverything("Turn on 2 Skills", {
+    await turnOnEverything({
       ...engine,
       async turnOnSkills(request) {
         failing = true;
@@ -448,7 +448,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     const { user } = await openCursor();
     await user.click(screen.getByRole("button", { name: "studio/slides" }));
     const toggle = screen.getByRole("switch", { name: "slides in Cursor" });
-    expect(toggle).toHaveAccessibleDescription("Cursor has its own");
+    expect(toggle).toHaveAccessibleDescription("Has its own version");
     await user.click(toggle);
     const dialog = within(
       await screen.findByRole("alertdialog", {

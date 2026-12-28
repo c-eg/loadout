@@ -39,9 +39,6 @@ it("sets up AI tools and finds the first Skills in one go", async () => {
   expect(claude).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Cursor" })).not.toBeChecked();
   expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
-  expect(
-    screen.getByText(/^Found on this computer\. Loadout also works with/)
-  ).toHaveTextContent("OpenAI Codex");
 
   await user.click(claude);
   await vi.waitFor(() => expect(claude).toBeChecked());

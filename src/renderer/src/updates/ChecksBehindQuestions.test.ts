@@ -165,7 +165,7 @@ describe("results that arrive behind a question", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     await cancel();
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /rate limit.*Checked 0 of 1 Skill.*retry at/i
+      /GitHub limits.*Checked 0 of 1 Skill.*try again at/i
     );
     expect(screen.queryByRole("status")).toBeNull();
     expect(trigger).toHaveFocus();
@@ -232,7 +232,7 @@ describe("results that arrive behind a question", () => {
     finishScheduledCheck(await scheduledResult(engine));
     await cancel();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(screen.queryByText(/Source unavailable/)).toBeNull();
+    expect(screen.queryByText(/Couldn't check/)).toBeNull();
     expect(messages).toEqual([]);
   });
 });

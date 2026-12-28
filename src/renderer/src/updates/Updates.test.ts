@@ -89,7 +89,7 @@ describe("new versions", () => {
     });
     const { user } = await openUpdates({ ...engine, updateSkills });
     const messages = observeAnnouncements();
-    const all = screen.getByRole("button", { name: "Update all 2" });
+    const all = screen.getByRole("button", { name: "Update all" });
     await user.click(all);
     const one = screen.getByRole("button", { name: "Update alpha" });
     for (const button of [all, one]) {
@@ -117,18 +117,18 @@ describe("new versions", () => {
       within(row("pdf-tools")).getByText("Modified in Claude Code and Cursor")
     ).toBeVisible();
     expect(within(row("slides")).queryByText(/^Modified/)).toBeNull();
-    const all = screen.getByRole("button", { name: "Update all 3…" });
+    const all = screen.getByRole("button", { name: "Update all…" });
     await user.click(all);
     const title = { name: "1 Skill was modified outside Loadout" };
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(
-      "pdf-tools in Claude Code and Cursor Updating all 3 deletes the modified copies for good."
+      "pdf-tools in Claude Code and Cursor Updating all deletes the modified copies for good."
     );
     await click("Cancel");
     expect(all).toHaveFocus();
     await user.click(all);
-    await click("Update the other 2");
+    await click("Update all except modified");
     await expectToast("Updated 2 Skills.");
     await waitFor(() =>
       expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull()
@@ -147,11 +147,11 @@ describe("new versions", () => {
   it("updates everything, edits included, once the user agrees", async () => {
     const { engine, cursor, claude } = await installWithEdits(["slides"]);
     const { click } = await openUpdates(engine);
-    await click("Update all 2…");
+    await click("Update all…");
     expect(
-      await screen.findByRole("button", { name: "Update the other one" })
+      await screen.findByRole("button", { name: "Update all except modified" })
     ).toBeVisible();
-    await click("Update all 2");
+    await click("Update all");
     await expectToast("Updated 2 Skills.");
     for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)])
       expect(await files).toEqual(revisedPdfToolsFiles);
@@ -166,7 +166,7 @@ describe("new versions", () => {
     for (const name of ["alpha", "beta"])
       await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
     const { click } = await openUpdates(engine);
-    await click("Update all 2…");
+    await click("Update all…");
     const dialog = within(
       await screen.findByRole("alertdialog", {
         name: "2 Skills were modified outside Loadout",
@@ -174,14 +174,14 @@ describe("new versions", () => {
     );
     expect(
       dialog.getAllByRole("button").map(({ textContent }) => textContent.trim())
-    ).toEqual(["Cancel", "Update all 2"]);
+    ).toEqual(["Cancel", "Update all"]);
   });
 
   it("offers one without its edits as one of the others, once they are undone", async () => {
     await sandbox.enableTargets("cursor");
     const { user, click, comeBack } = await askWhileAway(
       await installOutdated(["alpha", "beta"], ["cursor"]),
-      "Update all 2",
+      "Update all",
       async () => {
         for (const name of ["alpha", "beta"])
           await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
@@ -190,7 +190,7 @@ describe("new versions", () => {
     await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));
     await comeBack();
     await user.click(tab("Library"));
-    await click("Update the other one");
+    await click("Update all except modified");
     await expectToast("Updated alpha.");
     expect(
       await filesIn(sandbox.skillFolderIn("cursor", "beta"))
@@ -201,7 +201,7 @@ describe("new versions", () => {
     await sandbox.enableTargets("cursor");
     const { user, click, comeBack } = await askWhileAway(
       await installOutdated(["alpha", "beta"], ["cursor"]),
-      "Update all 2",
+      "Update all",
       () => sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" })
     );
     const beta = await sandbox.seedTargetFolder("cursor", "beta", {
@@ -209,7 +209,7 @@ describe("new versions", () => {
     });
     await comeBack();
     await user.click(tab("Library"));
-    await click("Update all 2");
+    await click("Update all");
     await waitFor(() =>
       expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(
         /^The files have changed since you were asked\. /
@@ -222,7 +222,7 @@ describe("new versions", () => {
     await sandbox.enableTargets("cursor");
     const { user, comeBack } = await askWhileAway(
       await installOutdated(["alpha", "beta"], ["cursor"]),
-      "Update all 2",
+      "Update all",
       () => sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" })
     );
     await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));
@@ -231,7 +231,7 @@ describe("new versions", () => {
     await user.click(tab("Library"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(
-      await screen.findByRole("button", { name: "Update all 2" })
+      await screen.findByRole("button", { name: "Update all" })
     ).toBeVisible();
   });
 
@@ -280,7 +280,7 @@ describe("when there is nothing to decide", () => {
     await openUpdates();
     expect(screen.getByText("Not checked yet")).toBeVisible();
     expect(
-      await screen.findByRole("heading", { name: "Nothing needs a decision" })
+      await screen.findByRole("heading", { name: "No new versions found yet" })
     ).toBeVisible();
   });
 
@@ -301,7 +301,7 @@ describe("when there is nothing to decide", () => {
     await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
     await fireEvent.focus(window);
     expect(
-      await screen.findByRole("heading", { name: "Nothing needs a decision" })
+      await screen.findByRole("heading", { name: "No new versions found yet" })
     ).toBeVisible();
   });
 

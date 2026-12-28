@@ -393,9 +393,6 @@ test("the Add footer never covers what it asks about in a short window", async (
   await all.check();
   await page.getByRole("checkbox", { name: "Claude Code" }).check();
   await page.getByRole("button", { name: "Keep all" }).press("Enter");
-  await expect(page.locator(".add-foot")).toContainText(
-    "They’ll be on in Claude Code, except 19 Skills."
-  );
   const replaceAll = page.getByRole("button", { name: "Replace all" });
   await replaceAll.focus();
   await replaceAll.click({ trial: true });

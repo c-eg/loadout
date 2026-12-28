@@ -382,7 +382,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
       .check();
     await window.getByRole("checkbox", { name: /^acme\/tools/ }).check();
     // Cursor already has its own notes.
-    await window.getByRole("button", { name: "Turn on 1 Skill" }).click();
+    await window.getByRole("button", { name: "Continue" }).click();
   }
   const notifications = window.getByRole("region", { name: "Notifications" });
   await answer();

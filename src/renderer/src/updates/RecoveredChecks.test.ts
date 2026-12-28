@@ -45,12 +45,12 @@ function withoutState(engine: CoreEngine): CoreEngine {
   };
 }
 
-// Retry becomes possible in time, and stays dismissed once dismissed.
+// Try again becomes possible in time, and stays dismissed once dismissed.
 async function expectOneRetry() {
   const requests = sandbox.github.branchRequests.length;
   await returnAfter(10_000);
   expect(
-    await screen.findByRole("button", { name: "Retry" })
+    await screen.findByRole("button", { name: "Try again" })
   ).not.toHaveAttribute("aria-disabled", "true");
   await fireEvent.click(await findDismissNotification());
   await fireEvent.focus(window);
@@ -102,13 +102,13 @@ describe("a check GitHub or the network interrupts", () => {
     await user.click(screen.getByRole("button", { name: "All Skills" }));
     await showUpdates(user);
     expect(
-      await screen.findByText("GitHub's rate limit is preventing more checks.")
+      await screen.findByText("GitHub limits how often Loadout can check.")
     ).toBeVisible();
     expect(checkButton()).toHaveAttribute("aria-disabled", "true");
   });
 
   it.each([true, false])(
-    "recovers Retry after reads out of order only for a failure still shown (dismissed: %s)",
+    "recovers Try again after reads out of order only for a failure still shown (dismissed: %s)",
     async (dismissed) => {
       await sandbox.installSkill(repository, pdfToolsFiles, []);
       vi.useFakeTimers({ toFake: ["Date"] });
@@ -140,7 +140,7 @@ describe("a check GitHub or the network interrupts", () => {
       const user = userEvent.setup();
       await check(user);
       await screen.findByRole("alert");
-      expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
       reconnect();
       await fireEvent.focus(window);
       await captured.waiting;
@@ -150,23 +150,23 @@ describe("a check GitHub or the network interrupts", () => {
       held.release();
       await user.tab();
       expect(screen.queryAllByRole("alert")).toHaveLength(dismissed ? 0 : 1);
-      const retries = screen.queryAllByRole("button", { name: "Retry" });
+      const retries = screen.queryAllByRole("button", { name: "Try again" });
       expect(retries).toHaveLength(dismissed ? 0 : 1);
       expect(retries[0]?.getAttribute("aria-disabled")).not.toBe("true");
       expect(checkForUpdates).toHaveBeenCalledTimes(1);
     }
   );
 
-  it("offers Retry even if only the read after it says how far it got", async () => {
+  it("offers Try again even if only the read after it says how far it got", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     disconnectGitHub(sandbox);
     renderLoadout(withoutState(sandbox.launchEngine()));
     await check();
-    expect(await screen.findByRole("alert")).toHaveTextContent(/retry at/i);
-    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(/try again at/i);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
-  it("recovers Retry on focus after a failed startup read without replaying a dismissal", async () => {
+  it("recovers Try again on focus after a failed startup read without replaying a dismissal", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     vi.useFakeTimers({ toFake: ["Date"] });
     const reconnect = disconnectGitHub(sandbox);
@@ -185,7 +185,7 @@ describe("a check GitHub or the network interrupts", () => {
     await expectOneRetry();
   });
 
-  it("recovers Retry on focus after the Library couldn't be read, without replaying a dismissal", async () => {
+  it("recovers Try again on focus after the Library couldn't be read, without replaying a dismissal", async () => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     vi.useFakeTimers({ toFake: ["Date"] });
     const reconnect = disconnectGitHub(sandbox);
@@ -242,7 +242,9 @@ describe("a check GitHub or the network interrupts", () => {
     const user = userEvent.setup();
     await check(user);
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/1 update available.*1 Source unavailable/);
+    expect(alert).toHaveTextContent(
+      /1 update available.*Couldn't check 1 Skill/
+    );
     await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
     await fireEvent.focus(window);
     await waitFor(() =>
@@ -253,10 +255,8 @@ describe("a check GitHub or the network interrupts", () => {
     await waitFor(() =>
       expect(alert).toHaveTextContent("Checked 1 of 2 Skills")
     );
-    expect(alert).not.toHaveTextContent(/Source unavailable/);
-    expect(
-      screen.queryByRole("button", { name: "View affected Skills" })
-    ).toBeNull();
-    expect(button("Retry")).toHaveAttribute("aria-disabled", "true");
+    expect(alert).not.toHaveTextContent(/Couldn't check/);
+    expect(screen.queryByRole("button", { name: "Open Updates" })).toBeNull();
+    expect(button("Try again")).toHaveAttribute("aria-disabled", "true");
   });
 });

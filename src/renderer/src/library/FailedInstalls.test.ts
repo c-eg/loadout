@@ -50,10 +50,10 @@ describe("when Skills can't be added", () => {
     // Said once, on the first of them.
     const alpha = await pendingRow("Failed to add alpha");
     expect(within(alpha).getByRole("alert")).toHaveTextContent(
-      "Loadout couldn't install alpha and beta: Connection lost"
+      "Loadout couldn't add alpha and beta: Connection lost"
     );
     expect(screen.getAllByText(/Connection lost/)).toHaveLength(1);
-    expect(tab("Library")).toHaveAccessibleDescription("Installation failed");
+    expect(tab("Library")).toHaveAccessibleDescription("Couldn’t add Skills");
     // Moving the explanation to a row that is shown isn't news.
     await user.type(screen.getByRole("searchbox"), "beta");
     expect(screen.getByText(/Connection lost/)).toBeVisible();
@@ -259,9 +259,7 @@ describe("when Skills can't be added", () => {
       await within(
         await screen.findByRole("region", { name: "Notifications" })
       ).findByRole("alert")
-    ).toHaveTextContent(
-      "Loadout couldn't install slides: Connection interrupted"
-    );
+    ).toHaveTextContent("Loadout couldn't add slides: Connection interrupted");
     expect(repositoryField()).toHaveFocus();
     expect(repositoryField()).toHaveValue("acme/docs");
     await user.click(screen.getByRole("button", { name: "All Skills" }));

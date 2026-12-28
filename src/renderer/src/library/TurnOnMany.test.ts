@@ -122,13 +122,26 @@ describe("turning on many Skills in one AI tool", () => {
     expect(
       screen.getByRole("heading", { name: "No Skills match “alpha”" })
     ).toBeVisible();
-    expect(
-      screen.getByText("This only looked at Skills that are on.")
-    ).toBeVisible();
     await click("Search every Skill");
     expect(await findSkillRow("alpha")).toBeVisible();
     expect(await findShown("All 1")).toBeVisible();
     expect(screen.getByRole("searchbox")).toHaveFocus();
+  });
+
+  it("doesn't offer to search the rest when nothing there matches either", async () => {
+    await installUnevenly();
+    const { user } = await openCursor();
+    await user.click(await findFilter("On 1"));
+    await user.type(screen.getByRole("searchbox"), "nothing like it");
+    expect(
+      screen.queryByRole("button", { name: "Search every Skill" })
+    ).toBeNull();
+    // The search box has one too.
+    const [, clear] = screen.getAllByRole("button", { name: "Clear search" });
+    await user.click(clear!);
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(await findSkillRow("notes")).toBeVisible();
+    expect(await findFilter("On 1")).toBeChecked();
   });
 
   it("counts what a search finds behind the filter, even with some in the list", async () => {

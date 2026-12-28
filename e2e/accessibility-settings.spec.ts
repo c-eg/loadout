@@ -164,7 +164,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(panel).toContainText("@octocat needs attention");
         await scan(page, "A connection that needs attention");
         await gh!.set({ waiting: true });
-        await panel.getByRole("button", { name: "Retry" }).press("Enter");
+        await panel.getByRole("button", { name: "Try again" }).press("Enter");
         const retrying = panel.getByRole("button", { name: "Retrying…" });
         await expect(retrying).toBeFocused();
         await scan(page, "Retrying a connection");

@@ -141,14 +141,14 @@ it("makes progress when automatic downloads alone exceed a fresh window", async 
     frequency: "manual",
     autoApplyUpdates: true,
   });
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(await engine.getUpdateCheckState()).toMatchObject({
     interruption: { checked: 3, total: 3, applied: 0, available: 3 },
   });
   now += 900_000;
   remaining = 11;
   const retry = launch();
-  await expect(retry.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(retry.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(await retry.getUpdateCheckState()).toMatchObject({
     interruption: { checked: 3, total: 3, applied: 2, available: 1 },
   });
@@ -235,7 +235,7 @@ it("checks 55 of 56 branches and retries only the last after restart and an inde
     );
   };
   const launch = () => sandbox.launchEngine(undefined, () => now);
-  await expect(launch().checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(launch().checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(paths).toHaveLength(55);
   const restarted = launch();
   expect(await restarted.getUpdateCheckState()).toMatchObject({

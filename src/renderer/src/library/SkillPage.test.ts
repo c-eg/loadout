@@ -107,13 +107,13 @@ describe("a Skill's own page", () => {
     await sandbox.seedTargetFolder("cursor", "pdf-tools", ownFiles);
     const { user, within: page } = await openPdfTools();
     const cursor = page.getByRole("switch", { name: "Cursor" });
-    expect(cursor).toHaveAccessibleDescription("Has its own");
-    expect(page.getByRole("button", { name: "All off" })).toHaveAttribute(
+    expect(cursor).toHaveAccessibleDescription("Has its own version");
+    expect(page.getByRole("button", { name: "Turn off all" })).toHaveAttribute(
       "aria-disabled",
       "true"
     );
     const messages = observeAnnouncements();
-    await user.click(page.getByRole("button", { name: "All on" }));
+    await user.click(page.getByRole("button", { name: "Turn on all" }));
     await expectToast(
       "Cursor already has its own pdf-tools, so Loadout left it alone."
     );
@@ -128,7 +128,7 @@ describe("a Skill's own page", () => {
     await installInClaudeAndCursor();
     const { user, within: page } = await openPdfTools();
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
-    await user.click(page.getByRole("button", { name: "All off" }));
+    await user.click(page.getByRole("button", { name: "Turn off all" }));
     await expectToast(
       "pdf-tools is still on in Cursor because it was modified there."
     );
@@ -286,11 +286,7 @@ describe("a Skill's own page", () => {
     await engine.checkForUpdates();
     const { user, within: page } = await openPdfTools(engine);
     await user.click(page.getByRole("button", { name: "Update…" }));
-    await answer(
-      user,
-      "pdf-tools was modified in Cursor",
-      "Keep the modified copy"
-    );
+    await answer(user, "pdf-tools was modified in Cursor", "Keep it");
     await expectToast(
       "Updated pdf-tools. Loadout no longer updates the copy in Cursor."
     );
@@ -319,7 +315,7 @@ describe("a copy deleted outside Loadout", () => {
     for (const id of ["claude-code", "cursor"] as const)
       await removePath(sandbox.skillFolderIn(id, "pdf-tools"));
     const { user, within: page } = await openPdfTools();
-    await user.click(page.getByRole("button", { name: "All on" }));
+    await user.click(page.getByRole("button", { name: "Turn on all" }));
     await waitForSwitch("Claude Code", "on");
     expect(page.getByRole("switch", { name: "Cursor" })).toBeChecked();
     expect(await cursorFiles()).toEqual(pdfToolsFiles);
@@ -367,7 +363,7 @@ describe("removing a Skill from the Library", () => {
     expect(
       await screen.findByRole("alertdialog", { name: title })
     ).toHaveAccessibleDescription(
-      "Loadout also deletes its copy in Claude Code. The modified copy in Cursor stays where it is. Loadout isn’t checking GitHub Copilot, so any files there stay too."
+      "Loadout also deletes its copy in Claude Code. The modified copy in Cursor stays where it is. Loadout isn’t checking GitHub Copilot, so any files there stay."
     );
     await answer(user, title, "Remove from Library");
     await expectToast(
@@ -379,15 +375,26 @@ describe("removing a Skill from the Library", () => {
     expect(await cursorFiles()).toEqual(editedFiles);
   });
 
+  it("only mentions the copies that stay when it deletes none", async () => {
+    await sandbox.enableTargets("cursor");
+    await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
+    const { user, page } = await openPdfTools();
+    await user.click(within(page).getByRole("button", { name: remove }));
+    expect(
+      await screen.findByRole("alertdialog", { name: title })
+    ).toHaveAccessibleDescription(
+      "The modified copy in Cursor stays where it is."
+    );
+  });
+
   it("says when no AI tool is using it, then shows an empty Library", async () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const { user, page } = await openPdfTools();
     await user.click(within(page).getByRole("button", { name: remove }));
     expect(
       await screen.findByRole("alertdialog", { name: title })
-    ).toHaveAccessibleDescription(
-      "No AI tool is using a copy Loadout would delete."
-    );
+    ).toHaveAccessibleDescription("No AI tool is using it.");
     await answer(user, title, "Remove from Library");
     expect(
       await screen.findByRole("heading", { name: "Your Library is empty" })

@@ -169,9 +169,7 @@ test("keeps every folder question reachable by keyboard in a small window and at
     ["notes"],
     tools.map(([name]) => name)
   );
-  await expect(
-    page.getByText("4 of these folders already exist.")
-  ).toBeVisible();
+  await expect(page.getByText("4 folders already exist.")).toBeVisible();
   for (const zoom of [1, 2.5]) {
     await setPageZoom(app, page, zoom);
     await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
