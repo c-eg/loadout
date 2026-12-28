@@ -158,7 +158,7 @@ describe("stopping Loadout from managing an AI tool", () => {
       })
     );
     await expectToast(
-      "Loadout stopped managing Skills for Claude Code and deleted 1 Skill there. beta and gamma were edited there, so Loadout left them in place."
+      "Loadout stopped managing Skills for Claude Code and deleted 1 Skill there. beta and gamma were modified there, so Loadout left them in place."
     );
     await waitForSwitch(manageClaude, "off");
     expect(

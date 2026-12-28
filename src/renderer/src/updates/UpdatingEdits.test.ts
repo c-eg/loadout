@@ -35,11 +35,11 @@ describe("new versions", () => {
     const update = screen.getByRole("button", { name: "Update… pdf-tools" });
     expect(within(row("pdf-tools")).getAllByRole("button")).toEqual([update]);
     await user.click(update);
-    const title = { name: "pdf-tools was edited in Claude Code and Cursor" };
+    const title = { name: "pdf-tools was modified in Claude Code and Cursor" };
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(
-      "Keep the edits and Claude Code and Cursor go on using them. Loadout stops managing those copies. Or use the new version, which deletes the edits for good."
+      "Keep the modified copies and Claude Code and Cursor go on using them. Loadout stops managing those copies. Or use the new version, which deletes the modified copies for good."
     );
     await click("Cancel");
     expect(update).toHaveFocus();
@@ -59,7 +59,7 @@ describe("new versions", () => {
     const { engine, cursor, claude } = await installWithEdits();
     const { click } = await openUpdates(engine);
     await click("Update… pdf-tools");
-    await click("Keep the edits");
+    await click("Keep the modified copies");
     await expectToast(
       "Updated pdf-tools. Loadout no longer updates the copies in Claude Code and Cursor."
     );
@@ -94,11 +94,11 @@ describe("new versions", () => {
       notes: "mine",
     });
     await click("Update all 2");
-    const title = { name: "1 Skill was edited outside Loadout" };
+    const title = { name: "1 Skill was modified outside Loadout" };
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(
-      "alpha in Cursor Updating all 2 deletes those edits for good."
+      "alpha in Cursor Updating all 2 deletes the modified copy for good."
     );
     await click("Cancel");
     expect(await engine.listLibrarySkills()).toMatchObject([
@@ -131,7 +131,7 @@ describe("new versions", () => {
       notes: "also mine",
     });
     await click("Update the other one");
-    const title = { name: "beta was edited in Cursor" };
+    const title = { name: "beta was modified in Cursor" };
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(

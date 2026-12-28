@@ -17,8 +17,13 @@ const edited = computed(() => skills.filter(isEdited));
 const others = computed(() => skills.filter((skill) => !isEdited(skill)));
 const title = computed(() => {
   const { length } = edited.value;
-  return `${countLabel(length, "Skill")} ${length === 1 ? "was" : "were"} edited outside Loadout`;
+  return `${countLabel(length, "Skill")} ${length === 1 ? "was" : "were"} modified outside Loadout`;
 });
+const modified = computed(() =>
+  edited.value.flatMap(editedIn).length === 1
+    ? "modified copy"
+    : "modified copies"
+);
 const othersLabel = computed(() => {
   const { length } = others.value;
   if (!length) return undefined;
@@ -41,6 +46,6 @@ const othersLabel = computed(() => {
         <b>{{ skill.name }}</b> in {{ namesOf(editedIn(skill)) }}
       </li>
     </ul>
-    <p>Updating all {{ skills.length }} deletes those edits for good.</p>
+    <p>Updating all {{ skills.length }} deletes the {{ modified }} for good.</p>
   </ConfirmationDialog>
 </template>

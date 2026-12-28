@@ -16,7 +16,7 @@ const { busy } = library;
 const copy = computed(() => editedIn(skill).find(({ id }) => id === target.id));
 </script>
 
-<!-- Goes beside anything that says a copy was edited outside Loadout. -->
+<!-- Goes beside anything that says a copy was modified outside Loadout. -->
 <template>
   <button
     v-if="copy"

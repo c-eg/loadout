@@ -239,7 +239,7 @@ test("highlights and opens a repository from anywhere on its row", async () => {
 test("marks an edited copy in both themes", async () => {
   const { window } = await openWithMixedDrift();
   const skill = await openSkill(window, "pdf-tools");
-  const edited = skill.getByText("Edited outside Loadout");
+  const edited = skill.getByText("Modified outside Loadout");
   await window.emulateMedia({ colorScheme: "light" });
   await expect(edited).toHaveCSS("color", "rgb(134, 73, 0)");
   await window.emulateMedia({ colorScheme: "dark" });

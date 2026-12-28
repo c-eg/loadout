@@ -17,14 +17,14 @@
   </picture>
 </p>
 
-Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai-tools) get a copy. Loadout tracks each Skill's version and repository in a local **Library** so you can update Skills across tools without overwriting local edits.
+Install a **Skill** from GitHub once, then choose which [AI tools](#supported-ai-tools) get a copy. Loadout tracks each Skill's version and repository in a local **Library** so you can update Skills across tools without overwriting modified copies.
 
 ## Highlights
 
 - **Install from GitHub** - Paste a repository or folder link, inspect files and script warnings, and choose which AI tools receive a copy. Public repositories work without Git or an account; connect [GitHub CLI](https://cli.github.com/) under **Settings → GitHub** for private repositories and higher API rate limits.
 - **Manage per AI tool** - Turn Skills on or off for each AI tool from one Library, or enable everything from selected repositories at once.
-- **Safe updates** - Check for Skill updates on a schedule or on demand. Loadout never overwrites copies you've edited outside the app.
-- **Copies, not symlinks** - One-way copies (`Source → Library → Skills Folders`) work offline, avoid symlink quirks and permission issues, and keep local edits isolated.
+- **Safe updates** - Check for Skill updates on a schedule or on demand. Loadout never overwrites copies modified outside the app.
+- **Copies, not symlinks** - One-way copies (`Source → Library → Skills Folders`) work offline, avoid symlink quirks and permission issues, and keep modified copies isolated.
 - **Optional Windows tray** - Start quietly at sign-in and keep update checks running in the background.
 
 ## Get started

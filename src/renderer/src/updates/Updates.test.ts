@@ -114,16 +114,16 @@ describe("new versions", () => {
     ]);
     const { user, click } = await openUpdates(engine);
     expect(
-      within(row("pdf-tools")).getByText("Edited in Claude Code and Cursor")
+      within(row("pdf-tools")).getByText("Modified in Claude Code and Cursor")
     ).toBeVisible();
-    expect(within(row("slides")).queryByText(/^Edited/)).toBeNull();
+    expect(within(row("slides")).queryByText(/^Modified/)).toBeNull();
     const all = screen.getByRole("button", { name: "Update all 3…" });
     await user.click(all);
-    const title = { name: "1 Skill was edited outside Loadout" };
+    const title = { name: "1 Skill was modified outside Loadout" };
     expect(
       await screen.findByRole("alertdialog", title)
     ).toHaveAccessibleDescription(
-      "pdf-tools in Claude Code and Cursor Updating all 3 deletes those edits for good."
+      "pdf-tools in Claude Code and Cursor Updating all 3 deletes the modified copies for good."
     );
     await click("Cancel");
     expect(all).toHaveFocus();
@@ -169,7 +169,7 @@ describe("new versions", () => {
     await click("Update all 2…");
     const dialog = within(
       await screen.findByRole("alertdialog", {
-        name: "2 Skills were edited outside Loadout",
+        name: "2 Skills were modified outside Loadout",
       })
     );
     expect(
@@ -227,7 +227,7 @@ describe("new versions", () => {
     );
     await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));
     await comeBack();
-    await waitFor(() => expect(screen.queryByText(/^Edited in/)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/^Modified in/)).toBeNull());
     await user.click(tab("Library"));
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(

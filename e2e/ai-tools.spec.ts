@@ -231,7 +231,7 @@ test("@smoke deletes unchanged copies when it stops managing an AI tool, then le
       .getByRole("status")
       .filter({ hasText: /^Loadout stopped managing Skills/ })
   ).toHaveText(
-    "Loadout stopped managing Skills for Claude Code and deleted 1 Skill there. slides was edited there, so Loadout left it in place."
+    "Loadout stopped managing Skills for Claude Code and deleted 1 Skill there. slides was modified there, so Loadout left it in place."
   );
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes", "slides"]);
 

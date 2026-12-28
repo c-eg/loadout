@@ -206,7 +206,7 @@ describe("batch placement", () => {
     });
     await expect(result).rejects.toThrow("beta is locked");
     await expect(result).rejects.toThrow(
-      `Recovery incomplete for ${alpha} (The new copy was edited, so it was kept.)`
+      `Recovery incomplete for ${alpha} (The new copy was modified, so it was kept.)`
     );
     expect(await filesIn(alpha)).toEqual({
       ...namedSkillFiles("alpha"),

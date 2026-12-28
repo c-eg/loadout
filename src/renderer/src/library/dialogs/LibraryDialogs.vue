@@ -53,8 +53,8 @@ const choice = computed(() => library.choiceOn(screen));
     @cancel="library.settle"
   >
     <p>
-      That copy was edited outside Loadout. Turning it off deletes it and the
-      edits for good.
+      That copy was modified outside Loadout. Turning it off deletes the
+      modified copy for good.
     </p>
   </ConfirmationDialog>
   <EditedCopiesDialog
@@ -93,7 +93,7 @@ const choice = computed(() => library.choiceOn(screen));
     @cancel="library.settle"
   >
     <p>
-      Loadout deletes the copies it put in {{ choice.target.name }}. Edited
+      Loadout deletes the copies it put in {{ choice.target.name }}. Modified
       copies stay, and so does everything in your Library.
     </p>
   </ConfirmationDialog>

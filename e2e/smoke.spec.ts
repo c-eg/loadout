@@ -214,7 +214,7 @@ test("@smoke checks on launch and refreshes an open Library after waking and reg
   publish("Updated on focus.");
   await afterSixHours("focus");
   await expect(row.getByText("Updated on focus.")).toBeVisible();
-  await expect(row).toContainText("Edited in Claude Code");
+  await expect(row).toContainText("Modified in Claude Code");
   expect(await readFile(copy, "utf8")).toBe("My local edits");
 });
 
