@@ -9,7 +9,7 @@ import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
 import UpdateProgress from "../updates/UpdateProgress.vue";
 import { useLibrary } from "./library-store";
-import { isEdited, namesOf } from "./skill-places";
+import { isEdited } from "./skill-places";
 import { hasAvailableUpdate } from "./skill-status";
 import SkillPlaces from "./SkillPlaces.vue";
 
@@ -36,11 +36,6 @@ watch(
 );
 
 const sourceUrl = computed(() => gitHubSourceUrl(skill.source));
-
-// Paused, undetected and disabled AI tools can all keep their copies.
-const unchecked = computed(() =>
-  skill.activeTargets.filter(({ copy }) => copy === "not-checked")
-);
 
 function update() {
   if (hasAvailableUpdate(skill)) library.updateSkills([skill]);
@@ -95,11 +90,6 @@ function update() {
     </p>
 
     <SkillPlaces v-if="enabledTargets.length" :skill="skill" />
-    <p v-if="unchecked.length" class="small muted">
-      Loadout isn’t checking the
-      {{ unchecked.length === 1 ? "copy" : "copies" }} in
-      {{ namesOf(unchecked) }}.
-    </p>
 
     <button
       type="button"
