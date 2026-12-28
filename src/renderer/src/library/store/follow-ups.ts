@@ -56,13 +56,18 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
     };
   }
 
+  const ownVersionsBesides = (target: Place, skillNames: string[]) =>
+    followUpsIn(target).ownVersions.filter(
+      ({ skillName }) => !skillNames.includes(skillName)
+    );
+
   function settleSkills(target: Place, skillNames: string[]) {
-    const isOpen = (name: string) => !skillNames.includes(name);
-    const { undoable, ownVersions } = followUpsIn(target);
     update(target, {
-      undoable: undoable.filter(isOpen),
+      undoable: followUpsIn(target).undoable.filter(
+        (name) => !skillNames.includes(name)
+      ),
       // Whatever turns up under that name later is another one.
-      ownVersions: ownVersions.filter(({ skillName }) => isOpen(skillName)),
+      ownVersions: ownVersionsBesides(target, skillNames),
     });
   }
 
@@ -84,6 +89,7 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
       update(target, { ownVersions });
     },
     ownVersionsIn: (target: Place) => followUpsIn(target).ownVersions,
+    ownVersionsBesides,
     hasOwnVersion(skillName: string, target: Place) {
       return !!ownVersionIn(unmanagedSkills.value, skillName, target);
     },

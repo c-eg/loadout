@@ -83,6 +83,10 @@ export function describeTurnedOff(
   return sentences.join(" ");
 }
 
+export function describeLeftAlone(target: TargetReference, count: number) {
+  return `${target.name} already had its own version of ${countLabel(count, "Skill")}, so Loadout left ${count === 1 ? "it" : "them"} alone.`;
+}
+
 export function describeChangedSince(target: Target, changed: OwnVersion[]) {
   const names = joinNames(changed.map(({ skillName }) => skillName));
   const versions = changed.length === 1 ? "version" : "versions";
