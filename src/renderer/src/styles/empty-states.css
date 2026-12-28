@@ -64,7 +64,7 @@
 }
 
 .empty-library::after {
-  min-height: calc(var(--toast-room, 0px) - var(--rise));
+  min-height: calc(var(--toast-room, 0px) - var(--rise) - var(--view-end));
 }
 
 .empty-library h2 {
@@ -92,10 +92,6 @@
 .next-layer {
   fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
   stroke: var(--accent);
-
-  @media (prefers-reduced-motion: no-preference) {
-    transition: transform 0.2s ease;
-  }
 }
 
 .next-layer path:first-child {
@@ -108,8 +104,14 @@
 }
 
 /* The dashed layer settles onto the others. */
-.empty-library:has(.primary-button:hover) .next-layer {
-  transform: translateY(20px);
+@media (prefers-reduced-motion: no-preference) {
+  .next-layer {
+    transition: transform 0.2s ease;
+  }
+
+  .empty-library:has(.primary-button:hover) .next-layer {
+    transform: translateY(20px);
+  }
 }
 
 @media (max-height: 580px) {
@@ -125,7 +127,7 @@
 
 /* The side list says where the user is, so the page's h1 is hidden. In smaller
    windows small-windows.css hides it on every page. */
-@media (min-width: 761px) {
+@media (width > 760px) {
   .view-head:has(~ .empty-library.alone) {
     min-height: 0;
 

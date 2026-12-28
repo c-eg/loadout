@@ -22,7 +22,8 @@
 
   .view,
   .page {
-    padding-block: 16px 32px;
+    --view-end: 32px;
+    padding-block: 16px var(--view-end);
   }
 
   .view-head h1 {

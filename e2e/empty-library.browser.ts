@@ -57,11 +57,41 @@ test("an empty Library stays where it is when a notification leaves", async ({
   await page.getByRole("alertdialog").getByRole("button", remove).click();
   await expect(emptyTitle(page)).toBeVisible();
   await expect(page.locator(".toast")).toBeVisible();
-  await waitForFontsAndFrame(page);
-  const before = await addButton(page).boundingBox();
+  async function places() {
+    const found = [];
+    for (const [width, height] of [
+      [960, 700],
+      [960, 581],
+      [667, 333],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await waitForFontsAndFrame(page);
+      found.push(await addButton(page).boundingBox());
+    }
+    return found;
+  }
+  const before = await places();
+  await expect(page.locator(".toast")).toBeVisible();
   await dismissNotifications(page);
   await expect(page.locator(".toast")).toHaveCount(0);
-  expect(await addButton(page).boundingBox()).toEqual(before);
+  expect(await places()).toEqual(before);
+});
+
+test("an empty Library's picture follows reduced motion and High Contrast", async ({
+  page,
+}) => {
+  const layer = page.locator(".next-layer");
+  await addButton(page).hover();
+  await expect(layer).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, 20)");
+  await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" });
+  await expect(layer).toHaveCSS("transform", "none");
+  const [stroke, text] = await picture(page).evaluate((el) => {
+    const sample = document.createElement("span");
+    sample.style.color = "CanvasText";
+    document.body.append(sample);
+    return [getComputedStyle(el).stroke, getComputedStyle(sample).color];
+  });
+  expect(stroke).toBe(text);
 });
 
 test("an empty Library keeps its heading above Skills added outside Loadout", async ({
