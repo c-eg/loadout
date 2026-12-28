@@ -63,15 +63,23 @@ export async function openSkill(user: UserEvent, name: string) {
   return screen.findByRole("article", { name });
 }
 
+// The page a first launch opens on.
+export function findSetup() {
+  return screen.findByRole("heading", {
+    level: 1,
+    name: "Which AI tools should Loadout manage?",
+  });
+}
+
 // A first launch asks for the repository on its own page.
 export async function findSkills(user: UserEvent, repository: string) {
   const start = await screen.findByRole("button", {
-    name: /^(Add Skills|Skip for now)$/,
+    name: /^(Add Skills|Next|Skip)$/,
   });
-  if (start.textContent.includes("Add Skills")) await user.click(start);
+  await user.click(start);
   await user.type(
     screen.getByRole("textbox", {
-      name: /^(GitHub repository|2\. Find your first Skills)$/,
+      name: /^(GitHub repository|Where are your first Skills\?)$/,
     }),
     repository
   );

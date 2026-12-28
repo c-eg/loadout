@@ -63,20 +63,25 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
         page.getByRole("checkbox", { name: "OpenAI Codex" })
       );
       await page.keyboard.press("Tab");
-      const field = page.getByRole("textbox");
-      await expectFocusRing(field);
-      await expectTargetSize(field);
-      await page.keyboard.type("acme/pdf-tools");
-      await page.keyboard.press("Tab");
-      const find = page.getByRole("button", { name: "Find Skills" });
-      await expectFocusRing(find);
-      await expectContrast(find);
-      await expectContrast(find, "border");
-      await page.keyboard.press("Tab");
-      const skip = page.getByRole("button", { name: "Skip for now" });
+      const skip = page.getByRole("button", { name: "Skip", exact: true });
       await expectFocusRing(skip);
       await expectTargetSize(skip);
       await expectContrast(skip);
+      await page.keyboard.press("Enter");
+      const field = page.getByRole("textbox");
+      await expectContentFits(page);
+      await expectFocusRing(field);
+      await expectTargetSize(field);
+      await page.keyboard.type("acme/pdf-tools");
+      for (const name of ["Back", "Skip", "Find Skills"]) {
+        await page.keyboard.press("Tab");
+        const button = page.getByRole("button", { name, exact: true });
+        await expectFocusRing(button);
+        await expectTargetSize(button);
+        await expectContrast(button);
+      }
+      const find = page.getByRole("button", { name: "Find Skills" });
+      await expectContrast(find, "border");
     }
   );
 });

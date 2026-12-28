@@ -24,14 +24,22 @@ export async function showScreen(page: Page, name: string): Promise<void> {
   const nav = page.getByRole("navigation", { name: "Main" });
   const tab = nav.getByRole("button", { name, exact: true });
   const menu = nav.getByRole("button", { name: "Menu" });
-  const skip = page.getByRole("button", { name: "Skip for now" });
+  // Its first question can be skipped, or has nothing to skip.
+  const setup = page.locator(".setup-page");
   // firstWindow() can resolve before the top bar mounts, and setup hides it
   // once the Library turns out to be empty.
-  await tab.or(menu).or(skip).first().waitFor();
+  await tab.or(menu).or(setup).first().waitFor();
   await page
     .locator('.skeleton[data-shape="library"]')
     .waitFor({ state: "detached" });
-  if (await skip.isVisible()) await skip.click();
+  if (await setup.isVisible()) {
+    const skip = page.getByRole("button", { name: "Skip", exact: true });
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    const field = setup.getByRole("textbox");
+    if (!(await field.isVisible())) await skip.or(next).click();
+    await field.waitFor();
+    await skip.click();
+  }
   await tab.or(menu).first().waitFor();
   if (await tab.isVisible()) {
     await tab.click();

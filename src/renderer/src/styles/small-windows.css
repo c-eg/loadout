@@ -363,6 +363,11 @@
     line-height: 1;
   }
 
+  /* A question takes more lines than a page's name. */
+  .setup-page h1 {
+    font-size: 0.8rem;
+  }
+
   .toast {
     padding-block-start: 0;
   }

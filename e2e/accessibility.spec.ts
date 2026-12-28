@@ -394,7 +394,9 @@ for (const theme of ["light", "dark"] as const) {
       },
       async ({ page, github }) => {
         await expect(
-          page.getByRole("heading", { name: "Set up Loadout" })
+          page.getByRole("heading", {
+            name: "Which AI tools should Loadout manage?",
+          })
         ).toBeVisible();
         await expectTheme(page, theme);
         await scan(page, "First launch at 200%");

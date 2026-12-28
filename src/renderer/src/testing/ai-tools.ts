@@ -26,10 +26,12 @@ export function aiToolsSteps(sandbox: CoreSandbox) {
     // The menu bar arrives with the Library, after first-launch setup if any.
     const start = await screen.findByRole("heading", {
       level: 1,
-      name: /^(All Skills|Set up Loadout)$/,
+      name: /^(All Skills|Which AI tools should Loadout manage\?)$/,
     });
-    if (start.textContent.includes("Set up"))
-      await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    if (start.textContent.includes("Which AI tools")) {
+      await user.click(screen.getByRole("button", { name: /^(Next|Skip)$/ }));
+      await user.click(screen.getByRole("button", { name: "Skip" }));
+    }
     await user.click(tab("Settings"));
     const tools = within(screen.getByRole("region", { name: "AI tools" }));
     return { user, tools, ...rendered };

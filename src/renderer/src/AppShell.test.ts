@@ -9,6 +9,7 @@ import { observeAnnouncements } from "./testing/announcements";
 import { holdResponses } from "./testing/hold-responses";
 import {
   findPlace,
+  findSetup,
   findSkillRow,
   findSkills,
   openSkill,
@@ -441,10 +442,7 @@ describe("being sent to Updates from outside the window", () => {
 
   it("leaves a first launch where it is", async () => {
     const { navigate } = renderLoadout(sandbox.launchEngine());
-    const setup = await screen.findByRole("heading", {
-      level: 1,
-      name: "Set up Loadout",
-    });
+    const setup = await findSetup();
     navigate("updates");
     await setImmediate();
     expect(setup).toBeVisible();
