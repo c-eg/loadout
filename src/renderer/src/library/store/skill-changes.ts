@@ -161,7 +161,7 @@ export function useSkillChanges({
         // The question covers the page, and answering it clears any problem there.
         if (problem)
           notify({
-            id: `unresolved:${skill.name}`,
+            id: `unresolved:${problem}`,
             kind: "error",
             message: problem,
           });

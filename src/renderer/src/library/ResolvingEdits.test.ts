@@ -193,6 +193,35 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     );
   });
 
+  it("keeps every failure when answers go wrong twice in a row", async () => {
+    let failing = "codex";
+    const user = await openModified((engine) => ({
+      ...engine,
+      async restoreTargetCopy(request) {
+        if (request.targetId === failing) throw new Error("the disk is full.");
+        return engine.restoreTargetCopy(request);
+      },
+    }));
+    const { click } = await ask(user);
+    await click("Replace all");
+    for (const id of ["claude-code", "cursor"] as const)
+      await sandbox.seedTargetFolder(id, "pdf-tools", { later: "more" });
+    await click("Resolve all 3");
+
+    const again = within(await findQuestion(2));
+    for (const button of again.getAllByRole("radio", { name: "Replace it" }))
+      await user.click(button);
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", { later: "!" });
+    failing = "cursor";
+    await user.click(again.getByRole("button", { name: "Resolve both" }));
+    await answer(user, "pdf-tools was modified in Claude Code", "Cancel");
+    expect(await filesInTool("claude-code")).toEqual({ ...mine, later: "!" });
+    for (const tool of ["OpenAI Codex", "Cursor"])
+      await expectToast(
+        `Loadout couldn't replace pdf-tools in ${tool}: the disk is full.`
+      );
+  });
+
   it("doesn't claim to have replaced a copy whose changes were undone", async () => {
     const user = await openModified();
     const { click } = await ask(user);
