@@ -62,7 +62,6 @@ test("an empty Library stays where it is when a notification leaves", async ({
     for (const [width, height] of [
       [960, 700],
       [960, 581],
-      [667, 333],
     ] as const) {
       await page.setViewportSize({ width, height });
       await waitForFontsAndFrame(page);
@@ -85,17 +84,32 @@ test("an empty Library stays where it is when a notification leaves", async ({
   expect(await places()).toEqual(before);
 });
 
-test("an empty Library ignores notifications that are beside it", async ({
+test("an empty Library only makes room for notifications that would cover it", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1180, height: 600 });
-  const before = (await addButton(page).boundingBox())!;
-  // As high as two notifications that wrap.
-  await page
-    .getByRole("main")
-    .evaluate((el) => el.style.setProperty("--toast-room", "180px"));
-  expect(await addButton(page).boundingBox()).toEqual(before);
+  // Text is wider on some platforms, so real ones differ in height.
+  const pretendNotifications = (height: number) =>
+    page
+      .getByRole("main")
+      .evaluate(
+        (el, room) => el.style.setProperty("--toast-room", `${room}px`),
+        height
+      );
+  const top = async () => (await addButton(page).boundingBox())!.y;
+
+  await page.setViewportSize({ width: 667, height: 333 });
+  const below = await top();
+  await pretendNotifications(76);
+  expect(await top()).toBe(below);
+  await pretendNotifications(120);
+  expect(await top()).toBeLessThan(below);
+
   // Notifications are 360px wide, 16px from the edge.
+  await page.setViewportSize({ width: 1180, height: 600 });
+  await pretendNotifications(0);
+  const beside = await top();
+  await pretendNotifications(180);
+  expect(await top()).toBe(beside);
   const title = (await emptyTitle(page).boundingBox())!;
   expect(title.x + title.width).toBeLessThan(1180 - 376);
 });

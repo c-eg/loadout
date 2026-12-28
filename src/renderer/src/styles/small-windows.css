@@ -166,6 +166,10 @@
 }
 
 @media (max-width: 380px) {
+  .empty-library h2 {
+    font-size: 1.3rem;
+  }
+
   .band {
     flex-wrap: wrap;
   }
@@ -266,6 +270,10 @@
 
   .pick-head label {
     flex-basis: 100%;
+  }
+
+  .empty-library .primary-button {
+    font-size: 0.9rem;
   }
 
   .primary-button,
