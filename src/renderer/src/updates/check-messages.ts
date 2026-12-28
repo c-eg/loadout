@@ -1,30 +1,26 @@
 import type { UpdateCheckInterruption } from "../../../shared/loadout-bridge";
 import {
   coverage,
+  isGitHubLimit,
+  limitMessage,
   outcomeMessages,
   tryAgainAt,
 } from "../../../shared/update-messages";
 import type { CheckWaiting } from "./update-check-wait";
 
-export const limitMessage = "GitHub limits how often Loadout can check.";
-
 function explain(
   reason: UpdateCheckInterruption["reason"],
   waiting?: CheckWaiting
 ) {
+  if (isGitHubLimit(reason) || (reason === "network" && waiting?.github))
+    return limitMessage;
   switch (reason) {
     case "failed":
       return "Loadout couldn't finish checking for updates.";
     case "connection":
       return "Loadout couldn't use your GitHub CLI connection.";
-    case "oversized":
-    case "reserve":
-    case "github":
-      return limitMessage;
     default:
-      return waiting?.github
-        ? limitMessage
-        : "GitHub couldn't be reached. Check your internet connection.";
+      return "GitHub couldn't be reached. Check your internet connection.";
   }
 }
 

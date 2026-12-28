@@ -140,7 +140,7 @@ describe("a repository Loadout can't see", () => {
     sandbox.github.rejectToken("gho_fixture");
     await findSkills(user, "acme/private");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /no longer accepts.*@octocat.*retry in Settings/
+      /no longer accepts.*@octocat.*try again in Settings/
     );
     await user.click(screen.getByRole("button", setUp));
     expect(screen.getByRole("heading", { name: "GitHub" })).toHaveFocus();

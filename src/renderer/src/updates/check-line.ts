@@ -1,5 +1,5 @@
 import { computed, shallowRef, watch } from "vue";
-import { limitMessage } from "./check-messages";
+import { limitMessage } from "../../../shared/update-messages";
 import { timeAgo } from "./time-ago";
 import type { UpdateChecks } from "./update-checks";
 

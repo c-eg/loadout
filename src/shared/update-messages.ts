@@ -1,4 +1,13 @@
-import type { CompletedUpdateCheck } from "../core/api";
+import type {
+  CompletedUpdateCheck,
+  UpdateCheckInterruption,
+} from "../core/api";
+
+export const limitMessage = "GitHub limits how often Loadout can check.";
+
+export function isGitHubLimit(reason?: UpdateCheckInterruption["reason"]) {
+  return reason === "github" || reason === "reserve" || reason === "oversized";
+}
 
 export function coverage(checked: number, total: number) {
   return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;

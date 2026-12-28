@@ -9,6 +9,12 @@
   overflow-wrap: anywhere;
 }
 
+.updates-page .all-clear {
+  justify-content: center;
+  /* As tall as with its icon, so finishing a check never moves the page. */
+  min-height: calc(170px + 1.4375rem);
+}
+
 .all-clear h2,
 .nothing h2 {
   font-size: 1.15rem;

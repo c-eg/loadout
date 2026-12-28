@@ -120,7 +120,7 @@ describe("turning on many Skills in one AI tool", () => {
     await chooseFilter(user, "On 1");
     await user.type(screen.getByRole("searchbox"), "alpha");
     expect(
-      screen.getByRole("heading", { name: "No Skills match “alpha”" })
+      screen.getByRole("heading", { name: "No Skills here match “alpha”" })
     ).toBeVisible();
     await click("Search every Skill");
     expect(await findSkillRow("alpha")).toBeVisible();

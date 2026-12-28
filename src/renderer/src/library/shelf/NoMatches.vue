@@ -9,7 +9,7 @@ const emit = defineEmits<{ clear: []; searchAll: [] }>();
 
 <template>
   <div class="nothing">
-    <h2>No Skills match “{{ query }}”</h2>
+    <h2>No Skills {{ hidden ? "here " : "" }}match “{{ query }}”</h2>
     <button
       v-if="hidden"
       type="button"
