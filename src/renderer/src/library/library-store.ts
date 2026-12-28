@@ -78,6 +78,17 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
     ...useTargetChanges(parts),
   };
 
+  // Puts a question away without going ahead. Keeping the AI tool's own version
+  // answers the same question in its list too.
+  function settle() {
+    const question = questions.questionHere();
+    questions.settle();
+    if (question?.kind === "replace-own-version")
+      followUps.settle([
+        { target: question.target, skillNames: [question.skill.name] },
+      ]);
+  }
+
   return {
     state: library.state,
     skills: library.skills,
@@ -96,7 +107,7 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
     phaseOn: questions.phaseOn,
     problemOn: questions.problemOn,
     ask: questions.ask,
-    settle: questions.settle,
+    settle,
     answer: createAnswers(questions, changes),
 
     hasOwnVersion: followUps.hasOwnVersion,

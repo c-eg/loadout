@@ -29,11 +29,10 @@ export function useBulkChanges({
           targetId: target.id,
           skillNames,
         });
-        followUps.leaveAlone(
-          target,
-          followUps.ownVersionsBesides(target, asked)
-        );
-        followUps.askWhichSkills(target);
+        const earlier = followUps.ownVersionsBesides(target, asked);
+        followUps.leaveAlone(target, earlier);
+        // Those are asked about in the list.
+        if (!earlier.length) followUps.askWhichSkills(target);
         announceChange(describeTurnedOff(target, skillNames, kept));
         return { settled: [{ target, undoable: [] }] };
       },

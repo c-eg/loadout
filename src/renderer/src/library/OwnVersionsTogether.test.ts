@@ -12,8 +12,13 @@ import {
 } from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
-const { installCollection, installUnevenly, openCursor, skillsInCursor } =
-  toolPageSteps(sandbox);
+const {
+  installCollection,
+  installInClaude,
+  installUnevenly,
+  openCursor,
+  skillsInCursor,
+} = toolPageSteps(sandbox);
 
 function findQuestion(count: string) {
   return screen.findByRole("region", {
@@ -94,6 +99,22 @@ describe("an AI tool's own versions in several repositories", () => {
     expect(answer("forms", "Replace it")).not.toBeChecked();
   });
 
+  it("doesn't ask again once the user keeps one from its switch", async () => {
+    const { user, click } = await openCursor();
+    await click("Turn on all Skills");
+    await findQuestion("2 Skills");
+    await findFilter("On 4");
+    await user.click(answer("beta", "Replace it"));
+    await click("acme/tools");
+    const toggle = screen.getByRole("switch", { name: "beta in Cursor" });
+    await user.click(toggle);
+    const dialog = within(await screen.findByRole("alertdialog"));
+    await user.click(dialog.getByRole("button", { name: "Keep it" }));
+    expect(toggle).toHaveFocus();
+    expect(await findQuestion("1 Skill")).toBeVisible();
+    expect(answer("forms", "Replace it")).not.toBeChecked();
+  });
+
   it("asks about all of them after turning on every Skill", async () => {
     const { click } = await openCursor();
     await click("Turn on all Skills");
@@ -110,4 +131,22 @@ describe("an AI tool's own versions in several repositories", () => {
     expect(await findQuestion("1 Skill")).toBeVisible();
     expect(answer("beta", "Replace it")).not.toBeChecked();
   });
+});
+
+it("goes on asking even if Undo turns off the last Skill", async () => {
+  await installInClaude();
+  await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+  const { user, click, choose } = await openCursor();
+  await choose(/^Everything from some repositories/);
+  await user.click(screen.getByRole("checkbox", { name: /^studio\/slides/ }));
+  await click("Continue");
+  await findQuestion("1 Skill");
+  await user.click(answer("slides", "Replace it"));
+  await click("Turn on all from acme/tools");
+  await findFilter("On 2");
+
+  await click(undoInCursor);
+  await findFilter("On 0");
+  expect(await findQuestion("1 Skill")).toBeVisible();
+  expect(answer("slides", "Replace it")).toBeChecked();
 });
