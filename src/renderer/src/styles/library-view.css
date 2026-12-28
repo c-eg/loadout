@@ -44,8 +44,10 @@
   display: none;
 }
 
+/* Gives up width before Add Skills has to move to a line of its own. */
 .search-field {
-  flex: 0 1 200px;
+  flex: 1 1 110px;
+  max-width: 200px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -91,6 +93,10 @@
   margin-left: auto;
 }
 
+.view-note {
+  margin: 0;
+}
+
 .list-tools {
   display: flex;
   flex-wrap: wrap;
@@ -98,11 +104,6 @@
   justify-content: space-between;
   gap: 10px;
   padding-top: 14px;
-}
-
-.list-note {
-  margin: 0;
-  padding-top: 10px;
 }
 
 .shelf-view > .notice {

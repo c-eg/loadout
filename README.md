@@ -13,7 +13,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./.github/readme/hero-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./.github/readme/hero-light.png" />
-    <img src="./.github/readme/hero-light.png" width="100%" alt="The OpenAI Codex page in Loadout’s Library. A list of AI tools beside it shows how many Skills each has. Eight of eleven Skills are on, with a switch for each Skill from acme/dev-tools." />
+    <img src="./.github/readme/hero-light.png" width="100%" alt="The Claude Code page in Loadout’s Library. A list of AI tools beside it shows how many Skills each has. Eight of eleven Skills are on, with a switch for each Skill from acme/dev-tools." />
   </picture>
 </p>
 
