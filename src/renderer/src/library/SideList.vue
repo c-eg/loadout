@@ -37,9 +37,10 @@ const newVersionsId = useId();
         @click="emit('showUpdates')"
       >
         <span>Updates</span>
-        <span v-if="newVersionCount" class="side-badge">{{
-          newVersionCount
-        }}</span>
+        <template v-if="newVersionCount">
+          <span class="nav-attention-dot" />
+          <span class="side-count">{{ newVersionCount }}</span>
+        </template>
       </button>
       <span :id="newVersionsId" hidden>
         {{ newVersionCount }}

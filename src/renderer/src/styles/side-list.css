@@ -91,17 +91,10 @@
   color: inherit;
 }
 
-.side-badge {
+/* In line after the label, so the count keeps its place at the end. */
+.side-item .nav-attention-dot {
+  position: static;
   flex-shrink: 0;
-  min-width: 18px;
-  margin-left: auto;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--accent);
-  color: var(--accent-contrast);
-  font-size: 0.77rem;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+  margin-left: -2px;
+  box-shadow: none;
 }
