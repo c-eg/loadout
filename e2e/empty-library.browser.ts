@@ -96,7 +96,8 @@ test("an empty Library ignores notifications that are beside it", async ({
     .evaluate((el) => el.style.setProperty("--toast-room", "180px"));
   expect(await addButton(page).boundingBox()).toEqual(before);
   // Notifications are 360px wide, 16px from the edge.
-  expect(before.x + before.width).toBeLessThan(1180 - 376);
+  const title = (await emptyTitle(page).boundingBox())!;
+  expect(title.x + title.width).toBeLessThan(1180 - 376);
 });
 
 test("an empty Library's picture follows reduced motion and High Contrast", async ({
