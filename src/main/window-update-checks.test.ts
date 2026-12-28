@@ -159,7 +159,7 @@ it("says once that GitHub is why a tray check stopped", async () => {
   await checks.checkFromTray();
   expect(alerts).toEqual([
     expect.stringMatching(
-      /^Couldn't finish checking for updates\. GitHub limits how often Loadout can check\. Checked 0 of 1 Skill\. Try again at [^.]+\.$/
+      /^Couldn't finish checking for updates\. GitHub limits how often Loadout can check\. Checked 0 of 1 Skill\. Try again at [\d:.]+(\s[ap]\.?m\.?)?\.$/i
     ),
   ]);
   window.emit("closed");
