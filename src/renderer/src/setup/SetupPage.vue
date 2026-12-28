@@ -12,6 +12,7 @@ const library = useLibrary();
 const { state, targets } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
+const progressId = useId();
 const questionId = useId();
 const steps = {
   tools: { number: 1, question: "Which AI tools should Loadout manage?" },
@@ -28,8 +29,14 @@ defineExpose({ focusHeading });
 // An AI tool can be uninstalled while the user is on its tick.
 watch(targets, () => handOffLostFocus(root.value, focusHeading));
 
+function show(next: keyof typeof steps) {
+  // A step starts at its top, however far down the last one was.
+  const main = root.value?.closest("main");
+  if (main) main.scrollTop = 0;
+  step.value = next;
+}
 async function back() {
-  step.value = "tools";
+  show("tools");
   await nextTick();
   focusHeading();
 }
@@ -38,8 +45,12 @@ async function back() {
 <template>
   <div ref="root" class="page setup-page">
     <header>
-      <p class="small muted">Step {{ steps[step].number }} of 2</p>
-      <h1 :id="questionId" ref="heading">{{ steps[step].question }}</h1>
+      <p :id="progressId" class="small muted">
+        Step {{ steps[step].number }} of 2
+      </p>
+      <h1 :id="questionId" ref="heading" :aria-describedby="progressId">
+        {{ steps[step].question }}
+      </h1>
     </header>
     <p
       v-if="state.view === 'loaded' && library.problemOn('library')"
@@ -51,12 +62,13 @@ async function back() {
     <ToolsStep
       v-if="step === 'tools'"
       :question-id="questionId"
-      @next="step = 'skills'"
+      @next="show('skills')"
     />
     <SkillsStep
       v-else
       v-model="repository"
       :question-id="questionId"
+      :progress-id="progressId"
       @find="emit('find', $event)"
       @back="back"
       @skip="emit('skip')"

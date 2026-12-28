@@ -368,6 +368,11 @@
     font-size: 0.8rem;
   }
 
+  .setup-page .text-input {
+    min-height: 40px;
+    scroll-margin-block: 4px;
+  }
+
   .toast {
     padding-block-start: 0;
   }

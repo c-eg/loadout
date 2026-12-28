@@ -48,7 +48,7 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
       fakeGitHub: true,
       setupSandbox: seedClaudeAndCodex,
     },
-    async ({ page }) => {
+    async ({ page, app }) => {
       await page.emulateMedia({
         forcedColors: "active",
         reducedMotion: "reduce",
@@ -71,6 +71,16 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
       const field = page.getByRole("textbox");
       await expectContentFits(page);
       await expectFocusRing(field);
+      // A step starts at its top, however far down the last one was.
+      await expect(page.getByText("Step 2 of 2")).toBeInViewport({ ratio: 1 });
+      const back = page.getByRole("button", { name: "Back" });
+      await page.getByRole("main").evaluate((main) => {
+        main.scrollTop = main.scrollHeight;
+      });
+      await back.press("Enter");
+      await expect(page.getByText("Step 1 of 2")).toBeInViewport({ ratio: 1 });
+      await skip.press("Enter");
+      await expect(field).toBeFocused();
       await expectTargetSize(field);
       await page.keyboard.type("acme/pdf-tools");
       for (const name of ["Back", "Skip", "Find Skills"]) {
@@ -82,6 +92,19 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
       }
       const find = page.getByRole("button", { name: "Find Skills" });
       await expectContrast(find, "border");
+
+      const win = await app.browserWindow(page);
+      await win.evaluate((window) => window.webContents.setZoomFactor(5));
+      await expect
+        .poll(() => page.evaluate(() => innerWidth))
+        .toBeLessThanOrEqual(128);
+      await expectContentFits(page);
+      for (const name of ["Skip", "Back"]) {
+        await page.keyboard.press("Shift+Tab");
+        await expectFocusRing(page.getByRole("button", { name, exact: true }));
+      }
+      await page.keyboard.press("Shift+Tab");
+      await expectFocusRing(field);
     }
   );
 });

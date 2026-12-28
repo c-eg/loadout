@@ -2,7 +2,7 @@
 import { onMounted, useTemplateRef } from "vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 
-defineProps<{ questionId: string }>();
+defineProps<{ questionId: string; progressId: string }>();
 const repository = defineModel<string>({ required: true });
 const emit = defineEmits<{
   find: [repository: string];
@@ -24,6 +24,7 @@ function find() {
       ref="field"
       v-model="repository"
       :aria-labelledby="questionId"
+      :aria-describedby="progressId"
       class="text-input"
       type="text"
       placeholder="owner/repo or a GitHub link"

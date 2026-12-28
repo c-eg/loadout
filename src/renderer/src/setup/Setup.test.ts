@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { gate } from "../../../core/testing/gate";
 import {
   pdfToolsFiles,
   slidesFiles,
@@ -56,6 +57,7 @@ it("sets up AI tools and finds the first Skills in one go", async () => {
   expect(screen.getByRole("button", { name: "Find Skills" })).toBeDisabled();
   const repository = screen.getByRole("textbox", skillsQuestion);
   expect(repository).toHaveFocus();
+  expect(repository).toHaveAccessibleDescription("Step 2 of 2");
   await user.type(repository, "acme/pdf-tools{Enter}");
   await user.click(await screen.findByRole("checkbox", { name: "pdf-tools" }));
   expect(
@@ -120,12 +122,35 @@ it("keeps both answers when the user goes back", async () => {
     "acme/pdf-tools"
   );
   await user.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.getByRole("heading", toolsHeading)).toHaveFocus();
+  const heading = screen.getByRole("heading", toolsHeading);
+  expect(heading).toHaveFocus();
+  expect(heading).toHaveAccessibleDescription("Step 1 of 2");
   expect(screen.getByRole("checkbox", { name: "Cursor" })).toBeChecked();
   await user.click(screen.getByRole("button", { name: "Next" }));
   expect(screen.getByRole("textbox", skillsQuestion)).toHaveValue(
     "acme/pdf-tools"
   );
+});
+
+it("saves a tick even if the user moves on first", async () => {
+  await sandbox.installAiTool("cursor");
+  const engine = sandbox.launchEngine();
+  const saving = gate();
+  const user = openLoadout({
+    ...engine,
+    async setTargetEnabled(...choice) {
+      await saving.waiting;
+      return engine.setTargetEnabled(...choice);
+    },
+  });
+  await user.click(await screen.findByRole("checkbox", { name: "Cursor" }));
+  await user.click(screen.getByRole("button", { name: "Skip" }));
+  saving.release();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await vi.waitFor(() =>
+    expect(screen.getByRole("checkbox", { name: "Cursor" })).toBeChecked()
+  );
+  expect(screen.getByRole("button", { name: "Next" })).toBeVisible();
 });
 
 it("notices an AI tool installed while it is open", async () => {
@@ -191,12 +216,21 @@ it("moves focus on when the AI tool under it goes away", async () => {
   expect(screen.getByRole("heading", toolsHeading)).toHaveFocus();
 });
 
-it("keeps focus when the user returns to it from Settings", async () => {
+it("keeps focus and the step when the user returns to it from Settings", async () => {
   const user = openLoadout();
   await findSetup();
   navigate("settings");
   await user.click(await screen.findByRole("button", { name: "Library" }));
   expect(screen.getByRole("heading", toolsHeading)).toHaveFocus();
+
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.type(screen.getByRole("textbox", skillsQuestion), "acme/slides");
+  navigate("settings");
+  await user.click(await screen.findByRole("button", { name: "Library" }));
+  expect(screen.getByRole("heading", skillsQuestion)).toHaveFocus();
+  expect(screen.getByRole("textbox", skillsQuestion)).toHaveValue(
+    "acme/slides"
+  );
 });
 
 it("explains once that the Library can't be read again", async () => {
