@@ -162,7 +162,7 @@ describe("asking which Skills an AI tool should get", () => {
     await findFilter("On 1");
     await vi.waitFor(() =>
       expect(messages).toContain(
-        "Turned off 2 Skills in Cursor. alpha is still on because it was edited there."
+        "Turned off 2 Skills in Cursor. alpha is still on because it was modified there."
       )
     );
   });
@@ -301,7 +301,7 @@ it("takes Undo away once Loadout stops managing the AI tool", async () => {
   expect(await skillsInCursor()).toEqual(["alpha", "beta", "slides"]);
 });
 
-describe("a copy edited outside Loadout", () => {
+describe("a copy modified outside Loadout", () => {
   it("is resolved from its row", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/tools", namedSkillFiles("alpha"), [
@@ -313,7 +313,7 @@ describe("a copy edited outside Loadout", () => {
     const { click } = await openCursor();
     const toggle = screen.getByRole("switch", { name: "alpha in Cursor" });
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription("Edited outside Loadout");
+    expect(toggle).toHaveAccessibleDescription("Modified outside Loadout");
     await click("Resolve… alpha in Cursor");
     await click("Use the Library version");
     await expectToast(
@@ -331,7 +331,7 @@ async function agreeToTurnOff(user: UserEvent, count: string, name: string) {
   const dialog = await screen.findByRole("alertdialog", {
     name: `Turn off ${count} in ${name}?`,
   });
-  expect(dialog).toHaveTextContent("Edited copies stay");
+  expect(dialog).toHaveTextContent("Modified copies stay");
   await user.click(
     within(dialog).getByRole("button", { name: `Turn off ${count}` })
   );
@@ -412,7 +412,7 @@ describe("turning off many Skills in one AI tool", () => {
     await sandbox.seedTargetFolder("claude-code", "beta", { "a.md": "mine" });
     await agreeToTurnOff(user, "2 Skills", "Claude Code");
     await expectToast(
-      "Turned off alpha in Claude Code. beta is still on because it was edited there."
+      "Turned off alpha in Claude Code. beta is still on because it was modified there."
     );
     expect(await findFilter("On 3")).toBeVisible();
   });

@@ -24,8 +24,8 @@ export function describeAdded(skills: LibrarySkill[]) {
 
 export function describeEditedCopiesStaying(places: TargetReference[]) {
   return places.length === 1
-    ? `The edited copy in ${namesOf(places)} stays where it is.`
-    : `The edited copies in ${namesOf(places)} stay where they are.`;
+    ? `The modified copy in ${namesOf(places)} stays where it is.`
+    : `The modified copies in ${namesOf(places)} stay where they are.`;
 }
 
 export function describeRemoved(skill: LibrarySkill, kept: TargetReference[]) {
@@ -46,7 +46,7 @@ export function describeStillOn(
   skill: LibrarySkill,
   places: TargetReference[]
 ) {
-  return `${skill.name} is still on in ${namesOf(places)} because it was edited there.`;
+  return `${skill.name} is still on in ${namesOf(places)} because it was modified there.`;
 }
 
 // Why turning a Skill on left some AI tools as they were.
@@ -78,7 +78,7 @@ export function describeTurnedOff(
     sentences.push(`Turned off ${nameOrCount(off)} in ${target.name}.`);
   if (kept.length)
     sentences.push(
-      `${joinNames(kept)} ${kept.length === 1 ? "is still on because it was" : "are still on because they were"} edited there.`
+      `${joinNames(kept)} ${kept.length === 1 ? "is still on because it was" : "are still on because they were"} modified there.`
     );
   return sentences.join(" ");
 }
@@ -100,5 +100,5 @@ export function describeCleanup({
   const stopped = `Loadout stopped managing Skills for ${target.name}${deleted}.`;
   if (!kept.length) return stopped;
   const [were, them] = kept.length === 1 ? ["was", "it"] : ["were", "them"];
-  return `${stopped} ${joinNames(kept)} ${were} edited there, so Loadout left ${them} in place.`;
+  return `${stopped} ${joinNames(kept)} ${were} modified there, so Loadout left ${them} in place.`;
 }

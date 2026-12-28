@@ -42,8 +42,9 @@ for (const theme of ["light", "dark"]) {
           .getByRole("navigation", { name: "Skills by AI tool" })
           .getByRole("button", { name: /^Updates/ });
         await expectContrast(updates);
-        await expectContrast(updates.locator(".side-badge"));
-        await expectContrast(updates.locator(".side-badge"), "fill");
+        await expectContrast(updates.getByText("1", { exact: true }));
+        const dot = updates.locator(".nav-attention-dot");
+        await expectContrast(dot, "fill");
         await expectContrast(update, "fill");
         await expectContrast(update);
         await update.hover();
@@ -55,6 +56,7 @@ for (const theme of ["light", "dark"]) {
           .getByRole("navigation", { name: "Skills by AI tool" })
           .getByRole("button");
         for (const place of await side.all()) await expectContrast(place);
+        await expectContrast(dot, "fill");
         const search = page.getByRole("searchbox");
         await expectContrast(search.locator(".."), "border");
         await expectContrast(search, "placeholder");
@@ -126,14 +128,19 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
       });
       const nav = page.getByRole("navigation", { name: "Main" });
       const current = nav.getByRole("button", { name: "Library" });
+      const dot = page
+        .getByRole("navigation", { name: "Skills by AI tool" })
+        .locator(".nav-attention-dot");
       for (const colorScheme of ["dark", "light"] as const) {
         await page.emulateMedia({ forcedColors: "active", colorScheme });
         await expectContrast(current, "fill");
         await expectContrast(current);
         await expectContrast(update);
         await expectContrast(update, "border");
+        await expectContrast(dot, "fill");
       }
       await openTool(page, "Claude Code");
+      await expectContrast(dot, "fill");
       const place = page
         .getByRole("navigation", { name: "Skills by AI tool" })
         .getByRole("button", { name: /^Claude Code/ });

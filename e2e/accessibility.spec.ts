@@ -125,7 +125,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): Library, Skills, confirmations and notifications`, async () => {
     await withSeededLibrary(theme, async ({ page, github }) => {
       await expect(libraryRow(page, "pdf-tools")).toContainText(
-        "Edited in Claude Code"
+        "Modified in Claude Code"
       );
       await scan(page, "Every Skill, with edits and Skills added elsewhere");
       const group = page.getByRole("button", { name: "acme/pdf-tools" });
@@ -144,7 +144,7 @@ for (const theme of ["light", "dark"] as const) {
       const skill = await openSkill(page, "pdf-tools");
       const claude = skill.getByRole("switch", { name: "Claude Code" });
       await expect(claude).toHaveAccessibleDescription(
-        "Edited outside Loadout"
+        "Modified outside Loadout"
       );
       await scan(page, "A Skill with an edited and a deleted copy");
       await scanConfirmation(claude, "Turn off pdf-tools in Claude Code?", {
@@ -152,7 +152,7 @@ for (const theme of ["light", "dark"] as const) {
       });
       await scanConfirmation(
         skill.getByRole("button", { name: /^Resolve… pdf-tools/ }),
-        "pdf-tools was edited in Claude Code"
+        "pdf-tools was modified in Claude Code"
       );
       await scanConfirmation(
         skill.getByRole("button", { name: /^Remove from Library/ }),
@@ -194,7 +194,7 @@ for (const theme of ["light", "dark"] as const) {
       github.publish("acme/slides", { files: slidesFiles, private: true });
       await checkForUpdates(page);
       await expect(
-        page.getByText("Edited in Claude Code", { exact: true }).last()
+        page.getByText("Modified in Claude Code", { exact: true }).last()
       ).toBeVisible();
       await expect(
         page.getByRole("heading", { name: "Couldn’t check" })
@@ -203,10 +203,10 @@ for (const theme of ["light", "dark"] as const) {
       await dismissNotifications(page);
       await scanConfirmation(
         page.getByRole("button", { name: "Update all 2…" }),
-        "1 Skill was edited outside Loadout"
+        "1 Skill was modified outside Loadout"
       );
       const update = page.getByRole("button", { name: "Update… pdf-tools" });
-      await scanConfirmation(update, "pdf-tools was edited in Claude Code");
+      await scanConfirmation(update, "pdf-tools was modified in Claude Code");
       await update.click();
       const pending = gate();
       github.pauseResponsesUntil(pending.waiting);
@@ -238,7 +238,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.getByRole("button", { name: "acme/pdf-tools" }).click();
         await expect(
           page.getByRole("switch", { name: "pdf-tools in Claude Code" })
-        ).toHaveAccessibleDescription("Edited outside Loadout");
+        ).toHaveAccessibleDescription("Modified outside Loadout");
         await scan(page, "An AI tool's Skills");
         await page.getByRole("radio", { name: /^On / }).check();
         const off = page.getByRole("button", { name: "Turn off 2 Skills…" });

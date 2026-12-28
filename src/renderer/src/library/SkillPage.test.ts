@@ -130,7 +130,7 @@ describe("a Skill's own page", () => {
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
     await user.click(page.getByRole("button", { name: "All off" }));
     await expectToast(
-      "pdf-tools is still on in Cursor because it was edited there."
+      "pdf-tools is still on in Cursor because it was modified there."
     );
     await waitForSwitch("Claude Code", "off");
     expect(page.getByRole("switch", { name: "Cursor" })).toBeChecked();
@@ -286,7 +286,11 @@ describe("a Skill's own page", () => {
     await engine.checkForUpdates();
     const { user, within: page } = await openPdfTools(engine);
     await user.click(page.getByRole("button", { name: "Update…" }));
-    await answer(user, "pdf-tools was edited in Cursor", "Keep the edits");
+    await answer(
+      user,
+      "pdf-tools was modified in Cursor",
+      "Keep the modified copy"
+    );
     await expectToast(
       "Updated pdf-tools. Loadout no longer updates the copy in Cursor."
     );
@@ -363,11 +367,11 @@ describe("removing a Skill from the Library", () => {
     expect(
       await screen.findByRole("alertdialog", { name: title })
     ).toHaveAccessibleDescription(
-      "Loadout also deletes its copy in Claude Code. The edited copy in Cursor stays where it is. Loadout isn’t checking GitHub Copilot, so any files there stay too."
+      "Loadout also deletes its copy in Claude Code. The modified copy in Cursor stays where it is. Loadout isn’t checking GitHub Copilot, so any files there stay too."
     );
     await answer(user, title, "Remove from Library");
     await expectToast(
-      "Removed pdf-tools from your Library. The edited copy in Cursor stays where it is."
+      "Removed pdf-tools from your Library. The modified copy in Cursor stays where it is."
     );
     expect(
       await screen.findByRole("region", { name: "Added outside Loadout" })
@@ -400,7 +404,7 @@ describe("removing a Skill from the Library", () => {
     await user.click(within(page).getByRole("button", { name: remove }));
     await answer(user, title, "Remove from Library");
     await expectToast(
-      "Removed pdf-tools from your Library. The edited copy in Cursor stays where it is."
+      "Removed pdf-tools from your Library. The modified copy in Cursor stays where it is."
     );
     await screen.findByRole("heading", { name: "Your Library is empty" });
     expect(

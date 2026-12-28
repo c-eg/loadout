@@ -48,7 +48,7 @@ const them = computed(() => (count === 1 ? "it" : "them"));
     >
       <b>Delete {{ them }} from {{ target.name }}</b>
       <span class="small muted">
-        Edited copies stay, and so does everything in your Library.
+        Modified copies stay, and so does everything in your Library.
       </span>
     </button>
     <div class="dialog-actions">

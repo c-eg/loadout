@@ -17,9 +17,9 @@ const sandbox = useCoreSandbox();
 const { openPdfTools, openNotes, installInClaudeAndCursor, cursorFiles } =
   skillPageSteps(sandbox);
 
-describe("a copy edited outside Loadout", () => {
+describe("a copy modified outside Loadout", () => {
   const resolveCursor = "Resolve… pdf-tools in Cursor";
-  const edited = "pdf-tools was edited in Cursor";
+  const edited = "pdf-tools was modified in Cursor";
 
   it("shows up when Loadout regains focus, unless only the OS added files", async () => {
     await installInClaudeAndCursor();
@@ -36,7 +36,7 @@ describe("a copy edited outside Loadout", () => {
     ).toBeVisible();
     expect(
       page.getByRole("switch", { name: "Cursor" })
-    ).toHaveAccessibleDescription("Edited outside Loadout");
+    ).toHaveAccessibleDescription("Modified outside Loadout");
     expect(
       page.getByRole("switch", { name: "Claude Code" })
     ).not.toHaveAccessibleDescription();
@@ -51,14 +51,14 @@ describe("a copy edited outside Loadout", () => {
     expect(
       await screen.findByRole("alertdialog", { name: edited })
     ).toHaveAccessibleDescription(
-      "Keep the edits and Cursor goes on using them. Loadout stops managing that copy. Or go back to the version in your Library, which deletes the edits for good."
+      "Keep the modified copy and Cursor goes on using it. Loadout stops managing that copy. Or go back to the version in your Library, which deletes the modified copy for good."
     );
     await answer(user, edited, "Cancel");
     expect(resolve).toHaveFocus();
     await user.click(resolve);
-    await answer(user, edited, "Keep the edits");
+    await answer(user, edited, "Keep the modified copy");
     await expectToast(
-      "Kept the edits to pdf-tools in Cursor. Loadout no longer updates that copy."
+      "Kept the modified copy of pdf-tools in Cursor. Loadout no longer updates that copy."
     );
     await waitForSwitch("Cursor", "off");
     expect(
@@ -179,7 +179,7 @@ describe("a copy edited outside Loadout", () => {
     expect(
       await screen.findByRole("alertdialog", { name: title })
     ).toHaveAccessibleDescription(
-      "That copy was edited outside Loadout. Turning it off deletes it and the edits for good."
+      "That copy was modified outside Loadout. Turning it off deletes the modified copy for good."
     );
     await answer(user, title, "Cancel");
     expect(cursor).toBeChecked();
@@ -214,7 +214,7 @@ describe("an answer about files that have changed since", () => {
     {
       ask: "Resolve… pdf-tools in Cursor",
       role: "button",
-      title: "pdf-tools was edited in Cursor",
+      title: "pdf-tools was modified in Cursor",
       agree: "Use the Library version",
       done: () =>
         expectToast(

@@ -114,7 +114,7 @@ describe("an update under way", () => {
     await sandbox.seedTargetFolder("cursor", "alpha", { notes: "mine" });
     await click("Update alpha");
     await screen.findByRole("alertdialog", {
-      name: "alpha was edited in Cursor",
+      name: "alpha was modified in Cursor",
     });
     expect(bar("alpha")).toBeNull();
     await click("Cancel");

@@ -146,12 +146,12 @@ export function useSkillChanges({
         });
         if (!copyIn(kept, copy))
           completed(
-            `Kept the edits to ${skill.name} in ${copy.name}. Loadout no longer updates that copy.`
+            `Kept the modified copy of ${skill.name} in ${copy.name}. Loadout no longer updates that copy.`
           );
         return { settled: settledIn([copy], skill) };
       },
       (message) =>
-        `Loadout couldn't keep the edits to ${skill.name}: ${message}`
+        `Loadout couldn't keep the modified copy of ${skill.name}: ${message}`
     );
   }
 
