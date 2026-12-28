@@ -26,7 +26,9 @@ const question = computed(() => {
 });
 const places = computed(() => namesOf(question.value.copies));
 const single = computed(() => question.value.copies.length === 1);
-const modified = computed(() => `modified ${single.value ? "copy" : "copies"}`);
+const modifiedCopies = computed(
+  () => `modified ${single.value ? "copy" : "copies"}`
+);
 </script>
 
 <template>
@@ -34,18 +36,19 @@ const modified = computed(() => `modified ${single.value ? "copy" : "copies"}`);
     :title="`${choice.skill.name} was modified in ${places}`"
     :again="choice.again"
     :confirm-label="question.confirmLabel"
-    :alternative-label="`Keep the ${modified}`"
+    :alternative-label="`Keep the ${modifiedCopies}`"
     @confirm="library.answer('delete')"
     @alternative="library.answer('keep')"
     @cancel="library.settle"
   >
     <p>
-      Keep the {{ modified }} and {{ places }} {{ single ? "goes" : "go" }} on
-      using {{ single ? "it" : "them" }}. Loadout stops managing
-      {{ single ? "that copy" : "those copies" }}.
+      Keep the {{ modifiedCopies }} and {{ places }}
+      {{ single ? "goes" : "go" }} on using {{ single ? "it" : "them" }}.
+      Loadout stops managing {{ single ? "that copy" : "those copies" }}.
     </p>
     <p>
-      Or {{ question.replacing }}, which deletes the {{ modified }} for good.
+      Or {{ question.replacing }}, which deletes the {{ modifiedCopies }} for
+      good.
     </p>
   </ConfirmationDialog>
 </template>

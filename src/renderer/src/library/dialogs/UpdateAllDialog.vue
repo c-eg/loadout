@@ -19,7 +19,7 @@ const title = computed(() => {
   const { length } = edited.value;
   return `${countLabel(length, "Skill")} ${length === 1 ? "was" : "were"} modified outside Loadout`;
 });
-const modified = computed(() =>
+const modifiedCopies = computed(() =>
   edited.value.flatMap(editedIn).length === 1
     ? "modified copy"
     : "modified copies"
@@ -46,6 +46,9 @@ const othersLabel = computed(() => {
         <b>{{ skill.name }}</b> in {{ namesOf(editedIn(skill)) }}
       </li>
     </ul>
-    <p>Updating all {{ skills.length }} deletes the {{ modified }} for good.</p>
+    <p>
+      Updating all {{ skills.length }} deletes the {{ modifiedCopies }} for
+      good.
+    </p>
   </ConfirmationDialog>
 </template>
