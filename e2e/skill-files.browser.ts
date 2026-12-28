@@ -79,8 +79,30 @@ test("a Skill with 12 files shows all of them, and a long list scrolls by keyboa
   expect(await hidden()).toBeGreaterThan(0);
   await page.keyboard.press("Tab");
   await expectFocusRing(files);
-  await page.keyboard.press("End");
-  await expect(files.getByText("notes-9.md")).toBeInViewport();
+  // The last one is 640 × 480 at 500% zoom.
+  for (const [width, height] of [
+    [960, 700],
+    [640, 480],
+    [320, 240],
+    [128, 96],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await files.evaluate((list) => {
+      list.blur();
+      list.scrollTop = 0;
+      list.focus();
+    });
+    await expect(files.getByText("SKILL.md")).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("End");
+    const last = files.getByText("notes-9.md");
+    await expect(last).toBeInViewport({ ratio: 1 });
+    // The pinned footer doesn't cover it either.
+    const uncovered = await last.evaluate((el) => {
+      const { left, bottom } = el.getBoundingClientRect();
+      return document.elementFromPoint(left + 1, bottom - 1) === el;
+    });
+    expect(uncovered, `${width} × ${height}`).toBe(true);
+  }
 });
 
 test("High Contrast keeps an outline around each script label", async ({

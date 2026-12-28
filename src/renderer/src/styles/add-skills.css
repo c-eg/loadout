@@ -123,7 +123,12 @@
 }
 
 .pick-files > .long-list {
-  max-height: 520px;
+  /* Fits above the pinned footer, focus outline included. */
+  max-height: min(
+    520px,
+    100vh - var(--top-bar-height) - var(--install-room, 0px) - 8px
+  );
+  padding-right: 4px;
   overflow-y: auto;
 }
 
@@ -172,6 +177,7 @@
 
   .file-row {
     flex-wrap: wrap;
+    row-gap: 2px;
   }
 
   .file-row > :is(code, p) {
