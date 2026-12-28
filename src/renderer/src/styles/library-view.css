@@ -45,7 +45,8 @@
 }
 
 .search-field {
-  flex: 0 1 200px;
+  flex: 1 1 110px;
+  max-width: 200px;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -57,6 +58,18 @@
   border-radius: 8px;
   background: var(--surface-raised);
   color: var(--text-muted);
+}
+
+/* Add Skills stays beside it. The search box gives up width first, then a long
+   name takes two lines. */
+@media (width > 520px) {
+  .view-head:has(> .search-field) {
+    flex-wrap: nowrap;
+  }
+
+  .search-field {
+    min-width: 110px;
+  }
 }
 
 .search-field:has(input:focus-visible) {
@@ -91,6 +104,10 @@
   margin-left: auto;
 }
 
+.view-note {
+  margin: 0;
+}
+
 .list-tools {
   display: flex;
   flex-wrap: wrap;
@@ -98,11 +115,6 @@
   justify-content: space-between;
   gap: 10px;
   padding-top: 14px;
-}
-
-.list-note {
-  margin: 0;
-  padding-top: 10px;
 }
 
 .shelf-view > .notice {

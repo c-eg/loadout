@@ -5,7 +5,6 @@
 
 .view-head + .band-group,
 .list-tools + .band-group,
-.list-note + .band-group,
 .notice + .band-group {
   padding-top: 18px;
 }
