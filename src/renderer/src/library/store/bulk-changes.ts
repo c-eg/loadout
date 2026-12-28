@@ -2,7 +2,11 @@ import type { Target, TurnedOnSkills } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts, type Toast } from "../../toasts";
 import { describeTurnedOnSkills } from "../turned-on-skills";
-import { describeChangedSince, describeTurnedOff } from "./change-messages";
+import {
+  describeChangedSince,
+  describeLeftAlone,
+  describeTurnedOff,
+} from "./change-messages";
 import { turnedOnToast, type OwnVersion } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
 
@@ -16,7 +20,8 @@ export function useBulkChanges({
   const bridge = useLoadoutBridge();
   const { notify } = useToasts();
 
-  function undoTurningOn(target: Target) {
+  // Also takes back what that change asked about. Earlier questions stay.
+  function undoTurningOn(target: Target, asked: string[]) {
     const skillNames = followUps.undoableIn(target);
     void runChange(
       async () => {
@@ -24,8 +29,10 @@ export function useBulkChanges({
           targetId: target.id,
           skillNames,
         });
-        followUps.leaveAlone(target, []);
-        followUps.askWhichSkills(target);
+        const earlier = followUps.ownVersionsBesides(target, asked);
+        followUps.leaveAlone(target, earlier);
+        // Those are asked about in the list.
+        if (!earlier.length) followUps.askWhichSkills(target);
         announceChange(describeTurnedOff(target, skillNames, kept));
         return { settled: [{ target, undoable: [] }] };
       },
@@ -37,7 +44,8 @@ export function useBulkChanges({
   function reportTurnedOn(
     target: Target,
     outcome: TurnedOnSkills,
-    canUndo: boolean
+    canUndo: boolean,
+    asked: string[]
   ): Toast | undefined {
     const report = describeTurnedOnSkills(outcome, target);
     return (
@@ -51,7 +59,7 @@ export function useBulkChanges({
               // It goes once that works, so the user can try again until then.
               dismissOnRun: false,
               disabled: () => !questions.idle(),
-              run: () => undoTurningOn(target),
+              run: () => undoTurningOn(target, asked),
             }
           : undefined,
       }
@@ -92,7 +100,18 @@ export function useBulkChanges({
           (conflict): conflict is OwnVersion =>
             conflict.kind === "unmanaged-skill"
         );
-        followUps.leaveAlone(target, undecided);
+        const before = followUps
+          .ownVersionsIn(target)
+          .map(({ skillName }) => skillName);
+        const asked = undecided
+          .map(({ skillName }) => skillName)
+          .filter((name) => !before.includes(name));
+        // Replacing some answers every question. Turning on more leaves the
+        // earlier ones open.
+        const earlier = replacing
+          ? []
+          : followUps.ownVersionsBesides(target, [...skillNames, ...asking]);
+        followUps.leaveAlone(target, [...earlier, ...undecided]);
         // A replaced version is gone for good.
         const undoable = replacing ? [] : outcome.turnedOn;
         if (replacing && undecided.length)
@@ -101,10 +120,12 @@ export function useBulkChanges({
             kind: "info",
             message: describeChangedSince(target, undecided),
           });
+        else if (undecided.length)
+          announceChange(describeLeftAlone(target, undecided.length));
         answered = true;
         return {
           settled: [{ target, undoable }],
-          report: reportTurnedOn(target, outcome, undoable.length > 0),
+          report: reportTurnedOn(target, outcome, undoable.length > 0, asked),
         };
       },
       (message) =>

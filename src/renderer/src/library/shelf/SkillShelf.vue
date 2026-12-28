@@ -85,18 +85,11 @@ const sharing = computed(() =>
     : ""
 );
 const ownVersions = computed(() =>
-  target ? library.ownVersionsIn(target) : []
-);
-// An answer is about their files and the Library version that replaces them.
-const ownVersionsKey = computed(() =>
-  JSON.stringify([
-    target?.id,
-    ...ownVersions.value.map(({ skillName, version }) => [
-      skillName,
-      version,
-      skills.value.find(({ name }) => name === skillName)?.source.commitSha,
-    ]),
-  ])
+  (target ? library.ownVersionsIn(target) : []).map((own) => ({
+    ...own,
+    commitSha: skills.value.find(({ name }) => name === own.skillName)?.source
+      .commitSha,
+  }))
 );
 
 const hidingFilter = computed(() =>
@@ -194,7 +187,7 @@ defineExpose({
       </p>
       <OwnVersions
         v-if="target && ownVersions.length"
-        :key="ownVersionsKey"
+        :key="target.id"
         :target="target"
         :versions="ownVersions"
         :busy="busy"

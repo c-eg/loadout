@@ -6,11 +6,9 @@ import type { BulkSwitch } from "./bulk-switch";
 import type { ShelfSkills } from "./shelf-skills";
 import { repositoryKey, repositorySections } from "./skill-sections";
 
-function describeTally(total: number, on: number, ready: number) {
+function describeTally(total: number, on: number) {
   if (!total) return "";
-  if (on === total) return `All ${total} on`;
-  if (!on) return ready === total ? "" : `None of ${total} on`;
-  return `${on} of ${total} on`;
+  return on === total ? `All ${total} on` : `${on} of ${total} on`;
 }
 
 // The list's Skills by repository, and which of them are open.
@@ -35,14 +33,13 @@ export function useShelfSections(
       const total = shelf.shownSkills.value.filter(inRepository).length;
       const on = shelf.on.value.filter(inRepository).length;
       const shown = listed.value.filter(inRepository);
-      const ready = bulk.changeable(shown);
       return {
         ...section,
         tally: shownTarget()
-          ? describeTally(total, on, ready.length)
+          ? describeTally(total, on)
           : countShown(shown.length, total),
-        action: bulk.labelFor(shown, ready.length),
-        act: () => bulk.change(ready),
+        action: bulk.labelFor(shown),
+        act: () => bulk.change(shown),
       };
     })
   );

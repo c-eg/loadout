@@ -241,12 +241,12 @@ it.each(["on", "off"])(
       turnOnSkills: unlessFailing(engine.turnOnSkills),
       turnOffSkills: unlessFailing(engine.turnOffSkills),
     });
-    await click("Turn on all 2 from acme/tools");
+    await click("Turn on all from acme/tools");
     await user.click(await findFilter(state === "on" ? "Off 1" : "On 3"));
     failing = true;
-    if (state === "on") await click("Turn it on from studio/slides");
+    if (state === "on") await click("Turn on from studio/slides");
     else {
-      await click("Turn off all 2… from acme/tools");
+      await click("Turn off all… from acme/tools");
       await agreeToTurnOff(user, "2 Skills", "Cursor");
     }
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -349,7 +349,7 @@ describe("turning off many Skills in one AI tool", () => {
     const { user, click } = await openCursor();
     expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
     await user.click(await findFilter("On 3"));
-    await click("Turn off 2 Skills…");
+    await click("Turn off all Skills…");
     await agreeToTurnOff(user, "2 Skills", "Cursor");
     await expectToast("Turned off 2 Skills in Cursor.");
     expect(await skillsInCursor()).toEqual(["notes", "own"]);
@@ -365,9 +365,9 @@ describe("turning off many Skills in one AI tool", () => {
     await openTool(user, "Claude Code");
     await user.click(await findFilter("On 4"));
     expect(
-      screen.getByRole("button", { name: "Turn off all 4 Skills…" })
+      screen.getByRole("button", { name: "Turn off all Skills…" })
     ).toBeVisible();
-    await click("Turn off all 2… from acme/tools");
+    await click("Turn off all… from acme/tools");
     await agreeToTurnOff(user, "2 Skills", "Claude Code");
     await expectToast("Turned off 2 Skills in Claude Code.");
     expect(
@@ -383,7 +383,7 @@ describe("turning off many Skills in one AI tool", () => {
     await click("Replace 1 folder");
     await expectToast("Turned on beta in Cursor.");
     await user.click(await findFilter("On 3"));
-    await click("Turn off all 3 Skills…");
+    await click("Turn off all Skills…");
     await agreeToTurnOff(user, "3 Skills", "Cursor");
     await expectToast("Turned off 3 Skills in Cursor.");
     expect(screen.queryByText("Turned on beta in Cursor.")).toBeNull();
@@ -395,7 +395,7 @@ describe("turning off many Skills in one AI tool", () => {
     await openTool(user, "Claude Code");
     await user.click(await findFilter("On 4"));
     await user.type(screen.getByRole("searchbox"), "studio");
-    await click("Turn off these 2 Skills…");
+    await click("Turn off these Skills…");
     await agreeToTurnOff(user, "2 Skills", "Claude Code");
     await expectToast("Turned off 2 Skills in Claude Code.");
     expect(
@@ -408,7 +408,7 @@ describe("turning off many Skills in one AI tool", () => {
     const { user, click } = await openCursor();
     await openTool(user, "Claude Code");
     await user.click(await findFilter("On 4"));
-    await click("Turn off all 2… from acme/tools");
+    await click("Turn off all… from acme/tools");
     await sandbox.seedTargetFolder("claude-code", "beta", { "a.md": "mine" });
     await agreeToTurnOff(user, "2 Skills", "Claude Code");
     await expectToast(

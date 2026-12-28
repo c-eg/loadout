@@ -45,6 +45,7 @@ describe("turning on many Skills in one AI tool", () => {
     // Three repositories start closed, as an overview.
     expect(screen.queryByRole("listitem", { name: "alpha" })).toBeNull();
     const tools = within(screen.getByRole("region", { name: "acme/tools" }));
+    expect(tools.getByText("0 of 2 on")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "studio/notes" })).getByText(
         "All 1 on"
@@ -52,7 +53,7 @@ describe("turning on many Skills in one AI tool", () => {
     ).toBeVisible();
 
     await user.click(
-      tools.getByRole("button", { name: "Turn on all 2 from acme/tools" })
+      tools.getByRole("button", { name: "Turn on all from acme/tools" })
     );
 
     await expectToast("Turned on 2 Skills in Cursor.");
@@ -61,7 +62,7 @@ describe("turning on many Skills in one AI tool", () => {
     expect(await skillsInCursor()).toEqual(["alpha", "beta", "notes"]);
 
     await click(undoInCursor);
-    await tools.findByRole("button", { name: "Turn on all 2 from acme/tools" });
+    await tools.findByRole("button", { name: "Turn on all from acme/tools" });
     expect(await skillsInCursor()).toEqual(["notes"]);
   });
 
@@ -74,7 +75,7 @@ describe("turning on many Skills in one AI tool", () => {
     const messages = observeAnnouncements();
     await user.click(filter.getByRole("radio", { name: "Off 3" }));
     expect(
-      screen.getByRole("button", { name: "Turn on all 3 Skills" })
+      screen.getByRole("button", { name: "Turn on all Skills" })
     ).toBeVisible();
     expect(shownSwitches()).toEqual([
       "alpha in Cursor",
@@ -94,7 +95,7 @@ describe("turning on many Skills in one AI tool", () => {
     await user.click(filter.getByRole("radio", { name: "On 2" }));
     expect(shownSwitches()).toEqual(["alpha in Cursor", "notes in Cursor"]);
     // Those would turn on Skills this list leaves out.
-    expect(screen.queryByRole("button", { name: /^Turn (it )?on/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
 
     await user.click(filter.getByRole("radio", { name: "All 4" }));
     expect(screen.getByRole("button", { name: "acme/tools" })).toHaveAttribute(
@@ -178,7 +179,7 @@ describe("turning on many Skills in one AI tool", () => {
   it("offers one button for everything when several repositories are off", async () => {
     await installUnevenly();
     const { click } = await openCursor();
-    await click("Turn on the other 3 Skills");
+    await click("Turn on all Skills");
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await findFilter("On 4")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Turn on/ })).toBeNull();
@@ -190,7 +191,7 @@ describe("turning on many Skills in one AI tool", () => {
     for (const name of ["notes", "forms"])
       await sandbox.installSkill(`studio/${name}`, namedSkillFiles(name), []);
     const { click } = await openCursor();
-    await click("Turn on the other 2 Skills");
+    await click("Turn on all Skills");
     await expectToast("Turned on 2 Skills in Cursor.");
     expect(await findFilter("On 5")).toBeVisible();
   });
@@ -200,7 +201,7 @@ describe("turning on many Skills in one AI tool", () => {
     await turnOnInCursor("alpha");
     await removePath(sandbox.skillFolderIn("cursor", "notes"));
     const { click } = await openCursor();
-    await click("Turn on the other 3 Skills");
+    await click("Turn on all Skills");
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await findFilter("On 4")).toBeVisible();
     expect(await skillsInCursor()).toEqual([
@@ -235,11 +236,11 @@ describe("turning on many Skills in one AI tool", () => {
       screen.queryByRole("button", { name: /^Turn on .* Skills$/ })
     ).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Turn on these 2 from acme/tools" })
+      screen.getByRole("button", { name: "Turn on these from acme/tools" })
     ).toBeVisible();
     await user.clear(search);
     await user.type(search, "alpha");
-    await click("Turn it on from acme/tools");
+    await click("Turn on from acme/tools");
     await expectToast("Turned on alpha in Cursor.");
     expect(await skillsInCursor()).toEqual(["alpha", "notes"]);
   });
@@ -251,7 +252,7 @@ describe("turning on many Skills in one AI tool", () => {
       turnOnSkills: () => Promise.reject(new Error("the disk is full")),
     });
     const action = screen.getByRole("button", {
-      name: "Turn on all 2 from acme/tools",
+      name: "Turn on all from acme/tools",
     });
     await user.click(action);
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -270,7 +271,7 @@ describe("turning on many Skills in one AI tool", () => {
     });
     const { user } = await openCursor({ ...engine, turnOnSkills });
     const action = screen.getByRole("button", {
-      name: "Turn on all 2 from acme/tools",
+      name: "Turn on all from acme/tools",
     });
     await user.click(action);
     expect(action).toHaveAttribute("aria-disabled", "true");
@@ -289,27 +290,25 @@ describe("turning on many Skills in one AI tool", () => {
       screen.getByRole("switch", { name: "pdf-tools in Cursor" })
     ).not.toBeChecked();
     expect(
-      screen.getByRole("button", { name: "Turn it on from acme/pdf" })
+      screen.getByRole("button", { name: "Turn on from acme/pdf" })
     ).toBeVisible();
   });
 
-  it("doesn't mention another one when none are on", async () => {
+  it("asks about the AI tool's own version of one of them", async () => {
     await installUnevenly();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
     const { user } = await openCursor();
     const tools = within(screen.getByRole("region", { name: "acme/tools" }));
-    expect(tools.getByText("None of 2 on")).toBeVisible();
-    const search = screen.getByRole("searchbox");
-    await user.type(search, "acme");
-    expect(
-      tools.getByRole("button", { name: "Turn on 1 from acme/tools" })
-    ).toBeVisible();
-    await user.clear(search);
     await user.click(
-      tools.getByRole("button", { name: "Turn on 1 from acme/tools" })
+      tools.getByRole("button", { name: "Turn on all from acme/tools" })
     );
     await expectToast("Turned on alpha in Cursor.");
     expect(await tools.findByText("1 of 2 on")).toBeVisible();
+    expect(
+      screen.getByRole("region", { name: /its own version of 1 Skill/ })
+    ).toBeVisible();
+    // Only the answer above can turn on what's left.
+    expect(tools.queryByRole("button", { name: /^Turn on/ })).toBeNull();
   });
 
   it("says when another AI tool's copies already work here", async () => {
