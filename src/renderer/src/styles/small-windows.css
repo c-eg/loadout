@@ -22,7 +22,8 @@
 
   .view,
   .page {
-    padding-block: 16px 32px;
+    --view-end: 32px;
+    padding-block: 16px var(--view-end);
   }
 
   .view-head h1 {
@@ -165,6 +166,10 @@
 }
 
 @media (max-width: 380px) {
+  .empty-library h2 {
+    font-size: 1.3rem;
+  }
+
   .band {
     flex-wrap: wrap;
   }
@@ -267,7 +272,12 @@
     flex-basis: 100%;
   }
 
+  .empty-library .primary-button {
+    font-size: 0.9rem;
+  }
+
   .primary-button,
+  .empty-library .primary-button,
   .secondary-button,
   .danger-button {
     padding-inline: 4px;

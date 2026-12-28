@@ -6,7 +6,8 @@
 }
 
 .view {
-  padding: 24px var(--page-gutter) 48px var(--view-start);
+  --view-end: 48px;
+  padding: 24px var(--page-gutter) var(--view-end) var(--view-start);
 }
 
 .view > *,

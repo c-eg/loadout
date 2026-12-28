@@ -39,6 +39,13 @@
     border: 1px solid CanvasText;
   }
 
+  /* Chromium leaves the colors of a drawing alone. */
+  .empty-picture,
+  .next-layer {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
   .nav-attention-dot {
     forced-color-adjust: none;
     background: ButtonText;

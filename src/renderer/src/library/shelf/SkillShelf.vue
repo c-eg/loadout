@@ -10,6 +10,7 @@ import { useLibrary } from "../library-store";
 import type { InstallJob, PendingSkill } from "../skill-installs";
 import { countOn, describeFolderSharing } from "../skill-places";
 import { useBulkSwitch } from "./bulk-switch";
+import EmptyLibrary from "./EmptyLibrary.vue";
 import NoMatches from "./NoMatches.vue";
 import OwnVersions from "./OwnVersions.vue";
 import PendingSkillRow from "./PendingSkillRow.vue";
@@ -268,12 +269,11 @@ defineExpose({
         @clear="clearSearch"
         @search-all="searchEverySkill"
       />
-      <div v-else-if="!skills.length && !incoming.length" class="nothing">
-        <h2>Your Library is empty</h2>
-        <button type="button" class="primary-button" @click="emit('add')">
-          Add Skills
-        </button>
-      </div>
+      <EmptyLibrary
+        v-else-if="!skills.length && !incoming.length"
+        :alone="!outside.length"
+        @add="emit('add')"
+      />
     </template>
   </div>
 </template>

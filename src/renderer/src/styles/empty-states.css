@@ -28,3 +28,128 @@
   color: var(--accent-text);
   font-size: 1.5rem;
 }
+
+/* An empty Library fills the page, with its content a little above the middle. */
+.view:has(.empty-library),
+.shelf-view:has(.empty-library) {
+  display: flex;
+  flex-direction: column;
+}
+
+.shelf-view:has(.empty-library) {
+  flex: 1;
+  width: 100%;
+  /* It leaves its own room for notifications, below. */
+  margin-bottom: calc(-1 * var(--toast-room, 0px));
+}
+
+.empty-library {
+  --rise: 9vh;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding-bottom: var(--rise);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* The space above and below is equal, so it's usually enough for a notification
+   too. The content only moves for one that would cover it. */
+.empty-library::before,
+.empty-library::after {
+  content: "";
+  flex: 1 1 0;
+}
+
+.empty-library::after {
+  min-height: calc(var(--toast-room, 0px) - var(--rise) - var(--view-end));
+}
+
+/* Notifications are beside the content here. A list above it is wider. */
+@media (width >= 1180px) {
+  .empty-library.alone::after {
+    min-height: 0;
+  }
+}
+
+.empty-library h2 {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.empty-library .primary-button {
+  min-height: 44px;
+  padding-inline: 22px;
+  font-size: 1rem;
+}
+
+.empty-picture {
+  flex: none;
+  width: 232px;
+  max-width: 60%;
+  margin-bottom: 6px;
+  overflow: visible;
+  fill: var(--surface-raised);
+  stroke: var(--control-border);
+  stroke-width: 1.5;
+}
+
+.next-layer {
+  fill: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  stroke: var(--accent);
+}
+
+.next-layer path:first-child {
+  stroke-dasharray: 6 6;
+}
+
+.next-layer path:last-child {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+/* The dashed layer settles onto the others. */
+@media (prefers-reduced-motion: no-preference) {
+  .next-layer {
+    transition: transform 0.2s ease;
+  }
+
+  .empty-library:has(.primary-button:hover) .next-layer {
+    transform: translateY(20px);
+  }
+}
+
+@media (max-height: 580px) {
+  .empty-library {
+    --rise: 0px;
+    gap: 12px;
+  }
+
+  .empty-picture {
+    display: none;
+  }
+}
+
+/* The side list says where the user is, so the page's h1 is hidden. In smaller
+   windows small-windows.css hides it on every page. */
+@media (width > 760px) {
+  .view-head:has(~ .empty-library.alone) {
+    min-height: 0;
+
+    & h1 {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    &:has(h1:focus-visible) ~ .empty-library h2 {
+      border-radius: 6px;
+      outline: 2px solid var(--accent);
+      outline-offset: 6px;
+    }
+  }
+}
