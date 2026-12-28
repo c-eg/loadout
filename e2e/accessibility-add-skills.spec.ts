@@ -46,6 +46,12 @@ for (const theme of ["light", "dark"] as const) {
             "notes/scripts/collect.py": "# example",
             "notes/scripts/format.sh": "# example",
             "broken/SKILL.md": skillMarkdown("name: broken"),
+            ...Object.fromEntries(
+              Array.from({ length: 40 }, (_, index) => [
+                `notes/pages/${index}.md`,
+                "# example",
+              ])
+            ),
           },
         });
         await expect(
@@ -108,6 +114,7 @@ for (const theme of ["light", "dark"] as const) {
           0
         );
         await page.getByRole("button", { name: "3 files in slides" }).click();
+        await page.getByRole("button", { name: "43 files in notes" }).click();
         await scan(
           page,
           "Competing folders, open files and an unusable folder"

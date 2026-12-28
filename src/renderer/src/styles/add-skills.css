@@ -115,15 +115,79 @@
 }
 
 .pick-files {
+  container-type: inline-size;
+  margin-top: 6px;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--surface);
 }
 
-.pick-files ul {
-  max-height: 220px;
+.pick-files > .long-list {
+  /* Fits above the pinned footer, focus outline included. */
+  max-height: min(
+    520px,
+    100vh - var(--top-bar-height) - var(--install-room, 0px) - 8px
+  );
+  padding-right: 4px;
   overflow-y: auto;
-  padding-top: 4px;
+}
+
+.file-row {
+  display: flex;
+  align-items: center;
+  column-gap: 7px;
+  min-height: 28px;
+  padding-block: 3px;
+}
+
+.file-row > .icon {
+  color: var(--text-muted);
+}
+
+.file-row > :is(code, p) {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A line down from the middle of its folder's icon. Folders indent less where
+   there's little room, so names keep most of it however deep they are. */
+.pick-files .file-tree {
+  margin-left: min(7px, 1.6cqi);
+  padding-left: min(14px, 3.2cqi);
+  border-left: 1px solid rgb(from var(--control-border) r g b / 45%);
+}
+
+.script-tag {
+  padding: 0 7px;
+  /* Forced colors draw this and drop the fill. */
+  border: 1px solid transparent;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: var(--modified-text);
+  background: var(--modified-surface);
+  font-weight: 600;
+}
+
+/* A long name gets the rest of the line, with its label below. */
+@container (max-width: 200px) {
+  .pick-files .file-tree {
+    margin-left: 1cqi;
+    padding-left: 2cqi;
+  }
+
+  .file-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .file-row > :is(code, p) {
+    flex-basis: auto;
+    max-width: calc(100% - 1.15em - 8px);
+  }
+
+  .script-tag {
+    margin-left: auto;
+  }
 }
 
 .pick-folders {

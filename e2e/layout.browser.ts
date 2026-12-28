@@ -38,9 +38,7 @@ test("opening a Skill's files keeps Add Skills on a single scrollbar", async ({
   await findSkills(page, "acme/tools");
   await expect(page.getByText(/AI tools may run its 1 script/)).toHaveCount(2);
   await page.getByRole("button", { name: "2 files in alpha" }).press("Enter");
-  await expect(
-    page.getByText("scripts/collect.py", { exact: true })
-  ).toBeVisible();
+  await expect(page.getByText("collect.py", { exact: true })).toBeVisible();
   const main = page.getByRole("main");
   expect(await main.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
     true
