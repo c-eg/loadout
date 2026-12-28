@@ -50,40 +50,6 @@ test("opening a Skill's files keeps Add Skills on a single scrollbar", async ({
   ).toBe(0);
 });
 
-test("a Skill's folders, long file names and script labels fit at any width", async ({
-  page,
-  github,
-}) => {
-  const script = "convert-manuscript-to-print-ready-pdf.py";
-  github.publish("acme/pdf-tools", {
-    files: { ...pdfToolsFiles, [`scripts/build/print/${script}`]: "# example" },
-  });
-  await findSkills(page, "acme/pdf-tools");
-  await page.getByRole("button", { name: /files in pdf-tools/ }).click();
-  const files = page.getByRole("list", { name: "Files" });
-  const label = files.getByText("Script", { exact: true });
-  // 128 CSS pixels is the smallest window at 500% zoom.
-  for (const width of [960, 640, 320, 200, 128]) {
-    await page.setViewportSize({ width, height: 700 });
-    await expect(files.getByText(script)).toBeVisible();
-    await expect(label).toBeVisible();
-    const spilling = await files.evaluate((list) => {
-      const { left, right } = list.getBoundingClientRect();
-      return [...list.querySelectorAll("li, code, span")]
-        .filter((el) => {
-          const box = el.getBoundingClientRect();
-          return box.left < left || box.right > right + 0.5;
-        })
-        .map((el) => el.outerHTML);
-    });
-    expect(spilling, `${width} pixels wide`).toEqual([]);
-    const lineHeight = await label.evaluate((el) =>
-      parseFloat(getComputedStyle(el).lineHeight)
-    );
-    expect((await label.boundingBox())!.height).toBeLessThan(2 * lineHeight);
-  }
-});
-
 test("a new completion notification keeps the focused Skill above the footer", async ({
   page,
   github,

@@ -33,6 +33,8 @@ const preview = computed(
 );
 const scripts = computed(() => preview.value.scriptFiles.length);
 const files = computed(() => fileTree(preview.value));
+// Always taller than its limit, so it always scrolls.
+const isLongList = computed(() => preview.value.files.length > 18);
 function folderName(path: string) {
   return path || "Repository root";
 }
@@ -78,7 +80,12 @@ function folderName(path: string) {
             <code>{{ preview.source.branch }}</code>
           </p>
         </div>
-        <FileTree :entries="files" aria-label="Files" />
+        <FileTree
+          :entries="files"
+          :class="{ 'long-list': isLongList }"
+          :tabindex="isLongList ? 0 : undefined"
+          aria-label="Files"
+        />
       </div>
       <div
         v-if="picked && folders.length > 1"
