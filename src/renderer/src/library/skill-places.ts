@@ -156,7 +156,7 @@ export function statusEverywhere(
 ): PlaceStatus {
   const edited = editedIn(skill);
   if (edited.length)
-    return { text: `Edited in ${shortly(edited)}`, tone: "edited" };
+    return { text: `Modified in ${shortly(edited)}`, tone: "edited" };
   const on = placesWith(skill, targets, "synced");
   if (!on.length) {
     const unchecked = skill.activeTargets.filter(
@@ -180,7 +180,7 @@ export function statusIn(
 ): PlaceStatus | undefined {
   const copy = copyIn(skill, target);
   if (copy === "modified")
-    return { text: "Edited outside Loadout", tone: "edited" };
+    return { text: "Modified outside Loadout", tone: "edited" };
   if (isOn(skill, target)) return;
   if (hasOwnVersion) return { text: `${target.name} has its own` };
   const lender = lendersTo(target, enabledTargets).find((other) =>

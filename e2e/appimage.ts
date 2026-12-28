@@ -112,7 +112,7 @@ test("replacing, removing and reinstalling the AppImage preserves the Library an
     const reopened = await app.firstWindow();
     await openLibrary(reopened);
     await expect(
-      libraryRow(reopened, "pdf-tools").getByText("Edited in Claude Code")
+      libraryRow(reopened, "pdf-tools").getByText("Modified in Claude Code")
     ).toBeVisible();
     await expect(
       reopened.getByRole("listitem", { name: "slides, added outside Loadout" })

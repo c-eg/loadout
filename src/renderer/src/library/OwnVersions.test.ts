@@ -439,7 +439,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     );
     await click("Update notes");
     await screen.findByRole("alertdialog", {
-      name: "notes was edited in Cursor",
+      name: "notes was modified in Cursor",
     });
     await click("Cancel");
     await openTool(user, "Cursor");

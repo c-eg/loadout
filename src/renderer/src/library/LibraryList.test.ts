@@ -137,7 +137,7 @@ describe("every Skill in the Library", () => {
     await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
     const user = openLibrary();
     expect(await findSkillRow("pdf-tools")).toHaveTextContent(
-      "Edited in Cursor"
+      "Modified in Cursor"
     );
     await openTool(user, "Claude Code");
     await user.click(button("acme/pdf-tools"));

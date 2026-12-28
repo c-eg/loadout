@@ -66,11 +66,11 @@ async function takeBack(
     try {
       await moveBack(stagingFolder, skillFolder);
     } catch (error) {
-      throw new Error(`Edits to the new copy preserved at ${stagingFolder}.`, {
+      throw new Error(`Modified new copy preserved at ${stagingFolder}.`, {
         cause: error,
       });
     }
-    throw new Error("The new copy was edited, so it was kept.");
+    throw new Error("The new copy was modified, so it was kept.");
   }
   await restoreOriginal().catch((error: unknown) => {
     problems.push(messageOf(error));

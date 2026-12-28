@@ -11,7 +11,7 @@
   flex-direction: column;
   gap: 14px;
   width: calc(100% - 48px);
-  max-width: 460px;
+  max-width: 500px;
   color: inherit;
   padding: 22px;
   border: 1px solid var(--border);

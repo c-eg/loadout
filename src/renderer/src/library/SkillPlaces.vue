@@ -15,7 +15,7 @@ const headingId = useId();
 
 function describePlace(target: Target) {
   const copy = copyIn(skill, target);
-  if (copy === "modified") return "Edited outside Loadout";
+  if (copy === "modified") return "Modified outside Loadout";
   const own = !copy && library.hasOwnVersion(skill.name, target);
   return own ? "Has its own" : "";
 }
