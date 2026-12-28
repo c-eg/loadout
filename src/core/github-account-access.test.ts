@@ -58,7 +58,7 @@ describe("what a GitHub CLI connection changes", () => {
     const engine = sandbox.launchEngine();
     await engine.previewSource("acme/tools");
     const before = sandbox.github.branchRequests.length;
-    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
     await connect(engine);
     expect(await engine.getUpdateCheckState()).toMatchObject({
       kind: "idle",
@@ -98,7 +98,7 @@ describe("what a GitHub CLI connection changes", () => {
       frequency: "manual",
       autoApplyUpdates: true,
     });
-    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
     expect(sandbox.github.branchRequests.at(-1)?.status).toBe(200);
     expect(blobs).toBe(1);
     expect((await engine.listLibrarySkills())[0]?.update?.kind).toBe(
@@ -349,7 +349,7 @@ describe("what a GitHub CLI connection changes", () => {
     const engine = sandbox.launchEngine();
     await installPdfTools(engine, repository);
     // The in-memory reserve must still apply even if the cache is unwritable.
-    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
     const { commitSha } = sandbox.github.publish(repository, {
       files: { ...pdfToolsFiles, guide: "new" },
     });

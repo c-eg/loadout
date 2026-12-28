@@ -55,7 +55,7 @@ function answerAll(answer: KeepOrReplaceAnswer, { detail }: MouseEvent) {
       >
     </div>
     <div v-if="replaceable.length > 2" class="notice compact all-folders">
-      <p>{{ replaceable.length }} of these folders already exist.</p>
+      <p>{{ replaceable.length }} folders already exist.</p>
       <div class="notice-actions" @pointerdown="pressedOn = shownFolders()">
         <button
           type="button"

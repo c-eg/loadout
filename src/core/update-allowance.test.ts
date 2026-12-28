@@ -32,7 +32,7 @@ it("saves each new reset learned while previewing and installing a Skill during 
     });
   };
   const launch = () => sandbox.launchEngine(undefined, () => 0);
-  await expect(launch().checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(launch().checkForUpdates()).rejects.toThrow(/GitHub limits/);
 
   const branch = delayBranchResponse(sandbox);
   const engine = launch();
@@ -207,7 +207,7 @@ it("budgets an anonymous conditional request when the 304 omits allowance header
       "gamma/guide": "new",
     },
   });
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(
     sandbox.github.branchRequests.slice(before).map((r) => r.status)
   ).toEqual([304, 200]);
@@ -231,7 +231,7 @@ it.each([undefined, "bad", "0"])(
       return new Response(await response.arrayBuffer(), { headers });
     };
     const engine = sandbox.launchEngine(undefined, () => now);
-    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
     expect(await engine.getUpdateCheckState()).toMatchObject({
       reason: "reserve",
       retryAt: 60_000,
@@ -256,10 +256,10 @@ it("budgets both branches of one repository and finishes shared work at the rese
   const engine = sandbox.launchEngine(undefined, () => now);
   await installTwoBranches(sandbox, engine, "acme/tools");
   const before = sandbox.github.branchRequests.length;
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(sandbox.github.branchRequests).toHaveLength(before);
   now = 900_000;
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(sandbox.github.branchRequests.slice(before)).toMatchObject([
     { status: 304 },
   ]);
@@ -282,7 +282,7 @@ it("uses the available batch when a full window cannot fit all branches", async 
   await engine.previewSource("acme/alpha");
   scanning = true;
   const before = sandbox.github.branchRequests.length;
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(
     sandbox.github.branchRequests.slice(before).map((r) => r.status)
   ).toEqual([304, 200]);
@@ -306,7 +306,7 @@ it.each(["bad", "0"])(
       }
     );
     const engine = sandbox.launchEngine(undefined, () => 0);
-    await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+    await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
     expect(paths).toEqual([
       "/repos/acme/tools/branches/main",
       expect.stringContaining("/git/trees/"),
@@ -387,7 +387,7 @@ it("defers ten branches at 14 requests and starts at 15 on explicit retry", asyn
   const engine = launch();
   await engine.previewSource("acme/tool-0");
   const before = sandbox.github.branchRequests.length;
-  await expect(engine.checkForUpdates()).rejects.toThrow(/reserve/i);
+  await expect(engine.checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(sandbox.github.branchRequests).toHaveLength(before);
   const restarted = launch();
   now = 899_999;

@@ -182,7 +182,7 @@ export function statusIn(
   if (copy === "modified")
     return { text: "Modified outside Loadout", tone: "edited" };
   if (isOn(skill, target)) return;
-  if (hasOwnVersion) return { text: `${target.name} has its own` };
+  if (hasOwnVersion) return { text: "Has its own version" };
   const lender = lendersTo(target, enabledTargets).find((other) =>
     isOn(skill, other)
   );

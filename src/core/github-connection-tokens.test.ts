@@ -158,7 +158,7 @@ describe("a connection that stops working", () => {
   ];
 
   it.each(problems)(
-    "says so and never turns anonymous when %s, until Retry finds it fixed",
+    "says so and never turns anonymous when %s, until Try again finds it fixed",
     async (_, problem, message) => {
       await connect();
       const { cli } = sandbox.account;
@@ -338,7 +338,7 @@ describe("a connection that stops working", () => {
     expect(cli.calls).toHaveLength(before);
   });
 
-  it("explains a Retry that can't reach GitHub", async () => {
+  it("explains a Try again that can't reach GitHub", async () => {
     const engine = await connect();
     sandbox.account.request = async () => {
       throw new Error("Offline");

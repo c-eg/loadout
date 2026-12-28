@@ -147,6 +147,24 @@ it("describes an empty Library in a tray result", async () => {
   window.emit("closed");
 });
 
+it("says once that GitHub is why a tray check stopped", async () => {
+  await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
+  sandbox.github.simulateRateLimit();
+  const { window } = testWindow();
+  const alerts: string[] = [];
+  const checks = registerWindowUpdateChecks(window, sandbox.launchEngine(), {
+    background: () => true,
+    notify: (body) => alerts.push(body),
+  });
+  await checks.checkFromTray();
+  expect(alerts).toEqual([
+    expect.stringMatching(
+      /^Couldn't finish checking for updates\. GitHub limits how often Loadout can check\. Checked 0 of 1 Skill\. Try again at [\d:.]+(\s[ap]\.?m\.?)?\.$/i
+    ),
+  ]);
+  window.emit("closed");
+});
+
 it("always answers manual requests but skips a scheduled alert for a revision already announced", async () => {
   await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
   sandbox.github.publish("acme/tools", { files: revisedPdfToolsFiles });

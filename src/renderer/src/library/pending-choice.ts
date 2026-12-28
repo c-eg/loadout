@@ -39,7 +39,13 @@ export type PendingChoice = (
       skill: UnmanagedSkill;
       version: FolderVersion;
     }
-  | { kind: "turn-off-skills"; target: Target; skillNames: string[] }
+  | {
+      kind: "turn-off-skills";
+      target: Target;
+      skillNames: string[];
+      // Those and any whose modified copies stay.
+      among: string[];
+    }
   // The Skills that were on there.
   | { kind: "stop-managing"; target: Target; skillNames: string[] }
 ) & {

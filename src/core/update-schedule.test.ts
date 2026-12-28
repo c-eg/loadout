@@ -235,7 +235,7 @@ it("saves partial progress without changing the six-hour schedule after a manual
 });
 
 it.each(["branch", "file"])(
-  "offers Retry when the %s response stream breaks after the headers",
+  "offers Try again when the %s response stream breaks after the headers",
   async (body) => {
     await sandbox.installSkill(repository, pdfToolsFiles, []);
     sandbox.github.publish(repository, { files: revised });

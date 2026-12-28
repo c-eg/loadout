@@ -138,7 +138,6 @@ interface UpdateCheckOutcomes {
 
 export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
   kind: "completed";
-  resumed?: boolean;
 }
 
 // No check ran for whoever asked. "joined" means a manual check answers for it.

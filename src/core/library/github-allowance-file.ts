@@ -28,7 +28,7 @@ export class GitHubReserveError extends Error {
     readonly key: string,
     readonly retryAt: number
   ) {
-    super("Check paused to reserve five GitHub requests for other operations.");
+    super("GitHub limits how often Loadout can check.");
   }
 }
 

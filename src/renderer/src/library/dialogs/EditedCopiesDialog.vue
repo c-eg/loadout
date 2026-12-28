@@ -13,21 +13,14 @@ const library = useLibrary();
 // The same question, whether or not an update follows.
 const question = computed(() => {
   if (choice.kind === "resolve-edits")
-    return {
-      copies: choice.copies,
-      confirmLabel: "Use the Library version",
-      replacing: "go back to the version in your Library",
-    };
-  return {
-    copies: editedIn(choice.skill),
-    confirmLabel: "Use the new version",
-    replacing: "use the new version",
-  };
+    return { copies: choice.copies, version: "the version in your Library" };
+  return { copies: editedIn(choice.skill), version: "the new version" };
 });
 const places = computed(() => namesOf(question.value.copies));
-const single = computed(() => question.value.copies.length === 1);
-const modifiedCopies = computed(
-  () => `modified ${single.value ? "copy" : "copies"}`
+const words = computed(() =>
+  question.value.copies.length === 1
+    ? { it: "it", copies: "copy", those: "that copy" }
+    : { it: "them", copies: "copies", those: "those copies" }
 );
 </script>
 
@@ -35,20 +28,16 @@ const modifiedCopies = computed(
   <ConfirmationDialog
     :title="`${choice.skill.name} was modified in ${places}`"
     :again="choice.again"
-    :confirm-label="question.confirmLabel"
-    :alternative-label="`Keep the ${modifiedCopies}`"
+    :confirm-label="`Replace ${words.it}`"
+    :alternative-label="`Keep ${words.it}`"
     @confirm="library.answer('delete')"
     @alternative="library.answer('keep')"
     @cancel="library.settle"
   >
     <p>
-      Keep the {{ modifiedCopies }} and {{ places }}
-      {{ single ? "goes" : "go" }} on using {{ single ? "it" : "them" }}.
-      Loadout stops managing {{ single ? "that copy" : "those copies" }}.
-    </p>
-    <p>
-      Or {{ question.replacing }}, which deletes the {{ modifiedCopies }} for
-      good.
+      Replacing {{ words.it }} with {{ question.version }} deletes the modified
+      {{ words.copies }} for good. If you keep {{ words.it }}, Loadout stops
+      updating {{ words.those }}.
     </p>
   </ConfirmationDialog>
 </template>

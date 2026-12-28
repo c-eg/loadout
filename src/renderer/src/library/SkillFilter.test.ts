@@ -103,9 +103,7 @@ describe("choosing what a list of Skills shows", () => {
     await user.type(screen.getByRole("searchbox"), "pdf");
     expect(await findFilter("Added outside Loadout 0")).toBeDisabled();
     expect(
-      screen.getByText(
-        "This only looked at Skills that are added outside Loadout."
-      )
+      screen.getByRole("heading", { name: "No Skills here match “pdf”" })
     ).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Search every Skill" })
@@ -127,11 +125,7 @@ describe("choosing what a list of Skills shows", () => {
     await user.click(
       screen.getByRole("button", { name: "Resolve… pdf-tools" })
     );
-    await answer(
-      user,
-      "pdf-tools was modified in Cursor",
-      "Use the Library version"
-    );
+    await answer(user, "pdf-tools was modified in Cursor", "Replace it");
     expect(await findShown("All 3")).toBeVisible();
     await vi.waitFor(() =>
       expect(shownSkills()).toEqual(["notes", "pdf-tools", "slides"])

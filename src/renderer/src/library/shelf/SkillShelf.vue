@@ -92,10 +92,10 @@ const ownVersions = computed(() =>
   }))
 );
 
-const hidingFilter = computed(() =>
-  narrowed.value
-    ? filters.value.find(({ value }) => value === filter.value)!.label
-    : undefined
+const matchHidden = computed(
+  () =>
+    narrowed.value &&
+    filters.value.some(({ value, count }) => value === "all" && count > 0)
 );
 // The search box goes away with the last Skill, but what was typed in it stays.
 function clearSearch() {
@@ -259,7 +259,7 @@ defineExpose({
       <NoMatches
         v-if="!sections.length && !outside.length && query.trim()"
         :query="query.trim()"
-        :filter="hidingFilter"
+        :hidden="matchHidden"
         @clear="clearSearch"
         @search-all="searchEverySkill"
       />

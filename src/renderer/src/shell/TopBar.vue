@@ -19,7 +19,7 @@ const install = computed(() => installs.backgroundProgress.value);
 
 const attention = computed<Record<ScreenId, string>>(() => ({
   library: installs.rows.value.some(({ job }) => job.stage.kind === "failed")
-    ? "Installation failed"
+    ? "Couldn’t add Skills"
     : "",
   settings: targets.value.some(({ pause }) => pause)
     ? "An AI tool is paused"

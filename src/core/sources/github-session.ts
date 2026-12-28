@@ -57,7 +57,7 @@ interface Pin {
 // private Source would look like it is gone.
 export class GitHubConnectionError extends Error {
   constructor({ message }: GitHubConnectionProblem) {
-    super(`${message} Then retry in Settings.`);
+    super(`${message} Then try again in Settings.`);
   }
 }
 

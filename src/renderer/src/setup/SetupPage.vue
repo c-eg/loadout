@@ -30,9 +30,6 @@ const detected = computed(() =>
   targets.value.filter((target) => target.detected && !target.pause)
 );
 const paused = computed(() => targets.value.filter(({ pause }) => pause));
-const others = computed(() =>
-  targets.value.filter((target) => !target.detected && !target.pause)
-);
 const many = computed(() => detected.value.length > 5);
 const ticked = computed(() => detected.value.filter(({ enabled }) => enabled));
 const allTicked = computed(() => ticked.value.length === detected.value.length);
@@ -60,7 +57,6 @@ function find() {
   <div ref="root" class="page setup-page">
     <header>
       <h1 ref="heading">Set up Loadout</h1>
-      <p class="muted">Add a Skill once, then choose which AI tools use it.</p>
     </header>
     <p
       v-if="state.view === 'loaded' && library.problemOn('library')"
@@ -108,16 +104,9 @@ function find() {
           <PauseNote :pause="target.pause!" />
         </li>
       </ul>
-      <p class="small muted">
-        {{
-          detected.length || paused.length
-            ? "Found on this computer."
-            : "Loadout didn’t find any AI tools on this computer yet."
-        }}
-        <template v-if="others.length">
-          Loadout {{ detected.length || paused.length ? "also " : "" }}works
-          with {{ namesOf(others) }} once installed.
-        </template>
+      <p v-if="!detected.length && !paused.length" class="small muted">
+        Loadout didn’t find any AI tools on this computer yet. Loadout works
+        with {{ namesOf(targets) }} once installed.
       </p>
     </section>
     <form @submit.prevent="find">

@@ -240,7 +240,7 @@ for (const theme of ["light", "dark"] as const) {
       await scan(page, "A new version of a Skill with edits");
       await dismissNotifications(page);
       await scanConfirmation(
-        page.getByRole("button", { name: "Update all 2…" }),
+        page.getByRole("button", { name: "Update all…" }),
         "1 Skill was modified outside Loadout"
       );
       const update = page.getByRole("button", { name: "Update… pdf-tools" });
@@ -249,7 +249,7 @@ for (const theme of ["light", "dark"] as const) {
       const pending = gate();
       github.pauseResponsesUntil(pending.waiting);
       try {
-        await page.getByRole("button", { name: "Use the new version" }).click();
+        await page.getByRole("button", { name: "Replace it" }).click();
         await expect(
           page.getByRole("progressbar", { name: "Updating pdf-tools" })
         ).toBeVisible();
@@ -358,7 +358,7 @@ for (const theme of ["light", "dark"] as const) {
       await scan(page, "Which Skills, with a repository chosen");
       await page.getByRole("radio", { name: /^Every Skill/ }).check();
       // The other two need an answer each.
-      await page.getByRole("button", { name: "Turn on 1 Skill" }).click();
+      await page.getByRole("button", { name: "Continue" }).click();
 
       const own = page.getByRole("region", {
         name: /its own version of 2 Skills/,

@@ -28,6 +28,13 @@ export function describeEditedCopiesStaying(places: TargetReference[]) {
     : `The modified copies in ${namesOf(places)} stay where they are.`;
 }
 
+// What stays when Loadout deletes the copies it put in an AI tool.
+export function describeStaying(modifiedThere: boolean) {
+  return modifiedThere
+    ? "Modified copies stay, and so does everything in your Library."
+    : "Everything in your Library stays.";
+}
+
 export function describeRemoved(skill: LibrarySkill, kept: TargetReference[]) {
   const removed = `Removed ${skill.name} from your Library.`;
   return kept.length

@@ -28,12 +28,16 @@ export function useBulkSwitch(
   function change(some: LibrarySkill[]) {
     const target = shownTarget();
     if (!target || library.busy.value) return;
+    const among = some.map(({ name }) => name);
     const skillNames = changeable(some).map(({ name }) => name);
     if (turningOff.value)
-      return library.ask({ kind: "turn-off-skills", target, skillNames });
-    const asking = some
-      .map(({ name }) => name)
-      .filter((name) => library.hasOwnVersion(name, target));
+      return library.ask({
+        kind: "turn-off-skills",
+        target,
+        skillNames,
+        among,
+      });
+    const asking = among.filter((name) => library.hasOwnVersion(name, target));
     library.turnOnSkills(target, skillNames, { asking });
   }
 

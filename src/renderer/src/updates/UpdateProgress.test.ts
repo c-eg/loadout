@@ -52,7 +52,7 @@ describe("an update under way", () => {
     const { click } = await openUpdates(held.engine);
     expect(screen.queryByRole("progressbar")).toBeNull();
 
-    await click("Update all 2");
+    await click("Update all");
     // Nothing has arrived yet, so there is no telling how long it takes.
     expect(bar("alpha")).toBeVisible();
     expect(bar("alpha")).not.toHaveAttribute("value");

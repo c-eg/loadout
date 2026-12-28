@@ -66,12 +66,8 @@ function answerAll(answer: KeepOrReplaceAnswer) {
     <div :id="`${id}-message`" class="dialog-message">
       <p v-if="again">The files have changed since you were asked.</p>
       <p>
-        Keep a modified copy and its AI tool goes on using it. Loadout stops
-        managing that copy.
-      </p>
-      <p>
-        Or replace it with the version in your Library, which deletes the
-        modified copy for good.
+        Replacing a copy with the version in your Library deletes the modified
+        copy for good. If you keep one, Loadout stops updating that copy.
       </p>
     </div>
     <ul class="dialog-answers">

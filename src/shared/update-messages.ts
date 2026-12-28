@@ -1,7 +1,28 @@
-import type { CompletedUpdateCheck } from "../core/api";
+import type {
+  CompletedUpdateCheck,
+  UpdateCheckInterruption,
+} from "../core/api";
+
+export const limitMessage = "GitHub limits how often Loadout can check.";
+
+export function isGitHubLimit(reason?: UpdateCheckInterruption["reason"]) {
+  return reason === "github" || reason === "reserve" || reason === "oversized";
+}
 
 export function coverage(checked: number, total: number) {
   return `Checked ${checked} of ${total} ${total === 1 ? "Skill" : "Skills"}.`;
+}
+
+// Rounded up to the minute, because it's too early until then.
+export function clockTime(at: number) {
+  const minute = 60_000;
+  return new Date(Math.ceil(at / minute) * minute).toLocaleTimeString([], {
+    timeStyle: "short",
+  });
+}
+
+export function tryAgainAt(at: number) {
+  return `Try again at ${clockTime(at)}.`;
 }
 
 export function appliedMessage(count: number) {
@@ -21,7 +42,7 @@ export function outcomeMessages({
     );
   if (unavailable)
     messages.push(
-      `${unavailable} ${unavailable === 1 ? "Source" : "Sources"} unavailable.`
+      `Couldn't check ${unavailable} ${unavailable === 1 ? "Skill" : "Skills"}.`
     );
   return messages;
 }

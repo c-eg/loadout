@@ -7,7 +7,13 @@ import {
   type CheckOutcome,
   type LoadoutOperations,
 } from "../shared/loadout-bridge";
-import { coverage, outcomeMessages } from "../shared/update-messages";
+import {
+  coverage,
+  isGitHubLimit,
+  limitMessage,
+  outcomeMessages,
+  tryAgainAt,
+} from "../shared/update-messages";
 
 interface WindowsFeedback {
   background(): boolean;
@@ -32,26 +38,26 @@ export function registerWindowUpdateChecks(
   async function notifyManual(result: CheckOutcome) {
     if (!windows) return;
     const state = result.kind === "completed" ? undefined : result.state;
-    const progress = result.kind === "completed" ? result : state?.interruption;
+    const interruption = state?.interruption;
+    const limited = isGitHubLimit(interruption?.reason);
     const messages = [];
-    if (result.kind === "error")
+    if (result.kind === "error") {
       messages.push("Couldn't finish checking for updates.");
+      if (limited) messages.push(limitMessage);
+    }
     if (result.kind === "skipped")
       messages.push(
         result.reason === "no-skills" ? "No Skills to check." : "No check ran."
       );
-    if (progress) {
-      const total =
-        "total" in progress ? progress.total : progress.skills.length;
-      if (progress.checked !== total || result.kind === "error")
-        messages.push(coverage(progress.checked, total));
-      messages.push(...outcomeMessages(progress));
+    if (interruption) {
+      const { checked, total } = interruption;
+      if (checked !== total || result.kind === "error")
+        messages.push(coverage(checked, total));
     }
-    if (state?.kind === "waiting")
-      messages.push(
-        `Try again at ${new Date(state.retryAt).toLocaleTimeString()}.`
-      );
-    if (result.kind === "error") messages.push(result.message);
+    const outcomes = result.kind === "completed" ? result : interruption;
+    if (outcomes) messages.push(...outcomeMessages(outcomes));
+    if (state?.kind === "waiting") messages.push(tryAgainAt(state.retryAt));
+    if (result.kind === "error" && !limited) messages.push(result.message);
     if (result.kind === "completed" && !messages.length) {
       const { checked } = result;
       messages.push(

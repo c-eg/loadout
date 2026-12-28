@@ -129,7 +129,7 @@ describe("Skills on their way into the Library", () => {
     });
     frequency.focus();
     expect(
-      await screen.findByRole("progressbar", { name: "Installing pdf-tools" })
+      await screen.findByRole("progressbar", { name: "Adding pdf-tools" })
     ).toHaveAttribute("value", "1");
     pending.release();
     await expectToast("Added pdf-tools to your Library.");

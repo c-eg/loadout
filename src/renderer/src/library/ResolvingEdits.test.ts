@@ -71,7 +71,7 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     const user = await openModified();
     const { dialog, choose, click } = await ask(user);
     expect(await findQuestion()).toHaveAccessibleDescription(
-      "Keep a modified copy and its AI tool goes on using it. Loadout stops managing that copy. Or replace it with the version in your Library, which deletes the modified copy for good."
+      "Replacing a copy with the version in your Library deletes the modified copy for good. If you keep one, Loadout stops updating that copy."
     );
     expect(dialog.queryByRole("radio", { checked: true })).toBeNull();
     expect(
@@ -183,7 +183,7 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     await screen.findByRole("alertdialog", { name: title });
     expect(await filesInTool("claude-code")).toEqual({ ...mine, ...later });
     expect(await filesInTool("cursor")).toEqual(pdfToolsFiles);
-    await answer(user, title, "Use the Library version");
+    await answer(user, title, "Replace it");
     await vi.waitFor(async () =>
       expect(await filesInTool("claude-code")).toEqual(pdfToolsFiles)
     );

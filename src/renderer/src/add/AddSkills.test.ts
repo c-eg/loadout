@@ -104,9 +104,7 @@ describe("choosing what to add", () => {
     );
     expect(screen.getByText("It goes in your Library only.")).toBeVisible();
     await user.click(checkbox("Claude Code"));
-    expect(
-      screen.getByText("It’ll be on in Claude Code. Cursor won’t get it.")
-    ).toBeVisible();
+    expect(screen.queryByText("It goes in your Library only.")).toBeNull();
     expect(await sandbox.launchEngine().listLibrarySkills()).toEqual([]);
     await user.click(await findAddButton("Add 1 Skill"));
 

@@ -15,15 +15,12 @@ const rows = {
     label: "Start Loadout with Windows",
     help: "Opens quietly in the tray.",
   },
-  minimiseToTray: {
-    label: "Minimise to tray",
-    help: "Minimising takes Loadout off the taskbar.",
-  },
+  minimiseToTray: { label: "Minimise to tray" },
   closeToTray: {
     label: "Close to tray",
-    help: "Closing the window keeps Loadout running, so update checks carry on. Right-click the tray icon to exit.",
+    help: "Right-click the tray icon to exit.",
   },
-} satisfies Record<keyof WindowSettings, { label: string; help: string }>;
+} satisfies Record<keyof WindowSettings, { label: string; help?: string }>;
 const keys = Object.keys(rows) as (keyof WindowSettings)[];
 const { state, save } = useSavedPreference<WindowSettings>(
   () => visible,
@@ -62,16 +59,19 @@ function toggle(
       <label v-for="(row, key) in rows" :key="key" class="set-row">
         <span class="set-label">
           <b>{{ row.label }}</b>
-          <span :id="`${helpId}-${key}`" class="small muted">{{
-            row.help
-          }}</span>
+          <span
+            v-if="'help' in row"
+            :id="`${helpId}-${key}`"
+            class="small muted"
+            >{{ row.help }}</span
+          >
         </span>
         <input
           type="checkbox"
           role="switch"
           class="switch"
           :aria-label="row.label"
-          :aria-describedby="`${helpId}-${key}`"
+          :aria-describedby="'help' in row ? `${helpId}-${key}` : undefined"
           :checked="state.value[key]"
           :aria-disabled="state.kind === 'saving' || undefined"
           @change="toggle(state.value, key, $event)"

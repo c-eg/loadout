@@ -392,9 +392,8 @@ test("the Add footer never covers what it asks about in a short window", async (
   await expectTargetSize(all.locator(".."));
   await all.check();
   await page.getByRole("checkbox", { name: "Claude Code" }).check();
-  await page.getByRole("button", { name: "Keep all" }).press("Enter");
   await expect(page.locator(".add-foot")).toContainText(
-    "They’ll be on in Claude Code, except 19 Skills."
+    "First choose what happens to 19 existing folders."
   );
   const replaceAll = page.getByRole("button", { name: "Replace all" });
   await replaceAll.focus();
@@ -404,6 +403,7 @@ test("the Add footer never covers what it asks about in a short window", async (
       .getByRole("radiogroup", { name: `Claude Code’s own ${name}` })
       .getByRole("radio", { name: "Replace it" })
       .click({ trial: true, timeout: 2000 });
+  await page.getByRole("button", { name: "Keep all" }).press("Enter");
   await page
     .getByRole("button", { name: "Add 20 Skills" })
     .click({ trial: true });

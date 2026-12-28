@@ -140,12 +140,12 @@ describe("a repository Loadout can't see", () => {
     sandbox.github.rejectToken("gho_fixture");
     await findSkills(user, "acme/private");
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      /no longer accepts.*@octocat.*retry in Settings/
+      /no longer accepts.*@octocat.*try again in Settings/
     );
     await user.click(screen.getByRole("button", setUp));
     expect(screen.getByRole("heading", { name: "GitHub" })).toHaveFocus();
     expect(screen.getByText("@octocat needs attention")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   });
 });
 
@@ -163,7 +163,7 @@ it("says that the connection stopped a check partway", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     /couldn't use your GitHub CLI connection.*Checked 1 of 2 Skills/
   );
-  expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
   await user.click(screen.getByRole("button", setUp));
   expect(screen.getByText("@octocat needs attention")).toBeVisible();
 });
@@ -192,9 +192,9 @@ it("offers one way to Settings when a limit from before also applies again", asy
   await screen.findByText(/couldn't use your GitHub CLI connection/);
   await user.click(screen.getByRole("button", setUp));
   await user.click(screen.getByRole("button", { name: "Disconnect" }));
-  expect(await screen.findByText(/You can retry at/)).toBeVisible();
+  expect(await screen.findByText(/Try again at/)).toBeVisible();
   expect(screen.getAllByRole("button", setUp)).toHaveLength(1);
-  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
 });
 
 it("says so in Settings if a check finds out while the user is there", async () => {

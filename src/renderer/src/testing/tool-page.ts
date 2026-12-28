@@ -68,13 +68,10 @@ export function toolPageSteps(sandbox: CoreSandbox) {
     };
   }
 
-  async function turnOnEverything(
-    button = "Turn on 3 Skills",
-    engine?: CoreEngine
-  ) {
+  async function turnOnEverything(engine?: CoreEngine) {
     const page = await openCursor(engine);
     await page.choose(/^Every Skill/);
-    await page.click(button);
+    await page.click("Continue");
     return page;
   }
 

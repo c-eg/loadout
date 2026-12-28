@@ -9,8 +9,9 @@
   overflow-wrap: anywhere;
 }
 
-.nothing p {
-  margin: 0 0 6px;
+/* Leaves the room an icon would take, so finishing a check never moves the page. */
+.all-clear:not(:has(.all-clear-icon)) {
+  padding-block: 84px;
 }
 
 .all-clear h2,

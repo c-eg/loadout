@@ -14,7 +14,6 @@ const { skills } = defineProps<{
 const library = useLibrary();
 
 const edited = computed(() => skills.filter(isEdited));
-const others = computed(() => skills.filter((skill) => !isEdited(skill)));
 const title = computed(() => {
   const { length } = edited.value;
   return `${countLabel(length, "Skill")} ${length === 1 ? "was" : "were"} modified outside Loadout`;
@@ -24,19 +23,18 @@ const modifiedCopies = computed(() =>
     ? "modified copy"
     : "modified copies"
 );
-const othersLabel = computed(() => {
-  const { length } = others.value;
-  if (!length) return undefined;
-  return `Update the other ${length === 1 ? "one" : length}`;
-});
+// Nothing would be left to update without them.
+const exceptModified = computed(() =>
+  edited.value.length < skills.length ? "Update all except modified" : undefined
+);
 </script>
 
 <template>
   <ConfirmationDialog
     :title="title"
     :again="again"
-    :confirm-label="`Update all ${skills.length}`"
-    :alternative-label="othersLabel"
+    confirm-label="Update all"
+    :alternative-label="exceptModified"
     @confirm="library.answer('delete')"
     @alternative="library.answer('keep')"
     @cancel="library.settle"
@@ -46,9 +44,6 @@ const othersLabel = computed(() => {
         <b>{{ skill.name }}</b> in {{ namesOf(editedIn(skill)) }}
       </li>
     </ul>
-    <p>
-      Updating all {{ skills.length }} deletes the {{ modifiedCopies }} for
-      good.
-    </p>
+    <p>Updating all deletes the {{ modifiedCopies }} for good.</p>
   </ConfirmationDialog>
 </template>

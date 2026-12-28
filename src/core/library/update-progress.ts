@@ -21,7 +21,7 @@ export function isSameInstall(
 export function outcomes(
   skills: ManagedSkill[],
   progress: CheckProgress
-): Omit<CompletedUpdateCheck, "kind" | "resumed"> {
+): Omit<CompletedUpdateCheck, "kind"> {
   let available = 0;
   let applied = 0;
   let unavailable = 0;

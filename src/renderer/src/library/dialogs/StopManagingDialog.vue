@@ -3,11 +3,14 @@ import { computed, useId, useTemplateRef } from "vue";
 import type { Target } from "../../../../shared/loadout-bridge";
 import { countLabel } from "../../count-label";
 import { useModalDialog, wrapTab } from "../../dialogs/modal-state";
+import { describeStaying } from "../store/change-messages";
 
-const { target, count } = defineProps<{
+const { target, count, modified } = defineProps<{
   target: Target;
   // Copies deleted outside Loadout are already gone, so they don't count.
   count: number;
+  // Whether any of them were modified outside Loadout.
+  modified: boolean;
 }>();
 const emit = defineEmits<{ leave: []; remove: []; cancel: [] }>();
 
@@ -48,7 +51,7 @@ const them = computed(() => (count === 1 ? "it" : "them"));
     >
       <b>Delete {{ them }} from {{ target.name }}</b>
       <span class="small muted">
-        Modified copies stay, and so does everything in your Library.
+        {{ describeStaying(modified) }}
       </span>
     </button>
     <div class="dialog-actions">

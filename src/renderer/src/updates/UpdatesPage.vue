@@ -47,7 +47,11 @@ const allClearTitle = computed(() => {
   // Only a check that covered every Skill can say there is nothing newer.
   return upToDate.value
     ? "Everything is up to date"
-    : "Nothing needs a decision";
+    : "No new versions found yet";
+});
+const allClearIcon = computed(() => {
+  if (!skills.value.length) return "library";
+  return upToDate.value ? "check" : undefined;
 });
 
 // Updating a Skill removes its row.
@@ -88,8 +92,8 @@ watch(newVersions, () =>
     </p>
     <template v-if="state.view === 'loaded'">
       <div v-if="allClear" class="card all-clear">
-        <span class="all-clear-icon">
-          <OutlineIcon :name="skills.length ? 'check' : 'library'" />
+        <span v-if="allClearIcon" class="all-clear-icon">
+          <OutlineIcon :name="allClearIcon" />
         </span>
         <h2>{{ allClearTitle }}</h2>
       </div>
@@ -104,8 +108,7 @@ watch(newVersions, () =>
             :aria-disabled="busy || checking || undefined"
             @click="library.updateSkills(newVersions)"
           >
-            Update all {{ newVersions.length
-            }}{{ newVersions.some(isEdited) ? "…" : "" }}
+            {{ newVersions.some(isEdited) ? "Update all…" : "Update all" }}
           </button>
         </div>
         <ul class="card">

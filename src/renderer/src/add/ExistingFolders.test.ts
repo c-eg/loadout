@@ -97,9 +97,7 @@ it("asks about a folder only once its Skill and AI tool are both ticked", async 
   );
   await decide("beta", "cursor", "Keep it");
   expect(add).toBeEnabled();
-  expect(add).toHaveAccessibleDescription(
-    "They’ll be on in Claude Code and Cursor, except beta in Cursor."
-  );
+  expect(add).not.toHaveAccessibleDescription();
   await user.click(add);
   await expectToast("Added 2 Skills to your Library.");
   expect(await filesOf("beta", "cursor")).toEqual(own);
@@ -146,9 +144,7 @@ it("explains a folder it will skip and adds the Skill everywhere else", async ()
   ).toBeVisible();
   expect(screen.queryByRole("radio")).toBeNull();
   const add = await findAddButton("Add 1 Skill");
-  expect(add).toHaveAccessibleDescription(
-    "It’ll be on in Claude Code. Cursor won’t get it."
-  );
+  expect(add).not.toHaveAccessibleDescription();
   await user.click(add);
   await expectToast("Added alpha to your Library.");
   expect(await filesOf("alpha", "claude-code")).toEqual(
@@ -190,9 +186,7 @@ it("answers for many folders at once, then replaces exactly those left chosen", 
     await sandbox.seedTargetFolder(target, "alpha", own);
   await sandbox.seedTargetFolder("cursor", "beta", own);
   const { user, decide } = await chooseAll(["alpha", "beta"], [...targets]);
-  expect(
-    await screen.findByText("4 of these folders already exist.")
-  ).toBeVisible();
+  expect(await screen.findByText("4 folders already exist.")).toBeVisible();
   expect(
     screen.getByText("First choose what happens to 4 existing folders.")
   ).toBeVisible();

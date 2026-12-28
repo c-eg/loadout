@@ -6,10 +6,6 @@
   padding-top: 40px;
 }
 
-.setup-page header p {
-  padding-top: 4px;
-}
-
 .setup-page form {
   display: flex;
   flex-direction: column;

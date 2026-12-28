@@ -250,7 +250,7 @@ describe("setting up GitHub CLI", () => {
 });
 
 describe("a connection that needs attention", () => {
-  it("keeps the account, says what is wrong and recovers with Retry", async () => {
+  it("keeps the account, says what is wrong and recovers with Try again", async () => {
     await breakConnection();
     const { user, engine, messages } = await openSettings();
     // Nothing has needed the account since Loadout opened.
@@ -262,7 +262,7 @@ describe("a connection that needs attention", () => {
     const alert = gitHub().getByRole("alert");
     expect(alert).toHaveTextContent(/can't sign in as @octocat/);
 
-    button("Retry").focus();
+    button("Try again").focus();
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(messages).toEqual([
@@ -270,7 +270,7 @@ describe("a connection that needs attention", () => {
         "@octocat still needs attention.",
       ])
     );
-    expect(button("Retry")).toHaveFocus();
+    expect(button("Try again")).toHaveFocus();
     expect(alert).toBeVisible();
 
     sandbox.account.cli.problem = undefined;
@@ -292,7 +292,7 @@ describe("a connection that needs attention", () => {
     await expectToast("Command copied.");
 
     sandbox.account.cli.problem = { kind: "missing" };
-    await click("Retry");
+    await click("Try again");
     await alert.findByText(/can't find GitHub CLI/);
     expect(gitHub().queryByText(loginCommand)).toBeNull();
     expect(gitHub().queryByRole("button", { name: "Copy command" })).toBeNull();
@@ -325,8 +325,8 @@ describe("a connection that needs attention", () => {
       retryGitHub: () => pending.waiting.then(actual.retryGitHub),
     }));
     await engine.retryGitHub();
-    await click("Retry");
-    expect(button("Retrying…")).toHaveAttribute("aria-disabled", "true");
+    await click("Try again");
+    expect(button("Trying again…")).toHaveAttribute("aria-disabled", "true");
     await click("Disconnect");
     expect(await gitHub().findByText("Not connected")).toBeVisible();
     pending.release();

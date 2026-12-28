@@ -44,13 +44,13 @@ async function removePdfTools(page: Page) {
   };
 }
 
-test("keeps keyboard focus on Retry while a repeated check runs", async () => {
+test("keeps keyboard focus on Try again while a repeated check runs", async () => {
   const app = await launchNarrowWindowWithSkillSource();
   const window = await app.firstWindow();
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
   fixture.github.simulateRateLimit(1);
   await checkForUpdates(window);
-  const retry = window.getByRole("button", { name: "Retry", exact: true });
+  const retry = window.getByRole("button", { name: "Try again", exact: true });
   await expect(retry).toBeEnabled();
   const responses = gate();
   fixture.github.pauseResponsesUntil(responses.waiting);

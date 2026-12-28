@@ -167,7 +167,7 @@ describe("checks Loadout runs by itself", () => {
     const { finishScheduledCheck } = renderLoadout(engine);
     await check();
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent(/retry at 11:30:00/i);
+    expect(alert).toHaveTextContent(/try again at 11:30/i);
     vi.setSystemTime(Date.now() + 6 * 3_600_000);
     const failed = await scheduledResult(engine);
     expect(failed).toMatchObject({
@@ -175,7 +175,7 @@ describe("checks Loadout runs by itself", () => {
     });
     finishScheduledCheck(failed);
     await waitFor(() =>
-      expect(alert).toHaveTextContent(/retry at (5|17):30:00/i)
+      expect(alert).toHaveTextContent(/try again at (5|17):30/i)
     );
     expect(screen.getAllByRole("alert")).toHaveLength(1);
     reconnect();
@@ -184,7 +184,7 @@ describe("checks Loadout runs by itself", () => {
     finishScheduledCheck(await scheduledResult(engine));
     await screen.findByRole("heading", { name: "Couldn’t check" });
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("update a warning in place as Sources come back", async () => {
@@ -195,13 +195,13 @@ describe("checks Loadout runs by itself", () => {
     const engine = sandbox.launchEngine(undefined, () => now);
     const { finishScheduledCheck } = renderLoadout(engine);
     await check();
-    await expectToast("Checked 0 of 2 Skills. 2 Sources unavailable.");
+    await expectToast("Couldn't check 2 Skills.");
     sandbox.github.publish("acme/slides", { files: slidesFiles });
     now += 24 * 3_600_000;
     finishScheduledCheck(await scheduledResult(engine));
     await waitFor(() =>
       expect(screen.getByRole("status")).toHaveTextContent(
-        "Checked 1 of 2 Skills. 1 Source unavailable."
+        "Couldn't check 1 Skill."
       )
     );
     expect(screen.queryByRole("listitem", { name: "slides" })).toBeNull();

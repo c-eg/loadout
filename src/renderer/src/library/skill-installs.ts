@@ -47,7 +47,7 @@ export interface PendingSkill {
 }
 export function installFailure(skills: SkillPreview[], reason: string) {
   const names = joinNames(skills.map((skill) => skill.name));
-  return "Loadout couldn't install " + names + ": " + reason;
+  return "Loadout couldn't add " + names + ": " + reason;
 }
 export function savingLabel({ targets, requests }: InstallBatch) {
   const saving = targets.filter((target) =>
@@ -191,7 +191,7 @@ export function useSkillInstalls(
     const total = skills.reduce((sum, skill) => sum + skill.files.length, 0);
     return {
       // Its rail shows how far along it is.
-      label: "Installing " + (skills.length === 1 ? current.name : "Skills"),
+      label: "Adding " + (skills.length === 1 ? current.name : "Skills"),
       total,
       files: job.stage.downloadedFiles,
     };

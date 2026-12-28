@@ -44,7 +44,7 @@ describe("asking which Skills an AI tool should get", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
 
     await choose(/^Every Skill/);
-    await click("Turn on 3 Skills");
+    await click("Continue");
 
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await findFilter("On 3")).toBeInTheDocument();
@@ -64,11 +64,9 @@ describe("asking which Skills an AI tool should get", () => {
     const slides = repositories.getByRole("checkbox", { name: /^studio/ });
     await user.click(repositories.getByRole("checkbox", { name: /^acme/ }));
     await user.click(slides);
-    expect(
-      screen.getByRole("button", { name: "Turn on 3 Skills" })
-    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     await user.click(slides);
-    await click("Turn on 2 Skills");
+    await click("Continue");
 
     await expectToast("Turned on 2 Skills in Cursor.");
     expect(await findFilter("On 2")).toBeInTheDocument();
@@ -99,7 +97,8 @@ describe("asking which Skills an AI tool should get", () => {
     await choose(/^Every Skill/);
     await sandbox.installSkill("studio/notes", namedSkillFiles("notes"), []);
     await fireEvent.focus(window);
-    await click("Turn on 4 Skills");
+    await screen.findByText("All 4 in your Library.");
+    await click("Continue");
     await expectToast("Turned on 4 Skills in Cursor.");
     expect(await skillsInCursor()).toHaveLength(4);
   });
@@ -111,7 +110,7 @@ describe("asking which Skills an AI tool should get", () => {
       turnOnSkills: () => Promise.reject(new Error("the disk is full")),
     });
     await choose(/^Every Skill/);
-    await click("Turn on 3 Skills");
+    await click("Continue");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Loadout couldn't turn on Skills in Cursor: the disk is full"
     );
@@ -123,7 +122,7 @@ describe("asking which Skills an AI tool should get", () => {
     await installInClaude();
     const { choose, click } = await openCursor();
     await choose(/^Every Skill/);
-    await click("Turn on 3 Skills");
+    await click("Continue");
     await findFilter("On 3");
     const messages = observeAnnouncements();
     await click(undoInCursor);
@@ -186,7 +185,7 @@ describe("asking which Skills an AI tool should get", () => {
     expect(await findPlace("Cursor")).toHaveTextContent("0");
     expect(question()).toBeVisible();
     await choose(/^Every Skill/);
-    await click("Turn on 4 Skills");
+    await click("Continue");
     await expectToast("Turned on 4 Skills in Cursor.");
     expect(await skillsInCursor()).toHaveLength(4);
   });
@@ -208,7 +207,7 @@ it("says which AI tool each Undo is for", async () => {
   await findFilter("On 3");
   await openTool(user, "OpenAI Codex");
   await choose(/^Every Skill/);
-  await click("Turn on 3 Skills");
+  await click("Continue");
   const codex = "Undo turning on Skills in OpenAI Codex";
   await screen.findByRole("button", { name: codex });
   await findFilter("On 3");
@@ -259,7 +258,7 @@ it("lets the user try Undo again if it fails", async () => {
   await installInClaude();
   await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
   const engine = sandbox.launchEngine();
-  const { click } = await turnOnEverything("Turn on 2 Skills", {
+  const { click } = await turnOnEverything({
     ...engine,
     turnOffSkills: vi
       .fn<typeof engine.turnOffSkills>(engine.turnOffSkills)
@@ -311,7 +310,7 @@ describe("a copy modified outside Loadout", () => {
     expect(toggle).toBeChecked();
     expect(toggle).toHaveAccessibleDescription("Modified outside Loadout");
     await click("Resolve… alpha in Cursor");
-    await click("Use the Library version");
+    await click("Replace it");
     await expectToast(
       "Replaced alpha in Cursor with the version in your Library."
     );
@@ -323,11 +322,16 @@ describe("a copy modified outside Loadout", () => {
   });
 });
 
-async function agreeToTurnOff(user: UserEvent, count: string, name: string) {
+async function agreeToTurnOff(
+  user: UserEvent,
+  count: string,
+  name: string,
+  staying = "Everything in your Library stays."
+) {
   const dialog = await screen.findByRole("alertdialog", {
     name: `Turn off ${count} in ${name}?`,
   });
-  expect(dialog).toHaveTextContent("Modified copies stay");
+  expect(dialog).toHaveTextContent(staying);
   await user.click(
     within(dialog).getByRole("button", { name: `Turn off ${count}` })
   );
@@ -346,7 +350,12 @@ describe("turning off many Skills in one AI tool", () => {
     expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
     await chooseFilter(user, "On 3");
     await click("Turn off all Skills…");
-    await agreeToTurnOff(user, "2 Skills", "Cursor");
+    await agreeToTurnOff(
+      user,
+      "2 Skills",
+      "Cursor",
+      "Modified copies stay, and so does everything in your Library."
+    );
     await expectToast("Turned off 2 Skills in Cursor.");
     expect(await skillsInCursor()).toEqual(["notes", "own"]);
     // Nothing is left that a switch can't do.
@@ -371,10 +380,24 @@ describe("turning off many Skills in one AI tool", () => {
     ).toEqual(["notes", "slides"]);
   });
 
+  it("only mentions modified copies that are in the list", async () => {
+    await installUnevenly();
+    await sandbox.seedTargetFolder("claude-code", "notes", { mine: "mine" });
+    const { user, click } = await openCursor();
+    await openTool(user, "Claude Code");
+    await chooseFilter(user, "On 4");
+    await click("Turn off all… from acme/tools");
+    await agreeToTurnOff(user, "2 Skills", "Claude Code");
+    await expectToast("Turned off 2 Skills in Claude Code.");
+    expect(
+      (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()
+    ).toEqual(["notes", "slides"]);
+  });
+
   it("takes away what Loadout last said about turning some on", async () => {
     await installInClaude();
     await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
-    const { user, click } = await turnOnEverything("Turn on 2 Skills");
+    const { user, click } = await turnOnEverything();
     await user.click(await screen.findByRole("radio", { name: "Replace it" }));
     await click("Replace 1 folder");
     await expectToast("Turned on beta in Cursor.");

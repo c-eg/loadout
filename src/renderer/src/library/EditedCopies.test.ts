@@ -51,19 +51,19 @@ describe("a copy modified outside Loadout", () => {
     expect(
       await screen.findByRole("alertdialog", { name: edited })
     ).toHaveAccessibleDescription(
-      "Keep the modified copy and Cursor goes on using it. Loadout stops managing that copy. Or go back to the version in your Library, which deletes the modified copy for good."
+      "Replacing it with the version in your Library deletes the modified copy for good. If you keep it, Loadout stops updating that copy."
     );
     await answer(user, edited, "Cancel");
     expect(resolve).toHaveFocus();
     await user.click(resolve);
-    await answer(user, edited, "Keep the modified copy");
+    await answer(user, edited, "Keep it");
     await expectToast(
       "Kept the modified copy of pdf-tools in Cursor. Loadout no longer updates that copy."
     );
     await waitForSwitch("Cursor", "off");
     expect(
       page.getByRole("switch", { name: "Cursor" })
-    ).toHaveAccessibleDescription("Has its own");
+    ).toHaveAccessibleDescription("Has its own version");
     expect(resolve).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(await cursorFiles()).toEqual(editedFiles);
@@ -96,7 +96,7 @@ describe("a copy modified outside Loadout", () => {
         )
       );
     await user.click(page.getByRole("button", { name: resolveCursor }));
-    await answer(user, edited, "Use the Library version");
+    await answer(user, edited, "Replace it");
     await user.click(tab("Settings"));
     await write("while it was busy");
     pending.release();
@@ -111,13 +111,13 @@ describe("a copy modified outside Loadout", () => {
     await vi.waitFor(() => expect(getLibraryOverview).toHaveResolved());
     await user.click(tab("Library"));
     await askedAgain();
-    await answer(user, edited, "Use the Library version");
+    await answer(user, edited, "Replace it");
     await askedAgain();
     expect(await cursorFiles()).toEqual({
       ...editedFiles,
       "later.md": "while it waited",
     });
-    await answer(user, edited, "Use the Library version");
+    await answer(user, edited, "Replace it");
     await expectToast(
       "Replaced pdf-tools in Cursor with the version in your Library."
     );
@@ -129,7 +129,7 @@ describe("a copy modified outside Loadout", () => {
     const { claude } = await sandbox.modifyBothCopies("pdf-tools");
     const { user, within: page } = await openPdfTools();
     await user.click(page.getByRole("button", { name: resolveCursor }));
-    await answer(user, edited, "Use the Library version");
+    await answer(user, edited, "Replace it");
     await expectToast(
       "Replaced pdf-tools in Cursor with the version in your Library."
     );
@@ -158,7 +158,7 @@ describe("a copy modified outside Loadout", () => {
     });
     const resolve = page.getByRole("button", { name: resolveCursor });
     await user.click(resolve);
-    await answer(user, edited, "Use the Library version");
+    await answer(user, edited, "Replace it");
     expect(resolve).toHaveAttribute("aria-disabled", "true");
     await user.click(tab("Settings"));
     pending.release();
@@ -215,7 +215,7 @@ describe("an answer about files that have changed since", () => {
       ask: "Resolve… pdf-tools in Cursor",
       role: "button",
       title: "pdf-tools was modified in Cursor",
-      agree: "Use the Library version",
+      agree: "Replace it",
       done: () =>
         expectToast(
           "Replaced pdf-tools in Cursor with the version in your Library."
