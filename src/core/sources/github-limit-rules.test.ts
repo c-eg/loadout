@@ -353,6 +353,24 @@ describe("what Loadout knows after a reply", () => {
       expected: { retryAt: time + 2 * minute, backoffMs: 2 * minute },
     },
     {
+      name: "keeps the limit and an active wait after a window has ended",
+      last: {
+        limit: 100,
+        remaining: 3,
+        resetAt: time,
+        retryAt: time + 5 * minute,
+        deferred: true,
+      },
+      reported: { resetAt },
+      expected: { limit: 100, resetAt, retryAt: time + 5 * minute },
+    },
+    {
+      name: "ends the backoff when a refused request has none left",
+      last: { backoffMs: 4 * minute },
+      reported: { limited: true, remaining: 0, resetAt },
+      expected: { remaining: 0, resetAt, retryAt: resetAt },
+    },
+    {
       name: "keeps the REST window when a raw file is refused",
       last: { limit: 60, remaining: 40, resetAt, deferred: true },
       reported: { resource: "raw", limited: true, retryAfterMs: 90_000 },

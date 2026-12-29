@@ -176,8 +176,11 @@ export function nextAllowance(
   if (resource === "raw" && !limited) return;
   const previous = unexpired(last, time);
   const next = updateWindow(previous, observation, context);
-  if (limited) Object.assign(next, slowDown(previous, observation, time));
-  else {
+  if (limited) {
+    const { retryAt, backoffMs } = slowDown(previous, observation, time);
+    next.retryAt = retryAt;
+    next.backoffMs = backoffMs;
+  } else {
     if (reportsNothing(observation) && next.remaining === previous.remaining)
       return;
     next.retryAt = waitAfterAnswer(previous, observation, time);
