@@ -258,11 +258,11 @@ describe("Skills added outside Loadout", () => {
   it("lists real Skills once per name with the AI tools they're in", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await installLibraryPair(sandbox);
-    const own = {
+    const unmanagedFiles = {
       "SKILL.md": skillMarkdown("name: notes\ndescription: Take notes."),
     };
-    await sandbox.seedTargetFolder("claude-code", "notes", own);
-    await sandbox.seedTargetFolder("cursor", "notes", own);
+    await sandbox.seedTargetFolder("claude-code", "notes", unmanagedFiles);
+    await sandbox.seedTargetFolder("cursor", "notes", unmanagedFiles);
     await sandbox.seedTargetFolder("claude-code", "drafts", {
       "README.md": "# Not a Skill",
     });

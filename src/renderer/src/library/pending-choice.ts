@@ -108,8 +108,8 @@ export function reviseChoice(
     );
   }
   if (choice.kind === "delete-unmanaged-skill") {
-    const { name, placementName = name, target: owner } = choice.skill;
-    if (isUnseen(overview, placementName, owner)) return choice;
+    const { name, placementName = name } = choice.skill;
+    if (isUnseen(overview, placementName, choice.skill.target)) return choice;
     const skill = unmanagedSkills.find(
       (other) =>
         other.name === choice.skill.name &&

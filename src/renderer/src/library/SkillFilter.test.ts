@@ -37,10 +37,14 @@ async function openChangedLibrary() {
   await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
   await sandbox.installSkill("acme/notes", namedSkillFiles("notes"), []);
   await sandbox.seedTargetFolder("cursor", "pdf-tools", { local: "mine" });
-  const own = await sandbox.seedTargetFolder("cursor", "drafts", ownFiles);
+  const unmanagedFolder = await sandbox.seedTargetFolder(
+    "cursor",
+    "drafts",
+    ownFiles
+  );
   renderLoadout(sandbox.launchEngine());
   await findSkillRow("pdf-tools");
-  return { user: userEvent.setup(), own };
+  return { user: userEvent.setup(), unmanagedFolder };
 }
 
 describe("choosing what a list of Skills shows", () => {
@@ -115,9 +119,9 @@ describe("choosing what a list of Skills shows", () => {
   });
 
   it("shows every Skill again once the last one it found has gone", async () => {
-    const { user, own } = await openChangedLibrary();
+    const { user, unmanagedFolder } = await openChangedLibrary();
     await chooseFilter(user, "Added outside Loadout 1");
-    await removePath(own);
+    await removePath(unmanagedFolder);
     await fireEvent.focus(window);
     expect(await findShown("All 3")).toBeVisible();
 

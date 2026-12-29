@@ -287,7 +287,9 @@ export function useCoreSandbox(): CoreSandbox {
         .find(({ name }) => name === skillName)
         ?.activeTargets.find(({ id }) => id === targetId);
       if (!copy?.version)
-        throw new Error(`${skillName} isn't modified in ${targetId}.`);
+        throw new Error(
+          `No Modified copy version available for ${skillName} in ${targetId}.`
+        );
       return copy.version;
     },
     async enableTargets(...targetIds) {
