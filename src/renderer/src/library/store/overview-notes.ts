@@ -51,17 +51,19 @@ export function useOverviewNotes() {
   const { notify, dismiss } = useToasts();
   const said = new Set<string>();
 
-  return function mention(overview: LibraryOverview) {
+  function clear(id: string) {
+    if (said.delete(id)) dismiss(id);
+  }
+
+  function mention(overview: LibraryOverview) {
     const notes = notesAbout(overview);
-    for (const old of said)
-      if (!notes.some(({ id }) => id === old)) {
-        said.delete(old);
-        dismiss(old);
-      }
+    for (const old of said) if (!notes.some(({ id }) => id === old)) clear(old);
     for (const note of notes) {
       if (said.has(note.id)) continue;
       said.add(note.id);
       notify(note);
     }
-  };
+  }
+
+  return { mention, targetSettingsSaved: () => clear(targetSettingsNote.id) };
 }

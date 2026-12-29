@@ -29,7 +29,7 @@ interface Shell {
 function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
   const { notify } = useToasts();
   const modalOpen = useModalOpen();
-  const mention = useOverviewNotes();
+  const { mention, targetSettingsSaved } = useOverviewNotes();
 
   const view = useLibraryView({
     mayRefresh: () => questions.idle() && !checks.refreshingCheck.value,
@@ -73,7 +73,7 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
     ...useSkillChanges(parts),
     ...useUpdateChanges(parts),
     ...useBulkChanges(parts),
-    ...useTargetChanges(parts),
+    ...useTargetChanges(parts, targetSettingsSaved),
   };
 
   // Puts a question away without going ahead. Keeping the AI tool's own version
