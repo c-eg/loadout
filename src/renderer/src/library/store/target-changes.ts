@@ -66,14 +66,14 @@ export function useTargetChanges(
   }
 
   // Only while none of them can have Skills, so there's nothing to ask about.
-  function setTargetsEnabled(some: Target[], enabled: boolean) {
+  function setTargetsEnabled(targets: Target[], enabled: boolean) {
     void runChange(
       async () => {
-        for (const target of some) await saveChoice(target, enabled);
+        for (const target of targets) await saveChoice(target, enabled);
         announceChange(
-          `Loadout ${enabled ? "started" : "stopped"} managing Skills for ${countLabel(some.length, "AI tool")}.`
+          `Loadout ${enabled ? "started" : "stopped"} managing Skills for ${countLabel(targets.length, "AI tool")}.`
         );
-        return { settled: some.map((target) => ({ target, undoable: [] })) };
+        return { settled: targets.map((target) => ({ target, undoable: [] })) };
       },
       (message) =>
         `Loadout couldn't save your choice for every AI tool: ${message}`

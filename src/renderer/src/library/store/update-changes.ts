@@ -6,7 +6,7 @@ import type {
 } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { askAboutUpdating } from "../pending-choice";
-import { modifiedIn, isModified } from "../skill-targets";
+import { isModified, modifiedIn } from "../skill-targets";
 import { hasAvailableUpdate, type UpdatableSkill } from "../skill-status";
 import { describeUpdated } from "./change-messages";
 import type { LibraryParts } from "./library-parts";
@@ -59,11 +59,11 @@ export function useUpdateChanges({
   // Updates all of them, or none while some have modified copies the user hasn't
   // decided about.
   async function installUpdates(
-    some: UpdatableSkill[],
+    skills: UpdatableSkill[],
     answer?: ModifiedCopiesAnswer
   ) {
     if (library.busy.value) return;
-    const skillNames = some.map(({ name }) => name);
+    const skillNames = skills.map(({ name }) => name);
     const showProgress = (progress: UpdateProgress) => {
       updating.value = { skillNames, progress };
     };
@@ -72,14 +72,14 @@ export function useUpdateChanges({
       async () => {
         try {
           const outcome = await bridge.updateSkills(
-            some.map((skill) => updateRequest(skill, answer)),
+            skills.map((skill) => updateRequest(skill, answer)),
             showProgress
           );
           if (outcome.kind === "undecided")
             return await askAboutModifiedCopies(skillNames);
           completed(describeUpdated(skillNames, outcome.keptModifiedCopies));
           return {
-            settled: some.flatMap((skill) =>
+            settled: skills.flatMap((skill) =>
               modifiedIn(skill).map((target) => ({
                 target,
                 skillNames: [skill.name],
@@ -104,11 +104,11 @@ export function useUpdateChanges({
     return index < 0 ? undefined : skillProgress(index, progress);
   }
 
-  function updateSkills(some: UpdatableSkill[]) {
-    if (library.busy.value || checks.checking.value || !some.length) return;
-    const question = askAboutUpdating(some);
+  function updateSkills(skills: UpdatableSkill[]) {
+    if (library.busy.value || checks.checking.value || !skills.length) return;
+    const question = askAboutUpdating(skills);
     if (question) questions.ask(question);
-    else void installUpdates(some);
+    else void installUpdates(skills);
   }
 
   return { installUpdates, updateSkills, updateProgressOf };

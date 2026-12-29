@@ -68,7 +68,8 @@ const asking = computed(
 // turn off the last one.
 watch(
   [() => target, skills],
-  ([shown, some]) => shown && countOn(some, shown) && library.pickByHand(shown),
+  ([shown, latest]) =>
+    shown && countOn(latest, shown) && library.pickByHand(shown),
   { immediate: true }
 );
 

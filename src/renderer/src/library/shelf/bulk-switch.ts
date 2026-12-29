@@ -14,22 +14,22 @@ export function useBulkSwitch(
   const library = useLibrary();
   const turningOff = computed(() => filter.value === "on");
 
-  function changeable(some: LibrarySkill[]) {
+  function changeable(skills: LibrarySkill[]) {
     const target = shownTarget();
     if (!target) return [];
     // Modified copies stay, and those with their own version need an answer each.
-    return some.filter((skill) =>
+    return skills.filter((skill) =>
       turningOff.value
         ? copyIn(skill, target) === "synced"
         : !isOn(skill, target) && !library.hasOwnVersion(skill.name, target)
     );
   }
 
-  function change(some: LibrarySkill[]) {
+  function change(skills: LibrarySkill[]) {
     const target = shownTarget();
     if (!target || library.busy.value) return;
-    const among = some.map(({ name }) => name);
-    const skillNames = changeable(some).map(({ name }) => name);
+    const among = skills.map(({ name }) => name);
+    const skillNames = changeable(skills).map(({ name }) => name);
     if (turningOff.value)
       return library.ask({
         kind: "turn-off-skills",

@@ -5,7 +5,7 @@ import type {
   UnmanagedSkill,
 } from "../../../../shared/loadout-bridge";
 import { useLibrary } from "../library-store";
-import { copyIn, isModified, isInUse, isOn, namesOf } from "../skill-targets";
+import { copyIn, isInUse, isModified, isOn, namesOf } from "../skill-targets";
 import type { SkillFilterChoice, SkillFilterOption } from "./SkillFilter.vue";
 
 export function useShelfSkills(shownTarget: () => Target | undefined) {
@@ -27,8 +27,8 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
       fields.some((field) => field?.toUpperCase().includes(words.value))
     );
   }
-  function matching(some: LibrarySkill[]) {
-    return some.filter(({ name, description, source }) =>
+  function matching(candidates: LibrarySkill[]) {
+    return candidates.filter(({ name, description, source }) =>
       matches(name, description, source.repository)
     );
   }
@@ -69,8 +69,8 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
   const narrowed = computed(() => filter.value !== "all");
   const listed = computed(() => matching(filtered.value));
   // The last one can leave the list the user is looking at.
-  watch([filtered, allUnmanaged], ([some, others]) => {
-    if (!(filter.value === "unmanaged" ? others : some).length)
+  watch([filtered, allUnmanaged], ([managed, unmanaged]) => {
+    if (!(filter.value === "unmanaged" ? unmanaged : managed).length)
       filter.value = "all";
   });
 

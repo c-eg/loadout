@@ -8,10 +8,10 @@ import type {
 } from "../../../shared/loadout-bridge";
 import {
   copyIn,
-  modifiedIn,
   isModified,
   isUnseen,
   mayHaveOwnVersion,
+  modifiedIn,
   namesOn,
 } from "./skill-targets";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";

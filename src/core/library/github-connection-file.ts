@@ -22,7 +22,7 @@ export interface SavedGitHubLogin {
 
 // Puts this message in place of a file system error, whose own words mean nothing
 // to the user.
-function explain(message: string) {
+function failWith(message: string) {
   return (cause: unknown): never => {
     throw new Error(message, { cause });
   };
@@ -35,18 +35,18 @@ export function openGitHubConnectionFile(path: string): SavedGitHubLogin {
         const saved = await readJsonFileIfIntact(path, savedLoginSchema, {});
         return saved.login;
       } catch (error) {
-        return explain("Loadout couldn't read your GitHub CLI connection.")(
+        return failWith("Loadout couldn't read your GitHub CLI connection.")(
           error
         );
       }
     },
     save: (login) =>
       writeJsonFileAtomically(path, { login }).catch(
-        explain("Loadout couldn't save your GitHub CLI connection.")
+        failWith("Loadout couldn't save your GitHub CLI connection.")
       ),
     forget: () =>
       removeWithTransientLockRetry(path, { force: true }).catch(
-        explain("Loadout couldn't remove your GitHub CLI connection.")
+        failWith("Loadout couldn't remove your GitHub CLI connection.")
       ),
   };
 }

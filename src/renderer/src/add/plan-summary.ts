@@ -22,13 +22,13 @@ function nameSkills(names: string[]) {
     : joinNames(names);
 }
 
-function describeFolders(some: PlacementConflict[]) {
-  if (some.length > 2) return `${some.length} existing folders`;
-  const [first] = some;
-  if (some.every(({ skillName }) => skillName === first!.skillName))
-    return `the existing ${first!.skillName} in ${namesOf(some.map(({ target }) => target))}`;
+function describeFolders(conflicts: PlacementConflict[]) {
+  if (conflicts.length > 2) return `${conflicts.length} existing folders`;
+  const [first] = conflicts;
+  if (conflicts.every(({ skillName }) => skillName === first!.skillName))
+    return `the existing ${first!.skillName} in ${namesOf(conflicts.map(({ target }) => target))}`;
   return joinNames(
-    some.map(
+    conflicts.map(
       ({ skillName, target }) => `the existing ${skillName} in ${target.name}`
     )
   );
