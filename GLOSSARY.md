@@ -74,6 +74,10 @@ _Avoid_: Installed skill, tracked skill, library skill
 A **Skill** found in a **Target**'s **Skills Folder** that the **Library** does not track, including a modified copy the user chose to keep. A subfolder without a `SKILL.md` is not a **Skill**, so it is never an **Unmanaged Skill**. Loadout's interface says **Added outside Loadout**.
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 
+**Own Version**:
+An **Unmanaged Skill** whose name is the one a **Skill** in the **Library**, or being added to it, would use in the same **Target**. Both can't be there, so Loadout leaves it alone until the user chooses to replace it. Loadout's interface says the **AI Tool** has **its own version**.
+_Avoid_: Conflict, duplicate, existing copy
+
 ### AI Tools and Targets
 
 **AI Tool**:
