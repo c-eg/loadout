@@ -591,13 +591,14 @@ export interface CoreEngine extends GitHubConnection {
   openSkillSource(skillName: string): Promise<void>;
   /**
    * Opens GitHub's comparison of the installed version with an available
-   * update. Refuses a version the last check didn't find.
+   * update. Refuses any version other than the one currently offered for this
+   * Skill.
    */
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   /**
-   * Updates Skills and their copies to versions the last check found. Looks for
-   * edits the user hasn't decided about before downloading, because it is
-   * better to ask then than afterwards.
+   * Updates Skills and their copies to the versions currently offered for them.
+   * Looks for edits the user hasn't decided about before downloading, because
+   * it is better to ask then than afterwards.
    */
   updateSkills(
     requests: SkillUpdateRequest[],

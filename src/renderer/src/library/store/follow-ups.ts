@@ -28,7 +28,7 @@ interface FollowUps {
   // user still has to decide about.
   ownVersions: OwnVersion[];
   // The AI tool's page lists the Skills even while none is on, because the user
-  // is picking them. Other AI tools' pages ask which ones they should get.
+  // is picking them. Otherwise it asks which Skills the AI tool should get.
   pickedByHand: boolean;
 }
 
