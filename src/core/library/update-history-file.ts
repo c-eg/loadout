@@ -38,7 +38,8 @@ export type LastCheck = {
   interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
-// Nested objects are loose, so a save keeps what another version wrote.
+// What a check found about a Skill is loose, so a save keeps what another
+// version wrote.
 const skillSourceSchema = z.looseObject({
   repository: z.string(),
   url: z.string(),

@@ -46,6 +46,8 @@ it.each([
   libraryOf({}),
   libraryOf({ ...record, source: { ...source, commitSha: undefined } }),
   libraryOf({ ...record, targets: { cursor: {} } }),
+  libraryOf({ ...record, installation: 5 }),
+  libraryOf({ ...record, executeBits: { "run.sh": "73" } }),
 ])(
   "says which file is damaged and where it is if the Library's record is %j",
   async (damaged) => {
@@ -149,7 +151,16 @@ it.each([
     expect(await filesIn(copy)).toEqual(pdfToolsFiles);
     expect(await readFile(path, "utf8")).toBe(damaged);
 
+    const { commitSha } = sandbox.github.publish("acme/pdf-tools", {
+      files: revisedPdfToolsFiles,
+    });
+    await engine.checkForUpdates();
+    await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
+    expect(await filesIn(copy)).toEqual(pdfToolsFiles);
+    expect(await readFile(path, "utf8")).toBe(damaged);
+
     await engine.setTargetEnabled("cursor", true);
+    expect(await filesIn(copy)).toEqual(revisedPdfToolsFiles);
     expect(await sandbox.launchEngine().getLibraryOverview()).toMatchObject({
       skills: [{ activeTargets: [{ id: "cursor", copy: "synced" }] }],
     });

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { disconnectGitHub, useCoreSandbox } from "./testing/core-sandbox";
@@ -85,5 +85,44 @@ it.each<[string, Json, boolean]>([
     }));
     const state = await reopen().getUpdateCheckState();
     expect(state.interruption?.reason).toBe(resumes ? "network" : undefined);
+  }
+);
+
+async function saveCache(name: string, data: unknown) {
+  await mkdir(sandbox.dataDir, { recursive: true });
+  await writeFile(join(sandbox.dataDir, name), JSON.stringify(data));
+}
+
+it("still waits for GitHub if part of the saved allowance is damaged", async () => {
+  await saveCache("github-allowance.json", [
+    ["", { retryAt: 90_000, limit: "many", deferred: "yes" }],
+    [5, null],
+    ["octocat", null],
+  ]);
+  expect(await reopen().getUpdateCheckState()).toMatchObject({
+    kind: "waiting",
+    reason: "github",
+    retryAt: 90_000,
+  });
+});
+
+it.each([
+  { saved: null, failuresLeft: 3 },
+  { saved: { failures: -1, announced: ["known"] }, failuresLeft: 3 },
+  { saved: { failures: 2, announced: "known" }, failuresLeft: 1 },
+  { saved: { failures: 2, announced: [5, null] }, failuresLeft: 1 },
+])(
+  "keeps what it can of damaged alerts ($saved)",
+  async ({ saved, failuresLeft }) => {
+    await saveCache("scheduled-alerts.json", saved);
+    const engine = reopen();
+    for (let left = failuresLeft; left > 0; left--)
+      expect(
+        await engine.recordCheckAlerts({
+          trigger: "scheduled",
+          result: { kind: "error", message: "Offline" },
+          shown: false,
+        })
+      ).toEqual({ thirdFailure: left === 1, newlyAvailable: 0 });
   }
 );

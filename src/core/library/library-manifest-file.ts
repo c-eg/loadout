@@ -52,7 +52,8 @@ export interface LibraryManifestFile {
   removeSkill(skillName: string): Promise<LibraryManifest>;
 }
 
-// Every object is loose, so a save keeps what another version wrote.
+// Every object is loose, so changing one Skill keeps what another version
+// recorded about the others.
 const skillSourceSchema = z.looseObject({
   repository: z.string(),
   url: z.string(),
@@ -66,14 +67,14 @@ const skillSourceSchema = z.looseObject({
 const placedFilesShape = {
   contentHash: z.string(),
   // Files placed by earlier versions have no record of who can run them.
-  executeBits: z.record(z.string(), z.number()).optional().catch(undefined),
+  executeBits: z.record(z.string(), z.number()).optional(),
 };
 
 const placementsSchema = z.record(
   z.string(),
   z.looseObject({
     ...placedFilesShape,
-    treeSha: z.string().optional().catch(undefined),
+    treeSha: z.string().optional(),
   })
 );
 
@@ -84,7 +85,7 @@ const libraryManifestSchema = z.looseObject({
       ...placedFilesShape,
       description: z.string(),
       source: skillSourceSchema,
-      installation: z.string().optional().catch(undefined),
+      installation: z.string().optional(),
       targets: placementsSchema,
       sandboxTargets: placementsSchema.optional(),
     })

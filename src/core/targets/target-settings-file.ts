@@ -6,7 +6,8 @@ import {
   writeJsonFileAtomically,
 } from "../storage/json-file";
 
-// Every object is loose, so a save keeps what another version wrote.
+// Every object is loose, so a choice about one AI tool keeps what another
+// version saved about the others.
 const targetSettingsSchema = z.looseObject({
   builtInTargets: z.record(z.string(), z.looseObject({ enabled: z.boolean() })),
 });

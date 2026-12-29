@@ -11,22 +11,8 @@ import {
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { isLogin } from "./github-connection-file";
 
-const savedCount = z.number().optional().catch(undefined);
 const savedAllowances = z.array(
-  z.tuple([
-    z.unknown(),
-    z
-      .object({
-        limit: savedCount,
-        remaining: savedCount,
-        resetAt: savedCount,
-        estimateUntil: savedCount,
-        retryAt: savedCount,
-        deferred: z.boolean().optional().catch(undefined),
-        backoffMs: savedCount,
-      })
-      .catch({}),
-  ])
+  z.tuple([z.unknown(), z.record(z.string(), z.unknown()).catch({})])
 );
 
 export function openGitHubAllowanceFile(path: string): SavedGitHubAllowances {
