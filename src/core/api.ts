@@ -137,7 +137,11 @@ interface UpdateCheckOutcomes {
   applied: number;
   available: number;
   unavailable: number;
-  /** Revisions at the start of this check, including unsuccessful attempts. */
+  /**
+   * Revisions at the start of a completed check, including unsuccessful
+   * attempts. For an interrupted check, the list reflects the Library as it is
+   * now.
+   */
   skills: {
     name: string;
     source: SkillSource;
@@ -164,8 +168,8 @@ export interface SkippedUpdateCheck {
 export type UpdateCheckResult = CompletedUpdateCheck | SkippedUpdateCheck;
 
 /**
- * A check that stopped partway. The state says how far it got and when to try
- * again, and is absent if Loadout can't tell.
+ * A check that failed. The state can say how far it got and when to try again,
+ * and is absent if Loadout can't tell.
  */
 export interface UpdateCheckFailure {
   kind: "error";
@@ -191,8 +195,8 @@ export interface CheckReport {
   trigger: "scheduled" | "manual" | "both";
   result: CompletedUpdateCheck | UpdateCheckFailure;
   /**
-   * Whether the user is about to see what the check found outside Loadout's
-   * window.
+   * Whether to announce available updates outside Loadout's window. They then
+   * count as announced, so later scheduled checks don't repeat them.
    */
   shown: boolean;
 }
@@ -521,10 +525,10 @@ export interface CoreEngine extends GitHubConnection {
   /**
    * Saves whether Loadout manages Skills for an AI tool, and returns the Target
    * as it is now. Enabling brings outdated copies there up to date, except any
-   * its drive can't store, and is undone if that fails. If a Skills Folder
-   * overlaps Loadout's data folder, the Target is enabled but its copies have
-   * to wait. Disabling leaves the copies where they are. Refuses for a Paused
-   * Target, or to enable one that isn't detected.
+   * its drive can't store, and is undone if that fails. If another Target's
+   * Skills Folder overlaps Loadout's data folder, the Target is enabled but its
+   * copies have to wait. Disabling leaves the copies where they are. Refuses
+   * for a Paused Target, or to enable one that isn't detected.
    */
   setTargetEnabled(
     targetId: string,
@@ -619,8 +623,8 @@ export interface CoreEngine extends GitHubConnection {
     change: SkillTargetChange
   ): Promise<SkillTargetOutcome>;
   /**
-   * Turns a Skill on or off in several Targets, wherever that needs no answer
-   * from the user.
+   * Turns a Skill on or off in several Targets, leaving any alone that have a
+   * "blocked" obstacle or need the user's answer.
    */
   setSkillActiveInTargets(
     change: SkillTargetsChange
