@@ -1,30 +1,32 @@
+import { z } from "zod";
 import type { WindowSettings } from "../api";
-import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import {
+  readJsonFileIfIntact,
+  writeJsonFileAtomically,
+} from "../storage/json-file";
 
-function settings(value: unknown): WindowSettings {
-  const saved = value && typeof value === "object" ? value : {};
-  return {
-    startWithWindows:
-      "startWithWindows" in saved && saved.startWithWindows === true,
-    minimiseToTray: "minimiseToTray" in saved && saved.minimiseToTray === true,
-    closeToTray: "closeToTray" in saved && saved.closeToTray === true,
-  };
-}
+// Each choice is independent, so a damaged one leaves the others alone.
+const windowSettingsSchema = z.object({
+  startWithWindows: z.boolean().catch(false),
+  minimiseToTray: z.boolean().catch(false),
+  closeToTray: z.boolean().catch(false),
+});
+
+const off: WindowSettings = {
+  startWithWindows: false,
+  minimiseToTray: false,
+  closeToTray: false,
+};
 
 export function openWindowSettingsFile(path: string) {
   return {
-    async read() {
-      try {
-        return settings(await readJsonFile<unknown>(path, {}));
-      } catch (error) {
-        if (error instanceof SyntaxError) return settings({});
-        throw error;
-      }
+    async read(): Promise<WindowSettings> {
+      return readJsonFileIfIntact(path, windowSettingsSchema, off);
     },
     async save(choice: WindowSettings) {
-      const parsed = settings(choice);
+      const parsed = windowSettingsSchema.safeParse(choice).data;
       if (
-        !choice ||
+        !parsed ||
         parsed.startWithWindows !== choice.startWithWindows ||
         parsed.minimiseToTray !== choice.minimiseToTray ||
         parsed.closeToTray !== choice.closeToTray

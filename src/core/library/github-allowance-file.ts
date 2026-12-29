@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type {
   Allowances,
   SavedGitHubAllowances,
@@ -6,16 +7,33 @@ import {
   count,
   lastDate,
   maxBackoff,
-  type Allowance,
 } from "../sources/github-limit-rules";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { isLogin } from "./github-connection-file";
+
+const savedCount = z.number().optional().catch(undefined);
+const savedAllowances = z.array(
+  z.tuple([
+    z.unknown(),
+    z
+      .object({
+        limit: savedCount,
+        remaining: savedCount,
+        resetAt: savedCount,
+        estimateUntil: savedCount,
+        retryAt: savedCount,
+        deferred: z.boolean().optional().catch(undefined),
+        backoffMs: savedCount,
+      })
+      .catch({}),
+  ])
+);
 
 export function openGitHubAllowanceFile(path: string): SavedGitHubAllowances {
   return {
     async read() {
       const entries: Allowances = new Map();
-      await readJsonFile<[string, Allowance][]>(path, [])
+      await readJsonFile(path, savedAllowances, [])
         .then((saved) => {
           for (const [key, value] of saved) {
             if (key === "" || isLogin(key))

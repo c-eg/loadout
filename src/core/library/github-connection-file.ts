@@ -1,9 +1,17 @@
-import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import { z } from "zod";
+import {
+  readJsonFileIfIntact,
+  writeJsonFileAtomically,
+} from "../storage/json-file";
 import { removeWithTransientLockRetry } from "../storage/remove-with-retry";
 
 export function isLogin(value: unknown): value is string {
   return typeof value === "string" && /^\w[\w-]{0,99}$/.test(value);
 }
+
+const savedLoginSchema = z.object({
+  login: z.custom<string>(isLogin).optional(),
+});
 
 // Which GitHub CLI account the user connected. Loadout never saves its token.
 export interface SavedGitHubLogin {
@@ -24,13 +32,9 @@ export function openGitHubConnectionFile(path: string): SavedGitHubLogin {
   return {
     async read() {
       try {
-        const saved = await readJsonFile<{ login?: unknown } | null>(
-          path,
-          null
-        );
-        return isLogin(saved?.login) ? saved.login : undefined;
+        const saved = await readJsonFileIfIntact(path, savedLoginSchema, {});
+        return saved.login;
       } catch (error) {
-        if (error instanceof SyntaxError) return undefined;
         return explain("Loadout couldn't read your GitHub CLI connection.")(
           error
         );

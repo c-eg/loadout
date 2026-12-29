@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { linkFolder } from "../testing/folder-files";
 import { moveBack, renameWithTransientLockRetry } from "./atomic-rename";
 import { readJsonFile, writeJsonFileAtomically } from "./json-file";
@@ -90,7 +91,7 @@ describe("atomic storage rename and JSON writes", () => {
 
     expect(attempts).toBe(4);
     expect(delays).toEqual([10, 25, 50]);
-    expect(await readJsonFile(filePath, { version: 0 })).toEqual({
+    expect(await readJsonFile(filePath, z.unknown(), undefined)).toEqual({
       version: 2,
     });
     expect(await readdir(tempDir)).toEqual(["settings.json"]);
@@ -118,7 +119,7 @@ describe("atomic storage rename and JSON writes", () => {
     ).rejects.toThrow("still locked");
 
     expect(attempts).toBe(3);
-    expect(await readJsonFile(filePath, { skills: [] })).toEqual({
+    expect(await readJsonFile(filePath, z.unknown(), undefined)).toEqual({
       skills: ["existing"],
     });
     expect(await readdir(tempDir)).toEqual(["manifest.json"]);

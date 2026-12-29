@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { SkillSource, UpdateCheckInterruption } from "../api";
 import type { SourceUpdate } from "../sources/source-adapter";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
@@ -22,44 +23,6 @@ export type SkillProgress = CheckedSkill &
     | { kind: "available" | "pending"; commitSha: string; treeSha: string }
   );
 
-function validProgress(entry: SkillProgress) {
-  if (!entry) return false;
-  const { kind } = entry;
-  if (
-    kind === "unavailable" &&
-    (typeof entry.reason !== "string" ||
-      (entry.account !== undefined && typeof entry.account !== "string"))
-  )
-    return false;
-  if (
-    (kind === "available" || kind === "pending") &&
-    (typeof entry.commitSha !== "string" || typeof entry.treeSha !== "string")
-  )
-    return false;
-  return (
-    ["unchanged", "available", "pending", "applied", "unavailable"].includes(
-      kind
-    ) && validCheckedSkill(entry)
-  );
-}
-
-function validInstallation({ installation }: { installation?: string }) {
-  return installation === undefined || typeof installation === "string";
-}
-
-function validCheckedSkill(skill: CheckedSkill) {
-  const { name, source } = skill;
-  return (
-    typeof name === "string" &&
-    validInstallation(skill) &&
-    typeof source?.repository === "string" &&
-    typeof source.path === "string" &&
-    typeof source.branch === "string" &&
-    typeof source.commitSha === "string" &&
-    typeof source.treeSha === "string"
-  );
-}
-
 type SavedInterruption = Pick<
   UpdateCheckInterruption,
   "reason" | "retryAt" | "manual" | "checked" | "total"
@@ -75,65 +38,91 @@ export type LastCheck = {
   interruption?: SavedInterruption;
 } & ({ outcome: "retry" } | { outcome: "completed"; cooldownUntil?: number });
 
-interface UpdateHistoryJson {
-  lastCheckedAt: number;
-  finishedAt?: number;
-  newest?: CheckedSkill[];
-  retry?: boolean;
-  cooldownUntil?: number;
-  interruption?: SavedInterruption;
-  revisions: [string, CheckedRevision][];
-}
+// Nested objects are loose, so a save keeps what another version wrote.
+const skillSourceSchema = z.looseObject({
+  repository: z.string(),
+  url: z.string(),
+  path: z.string(),
+  branch: z.string(),
+  commitSha: z.string(),
+  treeSha: z.string(),
+});
 
-function readProgress(entries?: SkillProgress[]) {
-  return Array.isArray(entries) && entries.every(validProgress) ? entries : [];
-}
+const checkedSkillShape = {
+  name: z.string(),
+  source: skillSourceSchema,
+  installation: z.string().optional(),
+};
 
-function readInterruption(value?: SavedInterruption) {
-  if (
-    (value?.reason === "network" ||
-      value?.reason === "failed" ||
-      value?.reason === "connection" ||
-      value?.reason === "github" ||
-      value?.reason === "reserve" ||
-      value?.reason === "oversized") &&
-    Number.isFinite(value.retryAt) &&
-    typeof value.manual === "boolean" &&
-    Number.isSafeInteger(value.checked) &&
-    Number.isSafeInteger(value.total) &&
-    value.checked >= 0 &&
-    value.checked <= value.total
-  ) {
-    const { reason, retryAt, manual, checked, total } = value;
-    return {
-      reason,
-      retryAt,
-      manual,
-      checked,
-      total,
-      progress: readProgress(value.progress),
-      scheduledProgress:
-        value.scheduledProgress && readProgress(value.scheduledProgress),
-    };
-  }
-}
+const checkedSkillSchema: z.ZodType<CheckedSkill> =
+  z.looseObject(checkedSkillShape);
 
-function validRevision([name, checked]: [string, CheckedRevision]) {
-  const { installed, result } = checked;
-  return (
-    typeof name === "string" &&
-    validInstallation(checked) &&
-    typeof installed.repository === "string" &&
-    typeof installed.path === "string" &&
-    typeof installed.branch === "string" &&
-    typeof installed.commitSha === "string" &&
-    (result.kind === "unavailable"
-      ? typeof result.reason === "string"
-      : result.kind === "available" &&
-        typeof result.treeSha === "string" &&
-        typeof result.commitSha === "string")
-  );
-}
+const skillProgressSchema: z.ZodType<SkillProgress> = z.discriminatedUnion(
+  "kind",
+  [
+    z.looseObject({
+      ...checkedSkillShape,
+      kind: z.enum(["unchanged", "applied"]),
+    }),
+    z.looseObject({
+      ...checkedSkillShape,
+      kind: z.literal("unavailable"),
+      reason: z.string(),
+      account: z.string().optional(),
+    }),
+    z.looseObject({
+      ...checkedSkillShape,
+      kind: z.enum(["available", "pending"]),
+      commitSha: z.string(),
+      treeSha: z.string(),
+    }),
+  ]
+);
+
+const checkedRevisionSchema: z.ZodType<CheckedRevision> = z.looseObject({
+  installed: skillSourceSchema,
+  installation: z.string().optional(),
+  result: z.discriminatedUnion("kind", [
+    z.looseObject({
+      kind: z.literal("available"),
+      commitSha: z.string(),
+      treeSha: z.string(),
+    }),
+    z.looseObject({ kind: z.literal("unavailable"), reason: z.string() }),
+  ]),
+});
+
+const interruptionSchema: z.ZodType<SavedInterruption> = z
+  .object({
+    reason: z.enum([
+      "network",
+      "failed",
+      "connection",
+      "github",
+      "reserve",
+      "oversized",
+    ]),
+    retryAt: z.number(),
+    manual: z.boolean(),
+    checked: z.int().nonnegative(),
+    total: z.int(),
+    progress: z.array(skillProgressSchema).catch([]),
+    scheduledProgress: z.array(skillProgressSchema).optional().catch([]),
+  })
+  .refine(({ checked, total }) => checked <= total);
+
+// Only the time and the revisions have to be intact.
+const updateHistorySchema = z.object({
+  lastCheckedAt: z.number(),
+  finishedAt: z.number().optional().catch(undefined),
+  newest: z.array(checkedSkillSchema).optional().catch(undefined),
+  retry: z.boolean().optional().catch(undefined),
+  cooldownUntil: z.number().optional().catch(undefined),
+  interruption: interruptionSchema.optional().catch(undefined),
+  revisions: z.array(z.tuple([z.string(), checkedRevisionSchema])),
+});
+
+type UpdateHistoryJson = z.infer<typeof updateHistorySchema>;
 
 // A damaged cache must never prevent opening the Library or checking again.
 export function openUpdateHistoryFile(path: string) {
@@ -142,31 +131,22 @@ export function openUpdateHistoryFile(path: string) {
       try {
         const saved = await readJsonFile<UpdateHistoryJson | undefined>(
           path,
+          updateHistorySchema,
           undefined
         );
-        if (
-          saved &&
-          Number.isFinite(saved.lastCheckedAt) &&
-          saved.revisions.every(validRevision)
-        ) {
-          const at = saved.lastCheckedAt;
+        if (saved) {
+          const { lastCheckedAt: at, newest, interruption } = saved;
           // Keep revisions from older histories or a damaged deadline.
           const cooldownUntil =
             saved.cooldownUntil === cooldownAfter(at)
               ? saved.cooldownUntil
               : undefined;
-          const interruption = readInterruption(saved.interruption);
           // Older histories only say so through the cooldown it left.
-          const finishedAt = Number.isFinite(saved.finishedAt)
-            ? saved.finishedAt
-            : saved.retry === true || cooldownUntil === undefined
+          const finishedAt =
+            saved.finishedAt ??
+            (saved.retry === true || cooldownUntil === undefined
               ? undefined
-              : at;
-          const newest =
-            Array.isArray(saved.newest) &&
-            saved.newest.every((entry) => entry && validCheckedSkill(entry))
-              ? saved.newest
-              : undefined;
+              : at);
           const known = { at, finishedAt, newest, interruption };
           const lastCheck: LastCheck =
             saved.retry === true

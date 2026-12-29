@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
+import type { z } from "zod";
 import {
   renameWithTransientLockRetry,
   type AtomicRenameOptions,
@@ -17,13 +18,47 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-export async function readJsonFile<T>(path: string, fallback: T): Promise<T> {
+class DamagedFileError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(
+      `${basename(path)} is damaged. Loadout left it unchanged in ${dirname(path)}.`,
+      { cause }
+    );
+  }
+}
+
+export async function readJsonFile<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  fallback: NoInfer<T>
+): Promise<T> {
+  let text: string;
   try {
-    return JSON.parse(await readFile(path, "utf8")) as T;
+    text = await readFile(path, "utf8");
   } catch (error) {
     if (isMissingFileError(error)) {
       return fallback;
     }
+    throw error;
+  }
+  try {
+    return schema.parse(JSON.parse(text));
+  } catch (error) {
+    throw new DamagedFileError(path, error);
+  }
+}
+
+// For files Loadout can do without. Real I/O errors still surface, and the
+// damaged file stays on disk until the next save.
+export async function readJsonFileIfIntact<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  fallback: NoInfer<T>
+): Promise<T> {
+  try {
+    return await readJsonFile(path, schema, fallback);
+  } catch (error) {
+    if (error instanceof DamagedFileError) return fallback;
     throw error;
   }
 }

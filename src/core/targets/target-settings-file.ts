@@ -1,10 +1,17 @@
+import { z } from "zod";
 import type { BuiltInTargetId } from "../api";
 import { createSerialQueue } from "../serial-queue";
-import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import {
+  readJsonFileIfIntact,
+  writeJsonFileAtomically,
+} from "../storage/json-file";
 
-interface TargetSettingsJson {
-  builtInTargets: Partial<Record<BuiltInTargetId, { enabled: boolean }>>;
-}
+// Every object is loose, so a save keeps what another version wrote.
+const targetSettingsSchema = z.looseObject({
+  builtInTargets: z.record(z.string(), z.looseObject({ enabled: z.boolean() })),
+});
+
+type TargetSettingsJson = z.infer<typeof targetSettingsSchema>;
 
 export interface TargetSettings {
   isTargetEnabled(targetId: BuiltInTargetId): boolean;
@@ -44,8 +51,9 @@ function withEnabledChoice(
 export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
   const runSerially = createSerialQueue();
 
+  // A damaged file can't show which AI tools the user chose, so all are off.
   const readSettingsJson = () =>
-    readJsonFile<TargetSettingsJson>(filePath, emptySettingsJson);
+    readJsonFileIfIntact(filePath, targetSettingsSchema, emptySettingsJson);
 
   return {
     async read() {
