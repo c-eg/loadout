@@ -24,3 +24,30 @@ test("both ways out of a failed Library stay reachable beside a notification", a
       .click({ trial: true, timeout: 1000 });
   }
 });
+
+test("a failed Library leaves no gap above setup for a notification", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const { getLibraryOverview } = window.loadout;
+    let reads = 0;
+    Object.assign(window.loadout, {
+      async getLibraryOverview() {
+        reads += 1;
+        if (reads > 1) throw new Error("Disk busy.");
+        const overview = await getLibraryOverview();
+        overview.targets[0]!.detected = true;
+        return { ...overview, targetSettingsDamaged: true };
+      },
+      setTargetEnabled: () => Promise.resolve(),
+    });
+  });
+  await page.reload();
+  await expect(page.locator(".toast")).toBeVisible();
+  await page.getByRole("checkbox").click();
+  const failure = page.getByRole("alert").filter({ hasText: "Disk busy." });
+  await expect(failure).toBeVisible();
+  const above = (await failure.boundingBox())!;
+  const setup = (await page.locator(".setup-page").boundingBox())!;
+  expect(setup.y - (above.y + above.height)).toBeLessThan(40);
+});

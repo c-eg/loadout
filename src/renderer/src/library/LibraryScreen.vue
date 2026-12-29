@@ -123,6 +123,10 @@ function reviewInstall(job: InstallJob) {
   void add(undefined, job);
 }
 
+const pageBelowFailure = computed(
+  () => place.value.kind === "setup" || place.value.kind === "adding"
+);
+
 // The failure's buttons go away while the Library is read again.
 watch(
   () => state.value.view,
@@ -154,13 +158,13 @@ defineExpose({
 
 <template>
   <div v-show="visible" ref="root" class="library-screen">
-    <div v-if="state.view === 'failed'" ref="failure" class="library-failure">
-      <h1
-        v-if="place.kind !== 'setup' && place.kind !== 'adding'"
-        class="visually-hidden"
-      >
-        Library
-      </h1>
+    <div
+      v-if="state.view === 'failed'"
+      ref="failure"
+      class="library-failure"
+      :class="{ alone: !pageBelowFailure }"
+    >
+      <h1 v-if="!pageBelowFailure" class="visually-hidden">Library</h1>
       <LibraryFailure :message="state.message" @retry="library.retry" />
     </div>
     <LoadingSkeleton
