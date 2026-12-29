@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   needsBatches,
   nextAllowance,
-  reservedUntil,
+  blockedUntil,
   slowDown,
   updateWindow,
   type Allowance,
@@ -402,6 +402,6 @@ describe("the five requests kept in reserve", () => {
     },
     { name: "allows any cost while the count is unknown", entry: { resetAt } },
   ])("$name", ({ entry, expected }) => {
-    expect(reservedUntil(entry, 3)).toBe(expected);
+    expect(blockedUntil(entry, 3)).toBe(expected);
   });
 });

@@ -2,7 +2,7 @@ import type { GitHubConnection } from "../api";
 import {
   needsBatches,
   nextAllowance,
-  reservedUntil,
+  blockedUntil,
   unexpired,
   windowEnd,
   type Allowance,
@@ -111,7 +111,7 @@ export function openGitHubAllowance({
 
   function requireBudget(key: string, entry: Allowance, cost: number) {
     const pending = inFlight.get(key) ?? 0;
-    const end = reservedUntil(entry, cost + pending);
+    const end = blockedUntil(entry, cost + pending);
     if (end) throw new GitHubReserveError(key, end);
   }
 

@@ -194,7 +194,7 @@ export function needsBatches(branches: number, key: string, limit?: number) {
 }
 
 // When the window ends, if it can't cover `cost` and still leave the reserve.
-export function reservedUntil(entry: Allowance, cost: number) {
+export function blockedUntil(entry: Allowance, cost: number) {
   if (entry.remaining !== undefined && entry.remaining < cost + reserve)
     return windowEnd(entry);
 }
