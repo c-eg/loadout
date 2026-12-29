@@ -151,6 +151,7 @@ it.each([
   "{}",
   '{"builtInTargets":null}',
   '{"builtInTargets":{"cursor":{"enabled":"yes"}}}',
+  '{"builtInTargets":{"cursor":{"enabled":true},"codex":{"enabled":"yes"}}}',
 ])(
   "opens the Library with every AI tool off if the saved choices are %j",
   async (damaged) => {

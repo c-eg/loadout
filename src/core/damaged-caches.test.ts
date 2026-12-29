@@ -97,7 +97,7 @@ it("still waits for GitHub if part of the saved allowance is damaged", async () 
   await saveCache("github-allowance.json", [
     ["", { retryAt: 90_000, limit: "many", deferred: "yes" }],
     [5, null],
-    ["octocat", null],
+    ["", null],
     null,
   ]);
   expect(await reopen().getUpdateCheckState()).toMatchObject({
