@@ -3,11 +3,7 @@ import type {
   Allowances,
   SavedGitHubAllowances,
 } from "../sources/github-allowance";
-import {
-  count,
-  lastDate,
-  maxBackoff,
-} from "../sources/github-limit-rules";
+import { count, lastDate, maxBackoff } from "../sources/github-limit-rules";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { isLogin } from "./github-connection-file";
 

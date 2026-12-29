@@ -61,6 +61,12 @@ it.each([
   }
 );
 
+it("opens the folder a damaged Library is in", async () => {
+  await save("library.json", "{");
+  await sandbox.launchEngine().openDataFolder();
+  expect(sandbox.openedFolders).toEqual([sandbox.dataDir]);
+});
+
 it("counts text it can't read exactly as damage", async () => {
   const damaged = Buffer.from(
     libraryOf({ ...record, description: "Remplit é" }),
@@ -160,7 +166,9 @@ it.each([
     const copy = sandbox.skillFolderIn("cursor", "pdf-tools");
     const path = await save("targets.json", damaged);
     const engine = sandbox.launchEngine();
-    const { skills, targets } = await engine.getLibraryOverview();
+    const { skills, targets, targetSettingsDamaged } =
+      await engine.getLibraryOverview();
+    expect(targetSettingsDamaged).toBe(true);
     expect(skills).toMatchObject([{ name: "pdf-tools" }]);
     expect(targets.filter(({ enabled }) => enabled)).toEqual([]);
     expect(await filesIn(copy)).toEqual(pdfToolsFiles);
@@ -176,9 +184,11 @@ it.each([
 
     await engine.setTargetEnabled("cursor", true);
     expect(await filesIn(copy)).toEqual(revisedPdfToolsFiles);
-    expect(await sandbox.launchEngine().getLibraryOverview()).toMatchObject({
+    const reopened = await sandbox.launchEngine().getLibraryOverview();
+    expect(reopened).toMatchObject({
       skills: [{ activeTargets: [{ id: "cursor", copy: "synced" }] }],
     });
+    expect(reopened).not.toHaveProperty("targetSettingsDamaged");
   }
 );
 

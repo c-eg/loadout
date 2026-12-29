@@ -383,6 +383,37 @@ for (const theme of ["light", "dark"] as const) {
     }
   });
 
+  test(`axe (${theme}): damaged files`, async () => {
+    await withCaptureSession({ theme }, async ({ app, page, userDataDir }) => {
+      await expectTheme(page, theme);
+      const opened = await app.evaluateHandle(({ shell }) => {
+        const folders: string[] = [];
+        shell.openPath = async (path) => {
+          folders.push(path);
+          return "";
+        };
+        return folders;
+      });
+      const library = join(userDataDir, "library.json");
+      await writeFile(library, "{");
+      await page.reload();
+      await expect(page.getByRole("alert")).toContainText(
+        "library.json is damaged"
+      );
+      await scan(page, "A damaged Library");
+      await page.getByRole("button", { name: "Open folder" }).click();
+      await expect.poll(() => opened.jsonValue()).toEqual([userDataDir]);
+
+      await writeFile(library, JSON.stringify({ skills: {} }));
+      await writeFile(join(userDataDir, "targets.json"), "{");
+      await regainFocus(page);
+      await expect(
+        page.getByText("Your saved AI tool choices are damaged")
+      ).toBeVisible();
+      await scan(page, "Damaged AI tool choices");
+    });
+  });
+
   test(`axe (${theme}): narrow pages at 200% zoom`, async () => {
     await withCaptureSession(
       {

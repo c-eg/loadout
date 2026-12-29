@@ -27,6 +27,11 @@ export function useOpenElsewhere() {
   }
 
   return {
+    openDataFolder() {
+      void open("open-data-folder", "your Library's folder", () =>
+        bridge.openDataFolder()
+      );
+    },
     openTargetFolder({ id, name }: Target) {
       void open(`open-folder:${id}`, `the ${name} Skills Folder`, () =>
         bridge.openTargetSkillsFolder(id)

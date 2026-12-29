@@ -4,6 +4,7 @@ import { version } from "../../../../package.json";
 import { handOffLostFocus } from "../focus-handoff";
 import GitHubPanel from "../github/GitHubPanel.vue";
 import { useLibrary } from "../library/library-store";
+import LibraryFailure from "../library/LibraryFailure.vue";
 import { useLoadoutBridge } from "../loadout-bridge";
 import { focusScreenHeading } from "../screen-heading";
 import AiToolsPanel from "./AiToolsPanel.vue";
@@ -50,16 +51,17 @@ defineExpose({
       <h1 ref="heading">Settings</h1>
       <span class="small muted">Loadout {{ version }}</span>
     </header>
-    <p v-if="library.problemOn('settings')" role="alert" class="error-message">
+    <LibraryFailure
+      v-if="state.view === 'failed'"
+      :message="state.message"
+      @retry="library.retry"
+    />
+    <p
+      v-else-if="library.problemOn('settings')"
+      role="alert"
+      class="error-message"
+    >
       {{ library.problemOn("settings") }}
-      <button
-        v-if="state.view === 'failed'"
-        type="button"
-        class="secondary-button small-button"
-        @click="library.retry"
-      >
-        Try again
-      </button>
     </p>
     <section
       ref="tools"

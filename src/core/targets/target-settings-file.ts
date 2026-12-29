@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { BuiltInTargetId } from "../api";
 import { createSerialQueue } from "../serial-queue";
 import {
+  DamagedFileError,
+  readJsonFile,
   readJsonFileIfIntact,
   writeJsonFileAtomically,
 } from "../storage/json-file";
@@ -15,6 +17,7 @@ const targetSettingsSchema = z.looseObject({
 type TargetSettingsJson = z.infer<typeof targetSettingsSchema>;
 
 export interface TargetSettings {
+  damaged?: boolean;
   isTargetEnabled(targetId: BuiltInTargetId): boolean;
 }
 
@@ -52,18 +55,26 @@ function withEnabledChoice(
 export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
   const runSerially = createSerialQueue();
 
-  // A damaged file can't show which AI tools the user chose, so all are off.
-  const readSettingsJson = () =>
-    readJsonFileIfIntact(filePath, targetSettingsSchema, emptySettingsJson);
-
   return {
     async read() {
-      return toTargetSettings(await readSettingsJson());
+      try {
+        return toTargetSettings(
+          await readJsonFile(filePath, targetSettingsSchema, emptySettingsJson)
+        );
+      } catch (error) {
+        if (!(error instanceof DamagedFileError)) throw error;
+        // It can't show which AI tools the user chose, so all are off.
+        return { ...toTargetSettings(emptySettingsJson), damaged: true };
+      }
     },
     saveEnabledChoice(targetId, enabled) {
       return runSerially(async () => {
         const updated = withEnabledChoice(
-          await readSettingsJson(),
+          await readJsonFileIfIntact(
+            filePath,
+            targetSettingsSchema,
+            emptySettingsJson
+          ),
           targetId,
           enabled
         );

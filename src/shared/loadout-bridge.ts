@@ -150,6 +150,7 @@ export const loadoutBridgeChannels = {
   copyGitHubLoginCommand: "loadout:github-copy-login-command",
   openGitHubPage: "loadout:github-open-page",
   listTargets: "loadout:list-targets",
+  openDataFolder: "loadout:open-data-folder",
   openTargetSkillsFolder: "loadout:open-target-skills-folder",
   setTargetEnabled: "loadout:set-target-enabled",
   removeManagedSkillsFromTarget: "loadout:remove-managed-skills-from-target",

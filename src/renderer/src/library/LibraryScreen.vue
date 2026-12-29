@@ -5,6 +5,7 @@ import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { focusScreenHeading } from "../screen-heading";
 import SetupPage from "../setup/SetupPage.vue";
 import UpdatesPage from "../updates/UpdatesPage.vue";
+import LibraryFailure from "./LibraryFailure.vue";
 import { useLibraryPlace, type TargetId } from "./library-place";
 import { useLibrary } from "./library-store";
 import SkillShelf from "./shelf/SkillShelf.vue";
@@ -151,21 +152,10 @@ defineExpose({
 
 <template>
   <div v-show="visible" ref="root" class="library-screen">
-    <p
-      v-if="state.view === 'failed'"
-      ref="failure"
-      role="alert"
-      class="error-message library-failure"
-    >
-      {{ state.message }}
-      <button
-        type="button"
-        class="secondary-button small-button"
-        @click="retry"
-      >
-        Try again
-      </button>
-    </p>
+    <div v-if="state.view === 'failed'" ref="failure" class="library-failure">
+      <h1 class="visually-hidden">Library</h1>
+      <LibraryFailure :message="state.message" @retry="retry" />
+    </div>
     <LoadingSkeleton
       v-if="state.view === 'loading'"
       shape="library"

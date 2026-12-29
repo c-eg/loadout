@@ -18,7 +18,7 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-class DamagedFileError extends Error {
+export class DamagedFileError extends Error {
   constructor(path: string, cause: unknown) {
     super(
       `${basename(path)} is damaged. Loadout left it unchanged in ${dirname(path)}.`,

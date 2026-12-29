@@ -20,14 +20,22 @@ const outdatedNote: Note = {
   message: "Some Skills couldn't be updated.",
 };
 
+const targetSettingsNote: Note = {
+  id: "target-settings",
+  kind: "warning",
+  message: "Your saved AI tool choices are damaged, so every AI tool is off.",
+};
+
 function notesAbout({
   leftovers = [],
   outdated,
+  targetSettingsDamaged,
   warnings = [],
 }: LibraryOverview): Note[] {
   return [
     ...leftovers.map(describeLeftover),
     ...(outdated ? [outdatedNote] : []),
+    ...(targetSettingsDamaged ? [targetSettingsNote] : []),
     // Two can say the same. They are never taken off the list.
     ...warnings.map((message, index) => ({
       id: `files:${index}`,

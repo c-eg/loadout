@@ -21,6 +21,10 @@
   scroll-margin-block: 6px;
 }
 
+.error-message > p {
+  margin: 0;
+}
+
 .error-message > p + :is(.notice-actions, .command) {
   margin-top: 8px;
 }
