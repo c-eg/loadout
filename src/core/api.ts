@@ -329,8 +329,8 @@ export interface CoreEngine extends GitHubConnection {
   /**
    * Records how a check went, and says which reminders the user hasn't had yet,
    * even across restarts. thirdFailure is only true for the third scheduled
-   * check in a row to fail. newlyAvailable counts versions not announced
-   * before, and is 0 unless the report is shown.
+   * check in a row to fail or find every Source unavailable. newlyAvailable
+   * counts versions not announced before, and is 0 unless the report is shown.
    */
   recordCheckAlerts(
     report: CheckReport
