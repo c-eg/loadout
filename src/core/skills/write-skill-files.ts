@@ -61,7 +61,7 @@ export async function writeSkillFiles(
   const written = await readContents(folder);
   const placed = placedFilesIn(written);
   // Two names can be one to this drive, such as Docs and docs. The copy would
-  // look edited from the start.
+  // look Modified from the start.
   if (placed.contentHash !== hashSkillFiles(files))
     throw new UnstorableSkillError(
       skillName,

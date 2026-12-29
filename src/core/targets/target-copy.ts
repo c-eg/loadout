@@ -108,7 +108,7 @@ function requireReadable(
   return version;
 }
 
-export async function askAboutEdits(
+export async function askAboutModifiedCopy(
   skill: ManagedSkill,
   target: Target
 ): Promise<{ kind: "modified-copy"; version: FolderVersion }> {

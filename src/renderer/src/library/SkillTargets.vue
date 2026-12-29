@@ -4,7 +4,7 @@ import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { requestedState } from "../requested-state";
 import { useLibrary } from "./library-store";
-import ResolveEdits from "./ResolveEdits.vue";
+import ResolveModifiedCopies from "./ResolveModifiedCopies.vue";
 import { copyIn, describeSharing, isOn, targetsWith } from "./skill-targets";
 
 const { skill } = defineProps<{ skill: LibrarySkill }>();
@@ -23,7 +23,7 @@ const rows = computed(() =>
   enabledTargets.value.map((target) => ({
     target,
     on: isOn(skill, target),
-    edited: copyIn(skill, target) === "modified",
+    modified: copyIn(skill, target) === "modified",
     mark: describeTarget(target),
   }))
 );
@@ -76,7 +76,7 @@ function toggleAll(some: Target[], active: boolean) {
     </div>
     <ul class="skill-targets">
       <li
-        v-for="{ target, on, edited, mark } in rows"
+        v-for="{ target, on, modified, mark } in rows"
         :key="target.id"
         class="skill-target skill-target-use"
       >
@@ -87,11 +87,11 @@ function toggleAll(some: Target[], active: boolean) {
             v-if="mark"
             :id="`${headingId}-${target.id}`"
             class="skill-status"
-            :data-tone="edited ? 'edited' : undefined"
+            :data-tone="modified ? 'modified' : undefined"
             >{{ mark }}</span
           >
         </label>
-        <ResolveEdits :skill="skill" :target="target" />
+        <ResolveModifiedCopies :skill="skill" :target="target" />
         <input
           :id="`${headingId}-${target.id}-switch`"
           type="checkbox"

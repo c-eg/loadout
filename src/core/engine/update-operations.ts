@@ -28,16 +28,16 @@ type Applied = SkillUpdateOutcome | undefined;
 
 interface UpdatePlan {
   replaced: SkillChange["copies"];
-  // Edited copies Loadout stops managing.
+  // Modified copies Loadout stops managing.
   kept: TargetReference[];
 }
 
-// Undefined if there are edits the user hasn't decided about. Nobody is there
-// to ask during an automatic update, so that leaves edited copies alone and
-// updates the rest.
+// Undefined if there are Modified copies the user hasn't decided about. Nobody
+// is there to ask during an automatic update, so that leaves Modified copies
+// alone and updates the rest.
 async function planUpdate(
   skill: ManagedSkill,
-  { edits }: SkillUpdateRequest,
+  { modified }: SkillUpdateRequest,
   targets: Target[],
   mode: UpdateMode
 ): Promise<UpdatePlan | undefined> {
@@ -47,11 +47,13 @@ async function planUpdate(
     const copy = await lookAtCopy(skill, target);
     // A deleted copy stays off.
     if (copy.state === "missing") continue;
-    const agreed = edits?.copies.find(({ targetId }) => targetId === target.id);
+    const agreed = modified?.copies.find(
+      ({ targetId }) => targetId === target.id
+    );
     if (copy.state === "modified") {
       if (mode === "automatic") continue;
       if (!agreed) return undefined;
-      if (edits?.answer === "keep") {
+      if (modified?.answer === "keep") {
         plan.kept.push({ id: target.id, name: target.name });
         continue;
       }

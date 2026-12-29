@@ -88,7 +88,7 @@ export function createCatchUp(warn: (message: string) => void) {
           );
           continue;
         }
-        // Edited just now, so it is left alone like any other edited copy.
+        // Modified just now, so it is left alone like any other Modified copy.
         if ((await lookAtCopy(skill, target)).state === "synced")
           isAnyLeft = true;
       }

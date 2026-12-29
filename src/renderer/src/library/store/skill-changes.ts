@@ -63,7 +63,7 @@ export function useSkillChanges({
             question: {
               kind:
                 outcome.kind === "modified-copy"
-                  ? "turn-off-edited"
+                  ? "turn-off-modified"
                   : "replace-own-version",
               skill,
               target,
@@ -117,7 +117,7 @@ export function useSkillChanges({
 
   // Each AI tool has its own answer, so one that fails doesn't hold up the rest.
   // One whose files have changed since is asked about again.
-  function resolveEdits(skill: LibrarySkill, answers: CopyAnswer[]) {
+  function resolveModifiedCopies(skill: LibrarySkill, answers: CopyAnswer[]) {
     void runChange(
       async () => {
         const kept: ActiveTarget[] = [];
@@ -166,7 +166,7 @@ export function useSkillChanges({
           });
         return {
           settled,
-          question: { kind: "resolve-edits", skill, copies: changed },
+          question: { kind: "resolve-modified", skill, copies: changed },
         };
       },
       (message) => `Loadout couldn't resolve ${skill.name}: ${message}`
@@ -222,7 +222,7 @@ export function useSkillChanges({
   return {
     setSkillActive,
     setSkillActiveEverywhere,
-    resolveEdits,
+    resolveModifiedCopies,
     removeFromLibrary,
     deleteUnmanagedSkill,
   };

@@ -16,13 +16,13 @@ import { resetFsMocks } from "./testing/fs-mocks";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { pdfToolsFiles } from "./testing/skill-fixtures";
 import {
-  editedCopies,
+  modifiedCopies,
   claudeCopy,
-  edits,
+  localChange,
   realFs,
   templates,
   lateSaves,
-} from "./testing/edited-copies";
+} from "./testing/modified-copies";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
@@ -34,10 +34,10 @@ afterEach(resetFsMocks);
 const sandbox = useCoreSandbox();
 const {
   claudeFolder,
-  installEditedCopies,
+  installModifiedCopies,
   prepareLinkedFolders,
   saveDuringDeletion,
-} = editedCopies(sandbox);
+} = modifiedCopies(sandbox);
 
 // The drive is full, so nothing can be written back.
 async function saveOnAFullDrive(
@@ -94,19 +94,22 @@ describe("an answer that deletes files", () => {
       const reference = { targetId: "claude-code", name: "notes" } as const;
       const asked = await engine.removeUnmanagedSkill(reference);
       if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
-      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+      const agreedVersion = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       const stop = await saveDuringDeletion(what);
       const again = await engine.removeUnmanagedSkill({
         ...reference,
         agreedVersion: asked.version,
       });
       if (again.kind !== "unmanaged-skill") throw new Error("Deleted the save");
-      const editsAgain = await engine.setSkillActiveInTarget({
+      const modifiedAgain = await engine.setSkillActiveInTarget({
         ...claudeCopy,
         active: false,
         agreedVersion,
       });
-      if (editsAgain.kind !== "modified-copy") throw new Error("Deleted it");
+      if (modifiedAgain.kind !== "modified-copy") throw new Error("Deleted it");
       stop();
       for (const folder of [notes, claudeFolder()])
         expect(Object.values(await filesIn(folder))).toContain("saved late");
@@ -123,7 +126,7 @@ describe("an answer that deletes files", () => {
       await engine.setSkillActiveInTarget({
         ...claudeCopy,
         active: false,
-        agreedVersion: editsAgain.version,
+        agreedVersion: modifiedAgain.version,
       });
       expect(await readdir(skillsFolder)).toEqual([]);
     }
@@ -150,7 +153,10 @@ describe("an answer that deletes files", () => {
   ])("never deletes $what by the time it gets there", async ({ name }) => {
     const { engine } = await prepareLinkedFolders();
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", templates);
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     // The same files as the folder, but somewhere else.
     const elsewhere = join(sandbox.rootDir, "two");
     await writeFile(join(elsewhere, "invoice.md"), "mine");
@@ -187,7 +193,10 @@ describe("an answer that deletes files", () => {
     "$what if it can't tell whether something was saved",
     async ({ kept, said }) => {
       const { engine } = await prepareLinkedFolders();
-      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+      const agreedVersion = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       const {
         rename: move,
         unlink: remove,
@@ -236,7 +245,10 @@ describe("an answer that deletes files", () => {
 
   it("mentions what is left even while it can't look at it", async () => {
     const { engine } = await prepareLinkedFolders();
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     const stop = await saveDuringDeletion("a new file");
     await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion });
     stop();
@@ -249,13 +261,16 @@ describe("an answer that deletes files", () => {
   });
 
   it("mentions a link it can't delete, wherever that leads", async () => {
-    await installEditedCopies();
+    await installModifiedCopies();
     const empty = join(sandbox.rootDir, "empty");
     await mkdir(empty);
     await removePath(claudeFolder());
     await linkFolder(empty, claudeFolder());
     const engine = sandbox.launchEngine();
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     vi.mocked(unlink).mockRejectedValue(new Error("EIO: i/o error"));
     await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion });
     expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
@@ -311,8 +326,11 @@ describe("an answer that deletes files", () => {
       const reference = { targetId: "claude-code", name: "notes" } as const;
       const asked = await engine.removeUnmanagedSkill(reference);
       if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
-      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
-      const [lostNotes, lostEdits] = [notes, claudeFolder()].map(
+      const agreedVersion = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
+      const [lostNotes, lostCopy] = [notes, claudeFolder()].map(
         (folder) =>
           `Something was saved to ${join(folder, "notes.md")} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (`
       );
@@ -330,7 +348,7 @@ describe("an answer that deletes files", () => {
       expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
       // The copy was replaced all the same.
       expect((await engine.getLibraryOverview()).warnings).toEqual([
-        expect.stringContaining(lostEdits!),
+        expect.stringContaining(lostCopy!),
       ]);
     }
   );
@@ -357,7 +375,7 @@ describe("an answer that deletes files", () => {
     );
     expect(await filesIn(notes)).toEqual({
       "SKILL.md": "my notes Skill",
-      ...edits,
+      ...localChange,
     });
   });
 
@@ -395,7 +413,7 @@ describe("an answer that deletes files", () => {
     }
     expect(await filesIn(notes)).toEqual({
       "SKILL.md": "my notes Skill",
-      ...edits,
+      ...localChange,
     });
     expect(
       (await readdir(sandbox.skillsFolderOf("claude-code"))).toSorted()

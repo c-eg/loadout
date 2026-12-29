@@ -7,7 +7,7 @@ import type {
 import ConfirmationDialog from "../../dialogs/ConfirmationDialog.vue";
 import { useLibrary } from "../library-store";
 import { namesOf } from "../skill-targets";
-import { describeEditedCopiesStaying } from "../store/change-messages";
+import { describeModifiedCopiesStaying } from "../store/change-messages";
 
 const { skill } = defineProps<{ skill: LibrarySkill }>();
 const library = useLibrary();
@@ -21,11 +21,11 @@ function describeDeletedCopies(targets: ActiveTarget[]) {
 }
 const explanation = computed(() => {
   const synced = targetsWith("synced");
-  const edited = targetsWith("modified");
+  const modified = targetsWith("modified");
   const unchecked = targetsWith("not-checked");
   const sentences = [];
   if (synced.length) sentences.push(describeDeletedCopies(synced));
-  if (edited.length) sentences.push(describeEditedCopiesStaying(edited));
+  if (modified.length) sentences.push(describeModifiedCopiesStaying(modified));
   if (unchecked.length)
     sentences.push(
       `Loadout isn’t checking ${namesOf(unchecked)}, so any files there stay.`

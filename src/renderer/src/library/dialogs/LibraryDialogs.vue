@@ -11,9 +11,9 @@ import { useDialogFocusRestoration } from "../../dialogs/restore-dialog-focus";
 import { useLibrary } from "../library-store";
 import { copyIn } from "../skill-targets";
 import { describeStaying } from "../store/change-messages";
-import EditedCopiesDialog from "./EditedCopiesDialog.vue";
+import ModifiedCopiesDialog from "./ModifiedCopiesDialog.vue";
 import RemoveFromLibraryDialog from "./RemoveFromLibraryDialog.vue";
-import ResolveEditsDialog from "./ResolveEditsDialog.vue";
+import ResolveModifiedCopiesDialog from "./ResolveModifiedCopiesDialog.vue";
 import StopManagingDialog from "./StopManagingDialog.vue";
 import UpdateAllDialog from "./UpdateAllDialog.vue";
 
@@ -54,7 +54,7 @@ function anyModifiedIn(target: Target, skillNames: string[]) {
     </p>
   </ConfirmationDialog>
   <ConfirmationDialog
-    v-else-if="choice?.kind === 'turn-off-edited'"
+    v-else-if="choice?.kind === 'turn-off-modified'"
     :title="`Turn off ${choice.skill.name} in ${choice.target.name}?`"
     :again="choice.again"
     confirm-label="Delete and turn off"
@@ -66,15 +66,15 @@ function anyModifiedIn(target: Target, skillNames: string[]) {
       modified copy for good.
     </p>
   </ConfirmationDialog>
-  <ResolveEditsDialog
-    v-else-if="choice?.kind === 'resolve-edits' && choice.copies.length > 1"
+  <ResolveModifiedCopiesDialog
+    v-else-if="choice?.kind === 'resolve-modified' && choice.copies.length > 1"
     :skill="choice.skill"
     :copies="choice.copies"
     :again="choice.again"
   />
-  <EditedCopiesDialog
+  <ModifiedCopiesDialog
     v-else-if="
-      choice?.kind === 'resolve-edits' || choice?.kind === 'update-edited'
+      choice?.kind === 'resolve-modified' || choice?.kind === 'update-modified'
     "
     :choice="choice"
   />

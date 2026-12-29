@@ -20,7 +20,7 @@ export function describeAdded(skills: LibrarySkill[]) {
   return `Added ${nameOrCount(skills.map(({ name }) => name))} to your Library.`;
 }
 
-export function describeEditedCopiesStaying(targets: TargetReference[]) {
+export function describeModifiedCopiesStaying(targets: TargetReference[]) {
   return targets.length === 1
     ? `The modified copy in ${namesOf(targets)} stays where it is.`
     : `The modified copies in ${namesOf(targets)} stay where they are.`;
@@ -36,7 +36,7 @@ export function describeStaying(modifiedThere: boolean) {
 export function describeRemoved(skill: LibrarySkill, kept: TargetReference[]) {
   const removed = `Removed ${skill.name} from your Library.`;
   return kept.length
-    ? `${removed} ${describeEditedCopiesStaying(kept)}`
+    ? `${removed} ${describeModifiedCopiesStaying(kept)}`
     : removed;
 }
 

@@ -5,7 +5,7 @@ import type {
   TargetReference,
 } from "../../../shared/loadout-bridge";
 import { useLibrary } from "./library-store";
-import { editedIn } from "./skill-targets";
+import { modifiedIn } from "./skill-targets";
 
 const { skill, target } = defineProps<{
   skill: LibrarySkill;
@@ -15,7 +15,7 @@ const { skill, target } = defineProps<{
 const library = useLibrary();
 const { busy } = library;
 const copies = computed(() =>
-  editedIn(skill).filter(({ id }) => !target || id === target.id)
+  modifiedIn(skill).filter(({ id }) => !target || id === target.id)
 );
 </script>
 
@@ -27,7 +27,7 @@ const copies = computed(() =>
     class="secondary-button small-button"
     :aria-label="`Resolve… ${skill.name}${target ? ` in ${target.name}` : ''}`"
     :aria-disabled="busy || undefined"
-    @click="library.ask({ kind: 'resolve-edits', skill, copies })"
+    @click="library.ask({ kind: 'resolve-modified', skill, copies })"
   >
     Resolve…
   </button>

@@ -10,7 +10,7 @@ import { joinNames } from "../join-names";
 
 export interface StatusLabel {
   text: string;
-  tone?: "edited";
+  tone?: "modified";
 }
 
 export function namesOf(targets: readonly TargetReference[]) {
@@ -52,14 +52,14 @@ export function targetsWith(
   return targets.filter((target) => copyIn(skill, target) === copy);
 }
 
-// Loadout only knows about edits in the AI tools it manages. Each says what the
-// user would lose there.
-export function editedIn(skill: LibrarySkill) {
+// Loadout only knows about modified copies in the AI tools it manages. Each says
+// what the user would lose there.
+export function modifiedIn(skill: LibrarySkill) {
   return skill.activeTargets.filter(({ copy }) => copy === "modified");
 }
 
-export function isEdited(skill: LibrarySkill) {
-  return editedIn(skill).length > 0;
+export function isModified(skill: LibrarySkill) {
+  return modifiedIn(skill).length > 0;
 }
 
 // Whether Loadout couldn't look at what an AI tool has under that name just now.
@@ -154,9 +154,9 @@ export function statusEverywhere(
   skill: LibrarySkill,
   targets: Target[]
 ): StatusLabel {
-  const edited = editedIn(skill);
-  if (edited.length)
-    return { text: `Modified in ${shortly(edited)}`, tone: "edited" };
+  const modified = modifiedIn(skill);
+  if (modified.length)
+    return { text: `Modified in ${shortly(modified)}`, tone: "modified" };
   const on = targetsWith(skill, targets, "synced");
   if (!on.length) {
     const unchecked = skill.activeTargets.filter(
@@ -180,7 +180,7 @@ export function statusIn(
 ): StatusLabel | undefined {
   const copy = copyIn(skill, target);
   if (copy === "modified")
-    return { text: "Modified outside Loadout", tone: "edited" };
+    return { text: "Modified outside Loadout", tone: "modified" };
   if (isOn(skill, target)) return;
   if (hasOwnVersion) return { text: "Has its own version" };
   const lender = lendersTo(target, enabledTargets).find((other) =>

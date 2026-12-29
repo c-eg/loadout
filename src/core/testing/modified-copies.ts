@@ -19,7 +19,7 @@ export const claudeCopy = {
   targetId: "claude-code",
 } as const;
 
-export const edits = { "notes.md": "mine" };
+export const localChange = { "notes.md": "mine" };
 
 export function realFs() {
   return vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
@@ -41,18 +41,18 @@ export const lateSaves = [
 
 // Copies of pdf-tools with the user's own edits, and saves that arrive while
 // Loadout deletes them.
-export function editedCopies(sandbox: CoreSandbox) {
+export function modifiedCopies(sandbox: CoreSandbox) {
   const claudeFolder = () => sandbox.skillFolderIn("claude-code", "pdf-tools");
   const libraryFolder = () => join(sandbox.dataDir, "library", "pdf-tools");
 
-  async function installEditedCopies(...edited: SandboxTargetId[]) {
+  async function installModifiedCopies(...modified: SandboxTargetId[]) {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, [
       "claude-code",
       "cursor",
     ]);
-    for (const targetId of edited)
-      await sandbox.seedTargetFolder(targetId, "pdf-tools", edits);
+    for (const targetId of modified)
+      await sandbox.seedTargetFolder(targetId, "pdf-tools", localChange);
   }
 
   async function findRevision(engine: CoreEngine) {
@@ -63,14 +63,14 @@ export function editedCopies(sandbox: CoreSandbox) {
     return { skillName: "pdf-tools", commitSha } satisfies SkillUpdateRequest;
   }
 
-  // An edited copy and a Skill of the user's own, each with a link inside.
+  // A modified copy and a Skill of the user's own, each with a link inside.
   async function prepareLinkedFolders() {
-    await installEditedCopies("claude-code");
+    await installModifiedCopies("claude-code");
     for (const name of ["one", "two"])
       await mkdir(join(sandbox.rootDir, name), { recursive: true });
     const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
       "SKILL.md": "my notes Skill",
-      ...edits,
+      ...localChange,
     });
     for (const folder of [claudeFolder(), notes])
       await linkFolder(join(sandbox.rootDir, "one"), join(folder, "shared"));
@@ -122,7 +122,7 @@ export function editedCopies(sandbox: CoreSandbox) {
   return {
     claudeFolder,
     libraryFolder,
-    installEditedCopies,
+    installModifiedCopies,
     findRevision,
     prepareLinkedFolders,
     saveDuringDeletion,

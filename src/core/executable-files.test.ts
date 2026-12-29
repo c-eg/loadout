@@ -13,13 +13,13 @@ import { resetFsMocks } from "./testing/fs-mocks";
 import { filesIn } from "./testing/folder-files";
 import { namedSkillFiles, pdfToolsFiles } from "./testing/skill-fixtures";
 import {
-  editedCopies,
+  modifiedCopies,
   repository,
   claudeCopy,
-  edits,
+  localChange,
   realFs,
   copyState,
-} from "./testing/edited-copies";
+} from "./testing/modified-copies";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
@@ -29,8 +29,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 afterEach(resetFsMocks);
 
 const sandbox = useCoreSandbox();
-const { claudeFolder, libraryFolder, installEditedCopies } =
-  editedCopies(sandbox);
+const { claudeFolder, libraryFolder, installModifiedCopies } =
+  modifiedCopies(sandbox);
 
 const script = () => join(claudeFolder(), "scripts", "fill.sh");
 
@@ -68,14 +68,17 @@ describe.skipIf(process.platform === "win32")(
       expect(await engine.checkForUpdatesIfDue()).toMatchObject({ applied: 1 });
       expect((await stat(script())).mode & 0o111).toBe(0);
 
-      const seen = await sandbox.editsIn("claude-code", "pdf-tools");
+      const seen = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
       await chmod(join(claudeFolder(), "SKILL.md"), 0o755);
       expect(
         await engine.restoreTargetCopy({ ...claudeCopy, agreedVersion: seen })
       ).toMatchObject({ kind: "modified-copy" });
       await engine.restoreTargetCopy({
         ...claudeCopy,
-        agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
+        agreedVersion: await sandbox.modifiedVersionIn(
+          "claude-code",
+          "pdf-tools"
+        ),
       });
       expect((await stat(script())).mode & 0o100).toBe(0o100);
       expect(await copyState(engine, "claude-code")).toBe("synced");
@@ -161,19 +164,25 @@ describe.skipIf(process.platform === "win32")(
 
     it("is noticed in the Library too", async () => {
       const engine = await installScript();
-      await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
-      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+      await sandbox.seedTargetFolder("claude-code", "pdf-tools", localChange);
+      const agreedVersion = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       await chmod(join(libraryFolder(), "SKILL.md"), 0o755);
       await expect(
         engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
       ).rejects.toThrow("The Library copy of pdf-tools changed outside");
-      expect(await filesIn(claudeFolder())).toMatchObject(edits);
+      expect(await filesIn(claudeFolder())).toMatchObject(localChange);
     });
 
     it("is noticed in the files that are copied, even if it is undone by then", async () => {
       const engine = await installScript();
-      await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
-      const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+      await sandbox.seedTargetFolder("claude-code", "pdf-tools", localChange);
+      const agreedVersion = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       const inLibrary = join(libraryFolder(), "SKILL.md");
       await chmod(inLibrary, 0o755);
       const { open: openFile } = await realFs();
@@ -185,7 +194,7 @@ describe.skipIf(process.platform === "win32")(
       await expect(
         engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
       ).rejects.toThrow("The Library copy of pdf-tools changed outside");
-      expect(await filesIn(claudeFolder())).toMatchObject(edits);
+      expect(await filesIn(claudeFolder())).toMatchObject(localChange);
     });
 
     it("isn't held against a copy placed before Loadout kept track of it", async () => {
@@ -254,7 +263,7 @@ describe.skipIf(process.platform === "linux")(
       "is explained as a version it can't use, and doesn't hold up the rest (%s)",
       async (mode) => {
         await sandbox.installSkill("acme/zines", namedSkillFiles("zines"), []);
-        await installEditedCopies();
+        await installModifiedCopies();
         const engine = sandbox.launchEngine();
         const { commitSha } = sandbox.github.publish(repository, { files });
         const zines = sandbox.github.publish("acme/zines", {

@@ -282,7 +282,7 @@ describe("what a check reports", () => {
   it("counts automatic updates once each and leaves an edited copy alone", async () => {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, ["cursor"]);
-    const edited = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    const modified = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       notes: "mine",
     });
     sandbox.github.publish(repository, { files: revised });
@@ -315,7 +315,10 @@ describe("what a check reports", () => {
       },
       { description: "Revised." },
     ]);
-    expect(await filesIn(edited)).toEqual({ ...pdfToolsFiles, notes: "mine" });
+    expect(await filesIn(modified)).toEqual({
+      ...pdfToolsFiles,
+      notes: "mine",
+    });
   });
 
   it.each([

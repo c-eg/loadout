@@ -294,11 +294,14 @@ describe("applying updates", () => {
     const update = { skillName: "pdf-tools", commitSha };
     expect(await engine.updateSkills([update])).toEqual({ kind: "undecided" });
     expect((await lstat(copy)).isSymbolicLink()).toBe(true);
-    const version = await sandbox.editsIn("cursor", "pdf-tools");
+    const version = await sandbox.modifiedVersionIn("cursor", "pdf-tools");
     await engine.updateSkills([
       {
         ...update,
-        edits: { answer: "replace", copies: [{ targetId: "cursor", version }] },
+        modified: {
+          answer: "replace",
+          copies: [{ targetId: "cursor", version }],
+        },
       },
     ]);
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
@@ -365,7 +368,10 @@ describe("applying updates", () => {
     await engine.restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
+      agreedVersion: await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      ),
     });
     expect(await filesIn(claude)).toEqual(revised);
     // Without its edits, a copy catches up by itself.

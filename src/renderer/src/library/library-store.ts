@@ -126,7 +126,7 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
 
     setSkillActive: changes.setSkillActive,
     setSkillActiveEverywhere: changes.setSkillActiveEverywhere,
-    resolveEdits: changes.resolveEdits,
+    resolveModifiedCopies: changes.resolveModifiedCopies,
     deleteUnmanagedSkill: changes.deleteUnmanagedSkill,
     updateSkills: changes.updateSkills,
     updateProgressOf: changes.updateProgressOf,

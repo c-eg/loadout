@@ -124,7 +124,7 @@ function reviewInstall(job: InstallJob) {
 }
 
 const pageBelowFailure = computed(
-  () => place.value.kind === "setup" || place.value.kind === "adding"
+  () => page.value.kind === "setup" || page.value.kind === "adding"
 );
 
 // The failure's buttons go away while the Library is read again.

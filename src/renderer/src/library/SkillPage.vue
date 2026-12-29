@@ -9,7 +9,7 @@ import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
 import UpdateProgress from "../updates/UpdateProgress.vue";
 import { useLibrary } from "./library-store";
-import { isEdited } from "./skill-targets";
+import { isModified } from "./skill-targets";
 import { hasAvailableUpdate } from "./skill-status";
 import SkillTargets from "./SkillTargets.vue";
 
@@ -29,7 +29,7 @@ function focusHeading() {
   focusScreenHeading(heading.value);
 }
 defineExpose({ focusHeading });
-// Updating, or resolving an edited copy, removes its button.
+// Updating, or resolving a modified copy, removes its button.
 watch(
   () => skill,
   () => handOffLostFocus(root.value, focusHeading)
@@ -81,7 +81,7 @@ function update() {
         :aria-disabled="busy || checks.checking.value || undefined"
         @click="update"
       >
-        {{ isEdited(skill) ? "Update…" : "Update" }}
+        {{ isModified(skill) ? "Update…" : "Update" }}
       </button>
     </div>
     <p v-else-if="skill.update?.kind === 'unavailable'" class="muted">

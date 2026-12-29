@@ -6,7 +6,7 @@ import SsoLink from "../github/SsoLink.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
-import { isEdited, statusEverywhere } from "../library/skill-targets";
+import { isModified, statusEverywhere } from "../library/skill-targets";
 import { hasAvailableUpdate } from "../library/skill-status";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "./ChangesLink.vue";
@@ -30,9 +30,9 @@ function focusHeading() {
 defineExpose({ focusHeading, focusJump: () => jump.value?.focus() });
 
 const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
-// With an ellipsis, it asks about the edits first.
+// With an ellipsis, it asks about modified copies first.
 const updateLabel = (skill: LibrarySkill) =>
-  isEdited(skill) ? "Update…" : "Update";
+  isModified(skill) ? "Update…" : "Update";
 const unavailable = computed(() =>
   skills.value.flatMap((skill) =>
     skill.update?.kind === "unavailable" ? [{ skill, ...skill.update }] : []
@@ -108,7 +108,7 @@ watch(newVersions, () =>
             :aria-disabled="busy || checking || undefined"
             @click="library.updateSkills(newVersions)"
           >
-            {{ newVersions.some(isEdited) ? "Update all…" : "Update all" }}
+            {{ newVersions.some(isModified) ? "Update all…" : "Update all" }}
           </button>
         </div>
         <ul class="card">
@@ -118,9 +118,9 @@ watch(newVersions, () =>
             :skill="skill"
           >
             <p
-              v-if="isEdited(skill)"
+              v-if="isModified(skill)"
               class="skill-status small"
-              data-tone="edited"
+              data-tone="modified"
             >
               {{ statusEverywhere(skill, enabledTargets).text }}
             </p>

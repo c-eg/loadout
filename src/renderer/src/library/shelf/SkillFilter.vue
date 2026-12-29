@@ -1,5 +1,5 @@
 <script lang="ts">
-export type SkillFilterChoice = "all" | "on" | "off" | "edited" | "outside";
+export type SkillFilterChoice = "all" | "on" | "off" | "modified" | "outside";
 
 export interface SkillFilterOption {
   value: SkillFilterChoice;
@@ -62,7 +62,7 @@ function choose(value: SkillFilterChoice) {
       <li
         v-for="option in options"
         :key="option.value"
-        :class="{ 'filter-divider': option.value === 'edited' }"
+        :class="{ 'filter-divider': option.value === 'modified' }"
       >
         <button
           type="button"

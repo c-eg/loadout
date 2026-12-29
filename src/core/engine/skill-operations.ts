@@ -14,7 +14,7 @@ import {
 import type { LibraryTurn } from "../library/library-turns";
 import { removeSkillFolder } from "../skills/skill-folder";
 import {
-  askAboutEdits,
+  askAboutModifiedCopy,
   lookAtCopy,
   planReplacing,
   removeCopy,
@@ -82,7 +82,7 @@ export function createSkillOperations({
         }
         if (!isPlacedIn(skill, target.id)) return describeChange(skill, turn);
         if ((await removeCopy(skill, target, agreed)) === "kept")
-          return askAboutEdits(skill, target);
+          return askAboutModifiedCopy(skill, target);
         await turn.removePlacement(skill.name, target.id);
         return describeChange(skill, turn);
       });
@@ -130,7 +130,7 @@ export function createSkillOperations({
         if (replaced) {
           const agreed = restore.agreedVersion;
           const mode = planReplacing(skill, target, copy, agreed);
-          if (!mode) return askAboutEdits(skill, target);
+          if (!mode) return askAboutModifiedCopy(skill, target);
           const files = await turn.readLibraryCopy(skill);
           await turn.place([{ skill, files, copies: [{ target, mode }] }]);
         }

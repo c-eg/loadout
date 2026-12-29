@@ -14,13 +14,13 @@ import { resetFsMocks } from "./testing/fs-mocks";
 import { filesIn, linkFolder, removePath } from "./testing/folder-files";
 import { pdfToolsFiles, revisedPdfToolsFiles } from "./testing/skill-fixtures";
 import {
-  editedCopies,
+  modifiedCopies,
   repository,
   claudeCopy,
-  edits,
+  localChange,
   realFs,
   copyState,
-} from "./testing/edited-copies";
+} from "./testing/modified-copies";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
@@ -33,9 +33,9 @@ const sandbox = useCoreSandbox();
 const {
   claudeFolder,
   libraryFolder,
-  installEditedCopies,
+  installModifiedCopies,
   prepareLinkedFolders,
-} = editedCopies(sandbox);
+} = modifiedCopies(sandbox);
 
 describe("an answer that deletes files", () => {
   const changes: Record<string, (folder: string) => Promise<unknown>> = {
@@ -69,14 +69,17 @@ describe("an answer that deletes files", () => {
     "doesn't cover %s, so Loadout asks again",
     async (_, change) => {
       const { engine, notes } = await prepareLinkedFolders();
-      const seen = await sandbox.editsIn("claude-code", "pdf-tools");
+      const seen = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
       const reference = { targetId: "claude-code", name: "notes" } as const;
       const asked = await engine.removeUnmanagedSkill(reference);
       if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
       await change(claudeFolder());
       await change(notes);
       const before = await filesIn(sandbox.skillsFolderOf("claude-code"));
-      const version = await sandbox.editsIn("claude-code", "pdf-tools");
+      const version = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       expect(version).not.toBe(seen);
 
       const askAgain = { kind: "modified-copy", version };
@@ -108,9 +111,12 @@ describe("an answer that deletes files", () => {
   );
 
   it("doesn't cover edits saved as the folder is moved aside", async () => {
-    await installEditedCopies("claude-code");
+    await installModifiedCopies("claude-code");
     const engine = sandbox.launchEngine();
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       if (from === claudeFolder())
@@ -127,20 +133,23 @@ describe("an answer that deletes files", () => {
     ).toMatchObject({ kind: "modified-copy" });
     expect(await filesIn(claudeFolder())).toEqual({
       ...pdfToolsFiles,
-      ...edits,
+      ...localChange,
       "later.md": "later",
     });
   });
 
   it("doesn't cover a newer version arriving in the Library", async () => {
-    await installEditedCopies("claude-code");
+    await installModifiedCopies("claude-code");
     await sandbox.installAiTool("codex");
     const engine = sandbox.launchEngine();
     await engine.setTargetEnabled("codex", true);
     await sandbox.seedTargetFolder("codex", "pdf-tools", {
       "SKILL.md": "my own version",
     });
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     const own = await sandbox.versionOf("codex", "pdf-tools");
     sandbox.github.publish(repository, { files: revisedPdfToolsFiles });
     await engine.setUpdateSettings({
@@ -168,9 +177,12 @@ describe("an answer that deletes files", () => {
   });
 
   it("only gets the version it was told about, not one changed by hand in the Library", async () => {
-    await installEditedCopies("claude-code");
+    await installModifiedCopies("claude-code");
     const engine = sandbox.launchEngine();
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     await writeFile(join(libraryFolder(), "by-hand.md"), "surprise");
     await expect(
       engine.restoreTargetCopy({ ...claudeCopy, agreedVersion })
@@ -190,15 +202,18 @@ describe("an answer that deletes files", () => {
     ).rejects.toThrow("The Library copy of pdf-tools changed outside Loadout.");
     expect(await filesIn(claudeFolder())).toEqual({
       ...pdfToolsFiles,
-      ...edits,
+      ...localChange,
     });
     expect(await readdir(sandbox.skillsFolderOf("cursor"))).toEqual([]);
   });
 
   it("has nothing left to do once the edits are undone or the copy is deleted", async () => {
-    await installEditedCopies("claude-code");
+    await installModifiedCopies("claude-code");
     const engine = sandbox.launchEngine();
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
 
     await removePath(join(claudeFolder(), "notes.md"));
     expect(
@@ -216,14 +231,14 @@ describe("an answer that deletes files", () => {
   });
 
   it("covers removing a Skill from the Library only where the user was told it would go", async () => {
-    await installEditedCopies();
+    await installModifiedCopies();
     const engine = sandbox.launchEngine();
     await expect(
       engine.removeSkillFromLibrary("pdf-tools", ["cursor"])
     ).rejects.toThrow("would now delete its copy in Claude Code too");
     expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
 
-    await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", localChange);
     expect(
       await engine.removeSkillFromLibrary("pdf-tools", ["cursor"])
     ).toMatchObject({ keptModifiedCopies: [{ id: "claude-code" }] });
@@ -267,7 +282,7 @@ describe("turning one Skill on or off in several Targets", () => {
     });
     expect(await filesIn(cursorFolder)).toEqual(pdfToolsFiles);
 
-    await sandbox.seedTargetFolder("cursor", "pdf-tools", edits);
+    await sandbox.seedTargetFolder("cursor", "pdf-tools", localChange);
     expect(
       await engine.setSkillActiveInTargets({ ...everywhere, active: false })
     ).toEqual({
@@ -280,6 +295,9 @@ describe("turning one Skill on or off in several Targets", () => {
         },
       ],
     });
-    expect(await filesIn(cursorFolder)).toEqual({ ...pdfToolsFiles, ...edits });
+    expect(await filesIn(cursorFolder)).toEqual({
+      ...pdfToolsFiles,
+      ...localChange,
+    });
   });
 });

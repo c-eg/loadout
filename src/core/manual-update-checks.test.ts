@@ -6,7 +6,7 @@ import { SourceNetworkError } from "./index";
 import { filesIn } from "./testing/folder-files";
 import { gate } from "./testing/gate";
 import { disconnectGitHub, useCoreSandbox } from "./testing/core-sandbox";
-import { realFs } from "./testing/edited-copies";
+import { realFs } from "./testing/modified-copies";
 import { resetFsMocks } from "./testing/fs-mocks";
 import {
   pdfToolsFiles,

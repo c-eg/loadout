@@ -23,14 +23,14 @@ const sandbox = useCoreSandbox();
 const {
   openUpdates,
   installOutdated,
-  installWithEdits,
+  installWithModifiedCopies,
   askWhileAway,
   codexFiles,
 } = updatesPageSteps(sandbox);
 
 describe("new versions", () => {
   it("asks what to do with edits when that Skill is updated", async () => {
-    const { engine, cursor, claude } = await installWithEdits();
+    const { engine, cursor, claude } = await installWithModifiedCopies();
     const { user, click } = await openUpdates(engine);
     const update = screen.getByRole("button", { name: "Update… pdf-tools" });
     expect(within(row("pdf-tools")).getAllByRole("button")).toEqual([update]);
@@ -56,7 +56,7 @@ describe("new versions", () => {
   });
 
   it("updates the other copies when the edits are kept", async () => {
-    const { engine, cursor, claude } = await installWithEdits();
+    const { engine, cursor, claude } = await installWithModifiedCopies();
     const { click } = await openUpdates(engine);
     await click("Update… pdf-tools");
     await click("Keep them");
@@ -72,7 +72,7 @@ describe("new versions", () => {
   });
 
   it("keeps the edits if the new version can't be installed", async () => {
-    const { engine, cursor, claude } = await installWithEdits();
+    const { engine, cursor, claude } = await installWithModifiedCopies();
     const { click } = await openUpdates({
       ...engine,
       updateSkills: () => Promise.reject(new Error("the disk is full")),
@@ -282,7 +282,7 @@ describe("new versions", () => {
   });
 
   it("asks again about edits saved while the update was downloading, wherever the user is", async () => {
-    const { cursor, claude } = await installWithEdits();
+    const { cursor, claude } = await installWithModifiedCopies();
     const download = delayBranchResponse(sandbox);
     const { engine, comeBack } = watchReads(sandbox.launchEngine());
     const { user, click } = await openUpdates(engine);

@@ -8,8 +8,8 @@ import type {
 } from "../../../shared/loadout-bridge";
 import {
   copyIn,
-  editedIn,
-  isEdited,
+  modifiedIn,
+  isModified,
   isUnseen,
   mayHaveOwnVersion,
   namesOn,
@@ -24,14 +24,14 @@ export type PendingChoice = (
       version: FolderVersion;
     }
   | {
-      kind: "turn-off-edited";
+      kind: "turn-off-modified";
       skill: LibrarySkill;
       target: Target;
       version: FolderVersion;
     }
-  | { kind: "resolve-edits"; skill: LibrarySkill; copies: ActiveTarget[] }
-  // Each edited Skill says what the user would lose by updating it.
-  | { kind: "update-edited"; skill: UpdatableSkill }
+  | { kind: "resolve-modified"; skill: LibrarySkill; copies: ActiveTarget[] }
+  // Each modified Skill says what the user would lose by updating it.
+  | { kind: "update-modified"; skill: UpdatableSkill }
   | { kind: "update-all"; skills: UpdatableSkill[] }
   | { kind: "remove-from-library"; skill: LibrarySkill }
   | {
@@ -52,15 +52,15 @@ export type PendingChoice = (
   again?: boolean;
 };
 
-// Nothing to ask about unless some have edits.
+// Nothing to ask about unless some are modified.
 export function askAboutUpdating(
   skills: UpdatableSkill[],
   again?: boolean
 ): PendingChoice | undefined {
-  if (!skills.some(isEdited)) return undefined;
+  if (!skills.some(isModified)) return undefined;
   return skills.length > 1
     ? { kind: "update-all", skills, again }
-    : { kind: "update-edited", skill: skills[0]!, again };
+    : { kind: "update-modified", skill: skills[0]!, again };
 }
 
 // The same question while things change around it, or nothing once it no longer
@@ -86,7 +86,7 @@ export function reviseChoice(
     const skillNames = now.filter((name) => choice.skillNames.includes(name));
     return skillNames.length ? { ...choice, target, skillNames } : undefined;
   }
-  if (choice.kind === "update-all" || choice.kind === "update-edited") {
+  if (choice.kind === "update-all" || choice.kind === "update-modified") {
     const asked = choice.kind === "update-all" ? choice.skills : [choice.skill];
     let { again } = choice;
     const now = skills.filter(hasAvailableUpdate).flatMap((skill) => {
@@ -101,7 +101,7 @@ export function reviseChoice(
         ...skill,
         activeTargets: skill.activeTargets.map((copy) => ({
           ...copy,
-          version: editedIn(before).find(({ id }) => id === copy.id)?.version,
+          version: modifiedIn(before).find(({ id }) => id === copy.id)?.version,
         })),
       })),
       again
@@ -122,13 +122,13 @@ export function reviseChoice(
   switch (choice.kind) {
     case "remove-from-library":
       return choice;
-    case "resolve-edits": {
+    case "resolve-modified": {
       const copies = choice.copies.filter(
         (copy) => copyIn(skill, copy) === "modified"
       );
       return copies.length ? { ...choice, skill, copies } : undefined;
     }
-    case "turn-off-edited":
+    case "turn-off-modified":
       return target && copyIn(skill, target) === "modified"
         ? { ...choice, skill, target }
         : undefined;

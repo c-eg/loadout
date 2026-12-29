@@ -13,7 +13,7 @@ import { installWithMixedDrift } from "../testing/mixed-drift";
 import { appShellSteps } from "../testing/app-shell";
 
 const sandbox = useCoreSandbox();
-const { publishPdfToolsUpdate, installWithEditedCursorCopy, openLoadout } =
+const { publishPdfToolsUpdate, installWithModifiedCursorCopy, openLoadout } =
   appShellSteps(sandbox);
 
 const crispOutline = {
@@ -36,7 +36,7 @@ function menuIsOpen() {
 
 describe("what needs attention", () => {
   it("counts the new versions on Updates, but not edits or in the top bar", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const { show, click } = openLoadout();
     await findSkillRow("pdf-tools");
     const updates = await findSideItem("Updates");

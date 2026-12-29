@@ -112,7 +112,7 @@ function answerAll(answer: KeepOrReplaceAnswer) {
         type="button"
         :class="deletes ? 'danger-button' : 'primary-button'"
         :disabled="!answered.length"
-        @click="library.resolveEdits(skill, answered)"
+        @click="library.resolveModifiedCopies(skill, answered)"
       >
         {{ confirmLabel }}
       </button>

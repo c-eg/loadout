@@ -5,7 +5,7 @@ import type {
   UnmanagedSkill,
 } from "../../../../shared/loadout-bridge";
 import { useLibrary } from "../library-store";
-import { copyIn, isEdited, isInUse, isOn, namesOf } from "../skill-targets";
+import { copyIn, isModified, isInUse, isOn, namesOf } from "../skill-targets";
 import type { SkillFilterChoice, SkillFilterOption } from "./SkillFilter.vue";
 
 export function useShelfSkills(shownTarget: () => Target | undefined) {
@@ -49,10 +49,10 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
   const off = computed(() =>
     shownSkills.value.filter((skill) => !on.value.includes(skill))
   );
-  const edited = computed(() => {
+  const modified = computed(() => {
     const target = shownTarget();
     return shownSkills.value.filter((skill) =>
-      target ? copyIn(skill, target) === "modified" : isEdited(skill)
+      target ? copyIn(skill, target) === "modified" : isModified(skill)
     );
   });
   const allOutside = computed(() => {
@@ -64,7 +64,7 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
   const filtered = computed(() => {
     // None of those are in the Library.
     if (filter.value === "outside") return [];
-    return { all: shownSkills, on, off, edited }[filter.value].value;
+    return { all: shownSkills, on, off, modified }[filter.value].value;
   });
   const narrowed = computed(() => filter.value !== "all");
   const listed = computed(() => matching(filtered.value));
@@ -123,9 +123,9 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
         count: matching(off.value).length,
       },
       {
-        value: "edited",
+        value: "modified",
         label: "Modified",
-        count: matching(edited.value).length,
+        count: matching(modified.value).length,
       },
       {
         value: "outside",

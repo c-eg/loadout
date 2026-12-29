@@ -76,7 +76,7 @@ button.skill-name::after {
   text-align: right;
 }
 
-.skill-status[data-tone="edited"] {
+.skill-status[data-tone="modified"] {
   color: var(--modified-text);
   font-weight: 600;
 }
