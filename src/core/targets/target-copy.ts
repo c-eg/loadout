@@ -27,7 +27,7 @@ import { isToolOwnedFolder } from "./built-in-target-presets";
 // their answer first. It covers those files as they were when Loadout asked, and
 // is checked again on the very folder that is replaced or deleted.
 
-export type PlacedCopy =
+export type CopyStatus =
   | { state: "synced" }
   | { state: "missing" }
   | { state: "modified"; version?: FolderVersion };
@@ -86,7 +86,7 @@ function requirePlacement(skill: ManagedSkill, target: Target): SkillPlacement {
 export async function lookAtCopy(
   skill: ManagedSkill,
   target: Target
-): Promise<PlacedCopy> {
+): Promise<CopyStatus> {
   const { state, contents } = await checkCopyFolder(
     folderIn(target, skill.name),
     requirePlacement(skill, target)
@@ -124,7 +124,7 @@ export async function askAboutEdits(
 export function planReplacing(
   skill: ManagedSkill,
   target: Target,
-  copy: Exclude<PlacedCopy, { state: "missing" }>,
+  copy: Exclude<CopyStatus, { state: "missing" }>,
   agreed?: FolderVersion
 ): SkillFolderPlacementMode | undefined {
   if (copy.state === "modified") {
@@ -173,11 +173,11 @@ export async function findConflict(
   // Absent while it isn't in the Library yet.
   skill?: ManagedSkill
 ): Promise<PlacementConflict | undefined> {
-  const place = { skillName, target: { id: target.id, name: target.name } };
+  const wanted = { skillName, target: { id: target.id, name: target.name } };
   const blocked = (explanation: string): PlacementConflict => ({
     kind: "blocked",
     explanation,
-    ...place,
+    ...wanted,
   });
   if (isToolOwnedFolder(target.id, skillName))
     return blocked(
@@ -195,7 +195,7 @@ export async function findConflict(
     return blocked(
       `${target.name} already has a folder named ${skillName}, and Loadout can't read everything in it, so it won't overwrite it. Move or rename that folder, then try again.`
     );
-  return { kind: "unmanaged-skill", version, ...place };
+  return { kind: "unmanaged-skill", version, ...wanted };
 }
 
 // A conflict leaves what is in the way alone until the user agrees to replace it
@@ -216,7 +216,7 @@ export async function planNewCopy(
     : { conflict };
 }
 
-// Nobody is asked while Skills install, so this refuses unless the place is just
+// Nobody is asked while Skills install, so this refuses unless the folder is just
 // as the user reviewed it, even if what they agreed to replace is gone.
 export async function requireNewCopy(
   target: Target,

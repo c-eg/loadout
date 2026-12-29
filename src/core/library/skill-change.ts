@@ -2,7 +2,7 @@ import type { Target } from "../api";
 import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
 import type { SkillFile } from "../sources/source-adapter";
 import type { ManagedSkill } from "./library-manifest-file";
-import type { PlacedCopy, PlannedCopy } from "./place-copies";
+import type { PlannedCopy, WrittenCopy } from "./write-copies";
 
 // One Skill as the Library is to have it, and where its files go.
 export interface SkillChange {
@@ -35,10 +35,10 @@ export function planCopies(
 
 export function recordChange(
   { skill }: SkillChange,
-  placed: PlacedCopy[]
+  written: WrittenCopy[]
 ): ManagedSkill {
   let recorded = skill;
-  for (const { skillName, targetId, placement } of placed) {
+  for (const { skillName, targetId, placement } of written) {
     if (skillName !== skill.name) continue;
     const files = placement.placed;
     if (!targetId) recorded = { ...recorded, ...files };

@@ -18,13 +18,13 @@ import {
   lookAtCopy,
   planReplacing,
   removeCopy,
-} from "../targets/skill-place";
+} from "../targets/target-copy";
 import {
   listEnabledTargets,
   type TargetSnapshot,
 } from "../targets/target-snapshot";
 import { requireSkill, type EngineContext } from "./engine-context";
-import { turnOff, turnOn } from "./skill-placement";
+import { turnOff, turnOn } from "./skill-activation";
 
 async function requireSkillAndTarget(
   { skillName, targetId }: TargetCopyReference,

@@ -15,7 +15,7 @@ import {
   type TargetSnapshot,
 } from "../targets/target-snapshot";
 import { requireSkill, type EngineContext } from "./engine-context";
-import { isOnIn, turnOff, turnOn } from "./skill-placement";
+import { isOnIn, turnOff, turnOn } from "./skill-activation";
 
 async function groupPlacedSkills(target: Target, snapshot: TargetSnapshot) {
   const on: ManagedSkill[] = [];

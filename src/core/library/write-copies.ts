@@ -18,23 +18,23 @@ export interface PlannedCopy {
   mode: SkillFolderPlacementMode;
 }
 
-export interface PlacedCopy extends PlannedCopy {
+export interface WrittenCopy extends PlannedCopy {
   placement: SkillFolderPlacement;
 }
 
-// Takes back the copies already placed, and says where the user's files are if
+// Takes back the copies already written, and says where the user's files are if
 // that doesn't work for all of them.
 async function rollBackAll(
-  placed: PlacedCopy[],
+  written: WrittenCopy[],
   error: unknown
 ): Promise<void> {
   const results = await Promise.allSettled(
-    placed.map(({ placement }) => placement.rollBack())
+    written.map(({ placement }) => placement.rollBack())
   );
   const failures: string[] = [];
   for (const [index, result] of results.entries()) {
     if (result.status === "fulfilled") continue;
-    const { folder, displacedFolder } = placed[index]!.placement;
+    const { folder, displacedFolder } = written[index]!.placement;
     const original =
       displacedFolder && (await findEntry(displacedFolder))
         ? ` Original preserved at ${displacedFolder}.`
@@ -49,12 +49,12 @@ async function rollBackAll(
   }
 }
 
-// Places every copy and puts them on record, or puts everything back.
-export async function placeCopies<Recorded>(
+// Writes every copy and puts them on record, or puts everything back.
+export async function writeCopies<Recorded>(
   plannedCopies: PlannedCopy[],
-  record: (placed: PlacedCopy[]) => Promise<Recorded>
-): Promise<{ placed: PlacedCopy[]; recorded: Recorded }> {
-  const placed: PlacedCopy[] = [];
+  record: (written: WrittenCopy[]) => Promise<Recorded>
+): Promise<{ written: WrittenCopy[]; recorded: Recorded }> {
+  const written: WrittenCopy[] = [];
   try {
     for (const copy of plannedCopies) {
       const { parentFolder, skillName, files, mode, targetId } = copy;
@@ -65,13 +65,13 @@ export async function placeCopies<Recorded>(
         mode,
         !targetId
       );
-      placed.push({ ...copy, placement });
+      written.push({ ...copy, placement });
     }
-    // Placing the rest took time.
-    for (const { placement } of placed) await placement.verifyAgain?.();
-    return { placed, recorded: await record(placed) };
+    // Writing the rest took time.
+    for (const { placement } of written) await placement.verifyAgain?.();
+    return { written, recorded: await record(written) };
   } catch (error) {
-    await rollBackAll(placed, error);
+    await rollBackAll(written, error);
     throw error;
   }
 }

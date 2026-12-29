@@ -10,9 +10,9 @@ import {
 } from "../library/library-manifest-file";
 import type { LibraryTurn } from "../library/library-turns";
 import type { SkillChange } from "../library/skill-change";
-import { lookAtCopy, planNewCopy, removeCopy } from "../targets/skill-place";
+import { lookAtCopy, planNewCopy, removeCopy } from "../targets/target-copy";
 
-interface Place {
+interface Activation {
   skill: ManagedSkill;
   target: Target;
   // The Unmanaged Skill the user agreed to replace there.
@@ -33,13 +33,13 @@ export async function isOnIn(
 // Places every copy together, so a failure turns none of them on.
 export async function turnOn(
   turn: LibraryTurn,
-  places: Place[]
-): Promise<{ turnedOn: Place[]; leftAlone: PlacementConflict[] }> {
+  activations: Activation[]
+): Promise<{ turnedOn: Activation[]; leftAlone: PlacementConflict[] }> {
   const changes = new Map<string, SkillChange>();
-  const turnedOn: Place[] = [];
+  const turnedOn: Activation[] = [];
   const leftAlone: PlacementConflict[] = [];
-  for (const place of places) {
-    const { skill, target, agreed } = place;
+  for (const activation of activations) {
+    const { skill, target, agreed } = activation;
     if (await isOnIn(skill, target)) continue;
     const plan = await planNewCopy(target, skill.name, agreed, skill);
     if (plan.conflict) {
@@ -53,7 +53,7 @@ export async function turnOn(
     };
     change.copies.push({ target, mode: plan.mode });
     changes.set(skill.name, change);
-    turnedOn.push(place);
+    turnedOn.push(activation);
   }
   if (changes.size) await turn.place([...changes.values()]);
   return { turnedOn, leftAlone };

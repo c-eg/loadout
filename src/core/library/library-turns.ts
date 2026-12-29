@@ -23,7 +23,7 @@ import {
   type LibraryManifest,
   type ManagedSkill,
 } from "./library-manifest-file";
-import { placeCopies } from "./place-copies";
+import { writeCopies } from "./write-copies";
 import { planCopies, recordChange, type SkillChange } from "./skill-change";
 
 // Files something saved to a copy, or held on to, just as Loadout deleted it.
@@ -120,14 +120,14 @@ export function createLibraryTurns({
   // Once the manifest is saved, the change is made. Nothing is put back after
   // that.
   async function place(changes: SkillChange[]): Promise<LibraryManifest> {
-    const { placed, recorded } = await placeCopies(
+    const { written, recorded } = await writeCopies(
       changes.flatMap((change) => planCopies(change, libraryFolder)),
       (copies) =>
         manifestFile.saveSkills(
           changes.map((change) => recordChange(change, copies))
         )
     );
-    for (const { skillName, targetId, placement } of placed) {
+    for (const { skillName, targetId, placement } of written) {
       const { displacedFolder, finish } = placement;
       const finished = await finish().catch((error: unknown) => {
         warn(messageOf(error));

@@ -2,7 +2,7 @@ import type { Target } from "../api";
 import { IncompleteRecoveryError } from "../skills/folder-contents";
 import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
 import { UnstorableSkillError } from "../skills/write-skill-files";
-import { lookAtCopy, planReplacing } from "../targets/skill-place";
+import { lookAtCopy, planReplacing } from "../targets/target-copy";
 import {
   findDataFolderClash,
   type TargetSnapshot,

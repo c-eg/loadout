@@ -16,7 +16,7 @@ import type { SkillChange } from "../library/skill-change";
 import { IncompleteRecoveryError } from "../skills/folder-contents";
 import { UnstorableSkillError } from "../skills/write-skill-files";
 import type { SourceAdapter } from "../sources/source-adapter";
-import { lookAtCopy, planReplacing } from "../targets/skill-place";
+import { lookAtCopy, planReplacing } from "../targets/target-copy";
 import { listEnabledTargets } from "../targets/target-snapshot";
 import { requireSkill, type EngineContext } from "./engine-context";
 import type { Shutdown } from "./shutdown";
