@@ -298,7 +298,7 @@ describe("applying updates", () => {
     await engine.updateSkills([
       {
         ...update,
-        modified: {
+        modifiedCopies: {
           answer: "replace",
           copies: [{ targetId: "cursor", version }],
         },

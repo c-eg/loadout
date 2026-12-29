@@ -216,8 +216,8 @@ export async function planNewCopy(
     : { conflict };
 }
 
-// Nobody is asked while Skills install, so this refuses unless the folder is just
-// as the user reviewed it, even if what they agreed to replace is gone.
+// Nobody is asked while Skills install, so this refuses unless the folder is
+// just as the user reviewed it, even if what they agreed to replace is gone.
 export async function requireNewCopy(
   target: Target,
   skillName: string,

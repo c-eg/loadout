@@ -17,7 +17,8 @@ export function useBulkSwitch(
   function changeable(skills: LibrarySkill[]) {
     const target = shownTarget();
     if (!target) return [];
-    // Modified copies stay, and those with their own version need an answer each.
+    // Modified copies stay, and those with their own version need an answer
+    // each.
     return skills.filter((skill) =>
       turningOff.value
         ? copyIn(skill, target) === "synced"

@@ -32,7 +32,7 @@ interface FollowUps {
   pickedByHand: boolean;
 }
 
-type TargetWithId = Pick<Target, "id">;
+type HasTargetId = Pick<Target, "id">;
 
 const nothing: FollowUps = {
   undoable: [],
@@ -41,27 +41,27 @@ const nothing: FollowUps = {
 };
 
 // What Loadout last said about turning on Skills there, with any Undo.
-export const turnedOnToast = ({ id }: TargetWithId) => `turned-on:${id}`;
+export const turnedOnToast = ({ id }: HasTargetId) => `turned-on:${id}`;
 
 // What is left to decide or take back in each AI tool after turning on Skills.
 export function useFollowUps({ unmanagedSkills }: LibraryState) {
   const { dismiss } = useToasts();
   const byTarget = shallowRef<Partial<Record<Target["id"], FollowUps>>>({});
 
-  const followUpsIn = ({ id }: TargetWithId) => byTarget.value[id] ?? nothing;
-  function update(target: TargetWithId, change: Partial<FollowUps>) {
+  const followUpsIn = ({ id }: HasTargetId) => byTarget.value[id] ?? nothing;
+  function update(target: HasTargetId, change: Partial<FollowUps>) {
     byTarget.value = {
       ...byTarget.value,
       [target.id]: { ...followUpsIn(target), ...change },
     };
   }
 
-  const ownVersionsBesides = (target: TargetWithId, skillNames: string[]) =>
+  const ownVersionsBesides = (target: HasTargetId, skillNames: string[]) =>
     followUpsIn(target).ownVersions.filter(
       ({ skillName }) => !skillNames.includes(skillName)
     );
 
-  function settleSkills(target: TargetWithId, skillNames: string[]) {
+  function settleSkills(target: HasTargetId, skillNames: string[]) {
     update(target, {
       undoable: followUpsIn(target).undoable.filter(
         (name) => !skillNames.includes(name)
@@ -83,14 +83,14 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
           dismiss(turnedOnToast(target));
       }
     },
-    undoableIn: (target: TargetWithId) => followUpsIn(target).undoable,
+    undoableIn: (target: HasTargetId) => followUpsIn(target).undoable,
 
-    leaveAlone(target: TargetWithId, ownVersions: OwnVersion[]) {
+    leaveAlone(target: HasTargetId, ownVersions: OwnVersion[]) {
       update(target, { ownVersions });
     },
-    ownVersionsIn: (target: TargetWithId) => followUpsIn(target).ownVersions,
+    ownVersionsIn: (target: HasTargetId) => followUpsIn(target).ownVersions,
     ownVersionsBesides,
-    hasOwnVersion(skillName: string, target: TargetWithId) {
+    hasOwnVersion(skillName: string, target: HasTargetId) {
       return !!ownVersionIn(unmanagedSkills.value, skillName, target);
     },
     // What has been settled doesn't come back later.
@@ -106,11 +106,11 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
         );
     },
 
-    isPickedByHand: (target: TargetWithId) => followUpsIn(target).pickedByHand,
-    pickByHand(target: TargetWithId) {
+    isPickedByHand: (target: HasTargetId) => followUpsIn(target).pickedByHand,
+    pickByHand(target: HasTargetId) {
       update(target, { pickedByHand: true });
     },
-    askWhichSkills(target: TargetWithId) {
+    askWhichSkills(target: HasTargetId) {
       update(target, { pickedByHand: false });
     },
   };

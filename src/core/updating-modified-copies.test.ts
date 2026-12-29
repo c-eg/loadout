@@ -53,7 +53,7 @@ describe("updating a Skill with Modified copies", () => {
 
     expect(
       await engine.updateSkills([
-        { ...update, modified: { answer: "replace", copies } },
+        { ...update, modifiedCopies: { answer: "replace", copies } },
       ])
     ).toMatchObject({ kind: "updated" });
     for (const targetId of ["claude-code", "cursor"] as const) {
@@ -72,7 +72,10 @@ describe("updating a Skill with Modified copies", () => {
         {
           skillName: "pdf-tools",
           commitSha: again.commitSha,
-          modified: { answer: "keep", copies: [{ targetId: "claude-code" }] },
+          modifiedCopies: {
+            answer: "keep",
+            copies: [{ targetId: "claude-code" }],
+          },
         },
       ])
     ).toEqual({
@@ -109,7 +112,7 @@ describe("updating a Skill with Modified copies", () => {
         { skillName: "slides", commitSha: slides.commitSha },
         {
           ...update,
-          modified: {
+          modifiedCopies: {
             answer: "replace",
             copies: [{ targetId: "claude-code", version }],
           },
@@ -146,7 +149,7 @@ describe("updating a Skill with Modified copies", () => {
         await engine.updateSkills([
           {
             ...update,
-            modified: {
+            modifiedCopies: {
               answer: "replace",
               copies: [{ targetId: "claude-code", version }],
             },
@@ -214,7 +217,7 @@ describe("updating a Skill with Modified copies", () => {
       await engine.updateSkills([
         {
           ...update,
-          modified: {
+          modifiedCopies: {
             answer: "replace",
             copies: [{ targetId: "claude-code", version }],
           },
@@ -274,7 +277,7 @@ describe("updating a Skill with Modified copies", () => {
       const updating = engine.updateSkills([
         {
           ...update,
-          modified: {
+          modifiedCopies: {
             answer: "replace",
             copies: [{ targetId: "claude-code", version }],
           },
@@ -338,7 +341,7 @@ describe("updating a Skill with Modified copies", () => {
 
       await expect(
         engine.updateSkills([
-          { ...update, modified: { answer: "replace", copies } },
+          { ...update, modifiedCopies: { answer: "replace", copies } },
         ])
       ).rejects.toThrow(
         problem === "a later copy can't be replaced"

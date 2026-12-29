@@ -126,15 +126,15 @@ export function useSkillChanges({
         const changed: ActiveTarget[] = [];
         const failures: string[] = [];
         for (const { copy, answer } of answers) {
-          const copyKey = { skillName: skill.name, targetId: copy.id };
+          const copyReference = { skillName: skill.name, targetId: copy.id };
           try {
             // The user may have deleted it by now, or undone the edits.
             if (answer === "keep") {
-              const now = await bridge.stopManagingTargetCopy(copyKey);
+              const now = await bridge.stopManagingTargetCopy(copyReference);
               if (!copyIn(now, copy)) kept.push(copy);
             } else {
               const outcome = await bridge.restoreTargetCopy({
-                ...copyKey,
+                ...copyReference,
                 agreedVersion: copy.version,
               });
               if (outcome.kind !== "changed") {

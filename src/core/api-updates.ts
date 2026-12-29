@@ -156,7 +156,7 @@ export interface SkillUpdateRequest {
    * What the user decided about the Skill's Modified copies. Keeping one stops
    * managing it. Replacing one covers only the version they saw.
    */
-  modified?: {
+  modifiedCopies?: {
     answer: "keep" | "replace";
     copies: { targetId: BuiltInTargetId; version?: FolderVersion }[];
   };

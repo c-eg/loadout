@@ -13,19 +13,19 @@ const { skills } = defineProps<{
 }>();
 const library = useLibrary();
 
-const modified = computed(() => skills.filter(isModified));
+const modifiedSkills = computed(() => skills.filter(isModified));
 const title = computed(() => {
-  const { length } = modified.value;
+  const { length } = modifiedSkills.value;
   return `${countLabel(length, "Skill")} ${length === 1 ? "was" : "were"} modified outside Loadout`;
 });
 const modifiedCopies = computed(() =>
-  modified.value.flatMap(modifiedIn).length === 1
+  modifiedSkills.value.flatMap(modifiedIn).length === 1
     ? "modified copy"
     : "modified copies"
 );
 // Nothing would be left to update without them.
 const exceptModified = computed(() =>
-  modified.value.length < skills.length
+  modifiedSkills.value.length < skills.length
     ? "Update all except modified"
     : undefined
 );
@@ -42,7 +42,7 @@ const exceptModified = computed(() =>
     @cancel="library.settle"
   >
     <ul class="dialog-list">
-      <li v-for="skill in modified" :key="skill.name">
+      <li v-for="skill in modifiedSkills" :key="skill.name">
         <b>{{ skill.name }}</b> in {{ namesOf(modifiedIn(skill)) }}
       </li>
     </ul>

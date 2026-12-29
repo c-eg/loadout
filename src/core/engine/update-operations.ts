@@ -37,7 +37,7 @@ interface UpdatePlan {
 // alone and updates the rest.
 async function planUpdate(
   skill: ManagedSkill,
-  { modified }: SkillUpdateRequest,
+  { modifiedCopies }: SkillUpdateRequest,
   targets: Target[],
   mode: UpdateMode
 ): Promise<UpdatePlan | undefined> {
@@ -47,13 +47,13 @@ async function planUpdate(
     const copy = await lookAtCopy(skill, target);
     // A deleted copy stays off.
     if (copy.state === "missing") continue;
-    const agreed = modified?.copies.find(
+    const agreed = modifiedCopies?.copies.find(
       ({ targetId }) => targetId === target.id
     );
     if (copy.state === "modified") {
       if (mode === "automatic") continue;
       if (!agreed) return undefined;
-      if (modified?.answer === "keep") {
+      if (modifiedCopies?.answer === "keep") {
         plan.kept.push({ id: target.id, name: target.name });
         continue;
       }

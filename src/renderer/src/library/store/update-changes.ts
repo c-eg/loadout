@@ -13,7 +13,7 @@ import type { LibraryParts } from "./library-parts";
 import { skillProgress } from "./update-progress";
 
 type ModifiedCopiesAnswer = NonNullable<
-  SkillUpdateRequest["modified"]
+  SkillUpdateRequest["modifiedCopies"]
 >["answer"];
 
 function updateRequest(
@@ -26,7 +26,7 @@ function updateRequest(
     targetId: id,
     version,
   }));
-  return { ...request, modified: { answer, copies } };
+  return { ...request, modifiedCopies: { answer, copies } };
 }
 
 export function useUpdateChanges({
@@ -56,8 +56,8 @@ export function useUpdateChanges({
     return { question };
   }
 
-  // Updates all of them, or none while some have modified copies the user hasn't
-  // decided about.
+  // Updates all of them, or none while some have modified copies the user
+  // hasn't decided about.
   async function installUpdates(
     skills: UpdatableSkill[],
     answer?: ModifiedCopiesAnswer

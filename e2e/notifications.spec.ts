@@ -73,7 +73,7 @@ test("keeps Updates steady throughout a delayed Skill Update Check", async () =>
   const button = window.getByRole("button", {
     name: /^(Check now|Checking…)$/,
   });
-  // Edited and deleted copies are nothing to decide.
+  // Modified and deleted copies are nothing to decide.
   const row = main.locator(".all-clear");
   await expect(row).toBeVisible();
   await window.emulateMedia({ reducedMotion: "no-preference" });

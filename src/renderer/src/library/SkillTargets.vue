@@ -45,9 +45,9 @@ const offTargets = computed(() =>
 const syncedTargets = computed(() =>
   targetsWith(skill, enabledTargets.value, "synced")
 );
-function toggleAll(switched: Target[], active: boolean) {
-  if (!busy.value && switched.length)
-    library.setSkillActiveEverywhere(skill, switched, active);
+function toggleAll(toSwitch: Target[], active: boolean) {
+  if (!busy.value && toSwitch.length)
+    library.setSkillActiveEverywhere(skill, toSwitch, active);
 }
 </script>
 
