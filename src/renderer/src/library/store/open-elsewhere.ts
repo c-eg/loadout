@@ -8,7 +8,7 @@ import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts } from "../../toasts";
 import { hasAvailableUpdate } from "../skill-status";
 
-// Opening something elsewhere never interrupts a change or a question.
+/** Opens folders and links without interrupting a pending change or question. */
 export function useOpenElsewhere() {
   const bridge = useLoadoutBridge();
   const { notify, dismiss } = useToasts();

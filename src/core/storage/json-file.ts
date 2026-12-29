@@ -42,7 +42,7 @@ export async function readJsonFile<T>(
     throw error;
   }
   try {
-    // Text it can't read exactly would change for good on the next save.
+    // Replacing invalid UTF-8 here would corrupt the next save.
     const text = new TextDecoder("utf-8", {
       fatal: true,
       ignoreBOM: true,
@@ -53,8 +53,10 @@ export async function readJsonFile<T>(
   }
 }
 
-// For files Loadout can do without. Real I/O errors still surface, and the
-// damaged file stays on disk until the next save.
+/**
+ * Returns the fallback for missing or damaged files. Other read errors
+ * propagate. The damaged file stays on disk until the next save.
+ */
 export async function readJsonFileIfIntact<T>(
   path: string,
   schema: z.ZodType<T>,

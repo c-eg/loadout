@@ -45,8 +45,7 @@ function notesAbout({
   ];
 }
 
-// Things the user should know that no change of theirs explains. Said once each,
-// for as long as they are true.
+/** Avoids repeating notifications when a refresh reports the same problem. */
 export function useOverviewNotes() {
   const { notify, dismiss } = useToasts();
   const said = new Set<string>();

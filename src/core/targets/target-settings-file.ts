@@ -17,6 +17,7 @@ const targetSettingsSchema = z.looseObject({
 type TargetSettingsJson = z.infer<typeof targetSettingsSchema>;
 
 export interface TargetSettings {
+  /** All AI tools default to off because Loadout couldn't read the saved choices. */
   damaged?: boolean;
   isTargetEnabled(targetId: BuiltInTargetId): boolean;
 }
@@ -63,7 +64,6 @@ export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
         );
       } catch (error) {
         if (!(error instanceof DamagedFileError)) throw error;
-        // It can't show which AI tools the user chose, so all are off.
         return { ...toTargetSettings(emptySettingsJson), damaged: true };
       }
     },

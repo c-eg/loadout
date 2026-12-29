@@ -15,7 +15,7 @@ function skillsFoundBy(
   return result.state?.interruption?.skills ?? [];
 }
 
-// A restart should not repeat a revision alert or reset a run of failures.
+/** Saves announced revisions and consecutive failures across restarts. */
 export function openScheduledAlertsFile(
   path: string,
   save: (write: () => Promise<void>) => Promise<void>

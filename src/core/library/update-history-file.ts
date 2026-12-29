@@ -125,7 +125,7 @@ const updateHistorySchema = z.object({
 
 type UpdateHistoryJson = z.infer<typeof updateHistorySchema>;
 
-// A damaged cache must never prevent opening the Library or checking again.
+/** Falls back to a fresh check if the saved history is unreadable. */
 export function openUpdateHistoryFile(path: string) {
   return {
     async read() {

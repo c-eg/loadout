@@ -250,7 +250,7 @@ export interface LibraryOverview {
    * as in an AI tool that came back. Those copies stay as they were placed.
    */
   outdated?: true;
-  /** Loadout couldn't read the saved choices, so every AI tool starts off. */
+  /** All AI tools default to off because the saved choices were damaged. */
   targetSettingsDamaged?: true;
   /**
    * What happened to the user's files since Loadout opened, such as a save that
