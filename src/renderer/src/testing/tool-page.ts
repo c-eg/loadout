@@ -14,7 +14,7 @@ import {
 import { openTool } from "./loadout-queries";
 import { renderLoadout, type RenderedLoadout } from "./render-loadout";
 
-export const ownFiles = { "SKILL.md": "my own Skill" };
+export const unmanagedFiles = { "SKILL.md": "my own Skill" };
 export const undoInCursor = "Undo turning on Skills in Cursor";
 
 export interface ToolPage extends RenderedLoadout {

@@ -330,7 +330,7 @@ describe("an answer that deletes files", () => {
         "claude-code",
         "pdf-tools"
       );
-      const [lostNotes, lostCopy] = [notes, claudeFolder()].map(
+      const [lostNotes, lostEdits] = [notes, claudeFolder()].map(
         (folder) =>
           `Something was saved to ${join(folder, "notes.md")} just as Loadout deleted it. That save is lost, because Loadout couldn't put it back (`
       );
@@ -348,7 +348,7 @@ describe("an answer that deletes files", () => {
       expect(await filesIn(claudeFolder())).toEqual(pdfToolsFiles);
       // The copy was replaced all the same.
       expect((await engine.getLibraryOverview()).warnings).toEqual([
-        expect.stringContaining(lostCopy!),
+        expect.stringContaining(lostEdits!),
       ]);
     }
   );

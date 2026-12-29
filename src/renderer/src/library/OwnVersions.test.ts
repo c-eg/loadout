@@ -15,7 +15,11 @@ import {
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { findFilter } from "../testing/skill-filter";
-import { toolPageSteps, ownFiles, undoInCursor } from "../testing/tool-page";
+import {
+  toolPageSteps,
+  unmanagedFiles,
+  undoInCursor,
+} from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const {
@@ -38,8 +42,8 @@ function ownVersions() {
 describe("when the AI tool already has its own version of a Skill", () => {
   it("turns on the rest, then asks about each one", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
-    await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
+    await sandbox.seedTargetFolder("cursor", "slides", unmanagedFiles);
     const { user, click } = await turnOnEverything();
 
     const notice = within(
@@ -68,7 +72,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
       namedSkillFiles("beta")
     );
     expect(await filesIn(sandbox.skillFolderIn("cursor", "slides"))).toEqual(
-      ownFiles
+      unmanagedFiles
     );
     // Replacing deleted files, so there is nothing to undo.
     expect(screen.queryByRole("button", { name: undoInCursor })).toBeNull();
@@ -76,7 +80,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("stops asking about one that has left the Library", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const engine = sandbox.launchEngine();
     const { user, click } = await turnOnEverything(engine);
     expect(
@@ -106,7 +110,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
       screen.queryByRole("region", { name: /its own version/ })
     ).toBeNull();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "beta"))).toEqual(
-      ownFiles
+      unmanagedFiles
     );
   });
 
@@ -118,10 +122,14 @@ describe("when the AI tool already has its own version of a Skill", () => {
     "doesn't ask again about a later one of that name once the user %s",
     async (what) => {
       await installInClaude();
-      const folder = await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+      const folder = await sandbox.seedTargetFolder(
+        "cursor",
+        "beta",
+        unmanagedFiles
+      );
       const seedAnother = () =>
         sandbox.seedTargetFolder("cursor", "beta", {
-          ...ownFiles,
+          ...unmanagedFiles,
           "later.md": "another one",
         });
       const engine = sandbox.launchEngine();
@@ -188,7 +196,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     "goes on asking, answer and all, while Loadout can't look into $what",
     async ({ unseen }) => {
       await installInClaude();
-      await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+      await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
       const engine = sandbox.launchEngine();
       const looks: string[] = [];
       const { user } = await turnOnEverything({
@@ -221,7 +229,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("turns on no more than it said, even if a folder has gone since", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const { choose, click } = await openCursor();
     await choose(/^Every Skill/);
     await removePath(sandbox.skillFolderIn("cursor", "beta"));
@@ -237,7 +245,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
   it("answers for all of them at once and changes nothing when they're kept", async () => {
     await installInClaude();
     for (const name of ["alpha", "beta", "slides"])
-      await sandbox.seedTargetFolder("cursor", name, ownFiles);
+      await sandbox.seedTargetFolder("cursor", name, unmanagedFiles);
     // None of them can be turned on yet.
     const { click } = await turnOnEverything();
     await click("Keep all");
@@ -249,7 +257,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     for (const name of ["alpha", "beta", "slides"])
       expect(await filesIn(sandbox.skillFolderIn("cursor", name))).toEqual(
-        ownFiles
+        unmanagedFiles
       );
   });
 
@@ -257,7 +265,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     await sandbox.enableTargets("cursor", "codex");
     await installCollection("acme/tools", ["alpha", "beta"], []);
     for (const id of ["cursor", "codex"] as const)
-      await sandbox.seedTargetFolder(id, "alpha", ownFiles);
+      await sandbox.seedTargetFolder(id, "alpha", unmanagedFiles);
     const { user, click, choose } = await turnOnEverything();
     await screen.findByRole("region", { name: /^Cursor already had/ });
     await openTool(user, "OpenAI Codex");
@@ -276,10 +284,10 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("asks again about a folder that changed after the user chose to replace it", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const { user, click } = await turnOnEverything();
     await user.click(await screen.findByRole("radio", { name: "Replace it" }));
-    const edited = { ...ownFiles, "notes.md": "written since" };
+    const edited = { ...unmanagedFiles, "notes.md": "written since" };
     await sandbox.seedTargetFolder("cursor", "beta", edited);
     await click("Replace 1 folder");
     await expectToast(
@@ -299,7 +307,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
     "asks about a folder whose name differs only in letter case",
     async () => {
       await installInClaude();
-      await sandbox.seedTargetFolder("cursor", "BETA", ownFiles);
+      await sandbox.seedTargetFolder("cursor", "BETA", unmanagedFiles);
       const { user, click } = await turnOnEverything();
       await user.click(
         within(
@@ -314,7 +322,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("keeps the question while the user turns Skills on elsewhere", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     await sandbox.installSkill("studio/notes", namedSkillFiles("notes"), []);
     const { user, click } = await turnOnEverything();
     const notice = { name: /its own version of 1 Skill/ };
@@ -342,7 +350,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("still asks when the Library can't be read again yet", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const engine = sandbox.launchEngine();
     let failing = false;
     await turnOnEverything({
@@ -366,7 +374,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("only asks about one switch while the AI tool has its own", async () => {
     await installUnevenly();
-    await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "slides", unmanagedFiles);
     const engine = sandbox.launchEngine();
     const pending = gate();
     const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
@@ -403,7 +411,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("drops that question however the Library is read again", async () => {
     await installUnevenly();
-    await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "slides", unmanagedFiles);
     sandbox.github.publish("studio/notes", {
       files: { ...namedSkillFiles("notes"), "new.md": "new" },
     });
@@ -444,7 +452,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("asks before one switch replaces it, starting on the safe answer", async () => {
     await installUnevenly();
-    await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "slides", unmanagedFiles);
     const { user } = await openCursor();
     await user.click(screen.getByRole("button", { name: "studio/slides" }));
     const toggle = screen.getByRole("switch", { name: "slides in Cursor" });

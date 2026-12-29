@@ -17,7 +17,7 @@ import {
   findShown,
 } from "../testing/skill-filter";
 import { answer } from "../testing/skill-page";
-import { ownFiles } from "../testing/tool-page";
+import { unmanagedFiles } from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 
@@ -40,7 +40,7 @@ async function openChangedLibrary() {
   const unmanagedFolder = await sandbox.seedTargetFolder(
     "cursor",
     "drafts",
-    ownFiles
+    unmanagedFiles
   );
   renderLoadout(sandbox.launchEngine());
   await findSkillRow("pdf-tools");

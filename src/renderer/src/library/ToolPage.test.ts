@@ -18,7 +18,11 @@ import {
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { chooseFilter, findFilter, findShown } from "../testing/skill-filter";
-import { toolPageSteps, ownFiles, undoInCursor } from "../testing/tool-page";
+import {
+  toolPageSteps,
+  unmanagedFiles,
+  undoInCursor,
+} from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const {
@@ -256,7 +260,7 @@ it.each(["on", "off"])(
 
 it("lets the user try Undo again if it fails", async () => {
   await installInClaude();
-  await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+  await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
   const engine = sandbox.launchEngine();
   const { click } = await turnOnEverything({
     ...engine,
@@ -345,7 +349,7 @@ describe("turning off many Skills in one AI tool", () => {
         "cursor",
       ]);
     await sandbox.seedTargetFolder("cursor", "notes", { "local.md": "mine" });
-    await sandbox.seedTargetFolder("cursor", "own", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "own", unmanagedFiles);
     const { user, click } = await openCursor();
     expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
     await chooseFilter(user, "On 3");
@@ -396,7 +400,7 @@ describe("turning off many Skills in one AI tool", () => {
 
   it("takes away what Loadout last said about turning some on", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const { user, click } = await turnOnEverything();
     await user.click(await screen.findByRole("radio", { name: "Replace it" }));
     await click("Replace 1 folder");
