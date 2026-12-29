@@ -193,7 +193,7 @@ export function createGitHubCli(host: HostEnvironment): GitHubCli {
         if (/no oauth token found|has expired/i.test(stderr))
           return { kind: login ? "account-missing" : "signed-out" };
       } catch {
-        // GitHub CLI was removed or replaced just now.
+        // GitHub CLI may have been removed or replaced since the version check.
       }
       return { kind: "failed" };
     },

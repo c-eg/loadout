@@ -151,8 +151,9 @@ export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
 }
 
 /**
- * No check ran for whoever asked. "joined" means a manual check answers for a
- * scheduled one. The state is absent if Loadout can't tell.
+ * No check ran for whoever asked, or Loadout started closing before one could
+ * finish. "joined" means a manual check answers for a scheduled one. The state
+ * is absent if Loadout can't tell.
  */
 export interface SkippedUpdateCheck {
   kind: "skipped";
@@ -640,8 +641,8 @@ export interface CoreEngine extends GitHubConnection {
     restore: TargetCopyRestore
   ): Promise<TargetCopyRestoreOutcome>;
   /**
-   * Leaves a Modified copy where it is, as an Unmanaged Skill. A copy whose
-   * edits are gone stays managed.
+   * Stops managing a Modified copy and leaves its files where they are. A copy
+   * whose edits are gone stays managed.
    */
   stopManagingTargetCopy(copy: TargetCopyReference): Promise<LibrarySkill>;
   /**
