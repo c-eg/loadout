@@ -1,6 +1,12 @@
+import { z } from "zod";
 import type { CheckReport, CompletedUpdateCheck, CoreEngine } from "../api";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { reachedAny } from "./update-progress";
+
+const scheduledAlertsSchema = z.object({
+  failures: z.int().nonnegative().catch(0),
+  announced: z.array(z.unknown()).catch([]),
+});
 
 function skillsFoundBy(
   result: CheckReport["result"]
@@ -9,7 +15,7 @@ function skillsFoundBy(
   return result.state?.interruption?.skills ?? [];
 }
 
-// A restart should not repeat a revision alert or reset a run of failures.
+/** Saves announced revisions and consecutive failures across restarts. */
 export function openScheduledAlertsFile(
   path: string,
   save: (write: () => Promise<void>) => Promise<void>
@@ -18,15 +24,13 @@ export function openScheduledAlertsFile(
   let failures = 0;
   let loaded: Promise<void> | undefined;
   async function load() {
-    const saved = await readJsonFile<
-      { failures: number; announced: string[] } | undefined
-    >(path, undefined);
-    if (!saved) return;
-    if (Number.isSafeInteger(saved.failures) && saved.failures >= 0)
-      failures = saved.failures;
-    if (Array.isArray(saved.announced))
-      for (const key of saved.announced)
-        if (typeof key === "string") announced.add(key);
+    const saved = await readJsonFile(path, scheduledAlertsSchema, {
+      failures: 0,
+      announced: [],
+    });
+    failures = saved.failures;
+    for (const key of saved.announced)
+      if (typeof key === "string") announced.add(key);
   }
 
   return async ({ trigger, result, shown }) => {

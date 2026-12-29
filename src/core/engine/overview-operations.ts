@@ -39,7 +39,7 @@ export function createOverviewOperations({
   return {
     getLibraryOverview() {
       return turns.look(async (snapshot, enabledTargets, outdated) => {
-        const { manifest } = snapshot;
+        const { manifest, settings } = snapshot;
         const [skills, targets, outside, leftovers] = await Promise.all([
           describer.describeSkills(manifest.listSkills(), enabledTargets),
           describeTargets(snapshot),
@@ -55,6 +55,7 @@ export function createOverviewOperations({
           ...outside,
           ...(upToDate && { upToDate }),
           ...(outdated && { outdated }),
+          ...(settings.damaged && { targetSettingsDamaged: true }),
           ...(turns.warnings.length && { warnings: [...turns.warnings] }),
           ...(leftovers.length && {
             leftovers: leftovers.map(({ targetId: id, ...leftover }) => ({

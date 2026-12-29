@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { basename, dirname } from "node:path";
+import type { z } from "zod";
 import {
   renameWithTransientLockRetry,
   type AtomicRenameOptions,
@@ -17,13 +18,54 @@ function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-export async function readJsonFile<T>(path: string, fallback: T): Promise<T> {
+export class DamagedFileError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(
+      `${basename(path)} is damaged. Loadout left it unchanged in ${dirname(path)}.`,
+      { cause }
+    );
+  }
+}
+
+export async function readJsonFile<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  fallback: NoInfer<T>
+): Promise<T> {
+  let bytes: Buffer;
   try {
-    return JSON.parse(await readFile(path, "utf8")) as T;
+    bytes = await readFile(path);
   } catch (error) {
     if (isMissingFileError(error)) {
       return fallback;
     }
+    throw error;
+  }
+  try {
+    // Replacing invalid UTF-8 here would corrupt the next save.
+    const text = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes);
+    return schema.parse(JSON.parse(text));
+  } catch (error) {
+    throw new DamagedFileError(path, error);
+  }
+}
+
+/**
+ * Returns the fallback for missing or damaged files. Other read errors
+ * propagate. The damaged file stays on disk until the next save.
+ */
+export async function readJsonFileIfIntact<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  fallback: NoInfer<T>
+): Promise<T> {
+  try {
+    return await readJsonFile(path, schema, fallback);
+  } catch (error) {
+    if (error instanceof DamagedFileError) return fallback;
     throw error;
   }
 }

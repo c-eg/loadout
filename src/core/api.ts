@@ -250,6 +250,8 @@ export interface LibraryOverview {
    * as in an AI tool that came back. Those copies stay as they were placed.
    */
   outdated?: true;
+  /** All AI tools default to off because the saved choices were damaged. */
+  targetSettingsDamaged?: true;
   /**
    * What happened to the user's files since Loadout opened, such as a save that
    * was lost, whatever they were doing.
@@ -346,6 +348,7 @@ export interface CoreEngine extends GitHubConnection {
    * getLibraryOverview.
    */
   listTargets(): Promise<Target[]>;
+  openDataFolder(): Promise<void>;
   openTargetSkillsFolder(targetId: BuiltInTargetId): Promise<void>;
   /**
    * Enabling also brings outdated copies there up to date where it can, and is

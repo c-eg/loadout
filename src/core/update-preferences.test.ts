@@ -68,6 +68,18 @@ it("defaults to daily checks without auto-apply and remembers both choices acros
   });
 });
 
+it("forgets a change to the default settings that was never saved", async () => {
+  const engine = sandbox.launchEngine();
+  (await engine.getUpdateSettings()).autoApplyUpdates = true;
+  (await engine.getWindowSettings()).closeToTray = true;
+  expect(await engine.getUpdateSettings()).toMatchObject({
+    autoApplyUpdates: false,
+  });
+  expect(await engine.getWindowSettings()).toMatchObject({
+    closeToTray: false,
+  });
+});
+
 it.each([
   ["daily", 24],
   ["6h", 6],

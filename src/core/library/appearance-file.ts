@@ -1,19 +1,21 @@
+import { z } from "zod";
 import { isAppearance, type Appearance } from "../api";
-import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
+import {
+  readJsonFileIfIntact,
+  writeJsonFileAtomically,
+} from "../storage/json-file";
+
+const appearanceSchema = z.object({
+  appearance: z.custom<Appearance>(isAppearance),
+});
 
 export function openAppearanceFile(path: string) {
   return {
     async read(): Promise<Appearance> {
-      try {
-        const saved = await readJsonFile<{ appearance?: unknown } | null>(
-          path,
-          null
-        );
-        return isAppearance(saved?.appearance) ? saved.appearance : "system";
-      } catch (error) {
-        if (error instanceof SyntaxError) return "system";
-        throw error;
-      }
+      const saved = await readJsonFileIfIntact(path, appearanceSchema, {
+        appearance: "system",
+      });
+      return saved.appearance;
     },
     async save(appearance: Appearance) {
       if (!isAppearance(appearance)) throw new Error("Invalid appearance.");

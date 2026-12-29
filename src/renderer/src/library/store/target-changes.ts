@@ -6,13 +6,10 @@ import { namesOn } from "../skill-places";
 import { describeCleanup } from "./change-messages";
 import type { LibraryParts } from "./library-parts";
 
-export function useTargetChanges({
-  library,
-  questions,
-  reread,
-  runChange,
-  announceChange,
-}: LibraryParts) {
+export function useTargetChanges(
+  { library, questions, reread, runChange, announceChange }: LibraryParts,
+  targetSettingsSaved: () => void
+) {
   const bridge = useLoadoutBridge();
   const { notify } = useToasts();
 
@@ -27,6 +24,21 @@ export function useTargetChanges({
     };
   }
 
+  async function saveChoice(
+    target: Target,
+    enabled: boolean,
+    keepCopies = false
+  ) {
+    const updated = await bridge.setTargetEnabled(
+      target.id,
+      enabled,
+      enabled || keepCopies ? undefined : { onlyIfEmpty: true }
+    );
+    // The next Library read can fail even though this choice was saved.
+    if (updated.enabled === enabled) targetSettingsSaved();
+    return updated;
+  }
+
   function saveTargetEnabled(
     target: Target,
     enabled: boolean,
@@ -34,11 +46,7 @@ export function useTargetChanges({
   ) {
     void runChange(
       async () => {
-        const updated = await bridge.setTargetEnabled(
-          target.id,
-          enabled,
-          enabled || keepCopies ? undefined : { onlyIfEmpty: true }
-        );
+        const updated = await saveChoice(target, enabled, keepCopies);
         if (!enabled && updated.enabled) return askBeforeStopping(updated);
         announceChange(
           `Loadout ${updated.enabled ? "started" : "stopped"} managing Skills for ${updated.name}.`
@@ -61,12 +69,7 @@ export function useTargetChanges({
   function setTargetsEnabled(some: Target[], enabled: boolean) {
     void runChange(
       async () => {
-        for (const { id } of some)
-          await bridge.setTargetEnabled(
-            id,
-            enabled,
-            enabled ? undefined : { onlyIfEmpty: true }
-          );
+        for (const target of some) await saveChoice(target, enabled);
         announceChange(
           `Loadout ${enabled ? "started" : "stopped"} managing Skills for ${countLabel(some.length, "AI tool")}.`
         );

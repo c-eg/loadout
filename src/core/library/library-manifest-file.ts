@@ -1,6 +1,8 @@
+import { z } from "zod";
 import type { BuiltInTargetId, SkillSource } from "../api";
 import { createSerialQueue } from "../serial-queue";
 import type { PlacedFiles } from "../skills/folder-contents";
+import { isValidSkillName } from "../skills/skill-inspector";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
 export interface SkillPlacement extends PlacedFiles {
@@ -51,31 +53,51 @@ export interface LibraryManifestFile {
   removeSkill(skillName: string): Promise<LibraryManifest>;
 }
 
-interface SkillSourceJson {
-  repository: string;
-  url: string;
+// Every object is loose, so changing one Skill keeps what another version
+// recorded about the others.
+const skillSourceSchema = z.looseObject({
+  repository: z.string(),
+  url: z.string(),
   // Manifests written before Sources could be scoped to a folder have no path.
-  path?: string;
-  branch: string;
-  commitSha: string;
-  treeSha: string;
-}
+  path: z.string().optional(),
+  branch: z.string(),
+  commitSha: z.string(),
+  treeSha: z.string(),
+});
+
+const placedFilesShape = {
+  contentHash: z.string(),
+  // Files placed by earlier versions have no record of who can run them.
+  executeBits: z.record(z.string(), z.number()).optional(),
+};
+
+const placementsSchema = z.record(
+  z.string(),
+  z.looseObject({
+    ...placedFilesShape,
+    treeSha: z.string().optional(),
+  })
+);
+
+const libraryManifestSchema = z.looseObject({
+  skills: z.record(
+    // Each name is also a folder's, which Loadout replaces and deletes.
+    z.string().refine(isValidSkillName),
+    z.looseObject({
+      ...placedFilesShape,
+      description: z.string(),
+      source: skillSourceSchema,
+      installation: z.string().optional(),
+      targets: placementsSchema,
+      sandboxTargets: placementsSchema.optional(),
+    })
+  ),
+});
 
 type PlacementKey = "targets" | "sandboxTargets";
-type PlacementJson = Omit<SkillPlacement, "targetId">;
-type PlacementsJson = Partial<Record<BuiltInTargetId, PlacementJson>>;
-
-interface ManagedSkillJson extends PlacedFiles {
-  description: string;
-  source: SkillSourceJson;
-  installation?: string;
-  targets: PlacementsJson;
-  sandboxTargets?: PlacementsJson;
-}
-
-interface LibraryManifestJson {
-  skills: Record<string, ManagedSkillJson>;
-}
+type SkillSourceJson = z.infer<typeof skillSourceSchema>;
+type LibraryManifestJson = z.infer<typeof libraryManifestSchema>;
+type ManagedSkillJson = LibraryManifestJson["skills"][string];
 
 const emptyManifestJson: LibraryManifestJson = { skills: {} };
 
@@ -113,11 +135,10 @@ function toManagedSkillJson(
   };
 }
 
-// Files placed by earlier versions have no record of who can run them.
 function toPlacedFiles({ contentHash, executeBits }: PlacedFiles): PlacedFiles {
   return {
     contentHash,
-    ...(typeof executeBits === "object" && { executeBits }),
+    ...(executeBits && { executeBits }),
   };
 }
 
@@ -126,25 +147,18 @@ function toManagedSkill(
   json: ManagedSkillJson,
   key: PlacementKey
 ): ManagedSkill {
-  const placements = Object.entries(json[key] ?? {}).flatMap(
-    ([targetId, placed]) =>
-      placed
-        ? [
-            {
-              targetId: targetId as BuiltInTargetId,
-              ...toPlacedFiles(placed),
-              ...(typeof placed.treeSha === "string" && {
-                treeSha: placed.treeSha,
-              }),
-            },
-          ]
-        : []
+  const placements = Object.entries(json[key] ?? {}).map(
+    ([targetId, placed]) => ({
+      targetId: targetId as BuiltInTargetId,
+      ...toPlacedFiles(placed),
+      ...(placed.treeSha !== undefined && { treeSha: placed.treeSha }),
+    })
   );
   return {
     name,
     description: json.description,
     source: toSkillSource(json.source),
-    ...(typeof json.installation === "string" && {
+    ...(json.installation !== undefined && {
       installation: json.installation,
     }),
     ...toPlacedFiles(json),
@@ -174,7 +188,7 @@ export function openLibraryManifestFile(
   const runSerially = createSerialQueue();
 
   const readManifestJson = () =>
-    readJsonFile<LibraryManifestJson>(filePath, emptyManifestJson);
+    readJsonFile(filePath, libraryManifestSchema, emptyManifestJson);
 
   const updateSkills = (
     update: (

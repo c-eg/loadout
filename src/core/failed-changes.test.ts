@@ -203,7 +203,7 @@ it("puts everything back if the Library's record can't be understood by then", a
   });
   await expect(
     sandbox.installSkill(repository, pdfToolsFiles, ["claude-code"])
-  ).rejects.toThrow(/repository/);
+  ).rejects.toThrow("library.json is damaged");
   expect(await read(record, "utf8")).toBe(damaged);
   for (const folder of [libraryFolder(), claudeFolder()])
     expect(existsSync(folder)).toBe(false);

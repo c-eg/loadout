@@ -111,6 +111,7 @@ export function createCoreEngine({
       if (!page) throw new Error("Loadout only opens pages on GitHub.");
       await openExternal(page);
     },
+    openDataFolder: () => fileManager.openFolder(dataDir),
     ...createOverviewOperations(context),
     ...createInstallOperations(context),
     ...createSkillOperations(context),
