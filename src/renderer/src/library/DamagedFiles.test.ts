@@ -41,6 +41,11 @@ it("opens the folder of a damaged Library, and the Library once it is repaired",
   await show("Library");
   await waitFor(() => expect(screen.queryByText(failed)).toBeNull());
 
+  // Coming back reads the Library again, which takes the button away.
+  await click("Open folder");
+  await fireEvent.focus(window);
+  await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  await screen.findByRole("alert");
   await writeFile(path, intact);
   await fireEvent.focus(window);
   expect(await findSkillRow("pdf-tools")).toBeVisible();

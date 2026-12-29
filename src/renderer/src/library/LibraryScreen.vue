@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import AddSkillsPage from "../add/AddSkillsPage.vue";
+import { handOffLostFocus } from "../focus-handoff";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { focusScreenHeading } from "../screen-heading";
 import SetupPage from "../setup/SetupPage.vue";
@@ -122,11 +123,12 @@ function reviewInstall(job: InstallJob) {
   void add(undefined, job);
 }
 
-// The button goes away while the Library is read again.
-function retry() {
-  library.retry();
-  focusScreenHeading(scroller() ?? null);
-}
+// The failure's buttons go away while the Library is read again.
+watch(
+  () => state.value.view,
+  () =>
+    handOffLostFocus(root.value, () => focusScreenHeading(scroller() ?? null))
+);
 
 function focusHeading() {
   if (failure.value) focusScreenHeading(failure.value);
@@ -153,8 +155,13 @@ defineExpose({
 <template>
   <div v-show="visible" ref="root" class="library-screen">
     <div v-if="state.view === 'failed'" ref="failure" class="library-failure">
-      <h1 class="visually-hidden">Library</h1>
-      <LibraryFailure :message="state.message" @retry="retry" />
+      <h1
+        v-if="place.kind !== 'setup' && place.kind !== 'adding'"
+        class="visually-hidden"
+      >
+        Library
+      </h1>
+      <LibraryFailure :message="state.message" @retry="library.retry" />
     </div>
     <LoadingSkeleton
       v-if="state.view === 'loading'"

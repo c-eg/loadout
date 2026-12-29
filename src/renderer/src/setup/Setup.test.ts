@@ -250,6 +250,9 @@ it("explains once that the Library can't be read again", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Loadout couldn't open your Library: the disk is full"
   );
+  expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(
+    toolsHeading.name
+  );
 });
 
 it("explains an AI tool it couldn't turn on", async () => {

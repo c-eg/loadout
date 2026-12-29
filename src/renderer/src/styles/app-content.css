@@ -15,7 +15,8 @@
 }
 
 .view::after,
-.page::after {
+.page::after,
+.library-failure::after {
   content: "";
   display: block;
   height: var(--toast-room, 0px);
