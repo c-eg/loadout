@@ -11,6 +11,11 @@ import {
   type UpdateProgress,
   type UpdateSettings,
 } from "../api";
+import {
+  GitHubRateLimitError,
+  GitHubReserveError,
+  type GitHubAllowance,
+} from "../sources/github-allowance";
 import { GitHubConnectionError } from "../sources/github-session";
 import {
   SourceNetworkError,
@@ -19,11 +24,6 @@ import {
 } from "../sources/source-adapter";
 import { checkSkills, type AutoApply } from "./check-skills";
 import { downloadUpdate, type SkillUpdateDownload } from "./download-update";
-import {
-  GitHubRateLimitError,
-  GitHubReserveError,
-  type GitHubAllowance,
-} from "./github-allowance-file";
 import type { LibraryManifest, ManagedSkill } from "./library-manifest-file";
 import type {
   CheckedSkill,

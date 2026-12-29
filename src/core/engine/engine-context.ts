@@ -1,12 +1,12 @@
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
-import type { GitHubAllowance } from "../library/github-allowance-file";
 import type {
   LibraryManifest,
   ManagedSkill,
 } from "../library/library-manifest-file";
 import type { LibraryTurns } from "../library/library-turns";
 import type { LibraryUpdates } from "../library/skill-updates";
+import type { GitHubAllowance } from "../sources/github-allowance";
 import type { TargetSettingsFile } from "../targets/target-settings-file";
 import type { SkillDescriber } from "./describe-skills";
 

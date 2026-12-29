@@ -11,6 +11,7 @@ Test external behavior through public boundaries against real temporary director
    The [Windows installer check](./build-and-ci.md#windows-x64-installer) runs the same smoke against an installed executable. Run it only on a disposable desktop. Its separate config keeps installation and removal out of both routine tests and `pnpm test:packaged`.
 4. **GitHub CLI** (`src/core/github-cli.test.ts`, Vitest): start a fake `gh` program with `createGitHubCli` to check its arguments, environment and where Loadout finds it. Everything above it fakes the `GitHubCli` interface.
 5. **Main process IPC** (`src/main/**/*.test.ts`, Vitest): invoke `registerLoadoutBridgeHandlers` directly against a stub `WebContents`, with `electron` mocked so the preload's `window.loadout` calls round-trip to it, to verify channel wiring and `senderFrame` checks.
+6. **GitHub limit rules** (`src/core/sources/github-limit-rules.test.ts`, Vitest): call the pure functions in `github-limit-rules.ts` with a last known allowance, a reply and a time, in tables. Use this for how replies change the count, window, waits and backoff. Saving, requests in progress and what the user sees stay in the Core Engine tests.
 
 ## Chromium layout tests
 

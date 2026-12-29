@@ -13,7 +13,7 @@ import { createUpdateOperations } from "./engine/update-operations";
 import type { FileManager } from "./file-manager";
 import type { HostEnvironment } from "./host-environment";
 import { openAppearanceFile } from "./library/appearance-file";
-import { openGitHubAllowance } from "./library/github-allowance-file";
+import { openGitHubAllowanceFile } from "./library/github-allowance-file";
 import { openGitHubConnectionFile } from "./library/github-connection-file";
 import { createLibraryTurns } from "./library/library-turns";
 import { openScheduledAlertsFile } from "./library/scheduled-alerts-file";
@@ -21,6 +21,7 @@ import { createLibraryUpdates } from "./library/skill-updates";
 import { openUpdateHistoryFile } from "./library/update-history-file";
 import { openUpdateSettingsFile } from "./library/update-settings-file";
 import { openWindowSettingsFile } from "./library/window-settings-file";
+import { openGitHubAllowance } from "./sources/github-allowance";
 import type { OpenGitHub } from "./sources/github-source-adapter";
 import { openTargetSettingsFile } from "./targets/target-settings-file";
 
@@ -66,13 +67,19 @@ export function createCoreEngine({
     save: (login) => turns.changeLibrary(() => savedLogin.save(login)),
     forget: () => turns.changeLibrary(savedLogin.forget),
   });
-  const allowance = openGitHubAllowance(
-    join(dataDir, "github-allowance.json"),
+  const savedAllowances = openGitHubAllowanceFile(
+    join(dataDir, "github-allowance.json")
+  );
+  const allowance = openGitHubAllowance({
+    saved: {
+      read: savedAllowances.read,
+      save: (entries) =>
+        turns.saveIfWritable(() => savedAllowances.save(entries)),
+    },
     connection,
     now,
     createSourceAdapter,
-    turns.saveIfWritable
-  );
+  });
   const libraryUpdates = createLibraryUpdates(
     allowance,
     turns.readManifest,
