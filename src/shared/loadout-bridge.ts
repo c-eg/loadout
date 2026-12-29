@@ -120,8 +120,8 @@ export interface LoadoutOperations extends Omit<
 > {
   /**
    * Does what CoreEngine's checkForUpdates does, but returns a failure as a
-   * value. "background" means the main process has told the user the result,
-   * because the window was out of sight.
+   * value. "background" leaves telling the user to the main process, because
+   * the window was out of sight or closing.
    */
   checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
   /**

@@ -334,8 +334,9 @@ export interface TargetCleanup {
 }
 
 /**
- * What is already where Loadout would place a new copy of a Skill. The user has
- * to clear a "blocked" one outside Loadout.
+ * What stops Loadout from placing a new copy of a Skill. Loadout can't get past
+ * a "blocked" one: either the user has to clear what is there themselves, or
+ * the AI tool keeps that name for its own use.
  */
 export type PlacementObstacle =
   { kind: "unmanaged-skill" } | { kind: "blocked"; explanation: string };
@@ -506,8 +507,9 @@ export interface CoreEngine extends GitHubConnection {
    */
   prepareToQuit(): Promise<void>;
   /**
-   * Lists every Built-in Target, including undetected ones. Brings outdated
-   * copies in enabled Targets up to date first, like getLibraryOverview.
+   * Lists every Built-in Target, including undetected ones. Tries to bring
+   * outdated copies in enabled Targets up to date first, like
+   * getLibraryOverview.
    */
   listTargets(): Promise<Target[]>;
   /**
@@ -518,9 +520,10 @@ export interface CoreEngine extends GitHubConnection {
   /**
    * Saves whether Loadout manages Skills for an AI tool, and returns the Target
    * as it is now. Enabling brings outdated copies there up to date, except any
-   * its drive can't store, and is undone if that fails. Disabling leaves the
-   * copies where they are. Refuses for a Paused Target, or to enable one that
-   * isn't detected.
+   * its drive can't store, and is undone if that fails. If a Skills Folder
+   * overlaps Loadout's data folder, the Target is enabled but its copies have
+   * to wait. Disabling leaves the copies where they are. Refuses for a Paused
+   * Target, or to enable one that isn't detected.
    */
   setTargetEnabled(
     targetId: string,
@@ -549,8 +552,8 @@ export interface CoreEngine extends GitHubConnection {
   ): Promise<Pick<TargetCleanup, "keptModifiedCopies">>;
   /**
    * Finds the Skills in a Source without adding any to the Library. Takes a
-   * link to a GitHub repository or a folder in it, or the repository's
-   * owner/repo shorthand.
+   * GitHub repository link or its owner/repo shorthand, or a link to a folder
+   * or SKILL.md on the default branch.
    */
   previewSource(sourceInput: string): Promise<SourcePreview>;
   /**
@@ -573,7 +576,8 @@ export interface CoreEngine extends GitHubConnection {
   /**
    * Checks the Managed Skills for new versions, or joins a check under way.
    * Installs what it finds if the user turned on automatic updates. Throws an
-   * UpdateCheckError if the check stops partway.
+   * UpdateCheckError if the check fails. One cut short because Loadout is
+   * closing returns "skipped" instead.
    */
   checkForUpdates(): Promise<UpdateCheckResult>;
   /**
@@ -600,14 +604,14 @@ export interface CoreEngine extends GitHubConnection {
   ): Promise<SkillUpdateOutcome>;
   /**
    * Reads everything Loadout shows about the Library at once, so that its parts
-   * agree. Brings outdated copies in enabled Targets up to date first.
+   * agree. Tries to bring outdated copies in enabled Targets up to date first.
    */
   getLibraryOverview(): Promise<LibraryOverview>;
   /** Lists the Managed Skills as getLibraryOverview does, without the rest. */
   listLibrarySkills(): Promise<LibrarySkill[]>;
   /**
    * Turns a Skill on or off in one Target, unless that needs the user's answer
-   * first. Throws if the user has to clear what is in the way outside Loadout.
+   * first. Throws if a "blocked" obstacle is in the way.
    */
   setSkillActiveInTarget(
     change: SkillTargetChange
