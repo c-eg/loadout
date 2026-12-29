@@ -134,6 +134,15 @@ tester.run("file-length", plugin.rules["file-length"], {
       ...counted(6, 5),
     },
     {
+      name: "a component with the same code in both scripts",
+      code: "a();",
+      filename: component(
+        "Same",
+        "<script>\na();\n</script>\n<script setup>\na();\n</script>\n"
+      ),
+      ...counted(6, 5),
+    },
+    {
       name: "a component that isn't saved yet",
       code: "a();\nb();\n",
       filename: join(folder, "Unsaved.vue"),

@@ -62,18 +62,16 @@ export function componentLines(
     (block) => !!block
   );
 
-  if (second?.content.trim() === script.trim()) {
-    return { file: 0, script: 0 };
+  if (component && first?.content.trim() === script.trim()) {
+    const others = component.source.replace(first.content, "\n");
+
+    return {
+      file: scriptLines + countOtherLines(others),
+      script: scriptLines + countOtherLines(second?.content ?? ""),
+    };
   }
 
-  if (!component || first?.content.trim() !== script.trim()) {
-    return undefined;
-  }
-
-  const others = component.source.replace(first.content, "\n");
-
-  return {
-    file: scriptLines + countOtherLines(others),
-    script: scriptLines + countOtherLines(second?.content ?? ""),
-  };
+  return second?.content.trim() === script.trim()
+    ? { file: 0, script: 0 }
+    : undefined;
 }
