@@ -314,7 +314,6 @@ export interface SetTargetEnabledOptions {
 
 export interface TargetCleanupRequest {
   targetId: BuiltInTargetId;
-  /** Disables the Target once its Synced copies are gone. */
   disableTarget?: boolean;
   /**
    * When set, refuses to run unless exactly these Skills are still on in the
@@ -330,7 +329,6 @@ export interface TargetCleanup {
    * only come off the record.
    */
   removedSkills: string[];
-  /** Names of the Managed Skills whose Modified copies stayed in the Target. */
   keptModifiedCopies: string[];
 }
 
@@ -379,7 +377,6 @@ export interface UnmanagedSkill {
    * letter case and the volume ignores it.
    */
   placementName?: string;
-  /** Absent when the Skill's SKILL.md doesn't say. */
   description?: string;
   folder: string;
   target: TargetReference;
@@ -438,7 +435,6 @@ export interface TargetCopyReference {
 }
 
 export interface TargetCopyRestore extends TargetCopyReference {
-  /** The Modified copy the user agreed to replace. */
   agreedVersion?: FolderVersion;
 }
 

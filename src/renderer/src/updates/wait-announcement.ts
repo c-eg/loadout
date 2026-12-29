@@ -14,7 +14,6 @@ function isSameWait(next: CheckWait, previous: CheckWait) {
   );
 }
 
-// Tells a screen reader when the user can check for updates again.
 export function useWaitAnnouncement(
   wait: Readonly<Ref<CheckWait>>,
   skills: () => LibrarySkill[] | undefined,

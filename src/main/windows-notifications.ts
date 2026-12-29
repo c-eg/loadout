@@ -1,7 +1,6 @@
 import { Notification, type BrowserWindow } from "electron";
 import { windowIcon } from "./window-options";
 
-// Native notifications about Skill updates, for when the window is out of sight.
 export function createWindowsNotifications(
   window: BrowserWindow,
   openUpdates: () => void

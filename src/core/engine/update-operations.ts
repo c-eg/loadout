@@ -84,7 +84,6 @@ function updateSkill(
   };
 }
 
-// Finding new versions and bringing Skills up to date with them.
 export function createUpdateOperations(
   { turns, allowance, libraryUpdates, openExternal }: EngineContext,
   getUpdateSettings: () => Promise<UpdateSettings>,

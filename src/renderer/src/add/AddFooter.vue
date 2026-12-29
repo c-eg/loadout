@@ -15,7 +15,6 @@ const mainAction = useTemplateRef("mainAction");
 defineExpose({ mainAction });
 </script>
 
-<!-- What the button would do, right beside it. -->
 <template>
   <footer ref="foot" class="add-foot" :class="{ pinned }">
     <template v-if="look.kind === 'failed'">

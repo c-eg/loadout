@@ -33,7 +33,6 @@ interface GitHubClientOptions {
   mode: "check" | "manual";
 }
 
-// Sends the requests of one operation, within what GitHub allows its account.
 export function createGitHubClient({
   apiBaseUrl,
   request,

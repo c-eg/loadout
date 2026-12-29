@@ -17,9 +17,6 @@ export interface GitHubConnectionProblem {
   signIn: boolean;
 }
 
-/**
- * What the user has to do about GitHub CLI before Loadout can connect to it.
- */
 export type GitHubCliSetup =
   | { kind: "missing" }
   | { kind: "outdated"; version: string }
@@ -34,7 +31,6 @@ export interface GitHubConnection {
    * connection as it is.
    */
   connectGitHub(): Promise<GitHubStatus | GitHubCliSetup>;
-  /** Looks at GitHub CLI and the connected account again. */
   retryGitHub(): Promise<GitHubStatus>;
   /** Leaves GitHub CLI signed in. */
   disconnectGitHub(): Promise<GitHubStatus>;

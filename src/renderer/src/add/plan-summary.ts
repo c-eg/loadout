@@ -4,7 +4,6 @@ import { joinNames } from "../join-names";
 import { namesOf } from "../library/skill-places";
 
 export interface Plan {
-  // The names of the Skills to add.
   picked: string[];
   needsFolder: string[];
   // Existing folders the user hasn't decided about, and those to delete.

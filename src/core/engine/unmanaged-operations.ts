@@ -27,7 +27,6 @@ async function findUnmanagedSkill(
   return { target, skill };
 }
 
-// Skills that were added outside Loadout.
 export function createUnmanagedOperations({
   turns,
   fileManager,

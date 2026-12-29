@@ -107,7 +107,6 @@ function createPin(login: string, token: Token): Pin {
 }
 
 export function createGitHubSession(
-  // Without it, Loadout is always anonymous.
   cli: GitHubCli | undefined,
   saved: SavedGitHubLogin,
   request: GitHubFetch
@@ -347,7 +346,6 @@ export function createGitHubSession(
   return {
     connection,
     openAccess,
-    // Whether the user could still connect an account.
     canConnect: () => describe().kind === "disconnected",
   };
 }

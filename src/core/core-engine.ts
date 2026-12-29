@@ -33,8 +33,6 @@ export interface CoreEngineOptions {
   openExternal(url: string): Promise<void>;
 }
 
-// Opens the user's files and puts the operations on them together. Each group of
-// operations is in its own file under engine/.
 export function createCoreEngine({
   now = () => Date.now(),
   dataDir,
@@ -121,8 +119,6 @@ export function createCoreEngine({
       turns.saveIfWritable
     ),
     async prepareToQuit() {
-      // Finish the current download and placement, without starting another
-      // automatic update or waiting for unrelated Source checks.
       await shutdown.close();
       await turns.afterChanges(async () => {});
     },

@@ -29,7 +29,6 @@ async function describeActiveTargets(
   );
 }
 
-// Turns the Library's records into what the user sees of each Skill.
 export function createSkillDescriber(libraryUpdates: Promise<LibraryUpdates>) {
   async function describeSkills(
     skills: ManagedSkill[],

@@ -63,7 +63,6 @@ export function createBranchCache() {
 
 export type BranchCache = ReturnType<typeof createBranchCache>;
 
-// What Loadout reads from a repository on GitHub.
 export function createGitHubRepositories(
   client: GitHubClient,
   access: GitHubAccess,
@@ -151,7 +150,6 @@ export function createGitHubRepositories(
     getBranch,
     listTree,
 
-    // Every file and folder below it, however deep.
     getWholeTree(repository: string, treeSha: string): Promise<TreeJson> {
       return getTree(repository, treeSha, true);
     },

@@ -10,7 +10,6 @@ import { labelAdd, summarise, type Plan } from "./plan-summary";
 import type { SkillChoices } from "./skill-choices";
 import type { ToolChoices } from "./tool-choices";
 
-// What Add would do with everything the user has chosen.
 export function useInstallPlan(
   { chosen, picked, needsFolder }: SkillChoices,
   { ticked }: ToolChoices,
@@ -82,7 +81,6 @@ export function useInstallPlan(
   }
 
   return {
-    // The ticked AI tools that get at least one of the Skills.
     receiving,
     blocked,
     summary: computed(() => summarise(plan.value)),

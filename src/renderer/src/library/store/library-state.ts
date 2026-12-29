@@ -3,8 +3,6 @@ import type { Destination, ScreenId } from "../../../../shared/loadout-bridge";
 import { hasAvailableUpdate } from "../skill-status";
 import type { Activity, LibraryView } from "./library-view";
 
-// What Loadout last read, what it is doing and where the user is. Everything
-// else in the store works from this.
 export function createLibraryState(
   state: Readonly<Ref<LibraryView>>,
   screen: Readonly<Ref<ScreenId>>

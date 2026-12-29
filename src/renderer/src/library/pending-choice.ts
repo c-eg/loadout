@@ -46,7 +46,6 @@ export type PendingChoice = (
       /** The Skills to turn off, and any whose Modified copies stay. */
       among: string[];
     }
-  // The Skills that were on there.
   | { kind: "stop-managing"; target: Target; skillNames: string[] }
 ) & {
   // Asked again, because their last answer was about files that have changed.

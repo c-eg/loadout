@@ -10,7 +10,6 @@ import {
 import { turnedOnToast, type OwnVersion } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
 
-// Changes to many Skills in one AI tool.
 export function useBulkChanges({
   questions,
   followUps,

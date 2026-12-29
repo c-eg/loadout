@@ -47,8 +47,6 @@ function explained(result: UpdateCheckFailure, what: string) {
   return { ...result, message: `${what}: ${result.message}` };
 }
 
-// Checks for new versions, and tells the user how manual and scheduled checks
-// went.
 export function useUpdateChecks(library: Library) {
   const bridge = useLoadoutBridge();
   const {

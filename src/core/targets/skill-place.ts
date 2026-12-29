@@ -27,11 +27,9 @@ import { isToolOwnedFolder } from "./built-in-target-presets";
 // their answer first. It covers those files as they were when Loadout asked, and
 // is checked again on the very folder that is replaced or deleted.
 
-// What Loadout finds where it placed a copy.
 export type PlacedCopy =
   | { state: "synced" }
   | { state: "missing" }
-  // What the user would lose. Absent if Loadout can't read all of it.
   | { state: "modified"; version?: FolderVersion };
 
 const folderIn = (target: Target, skillName: string) =>
@@ -63,7 +61,6 @@ function changedSinceAgreed({ name }: Target, skillName: string): Error {
   );
 }
 
-// Replaces a folder only as the user saw it when they agreed.
 function replaceAsReviewed(
   target: Target,
   skillName: string,
@@ -111,7 +108,6 @@ function requireReadable(
   return version;
 }
 
-// What to ask before a Modified copy is replaced or deleted.
 export async function askAboutEdits(
   skill: ManagedSkill,
   target: Target

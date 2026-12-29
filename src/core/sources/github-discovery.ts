@@ -59,7 +59,6 @@ function requireLink(sourceInput: string): GitHubSourceLink {
   return link;
 }
 
-// Whether it is about the user's access, whatever Loadout was looking for.
 function isAboutAccess(error: unknown) {
   return (
     error instanceof GitHubConnectionError ||
@@ -68,7 +67,6 @@ function isAboutAccess(error: unknown) {
   );
 }
 
-// Finds every Skill in the repository, or the folder of it, that a link is to.
 export function createSkillDiscovery({
   getRepository,
   getBranch,
@@ -106,7 +104,6 @@ export function createSkillDiscovery({
     return linked;
   }
 
-  // The Skill in a folder, or what is wrong with it.
   async function inspectFolder(
     folder: CandidateFolder,
     source: Omit<SkillSource, "treeSha">,

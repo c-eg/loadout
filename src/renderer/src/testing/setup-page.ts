@@ -1,7 +1,6 @@
 import type { UserEvent } from "@testing-library/user-event";
 import { screen } from "@testing-library/vue";
 
-// The page a first launch opens on.
 export function findSetup() {
   return screen.findByRole("heading", {
     level: 1,

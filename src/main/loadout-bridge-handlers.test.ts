@@ -113,7 +113,6 @@ function openWindow(bridge: LoadoutOperations) {
     if (!listener) throw new Error(`Nothing handles ${channel}.`);
     return listener({ senderFrame }, ...structuredClone(args));
   }
-  // Everything the renderer hears back.
   const answers: unknown[] = [];
   preload.invoke = async (channel, ...args) => {
     const answer = await send(channel, mainFrame, ...args);

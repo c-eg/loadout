@@ -8,8 +8,6 @@ import { useLibrary } from "../library-store";
 import { copyIn, isEdited, isInUse, isOn, namesOf } from "../skill-places";
 import type { SkillFilterChoice, SkillFilterOption } from "./SkillFilter.vue";
 
-// Which Skills the list shows, given its AI tool and what the user searches and
-// filters for.
 export function useShelfSkills(shownTarget: () => Target | undefined) {
   const { skills, unmanagedSkills, installs } = useLibrary();
   const query = ref("");

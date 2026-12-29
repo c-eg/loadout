@@ -48,7 +48,6 @@ function answerAll(answer: KeepOrReplaceAnswer) {
 }
 </script>
 
-<!-- One Skill, with an answer for each AI tool it was modified in. -->
 <template>
   <dialog
     ref="dialog"

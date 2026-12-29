@@ -84,7 +84,6 @@ async function planInstall(
   return changes;
 }
 
-// Finding Skills in a Source and adding them to the Library.
 export function createInstallOperations({
   turns,
   allowance,

@@ -17,7 +17,6 @@ type Lookup =
   | { kind: "failed"; message: string }
   | { kind: "found"; preview: SourcePreview };
 
-// Finds the Skills in the repository the user types.
 export function useSourceLookup(
   repository: string,
   // Already found, for an install the user came back to.

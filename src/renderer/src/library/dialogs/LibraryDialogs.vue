@@ -38,7 +38,6 @@ function anyModifiedIn(target: Target, skillNames: string[]) {
 }
 </script>
 
-<!-- One dialog for each kind of question a change can leave. -->
 <template>
   <ConfirmationDialog
     v-if="choice?.kind === 'replace-own-version'"

@@ -51,11 +51,9 @@ export interface MissingPublicRepository {
   canConnect: boolean;
 }
 
-/** An organization needs the user to authorize GitHub CLI first. */
 export interface SsoRequired {
   kind: "sso-required";
   message: string;
-  /** Where the user can authorize GitHub CLI, if GitHub said. */
   ssoUrl?: string;
 }
 
@@ -128,7 +126,6 @@ export interface LoadoutOperations extends Omit<
   installSkills(
     ...install: Parameters<CoreEngine["installSkills"]>
   ): Promise<LibrarySkill[] | SsoRequired>;
-  /** Copies the command that signs in to GitHub CLI. Loadout never runs it. */
   copyGitHubLoginCommand(): Promise<void>;
   changeZoom(action: ZoomAction): Promise<void>;
 }

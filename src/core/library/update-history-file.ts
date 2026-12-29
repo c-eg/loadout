@@ -10,7 +10,6 @@ export interface CheckedRevision {
   result: SourceUpdate | { kind: "unavailable"; reason: string };
 }
 
-// The Skill in the Library that a check looked at.
 export type CheckedSkill = Pick<
   ManagedSkill,
   "name" | "source" | "installation"

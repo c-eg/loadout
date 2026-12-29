@@ -231,7 +231,6 @@ export function extractVueTemplateClasses(vueSource: string): string[] {
       continue;
     }
 
-    // Advance past tag name.
     index += 1;
     while (index < template.length && !/[\s/>]/.test(template[index] ?? "")) {
       index += 1;

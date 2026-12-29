@@ -1,4 +1,3 @@
-/* What is beside the side list */
 .view,
 .add-page {
   --view-start: calc(var(--column-start) - var(--side-width));

@@ -6,7 +6,6 @@ import { namesOn } from "../skill-places";
 import { describeCleanup } from "./change-messages";
 import type { LibraryParts } from "./library-parts";
 
-// Which AI tools Loadout manages Skills for.
 export function useTargetChanges({
   library,
   questions,

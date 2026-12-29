@@ -14,7 +14,6 @@ export interface SkillChange {
   copies: { target: Target; mode: SkillFolderPlacementMode }[];
 }
 
-// The Library's own copy, and every copy that follows it.
 export function planCopies(
   { skill: { name: skillName }, files, libraryCopy, copies }: SkillChange,
   libraryFolder: string

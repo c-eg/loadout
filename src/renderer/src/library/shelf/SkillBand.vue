@@ -12,7 +12,6 @@ defineProps<{
 const emit = defineEmits<{ toggle: []; act: [] }>();
 </script>
 
-<!-- A heading that opens and closes the Skills under it. -->
 <template>
   <section class="band-group" :aria-label="label">
     <div class="band">

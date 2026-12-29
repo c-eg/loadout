@@ -21,7 +21,6 @@ import {
 import type { Settled } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
 
-// What to do with a Skill's modified copy in one AI tool.
 export interface CopyAnswer {
   copy: ActiveTarget;
   answer: KeepOrReplaceAnswer;
