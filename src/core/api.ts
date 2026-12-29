@@ -401,8 +401,8 @@ export interface CoreEngine extends GitHubConnection {
    */
   checkForUpdates(): Promise<UpdateCheckResult>;
   /**
-   * The frequency the user chose decides when a check is due, but one is due
-   * sooner after a scheduled check that didn't finish.
+   * The user's chosen frequency sets the schedule. Loadout retries sooner if a
+   * scheduled check failed or every Source was unavailable.
    */
   checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
   openSkillSource(skillName: string): Promise<void>;
