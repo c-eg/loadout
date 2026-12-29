@@ -16,20 +16,26 @@ type Token =
   | { kind: "looking"; lookup: Promise<KnownToken> }
   | KnownToken;
 
-// The GitHub CLI account the user connected, until they disconnect.
+/** The GitHub CLI account the user connected, until they disconnect. */
 export interface Pin {
   login: string;
-  // The same while GitHub CLI replaces the token, and new for each connection,
-  // even to the same account.
+  /**
+   * Stays the same while GitHub CLI replaces the token. Each connection has a
+   * new one, even to the same account.
+   */
   sessionKey: object;
   token: Token;
-  // Why Loadout can't use the account, and what the user can do about it. It
-  // stays until GitHub accepts a token.
+  /**
+   * Why Loadout can't use the account, and what the user can do about it. Stays
+   * until GitHub accepts a token.
+   */
   problem?: GitHubConnectionProblem;
 }
 
-// Loadout can't use the connected account. Nothing carries on without it, or a
-// private Source would look like it is gone.
+/**
+ * Loadout can't use the connected account. Nothing carries on without the
+ * account, or a private Source would look like it is gone.
+ */
 export class GitHubConnectionError extends Error {
   constructor({ message }: GitHubConnectionProblem) {
     super(`${message} Then try again in Settings.`);
@@ -69,7 +75,7 @@ function createPin(login: string, token: Token): Pin {
   return { login, token, sessionKey: {} };
 }
 
-// Remembers which account is connected, its token and what is wrong with it.
+/** Remembers which account is connected, its token and what is wrong with it. */
 export function createConnectedAccount(
   cli: GitHubCli | undefined,
   saved: SavedGitHubLogin
@@ -193,7 +199,7 @@ export function createConnectedAccount(
   return {
     askGitHubCli,
     currentPin,
-    // Whether the user is still connected as they were then.
+    /** Whether the user is still connected as they were then. */
     isPinned: (current: Pin) => current === pin,
     describe,
     status,

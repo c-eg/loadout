@@ -35,7 +35,7 @@ export interface ReportLibrary {
   scheduledError: (message?: string) => void;
 }
 
-// Tells the user how each finished check went.
+/** Tells the user how each finished check went. */
 export function useCheckReport({
   updateCheck,
   library,

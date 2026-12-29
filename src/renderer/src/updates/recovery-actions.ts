@@ -9,7 +9,7 @@ export interface RecoveryOptions {
   openUpdates(): void;
 }
 
-// What the user can do about a check that didn't finish.
+/** What the user can do about a check that didn't finish. */
 export function recoveryActions({
   canCheck,
   checkForUpdates,

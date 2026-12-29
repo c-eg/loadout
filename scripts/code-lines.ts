@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parse, type SFCDescriptor } from "vue/compiler-sfc";
 
-// Neither count includes blank lines and comments.
+/** Neither count includes blank lines and comments. */
 export interface CodeLines {
   file: number;
   script: number;
@@ -49,9 +49,11 @@ function readComponent(path: string): SFCDescriptor | undefined {
   }
 }
 
-// Oxlint lints each script of a component by itself. The first one answers for
-// the whole component, so the second has nothing left to count. Undefined if
-// the script isn't in the file, such as while an editor holds unsaved changes.
+/**
+ * Counts a whole component when given its first script, and nothing for its
+ * second, because Oxlint lints each script by itself. Undefined if the script
+ * isn't in the file, such as while an editor holds unsaved changes.
+ */
 export function componentLines(
   path: string,
   script: string,
