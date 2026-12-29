@@ -4,7 +4,6 @@ import { useModalDialog, wrapTab } from "./modal-state";
 
 const { cancelLabel = "Cancel" } = defineProps<{
   title: string;
-  // The user's last answer was about files that have changed.
   again?: boolean;
   confirmLabel: string;
   cancelLabel?: string;

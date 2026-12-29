@@ -102,7 +102,7 @@ export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
 }
 
 export type UpdateCheckState = {
-  /** When a check last covered the whole Library. */
+  /** When the last check finished, even if some Sources were unavailable. */
   lastCheckedAt?: number;
 } & UpdateCheckProgress;
 
