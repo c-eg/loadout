@@ -7,12 +7,12 @@ export type SkillsFolderEnvVar =
   | "OPENCODE_CONFIG_DIR"
   | "XDG_CONFIG_HOME";
 
-export interface SkillsFolderEnvOverride {
+interface SkillsFolderEnvOverride {
   envVar: SkillsFolderEnvVar;
   defaultSkillsFolder: string;
 }
 
-export interface ResolvedTargetPaths {
+interface ResolvedTargetPaths {
   skillsFolder: string;
   // In the development sandbox this path is protected from writes.
   realSkillsFolder?: string;

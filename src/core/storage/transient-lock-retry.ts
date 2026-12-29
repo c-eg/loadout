@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const baseTransientLockErrorCodes = new Set(["EPERM", "EACCES", "EBUSY"]);
 
-export const defaultTransientLockRetryDelaysMs = [
+const defaultTransientLockRetryDelaysMs = [
   10, 25, 50, 100, 200, 400, 800, 1000, 1000,
 ] as const;
 
@@ -13,7 +13,7 @@ export interface TransientLockRetryOptions {
   shouldRetry?: (error: unknown) => Promise<boolean> | boolean;
 }
 
-export function isTransientLockError(
+function isTransientLockError(
   error: unknown,
   extraCodes?: ReadonlySet<string>
 ): boolean {

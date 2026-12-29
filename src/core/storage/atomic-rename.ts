@@ -11,7 +11,7 @@ import {
   type TransientLockRetryOptions,
 } from "./transient-lock-retry";
 
-export type RenameOverwriteMode = "replace" | "forbid";
+type RenameOverwriteMode = "replace" | "forbid";
 
 export interface AtomicRenameOptions {
   overwrite: RenameOverwriteMode;

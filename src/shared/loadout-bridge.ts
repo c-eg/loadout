@@ -40,7 +40,7 @@ export function progressChannel(id: string) {
 }
 
 export const methodsWithProgress = ["installSkills", "updateSkills"] as const;
-export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
+type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
 
 export type CheckOutcome = UpdateCheckResult | UpdateCheckFailure;
 export interface BackgroundCheck {

@@ -27,7 +27,7 @@ import { writeCopies } from "./write-copies";
 import { planCopies, recordChange, type SkillChange } from "./skill-change";
 
 // Files something saved to a copy, or held on to, just as Loadout deleted it.
-export interface Leftover {
+interface Leftover {
   skillName: string;
   targetId: BuiltInTargetId;
   folder: string;

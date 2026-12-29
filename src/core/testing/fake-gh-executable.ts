@@ -143,8 +143,6 @@ async function buildShim(): Promise<string> {
   return built;
 }
 
-export type FakeGh = Awaited<ReturnType<typeof installFakeGh>>;
-
 // Puts a program named gh in a folder. What it answers can change at any time.
 export async function installFakeGh(
   folder: string,

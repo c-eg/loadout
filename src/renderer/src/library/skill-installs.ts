@@ -14,7 +14,7 @@ import { useToasts } from "../toasts";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 // Everything Add Skills needs to pick up where the user left off.
-export interface AddDraft {
+interface AddDraft {
   repository: string;
   preview: SourcePreview;
   // The chosen Skills, each with the folder to take it from.
@@ -46,7 +46,7 @@ export interface PendingSkill {
   offset: number;
 }
 
-export function installFailure(skills: SkillPreview[], reason: string) {
+function installFailure(skills: SkillPreview[], reason: string) {
   const names = joinNames(skills.map((skill) => skill.name));
 
   return "Loadout couldn't add " + names + ": " + reason;

@@ -1,7 +1,7 @@
 import { isGitHubRepository } from "../../shared/source-location";
 import { skillEntryPoint } from "../skills/folder-contents";
 
-export type GitHubSourceLinkTarget =
+type GitHubSourceLinkTarget =
   | { kind: "tree" | "entry-point"; segments: string[] }
   | { kind: "unsupported-ref"; refKind: "commit" | "tag" };
 

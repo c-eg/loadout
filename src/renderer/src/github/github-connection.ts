@@ -27,7 +27,7 @@ const progress = {
 };
 type Change = keyof typeof progress;
 
-export type ConnectionState =
+type ConnectionState =
   | { kind: "loading" }
   | { kind: "load-failed"; problem: string }
   // The problem is with the last thing the user tried.
