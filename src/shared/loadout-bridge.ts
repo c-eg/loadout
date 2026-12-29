@@ -94,8 +94,8 @@ export function installSkillsForRenderer(engine: CoreEngine) {
 }
 
 /**
- * Turns a failed check into a value to cross the bridge, because it still says
- * how far it got.
+ * Turns a failed check into a value to cross the bridge, so the renderer gets
+ * any progress the check can still report.
  */
 export async function outcomeOf(
   check: Promise<UpdateCheckResult>
