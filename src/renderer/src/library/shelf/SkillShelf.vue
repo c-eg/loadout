@@ -8,7 +8,7 @@ import { focusScreenHeading } from "../../screen-heading";
 import JumpSelect from "../JumpSelect.vue";
 import { useLibrary } from "../library-store";
 import type { InstallJob, PendingSkill } from "../skill-installs";
-import { countOn, describeFolderSharing } from "../skill-places";
+import { countOn, describeFolderSharing } from "../skill-targets";
 import { useBulkSwitch } from "./bulk-switch";
 import EmptyLibrary from "./EmptyLibrary.vue";
 import NoMatches from "./NoMatches.vue";
@@ -241,7 +241,7 @@ defineExpose({
         @toggle="toggleSection('unmanaged')"
       >
         <li
-          v-for="{ name, description, places } in outside"
+          v-for="{ name, description, targetNames } in outside"
           :key="name"
           class="skill-row"
           :aria-label="`${name}, added outside Loadout`"
@@ -250,7 +250,7 @@ defineExpose({
           <SkillLink
             :name="name"
             :description="description"
-            :status="target ? undefined : { text: places }"
+            :status="target ? undefined : { text: targetNames }"
             chevron
             @open="emit('open', { kind: 'unmanaged', name })"
           />

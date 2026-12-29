@@ -6,23 +6,23 @@ import type {
 } from "../../../../shared/loadout-bridge";
 import ConfirmationDialog from "../../dialogs/ConfirmationDialog.vue";
 import { useLibrary } from "../library-store";
-import { namesOf } from "../skill-places";
+import { namesOf } from "../skill-targets";
 import { describeEditedCopiesStaying } from "../store/change-messages";
 
 const { skill } = defineProps<{ skill: LibrarySkill }>();
 const library = useLibrary();
 
-function placesWith(copy: ActiveTarget["copy"]) {
+function targetsWith(copy: ActiveTarget["copy"]) {
   return skill.activeTargets.filter((target) => target.copy === copy);
 }
-function describeDeletedCopies(places: ActiveTarget[]) {
-  const copies = places.length === 1 ? "copy" : "copies";
-  return `Loadout also deletes its ${copies} in ${namesOf(places)}.`;
+function describeDeletedCopies(targets: ActiveTarget[]) {
+  const copies = targets.length === 1 ? "copy" : "copies";
+  return `Loadout also deletes its ${copies} in ${namesOf(targets)}.`;
 }
 const explanation = computed(() => {
-  const synced = placesWith("synced");
-  const edited = placesWith("modified");
-  const unchecked = placesWith("not-checked");
+  const synced = targetsWith("synced");
+  const edited = targetsWith("modified");
+  const unchecked = targetsWith("not-checked");
   const sentences = [];
   if (synced.length) sentences.push(describeDeletedCopies(synced));
   if (edited.length) sentences.push(describeEditedCopiesStaying(edited));

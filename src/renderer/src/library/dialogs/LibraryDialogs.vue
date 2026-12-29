@@ -9,7 +9,7 @@ import { countLabel } from "../../count-label";
 import ConfirmationDialog from "../../dialogs/ConfirmationDialog.vue";
 import { useDialogFocusRestoration } from "../../dialogs/restore-dialog-focus";
 import { useLibrary } from "../library-store";
-import { copyIn } from "../skill-places";
+import { copyIn } from "../skill-targets";
 import { describeStaying } from "../store/change-messages";
 import EditedCopiesDialog from "./EditedCopiesDialog.vue";
 import RemoveFromLibraryDialog from "./RemoveFromLibraryDialog.vue";

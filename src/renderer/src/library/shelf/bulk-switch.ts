@@ -1,7 +1,7 @@
 import { computed } from "vue";
 import type { LibrarySkill, Target } from "../../../../shared/loadout-bridge";
 import { useLibrary } from "../library-store";
-import { copyIn, isOn } from "../skill-places";
+import { copyIn, isOn } from "../skill-targets";
 import type { ShelfSkills } from "./shelf-skills";
 import { repositoryKey } from "./skill-sections";
 

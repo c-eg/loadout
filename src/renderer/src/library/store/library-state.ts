@@ -11,7 +11,7 @@ export function createLibraryState(
   const listShown = shallowRef(false);
   // Updates is a page of the Library, but keeps its own questions and problems.
   const updatesShown = shallowRef(false);
-  const currentPlace = computed<Destination>(() =>
+  const currentDestination = computed<Destination>(() =>
     screen.value === "library" && updatesShown.value ? "updates" : screen.value
   );
 
@@ -28,7 +28,7 @@ export function createLibraryState(
     state,
     listShown,
     updatesShown,
-    currentPlace,
+    currentDestination,
     overview,
     skills,
     targets,

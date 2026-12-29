@@ -16,7 +16,7 @@ import { observeAnnouncements } from "../testing/announcements";
 import {
   expectToast,
   findAddButton,
-  findPlace,
+  findSideItem,
   findSkillRow,
   findSkills,
   openSkill,
@@ -382,7 +382,7 @@ describe("choosing what to add", () => {
     await user.click(await findAddButton());
     expect(await findSkillRow("slides")).toBeVisible();
     expect(screen.getByRole("searchbox")).toHaveValue("");
-    expect(await findPlace("All Skills")).toHaveAttribute(
+    expect(await findSideItem("All Skills")).toHaveAttribute(
       "aria-current",
       "page"
     );

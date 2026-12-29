@@ -149,7 +149,7 @@
     margin-left: 16px;
   }
 
-  .unmanaged-place .place-words {
+  .skill-target-found .skill-target-words {
     flex-basis: calc(100% - 40px);
   }
 
@@ -298,7 +298,7 @@
   }
 
   .skill-row,
-  .place {
+  .skill-target {
     gap: 6px;
   }
 

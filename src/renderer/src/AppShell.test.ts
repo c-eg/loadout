@@ -8,7 +8,7 @@ import { pdfToolsFiles, slidesFiles } from "../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "./testing/announcements";
 import { holdResponses } from "./testing/hold-responses";
 import {
-  findPlace,
+  findSideItem,
   findSkillRow,
   findSkills,
   openSkill,
@@ -388,7 +388,7 @@ describe("switching screens", () => {
     expect(
       within(page).getByRole("switch", { name: "Claude Code" })
     ).not.toBeChecked();
-    expect(await findPlace("Claude Code")).toBeVisible();
+    expect(await findSideItem("Claude Code")).toBeVisible();
   });
 
   it("falls back to every Skill when the AI tool on screen is turned off, keeping the search", async () => {
@@ -426,7 +426,10 @@ describe("being sent to Updates from outside the window", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Updates" })
     ).toBeVisible();
-    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
+    expect(await findSideItem("Updates")).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
   });
 
   it("goes back to the list for Library, from Settings too", async () => {

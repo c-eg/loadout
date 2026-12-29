@@ -6,7 +6,7 @@ import type {
 } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { askAboutUpdating } from "../pending-choice";
-import { editedIn, isEdited } from "../skill-places";
+import { editedIn, isEdited } from "../skill-targets";
 import { hasAvailableUpdate, type UpdatableSkill } from "../skill-status";
 import { describeUpdated } from "./change-messages";
 import type { LibraryParts } from "./library-parts";

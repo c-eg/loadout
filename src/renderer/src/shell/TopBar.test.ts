@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import {
-  findPlace,
+  findSideItem,
   findSkillRow,
   openSkill,
   openTool,
@@ -39,7 +39,7 @@ describe("what needs attention", () => {
     await installWithEditedCursorCopy();
     const { show, click } = openLoadout();
     await findSkillRow("pdf-tools");
-    const updates = await findPlace("Updates");
+    const updates = await findSideItem("Updates");
     expect(updates).not.toHaveAccessibleDescription();
     publishPdfToolsUpdate();
     await show("Updates");

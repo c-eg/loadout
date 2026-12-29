@@ -7,7 +7,7 @@ import { focusScreenHeading } from "../screen-heading";
 import SetupPage from "../setup/SetupPage.vue";
 import UpdatesPage from "../updates/UpdatesPage.vue";
 import LibraryFailure from "./LibraryFailure.vue";
-import { useLibraryPlace, type TargetId } from "./library-place";
+import { useLibraryPage, type TargetId } from "./library-page";
 import { useLibrary } from "./library-store";
 import SkillShelf from "./shelf/SkillShelf.vue";
 import SideList from "./SideList.vue";
@@ -24,12 +24,12 @@ const root = useTemplateRef("root");
 const failure = useTemplateRef("failure");
 const shelf = useTemplateRef("shelf");
 const updates = useTemplateRef("updates");
-const page = useTemplateRef("page");
+const pageView = useTemplateRef("pageView");
 const addPage = useTemplateRef("addPage");
 const scroller = () => root.value?.closest("main");
 
 const {
-  place,
+  page,
   targetId: shownTargetId,
   target,
   skill,
@@ -38,7 +38,7 @@ const {
   browsing,
   go,
   returnToList,
-} = useLibraryPlace(() => visible, scroller);
+} = useLibraryPage(() => visible, scroller);
 const from = computed(() => target.value?.name ?? "All Skills");
 
 function showList(targetId?: TargetId) {
@@ -47,8 +47,8 @@ function showList(targetId?: TargetId) {
 
 // Setup has nothing to update yet.
 async function showUpdates() {
-  const { kind } = place.value;
-  if (kind === "opening") place.value = { kind, updates: true };
+  const { kind } = page.value;
+  if (kind === "opening") page.value = { kind, updates: true };
   else if (kind !== "setup" && kind !== "updates")
     await go({ kind: "updates" });
 }
@@ -66,11 +66,11 @@ async function jump(to?: TargetId | "updates") {
 
 async function open(chosen: { kind: "skill" | "unmanaged"; name: string }) {
   await go({ ...chosen, targetId: shownTargetId.value });
-  page.value?.focusHeading();
+  pageView.value?.focusHeading();
 }
 
 async function back() {
-  const { value } = place;
+  const { value } = page;
   if (value.kind !== "skill" && value.kind !== "unmanaged") return;
   await returnToList();
   if (visible) shelf.value?.focusSkill(value.name);
@@ -79,7 +79,7 @@ async function back() {
 // A change can take away the Skill or the AI tool on screen.
 watch([state, skill, unmanaged, target], () => {
   if (state.value.view !== "loaded") return;
-  const { value } = place;
+  const { value } = page;
   if (
     (value.kind === "skill" && !skill.value) ||
     (value.kind === "unmanaged" && !unmanaged.value.length)
@@ -114,7 +114,7 @@ async function leaveAdding(targetId?: TargetId) {
 async function install(batch: InstallBatch, review?: InstallJob) {
   installs.enqueue(batch, review);
   // The last look at the folders can finish after the user has gone elsewhere.
-  if (place.value.kind === "adding") await leaveAdding();
+  if (page.value.kind === "adding") await leaveAdding();
   else adding.value = undefined;
 }
 
@@ -136,21 +136,21 @@ watch(
 
 function focusHeading() {
   if (failure.value) focusScreenHeading(failure.value);
-  else if (place.value.kind === "adding") addPage.value?.focusHeading();
-  else if (place.value.kind === "updates") updates.value?.focusHeading();
-  else if (page.value) page.value.focusHeading();
+  else if (page.value.kind === "adding") addPage.value?.focusHeading();
+  else if (page.value.kind === "updates") updates.value?.focusHeading();
+  else if (pageView.value) pageView.value.focusHeading();
   else shelf.value?.focusHeading();
 }
 
 defineExpose({
   title,
-  settingUp: computed(() => place.value.kind === "setup"),
+  settingUp: computed(() => page.value.kind === "setup"),
   focusHeading,
   showUpdates,
   // Chosen again while already here, such as from a Skill's page.
   leavePage: back,
   async showAllSkills() {
-    if (place.value.kind === "adding") await leaveAdding();
+    if (page.value.kind === "adding") await leaveAdding();
     else if (browsing.value) await showList();
   },
 });
@@ -173,29 +173,29 @@ defineExpose({
       :visible="visible"
     />
     <SetupPage
-      v-if="place.kind === 'setup'"
-      ref="page"
+      v-if="page.kind === 'setup'"
+      ref="pageView"
       @find="add"
       @skip="leaveAdding()"
     />
     <!-- Hidden rather than removed, so search and open groups survive. -->
     <div
-      v-show="browsing && (state.view === 'loaded' || place.kind === 'adding')"
+      v-show="browsing && (state.view === 'loaded' || page.kind === 'adding')"
       class="shelf"
     >
       <SideList
         v-show="state.view === 'loaded'"
-        :current="place.kind === 'updates' ? 'updates' : target?.id"
+        :current="page.kind === 'updates' ? 'updates' : target?.id"
         @show="showList"
         @show-updates="showUpdates"
       />
       <!-- Keeps a draft through anything that happens to the Library meanwhile. -->
       <AddSkillsPage
         v-if="adding"
-        v-show="place.kind === 'adding'"
+        v-show="page.kind === 'adding'"
         ref="addPage"
         :key="addPageKey"
-        :visible="visible && place.kind === 'adding'"
+        :visible="visible && page.kind === 'adding'"
         :from="from"
         :repository="adding.repository"
         :review="adding.review"
@@ -203,11 +203,11 @@ defineExpose({
         @leave="leaveAdding(shownTargetId)"
         @show-settings="emit('showSettings')"
       />
-      <div v-show="place.kind !== 'adding'" class="view">
+      <div v-show="page.kind !== 'adding'" class="view">
         <p
           v-if="
             state.view === 'loaded' &&
-            place.kind !== 'updates' &&
+            page.kind !== 'updates' &&
             library.problemOn('library')
           "
           role="alert"
@@ -216,10 +216,10 @@ defineExpose({
           {{ library.problemOn("library") }}
         </p>
         <SkillShelf
-          v-if="place.kind !== 'opening'"
-          v-show="place.kind === 'list'"
+          v-if="page.kind !== 'opening'"
+          v-show="page.kind === 'list'"
           ref="shelf"
-          :visible="visible && place.kind === 'list'"
+          :visible="visible && page.kind === 'list'"
           :target="target"
           @open="open"
           @show="jump"
@@ -228,15 +228,15 @@ defineExpose({
           @review="reviewInstall"
         />
         <UpdatesPage
-          v-if="place.kind !== 'opening'"
-          v-show="place.kind === 'updates'"
+          v-if="page.kind !== 'opening'"
+          v-show="page.kind === 'updates'"
           ref="updates"
-          :visible="visible && place.kind === 'updates'"
+          :visible="visible && page.kind === 'updates'"
           @show="jump"
         />
         <SkillPage
           v-if="skill"
-          ref="page"
+          ref="pageView"
           :key="skill.name"
           :skill="skill"
           :from="from"
@@ -244,7 +244,7 @@ defineExpose({
         />
         <UnmanagedSkillPage
           v-else-if="unmanaged.length"
-          ref="page"
+          ref="pageView"
           :found="unmanaged"
           :from="from"
           @back="back"

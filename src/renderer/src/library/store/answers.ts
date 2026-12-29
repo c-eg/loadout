@@ -1,5 +1,5 @@
 import type { PendingChoice } from "../pending-choice";
-import { isEdited } from "../skill-places";
+import { isEdited } from "../skill-targets";
 import type { BulkChanges } from "./bulk-changes";
 import type { ScreenQuestions } from "./screen-questions";
 import type { SkillChanges } from "./skill-changes";

@@ -5,7 +5,7 @@ import TargetIcon from "../icons/TargetIcon.vue";
 import { requestedState } from "../requested-state";
 import { useLibrary } from "./library-store";
 import ResolveEdits from "./ResolveEdits.vue";
-import { copyIn, describeSharing, isOn, placesWith } from "./skill-places";
+import { copyIn, describeSharing, isOn, targetsWith } from "./skill-targets";
 
 const { skill } = defineProps<{ skill: LibrarySkill }>();
 
@@ -13,18 +13,18 @@ const library = useLibrary();
 const { targets, enabledTargets, busy } = library;
 const headingId = useId();
 
-function describePlace(target: Target) {
+function describeTarget(target: Target) {
   const copy = copyIn(skill, target);
   if (copy === "modified") return "Modified outside Loadout";
   const own = !copy && library.hasOwnVersion(skill.name, target);
   return own ? "Has its own version" : "";
 }
-const places = computed(() =>
+const rows = computed(() =>
   enabledTargets.value.map((target) => ({
     target,
     on: isOn(skill, target),
     edited: copyIn(skill, target) === "modified",
-    mark: describePlace(target),
+    mark: describeTarget(target),
   }))
 );
 const sharing = computed(() =>
@@ -43,7 +43,7 @@ const offTargets = computed(() =>
   enabledTargets.value.filter((target) => !isOn(skill, target))
 );
 const syncedTargets = computed(() =>
-  placesWith(skill, enabledTargets.value, "synced")
+  targetsWith(skill, enabledTargets.value, "synced")
 );
 function toggleAll(some: Target[], active: boolean) {
   if (!busy.value && some.length)
@@ -74,11 +74,11 @@ function toggleAll(some: Target[], active: boolean) {
         </button>
       </template>
     </div>
-    <ul class="places">
+    <ul class="skill-targets">
       <li
-        v-for="{ target, on, edited, mark } in places"
+        v-for="{ target, on, edited, mark } in rows"
         :key="target.id"
-        class="place skill-place"
+        class="skill-target skill-target-use"
       >
         <label :for="`${headingId}-${target.id}-switch`">
           <TargetIcon :id="target.id" />

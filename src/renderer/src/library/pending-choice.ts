@@ -13,7 +13,7 @@ import {
   isUnseen,
   mayHaveOwnVersion,
   namesOn,
-} from "./skill-places";
+} from "./skill-targets";
 import { hasAvailableUpdate, type UpdatableSkill } from "./skill-status";
 
 export type PendingChoice = (
@@ -108,8 +108,8 @@ export function reviseChoice(
     );
   }
   if (choice.kind === "delete-unmanaged-skill") {
-    const { name, placementName = name, target: place } = choice.skill;
-    if (isUnseen(overview, placementName, place)) return choice;
+    const { name, placementName = name, target: owner } = choice.skill;
+    if (isUnseen(overview, placementName, owner)) return choice;
     const skill = unmanagedSkills.find(
       (other) =>
         other.name === choice.skill.name &&

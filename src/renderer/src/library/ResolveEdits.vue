@@ -5,7 +5,7 @@ import type {
   TargetReference,
 } from "../../../shared/loadout-bridge";
 import { useLibrary } from "./library-store";
-import { editedIn } from "./skill-places";
+import { editedIn } from "./skill-targets";
 
 const { skill, target } = defineProps<{
   skill: LibrarySkill;

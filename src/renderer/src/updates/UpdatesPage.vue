@@ -6,7 +6,7 @@ import SsoLink from "../github/SsoLink.vue";
 import OutlineIcon from "../icons/OutlineIcon.vue";
 import JumpSelect from "../library/JumpSelect.vue";
 import { useLibrary } from "../library/library-store";
-import { isEdited, statusEverywhere } from "../library/skill-places";
+import { isEdited, statusEverywhere } from "../library/skill-targets";
 import { hasAvailableUpdate } from "../library/skill-status";
 import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "./ChangesLink.vue";

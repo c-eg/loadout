@@ -12,7 +12,7 @@ import {
 import { observeAnnouncements } from "../testing/announcements";
 import {
   expectToast,
-  findPlace,
+  findSideItem,
   openTool,
   tab,
   waitForSwitch,
@@ -49,7 +49,7 @@ describe("asking which Skills an AI tool should get", () => {
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await findFilter("On 3")).toBeInTheDocument();
     expect(await skillsInCursor()).toEqual(["alpha", "beta", "slides"]);
-    expect(await findPlace("Cursor")).toHaveTextContent("3");
+    expect(await findSideItem("Cursor")).toHaveTextContent("3");
   });
 
   it("turns on everything from the chosen repositories", async () => {
@@ -182,7 +182,7 @@ describe("asking which Skills an AI tool should get", () => {
     await installUnevenly();
     await removePath(sandbox.skillFolderIn("cursor", "notes"));
     const { click, choose } = await openCursor();
-    expect(await findPlace("Cursor")).toHaveTextContent("0");
+    expect(await findSideItem("Cursor")).toHaveTextContent("0");
     expect(question()).toBeVisible();
     await choose(/^Every Skill/);
     await click("Continue");
@@ -360,7 +360,7 @@ describe("turning off many Skills in one AI tool", () => {
     expect(await skillsInCursor()).toEqual(["notes", "own"]);
     // Nothing is left that a switch can't do.
     expect(await findShown("On 1")).toBeVisible();
-    expect(await findPlace("Cursor")).toHaveTextContent("1");
+    expect(await findSideItem("Cursor")).toHaveTextContent("1");
     expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
   });
 

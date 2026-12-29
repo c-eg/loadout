@@ -2,7 +2,7 @@ import type { Target } from "../../../../shared/loadout-bridge";
 import { countLabel } from "../../count-label";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts } from "../../toasts";
-import { namesOn } from "../skill-places";
+import { namesOn } from "../skill-targets";
 import { describeCleanup } from "./change-messages";
 import type { LibraryParts } from "./library-parts";
 

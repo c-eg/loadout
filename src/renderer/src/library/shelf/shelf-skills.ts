@@ -5,7 +5,7 @@ import type {
   UnmanagedSkill,
 } from "../../../../shared/loadout-bridge";
 import { useLibrary } from "../library-store";
-import { copyIn, isEdited, isInUse, isOn, namesOf } from "../skill-places";
+import { copyIn, isEdited, isInUse, isOn, namesOf } from "../skill-targets";
 import type { SkillFilterChoice, SkillFilterOption } from "./SkillFilter.vue";
 
 export function useShelfSkills(shownTarget: () => Target | undefined) {
@@ -95,7 +95,7 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
       .map(([name, found]) => ({
         name,
         description: found.find((skill) => skill.description)?.description,
-        places: namesOf(found.map((skill) => skill.target)),
+        targetNames: namesOf(found.map((skill) => skill.target)),
       }));
   });
 

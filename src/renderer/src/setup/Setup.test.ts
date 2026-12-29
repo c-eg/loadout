@@ -12,7 +12,7 @@ import {
 import {
   expectToast,
   findAddButton,
-  findPlace,
+  findSideItem,
   findSkillRow,
   tab,
 } from "../testing/loadout-queries";
@@ -272,7 +272,7 @@ it("explains an AI tool it couldn't turn on", async () => {
 it("stays out of the way once there is anything to show", async () => {
   await sandbox.enableTargets("cursor");
   openLoadout();
-  expect(await findPlace("Cursor")).toBeVisible();
+  expect(await findSideItem("Cursor")).toBeVisible();
   expect(screen.queryByRole("heading", toolsHeading)).toBeNull();
 });
 

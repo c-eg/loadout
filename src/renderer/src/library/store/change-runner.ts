@@ -22,7 +22,7 @@ export type Outcome =
 // Makes one change at a time, then reads the Library again. Its question or
 // problem stays on the screen where the change began.
 export function createChangeRunner(
-  { state, busy, currentPlace }: LibraryState,
+  { state, busy, currentDestination }: LibraryState,
   { hasQuestion, setQuestion, setProblem }: ScreenQuestions,
   followUps: ToolFollowUps,
   view: ShownLibrary
@@ -34,7 +34,7 @@ export function createChangeRunner(
     progress?: string
   ) {
     if (state.value.view !== "loaded" || busy.value) return;
-    const screen = currentPlace.value;
+    const screen = currentDestination.value;
     // The user has just answered one, so another is about files that have changed.
     const again = hasQuestion(screen);
     setQuestion(screen);

@@ -9,9 +9,9 @@ import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
 import UpdateProgress from "../updates/UpdateProgress.vue";
 import { useLibrary } from "./library-store";
-import { isEdited } from "./skill-places";
+import { isEdited } from "./skill-targets";
 import { hasAvailableUpdate } from "./skill-status";
-import SkillPlaces from "./SkillPlaces.vue";
+import SkillTargets from "./SkillTargets.vue";
 
 const { skill, from } = defineProps<{
   skill: LibrarySkill;
@@ -89,7 +89,7 @@ function update() {
       <SsoLink :url="skill.update.ssoUrl" />
     </p>
 
-    <SkillPlaces v-if="enabledTargets.length" :skill="skill" />
+    <SkillTargets v-if="enabledTargets.length" :skill="skill" />
 
     <button
       type="button"

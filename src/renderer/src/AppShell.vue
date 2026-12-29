@@ -145,7 +145,7 @@ function makeRoomForToasts(height: number) {
 
 // An explanation above the user's place pushes it down, maybe out of view.
 watch(
-  () => library.problemOn(library.currentPlace.value),
+  () => library.problemOn(library.currentDestination.value),
   async (problem) => {
     if (!problem) return;
     await nextTick();
@@ -190,7 +190,7 @@ watch(
       />
     </main>
     <LibraryDialogs
-      :screen="library.currentPlace.value"
+      :screen="library.currentDestination.value"
       :focus-fallback="focusMain"
     />
     <div class="visually-hidden" aria-live="polite">

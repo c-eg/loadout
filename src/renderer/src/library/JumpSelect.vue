@@ -4,8 +4,8 @@ import type { Target } from "../../../shared/loadout-bridge";
 import { useLibrary } from "./library-store";
 
 // Every Skill without one.
-type Place = Target["id"] | "updates";
-const { current } = defineProps<{ current?: Place }>();
+type Page = Target["id"] | "updates";
+const { current } = defineProps<{ current?: Page }>();
 const emit = defineEmits<{
   show: [targetId: Target["id"] | undefined];
   showUpdates: [];
@@ -16,11 +16,11 @@ defineExpose({ focus: () => menu.value?.focus() });
 
 function jump(event: Event) {
   const select = event.target as HTMLSelectElement;
-  const place = select.value as Place | "";
+  const page = select.value as Page | "";
   // The page being left may be shown again.
   select.value = current ?? "";
-  if (place === "updates") emit("showUpdates");
-  else emit("show", place || undefined);
+  if (page === "updates") emit("showUpdates");
+  else emit("show", page || undefined);
 }
 </script>
 

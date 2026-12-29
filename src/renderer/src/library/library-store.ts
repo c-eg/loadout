@@ -98,7 +98,7 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
     busy: library.busy,
     listShown,
     updatesShown: library.updatesShown,
-    currentPlace: library.currentPlace,
+    currentDestination: library.currentDestination,
     retry: view.retry,
 
     choiceOn: questions.choiceOn,

@@ -67,7 +67,7 @@ for (const theme of ["light", "dark"]) {
         const side = page
           .getByRole("navigation", { name: "Skills by AI tool" })
           .getByRole("button");
-        for (const place of await side.all()) await expectContrast(place);
+        for (const item of await side.all()) await expectContrast(item);
         await expectContrast(dot, "fill");
         const search = page.getByRole("searchbox");
         await expectContrast(search.locator(".."), "border");
@@ -173,12 +173,12 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
       }
       await openTool(page, "Claude Code");
       await expectContrast(dot, "fill");
-      const place = page
+      const item = page
         .getByRole("navigation", { name: "Skills by AI tool" })
         .getByRole("button", { name: /^Claude Code/ });
-      await expect(place).toHaveAttribute("aria-current", "page");
-      await expectContrast(place, "fill");
-      await expectContrast(place);
+      await expect(item).toHaveAttribute("aria-current", "page");
+      await expectContrast(item, "fill");
+      await expectContrast(item);
       const toggle = page.getByRole("switch", {
         name: "pdf-tools in Claude Code",
       });

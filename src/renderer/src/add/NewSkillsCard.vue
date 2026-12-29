@@ -20,10 +20,12 @@ const headingId = useId();
 
 const title = computed(() => {
   // The user has typed another repository since, so say which one these are in.
-  const place = elsewhere.value ? ` in ${preview.repository}` : "";
+  const inRepository = elsewhere.value ? ` in ${preview.repository}` : "";
   if (fresh.value.length)
-    return countLabel(fresh.value.length, "new Skill") + place;
-  return (preview.skills.length ? "No new Skills" : "No Skills found") + place;
+    return countLabel(fresh.value.length, "new Skill") + inRepository;
+  return (
+    (preview.skills.length ? "No new Skills" : "No Skills found") + inRepository
+  );
 });
 
 // A press that began before another folder turned up isn't about that one.

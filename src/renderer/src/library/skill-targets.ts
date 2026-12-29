@@ -8,7 +8,7 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { joinNames } from "../join-names";
 
-export interface PlaceStatus {
+export interface StatusLabel {
   text: string;
   tone?: "edited";
 }
@@ -44,7 +44,7 @@ export function isInUse(skill: LibrarySkill) {
   return skill.activeTargets.some(({ copy }) => copy !== "missing");
 }
 
-export function placesWith(
+export function targetsWith(
   skill: LibrarySkill,
   targets: Target[],
   copy: ActiveTarget["copy"]
@@ -69,9 +69,9 @@ export function isUnseen(
   { id }: Pick<Target, "id">
 ) {
   return unseen.some(
-    (place) =>
-      place.targetId === id &&
-      (place.skillName === undefined || place.skillName === skillName)
+    (entry) =>
+      entry.targetId === id &&
+      (entry.skillName === undefined || entry.skillName === skillName)
   );
 }
 
@@ -153,11 +153,11 @@ function shortly(targets: TargetReference[]) {
 export function statusEverywhere(
   skill: LibrarySkill,
   targets: Target[]
-): PlaceStatus {
+): StatusLabel {
   const edited = editedIn(skill);
   if (edited.length)
     return { text: `Modified in ${shortly(edited)}`, tone: "edited" };
-  const on = placesWith(skill, targets, "synced");
+  const on = targetsWith(skill, targets, "synced");
   if (!on.length) {
     const unchecked = skill.activeTargets.filter(
       ({ copy }) => copy === "not-checked"
@@ -177,7 +177,7 @@ export function statusIn(
   target: Target,
   enabledTargets: Target[],
   hasOwnVersion: boolean
-): PlaceStatus | undefined {
+): StatusLabel | undefined {
   const copy = copyIn(skill, target);
   if (copy === "modified")
     return { text: "Modified outside Loadout", tone: "edited" };

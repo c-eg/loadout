@@ -8,8 +8,8 @@ import {
   isOn,
   statusEverywhere,
   statusIn,
-  type PlaceStatus,
-} from "../skill-places";
+  type StatusLabel,
+} from "../skill-targets";
 import SkillLink from "./SkillLink.vue";
 
 const { skill, target, resolvable } = defineProps<{
@@ -24,7 +24,7 @@ const emit = defineEmits<{ open: [] }>();
 const library = useLibrary();
 const { enabledTargets, busy } = library;
 const statusId = useId();
-const status = computed((): PlaceStatus | undefined =>
+const status = computed((): StatusLabel | undefined =>
   target
     ? statusIn(
         skill,

@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { countLabel } from "../../count-label";
 import ConfirmationDialog from "../../dialogs/ConfirmationDialog.vue";
 import { useLibrary } from "../library-store";
-import { editedIn, isEdited, namesOf } from "../skill-places";
+import { editedIn, isEdited, namesOf } from "../skill-targets";
 import type { UpdatableSkill } from "../skill-status";
 
 const { skills } = defineProps<{

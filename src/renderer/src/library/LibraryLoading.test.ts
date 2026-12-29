@@ -5,7 +5,7 @@ import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import { observeAnnouncements, politeRegion } from "../testing/announcements";
 import { holdResponses } from "../testing/hold-responses";
-import { findPlace, findSkillRow, tab } from "../testing/loadout-queries";
+import { findSideItem, findSkillRow, tab } from "../testing/loadout-queries";
 import { appShellSteps, controlFrames } from "../testing/app-shell";
 
 const sandbox = useCoreSandbox();
@@ -77,7 +77,7 @@ describe("refreshing in the background", () => {
 
     await sandbox.enableTargets("cursor");
     await fireEvent.focus(window);
-    await findPlace("Cursor");
+    await findSideItem("Cursor");
     expect(getLibraryOverview).toHaveBeenCalledTimes(2);
 
     publishPdfToolsUpdate();
@@ -105,7 +105,7 @@ describe("refreshing in the background", () => {
     expect(row).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Cursor/ })).toBeNull();
     await fireEvent.focus(window);
-    expect(await findPlace("Cursor")).toBeVisible();
+    expect(await findSideItem("Cursor")).toBeVisible();
   });
 
   it("opens a Library that failed at first only once, keeping what the user did next", async () => {

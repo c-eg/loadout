@@ -17,7 +17,7 @@ import {
 } from "../testing/announcements";
 import { installLibraryPair } from "../testing/library-pair";
 import {
-  findPlace,
+  findSideItem,
   findSkillRow,
   openSkill,
   openTool,
@@ -79,8 +79,8 @@ describe("every Skill in the Library", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent.trim())
     ).toEqual(["AI tools", "Acme/tools", "studio/tools"]);
-    expect(await findPlace("All Skills")).toHaveTextContent("3");
-    expect(await findPlace("Cursor")).toHaveTextContent("2");
+    expect(await findSideItem("All Skills")).toHaveTextContent("3");
+    expect(await findSideItem("Cursor")).toHaveTextContent("2");
     // Turning Skills on belongs to one AI tool's page.
     expect(screen.queryByRole("switch")).toBeNull();
   });
@@ -147,7 +147,7 @@ describe("every Skill in the Library", () => {
     });
     expect(claude).not.toBeChecked();
     expect(claude).not.toHaveAccessibleDescription();
-    expect(await findPlace("Claude Code")).toHaveTextContent("1");
+    expect(await findSideItem("Claude Code")).toHaveTextContent("1");
   });
 
   it("keeps a closed repository closed through refreshes and other screens", async () => {

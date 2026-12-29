@@ -71,7 +71,7 @@ function answerAll(answer: KeepOrReplaceAnswer) {
     </div>
     <ul class="dialog-answers">
       <li v-if="copies.length > 2" class="dialog-answer">
-        <b class="dialog-answer-place">All {{ copies.length }}</b>
+        <b class="dialog-answer-name">All {{ copies.length }}</b>
         <span class="notice-actions">
           <button
             type="button"
@@ -91,7 +91,7 @@ function answerAll(answer: KeepOrReplaceAnswer) {
       </li>
       <li v-for="copy in copies" :key="copy.id" class="dialog-answer">
         <TargetIcon :id="copy.id" />
-        <b class="dialog-answer-place">{{ copy.name }}</b>
+        <b class="dialog-answer-name">{{ copy.name }}</b>
         <KeepOrReplace
           :model-value="answers.get(copy.id)"
           :label="`Modified copy in ${copy.name}`"

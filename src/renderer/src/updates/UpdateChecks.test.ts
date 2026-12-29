@@ -22,7 +22,7 @@ import {
 import {
   expectToast,
   findAddButton,
-  findPlace,
+  findSideItem,
   findSkillRow,
   findSkills,
   openSkill,
@@ -357,7 +357,7 @@ describe("what a check reports", () => {
       await user.click(tab("Settings"));
       await user.click(button("Open Updates"));
       expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-      expect(await findPlace("Updates")).toHaveAttribute(
+      expect(await findSideItem("Updates")).toHaveAttribute(
         "aria-current",
         "page"
       );
