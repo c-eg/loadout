@@ -11,54 +11,121 @@ RuleTester.it = it;
 const tester = new RuleTester({
   languageOptions: { parserOptions: { lang: "ts" } },
 });
-const options = [{ max: 3 }];
 
 const folder = mkdtempSync(join(tmpdir(), "loadout-lint-"));
 afterAll(() => rmSync(folder, { recursive: true }));
 
-// Oxlint hands a rule the script, and the path of the whole component.
-function component(name: string, script: string, template: string) {
+function component(name: string, source: string) {
   const filename = join(folder, `${name}.vue`);
-  writeFileSync(filename, `<script>${script}</script>\n${template}`);
+  writeFileSync(filename, source);
 
-  return { code: script, filename, options };
+  return filename;
 }
+
+function atMost(max: number) {
+  return { options: [{ max }] };
+}
+
+function counted(lines: number, max: number) {
+  return {
+    ...atMost(max),
+    errors: [
+      {
+        message: `${lines} lines of code is more than ${max}. Move a part with a purpose of its own into a named file.`,
+      },
+    ],
+  };
+}
+
+// 13 lines of code, 4 of them in the scripts.
+const twoScripts = component(
+  "TwoScripts",
+  `<script lang="ts">
+// One
+export const a = 1;
+</script>
+
+<script setup lang="ts">
+/*
+  Two
+*/
+a();
+b(); // Three
+c("<!-- not a comment -->");
+</script>
+
+<template>
+  <!-- Four
+  five -->
+  <p />
+</template>
+
+<style>
+/* Six */
+</style>
+`
+);
+const first = "// One\nexport const a = 1;\n";
+const second = `/*\n  Two\n*/\na();\nb(); // Three\nc("<!-- not a comment -->");\n`;
 
 tester.run("file-length", plugin.rules["file-length"], {
   valid: [
-    { name: "a file at the limit", code: "a();\nb();\nc();\n", options },
+    { name: "a file at the limit", code: "a();\nb();\nc();\n", ...atMost(3) },
     {
       name: "blank lines and comments on top of the limit",
       code: "// One\na();\n\n/*\n  Two\n\n*/\nb();\nc();\n",
-      options,
+      ...atMost(3),
     },
     {
-      name: "a component at the limit, with comments",
-      ...component("short", "\n// One\n", "<!-- Two\nthree -->\n<p />\n"),
+      name: "a component at the limit",
+      code: first,
+      filename: twoScripts,
+      ...atMost(13),
+    },
+    {
+      name: "a component's second script, counted with its first",
+      code: second,
+      filename: twoScripts,
+      ...atMost(1),
     },
   ],
   invalid: [
     {
       name: "a file over the limit",
       code: "a();\nb();\nc();\nd();\n",
-      options,
-      errors: [
-        {
-          message:
-            "4 lines of code is more than 3. Move a part with a purpose of its own into a named file.",
-        },
-      ],
+      ...counted(4, 3),
     },
     {
       name: "code that shares its line with a comment",
       code: "a(); // One\n/* Two */ b();\nc();\nd(/*\n*/);\n",
-      options,
-      errors: 1,
+      ...counted(5, 3),
     },
     {
-      name: "a component with a long template",
-      ...component("long", "a();", "<p />\n<p />\n<p />\n"),
-      errors: 1,
+      name: "a component over the limit",
+      code: first,
+      filename: twoScripts,
+      ...counted(13, 12),
+    },
+    {
+      name: "a component with an empty script",
+      code: "",
+      filename: component(
+        "Empty",
+        "<script setup></script>\n<template>\n  <p />\n</template>\n"
+      ),
+      ...counted(4, 3),
+    },
+    {
+      name: "a component that isn't saved yet",
+      code: "a();\nb();\n",
+      filename: join(folder, "Unsaved.vue"),
+      ...counted(2, 1),
+    },
+    {
+      name: "a component with unsaved changes",
+      code: "a();\nb();\n",
+      filename: twoScripts,
+      ...counted(2, 1),
     },
   ],
 });
@@ -66,22 +133,28 @@ tester.run("file-length", plugin.rules["file-length"], {
 tester.run("script-length", plugin.rules["script-length"], {
   valid: [
     {
-      name: "a short script beside a long template",
-      ...component("template", "a();", "<p />\n<p />\n<p />\n"),
+      name: "short scripts in a longer component",
+      code: first,
+      filename: twoScripts,
+      ...atMost(4),
     },
   ],
   invalid: [
     {
-      name: "a long script",
-      ...component("script", "a();\nb();\nc();\nd();", ""),
-      errors: 1,
+      name: "scripts that are long together",
+      code: first,
+      filename: twoScripts,
+      ...counted(4, 3),
     },
   ],
 });
 
 tester.run("no-ternary-condition", plugin.rules["no-ternary-condition"], {
   valid: ["a ? b : c;", "a ? f(b ? c : d) : e;", "f(a ? b : c) ? d : e;"],
-  invalid: [{ code: "(a ? b : c) ? d : e;", errors: 1 }],
+  invalid: [
+    { code: "(a ? b : c) ? d : e;", errors: 1 },
+    { code: "((a ? b : c) as boolean) ? d : e;", errors: 1 },
+  ],
 });
 
 tester.run("no-asserted-function", plugin.rules["no-asserted-function"], {
@@ -89,10 +162,12 @@ tester.run("no-asserted-function", plugin.rules["no-asserted-function"], {
     "const a = f(() => 1) as A;",
     "const a = { b: () => 1 } satisfies A;",
     "f((() => 1) as A);",
+    "let a;",
   ],
   invalid: [
     { code: "const a = (() => 1) as A;", errors: 1 },
     { code: "const a = (() => 1) satisfies A;", errors: 1 },
+    { code: "const a = <A>(() => 1);", errors: 1 },
     { code: "const a = function () {} as unknown as A;", errors: 1 },
   ],
 });

@@ -1,41 +1,29 @@
-import { readFileSync } from "node:fs";
 import type { RuleTester } from "oxlint/plugins-dev";
+import { componentLines, countLines, type CodeLines } from "./code-lines.ts";
 
 type Rule = Parameters<RuleTester["run"]>[1];
 type Context = Parameters<NonNullable<Rule["create"]>>[0];
+type Statement = Context["sourceCode"]["ast"]["body"][number];
+type Expression = Extract<
+  Statement,
+  { type: "ExpressionStatement" }
+>["expression"];
 
-function blankOut(comment: string) {
-  // Keep the code around a comment on lines of its own.
-  return comment.replace(/[^\n]/g, "");
-}
+function codeLines({ filename, sourceCode }: Context): CodeLines {
+  const component = filename.endsWith(".vue")
+    ? componentLines(filename, sourceCode.text)
+    : undefined;
 
-function scriptCode({ sourceCode }: Context) {
-  const { text } = sourceCode;
-  let code = "";
-  let end = 0;
-
-  for (const { range } of sourceCode.getAllComments()) {
-    code += text.slice(end, range[0]) + blankOut(text.slice(...range));
-    end = range[1];
+  if (component) {
+    return component;
   }
 
-  return code + text.slice(end);
+  const lines = countLines(sourceCode.text, sourceCode.getAllComments());
+
+  return { file: lines, script: lines };
 }
 
-function fileCode(context: Context) {
-  const code = scriptCode(context);
-
-  if (!context.filename.endsWith(".vue")) {
-    return code;
-  }
-
-  // Oxlint only passes on what is inside a component's script.
-  return readFileSync(context.filename, "utf8")
-    .replace(context.sourceCode.text, () => code)
-    .replace(/<!--.*?-->/gs, blankOut);
-}
-
-function lengthRule(codeOf: (context: Context) => string): Rule {
+function lengthRule(part: keyof CodeLines): Rule {
   return {
     meta: {
       schema: [
@@ -51,8 +39,7 @@ function lengthRule(codeOf: (context: Context) => string): Rule {
       return {
         Program(node) {
           const { max } = context.options[0] as { max: number };
-          const lines = codeOf(context).split("\n");
-          const count = lines.filter((line) => line.trim()).length;
+          const count = codeLines(context)[part];
 
           if (count > max) {
             context.report({
@@ -66,39 +53,46 @@ function lengthRule(codeOf: (context: Context) => string): Rule {
   };
 }
 
+function withoutAssertions(expression: Expression): Expression {
+  if (
+    expression.type === "TSAsExpression" ||
+    expression.type === "TSSatisfiesExpression" ||
+    expression.type === "TSTypeAssertion" ||
+    expression.type === "TSNonNullExpression"
+  ) {
+    return withoutAssertions(expression.expression);
+  }
+
+  return expression;
+}
+
 // Oxlint's no-nested-ternary only looks at a ternary's two answers.
 const noTernaryCondition: Rule = {
   create(context) {
     return {
-      "ConditionalExpression > ConditionalExpression.test"(node) {
-        context.report({
-          node,
-          message: "Give the inner ternary a name before testing it.",
-        });
+      ConditionalExpression({ test }) {
+        if (withoutAssertions(test).type === "ConditionalExpression") {
+          context.report({
+            node: test,
+            message: "Give the inner ternary a name before testing it.",
+          });
+        }
       },
     };
   },
 };
 
-// Oxlint's func-style misses a function followed by `as` or `satisfies`.
+// Oxlint's func-style misses a function with a type assertion around it.
 const noAssertedFunction: Rule = {
   create(context) {
     return {
       VariableDeclarator({ init }) {
-        let value = init;
-
-        while (
-          value?.type === "TSAsExpression" ||
-          value?.type === "TSSatisfiesExpression"
-        ) {
-          value = value.expression;
-        }
+        const value = init && withoutAssertions(init);
 
         if (
-          value &&
           value !== init &&
-          (value.type === "ArrowFunctionExpression" ||
-            value.type === "FunctionExpression")
+          (value?.type === "ArrowFunctionExpression" ||
+            value?.type === "FunctionExpression")
         ) {
           context.report({
             node: value,
@@ -121,9 +115,9 @@ const plugin: { meta: { name: string }; rules: Record<RuleName, Rule> } = {
   meta: { name: "loadout" },
   rules: {
     // Two names for one rule, so that a long file can warn before it fails.
-    "file-length": lengthRule(fileCode),
-    "max-file-length": lengthRule(fileCode),
-    "script-length": lengthRule(scriptCode),
+    "file-length": lengthRule("file"),
+    "max-file-length": lengthRule("file"),
+    "script-length": lengthRule("script"),
     "no-ternary-condition": noTernaryCondition,
     "no-asserted-function": noAssertedFunction,
   },
