@@ -29,7 +29,13 @@ type Notice =
   | { kind: "failure"; applied: number; interruption?: UpdateCheckInterruption }
   | ResultNotice;
 
-function resultKind(unavailable: number, available: number): Toast["kind"] {
+function resultKind({
+  unavailable,
+  available,
+}: {
+  unavailable: number;
+  available: number;
+}): Toast["kind"] {
   if (unavailable) {
     return "warning";
   }
@@ -112,7 +118,7 @@ export function useCheckNotice(options: CheckNoticeOptions) {
           { applied: applied + interruption.applied, available, unavailable },
           waiting
         ),
-        ...recoveryActions(options, interruption, unavailable, waiting),
+        ...recoveryActions({ ...options, interruption, unavailable, waiting }),
       },
       { kind: "failure", interruption, applied },
       revising
@@ -147,7 +153,7 @@ export function useCheckNotice(options: CheckNoticeOptions) {
     if (messages.length) {
       publish(
         {
-          kind: resultKind(unavailable, available),
+          kind: resultKind({ unavailable, available }),
           message: messages.join(" "),
           action: unavailable
             ? { label: "Open Updates", run: openUpdates }

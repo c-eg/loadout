@@ -48,16 +48,11 @@ const views = {
 };
 const settingUp = computed(() => !!views.library.value?.settingUp);
 watchEffect(() => {
-  const screen = screens.find(({ id }) => id === currentScreen.value);
-
-  if (!screen) {
-    return;
-  }
-
+  const label = screens.find(({ id }) => id === currentScreen.value)?.label;
   const title =
-    screen.id === "library"
-      ? (views.library.value?.title ?? screen.label)
-      : screen.label;
+    currentScreen.value === "library"
+      ? (views.library.value?.title ?? label)
+      : label;
   document.title = `${title} — Loadout`;
 });
 

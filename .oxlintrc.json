@@ -34,7 +34,7 @@
         "next": [
           "function",
           {
-            "selector": "ExportNamedDeclaration[declaration.type='FunctionDeclaration']"
+            "selector": "[type=/^Export(Named|Default)Declaration$/][declaration.type='FunctionDeclaration']"
           }
         ]
       },
@@ -43,7 +43,7 @@
         "prev": [
           "function",
           {
-            "selector": "ExportNamedDeclaration[declaration.type='FunctionDeclaration']"
+            "selector": "[type=/^Export(Named|Default)Declaration$/][declaration.type='FunctionDeclaration']"
           }
         ],
         "next": "*"

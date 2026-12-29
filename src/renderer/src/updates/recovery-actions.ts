@@ -10,12 +10,19 @@ export interface RecoveryOptions {
 }
 
 // What the user can do about a check that didn't finish.
-export function recoveryActions(
-  { canCheck, checkForUpdates, setUpGitHub, openUpdates }: RecoveryOptions,
-  { reason }: UpdateCheckInterruption,
-  unavailable: number,
-  waiting?: CheckWaiting
-): Pick<Toast, "action" | "secondaryAction"> {
+export function recoveryActions({
+  canCheck,
+  checkForUpdates,
+  setUpGitHub,
+  openUpdates,
+  interruption,
+  unavailable,
+  waiting,
+}: RecoveryOptions & {
+  interruption: UpdateCheckInterruption;
+  unavailable: number;
+  waiting?: CheckWaiting;
+}): Pick<Toast, "action" | "secondaryAction"> {
   const inSettings = {
     label: "Set up in Settings",
     dismissOnRun: false,
@@ -41,6 +48,7 @@ export function recoveryActions(
       disabled: () => !canCheck(),
       run: checkForUpdates,
     },
-    secondaryAction: reason === "connection" ? inSettings : affected,
+    secondaryAction:
+      interruption.reason === "connection" ? inSettings : affected,
   };
 }
