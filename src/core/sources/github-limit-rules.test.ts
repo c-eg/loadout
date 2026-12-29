@@ -208,6 +208,11 @@ describe("a reply that asks Loadout to slow down", () => {
       expected: { retryAt: resetAt },
     },
     {
+      name: "waits only until the reset when that is sooner than a minute",
+      reported: { remaining: 0, resetAt: time + 20_000 },
+      expected: { retryAt: time + 20_000 },
+    },
+    {
       name: "waits for the reset when GitHub's delay is shorter",
       reported: { remaining: 0, resetAt, retryAfterMs: 30_000 },
       expected: { retryAt: resetAt },
@@ -328,6 +333,12 @@ describe("what Loadout knows after a reply", () => {
       name: "waits for the reset once a successful reply spends the last request",
       reported: { limit: 60, remaining: 0, resetAt },
       expected: { limit: 60, remaining: 0, resetAt, retryAt: resetAt },
+    },
+    {
+      name: "keeps a longer wait when a successful reply spends the last request",
+      last: { retryAt: resetAt + minute },
+      reported: { remaining: 0, resetAt },
+      expected: { remaining: 0, resetAt, retryAt: resetAt + minute },
     },
     {
       name: "keeps a wait that hasn't ended after a successful reply",

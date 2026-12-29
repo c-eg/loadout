@@ -56,7 +56,6 @@ function reportedReset({ resetAt }: GitHubObservation) {
   return count(resetAt, lastDate) || undefined;
 }
 
-// Concurrent responses from one window can arrive out of order.
 function isStale(previous: Allowance, observation: GitHubObservation) {
   const resetAt = reportedReset(observation);
   return (
@@ -77,6 +76,7 @@ function estimateRemaining(
   return Math.max(0, remaining - 1);
 }
 
+// Concurrent responses from one window can arrive out of order.
 function remainingAfter(
   previous: Allowance,
   observation: GitHubObservation,
