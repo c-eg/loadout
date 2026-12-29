@@ -30,6 +30,7 @@ function selectTrayItem(label: string) {
 let broken = false;
 class TestTray extends EventEmitter {
   menu: MenuItemConstructorOptions[] = [];
+
   constructor() {
     super();
 
@@ -41,6 +42,7 @@ class TestTray extends EventEmitter {
   }
 
   setToolTip() {}
+
   setContextMenu(menu: MenuItemConstructorOptions[]) {
     this.menu = menu;
   }

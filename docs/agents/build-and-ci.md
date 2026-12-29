@@ -16,9 +16,9 @@ Non-obvious constraints not explained by config files.
 
 The pre-commit hook formats staged files and lints staged source files. It hides lint warnings and leaves fixes to you. Run `pnpm check` for the complete static checks and Vitest suite, with warnings.
 
-- **Unused code** — Knip follows imports, so it reports a file that is only started by path. Add that file to `entry` in `knip.json`.
+- **Unused code** — Knip follows imports, so it reports a file that is only started by path. Add that file to `entry` in `knip.json` by its own name, since a pattern also hides unused files.
 - **Large commits on Windows** — the hook can fail with `The command line is too long` at around 100 files. Commit in smaller parts.
-- **Upgrading oxlint** — its JS plugins are in alpha. After an upgrade, check that `@stylistic` and `loadout/file-length` still report violations.
+- **Upgrading oxlint** — its JS plugins are in alpha. After an upgrade, check that `@stylistic` and `loadout/*` rules still report violations.
 - **Type-aware lint** — it covers `.ts` and script files, not `.vue`. Turning it on also brought in rules from the enabled categories. The `typescript/*` rules set to `off` are the ones the code doesn't follow.
 
 [CI](../../.github/workflows/ci.yml) uses [path filters](../../.github/filters.yml) to compare the PR merge with its base, including both sides of a rename. A newer push cancels obsolete work on that PR.

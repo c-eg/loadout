@@ -20,6 +20,7 @@ export class BrowserWindow extends NativeWindow {
 
 export class Tray extends EventEmitter {
   setToolTip() {}
+
   setContextMenu(menu) {
     this.select = (label) =>
       menu.items.find((item) => item.label === label).click();

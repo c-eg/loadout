@@ -11,9 +11,11 @@
     "curly": "error",
     "@stylistic/lines-between-class-members": [
       "error",
-      "always",
       {
-        "exceptAfterSingleLine": true
+        "enforce": [
+          { "blankLine": "always", "prev": "*", "next": "method" },
+          { "blankLine": "always", "prev": "method", "next": "*" }
+        ]
       }
     ],
     "@stylistic/padding-line-between-statements": [
@@ -61,13 +63,12 @@
       }
     ],
     "func-style": ["error", "declaration"],
+    "loadout/no-asserted-function": "error",
     "max-params": ["error", 4],
-    "max-lines": [
+    "loadout/max-file-length": [
       "error",
       {
-        "max": 1000,
-        "skipBlankLines": true,
-        "skipComments": true
+        "max": 1000
       }
     ],
     "loadout/file-length": [
@@ -92,12 +93,20 @@
     ],
     "no-param-reassign": "error",
     "no-nested-ternary": "error",
+    "loadout/no-ternary-condition": "error",
     "eqeqeq": "error",
     "no-var": "error",
     "prefer-const": "error",
     "import/no-cycle": "error",
     "typescript/no-explicit-any": "error",
-    "typescript/ban-ts-comment": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description",
+        "ts-ignore": "allow-with-description",
+        "ts-nocheck": "allow-with-description"
+      }
+    ],
     "typescript/no-non-null-assertion": "error",
     "typescript/array-type": [
       "error",
@@ -134,7 +143,14 @@
       }
     },
     {
-      "files": ["**/*.test.ts", "e2e/*.spec.ts", "e2e/*.browser.ts"],
+      "files": [
+        "**/*.test.ts",
+        "e2e/*.spec.ts",
+        "e2e/*.browser.ts",
+        "e2e/appimage.ts",
+        "e2e/packaged.ts",
+        "e2e/windows-installer.ts"
+      ],
       "rules": {
         "max-lines-per-function": "off"
       }
@@ -142,7 +158,7 @@
     {
       "files": ["**/*.vue"],
       "rules": {
-        "loadout/file-length": [
+        "loadout/script-length": [
           "warn",
           {
             "max": 150
