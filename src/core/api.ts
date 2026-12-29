@@ -424,6 +424,10 @@ export interface CoreEngine extends GitHubConnection {
    * agree. Tries to bring outdated copies in enabled Targets up to date first.
    */
   getLibraryOverview(): Promise<LibraryOverview>;
+  /**
+   * Tries to bring outdated copies in enabled Targets up to date first, like
+   * getLibraryOverview.
+   */
   listLibrarySkills(): Promise<LibrarySkill[]>;
   /** Throws if a "blocked" obstacle is in the way. */
   setSkillActiveInTarget(
