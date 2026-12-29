@@ -29,7 +29,7 @@ function libraryOf(skill: unknown) {
   return JSON.stringify({ skills: { "pdf-tools": skill } });
 }
 
-async function save(name: string, data: string) {
+async function save(name: string, data: string | Buffer) {
   const path = join(sandbox.dataDir, name);
   await mkdir(sandbox.dataDir, { recursive: true });
   await writeFile(path, data);
@@ -48,6 +48,8 @@ it.each([
   libraryOf({ ...record, targets: { cursor: {} } }),
   libraryOf({ ...record, installation: 5 }),
   libraryOf({ ...record, executeBits: { "run.sh": "73" } }),
+  JSON.stringify({ skills: { "": record } }),
+  JSON.stringify({ skills: { "../pdf-tools": record } }),
 ])(
   "says which file is damaged and where it is if the Library's record is %j",
   async (damaged) => {
@@ -58,6 +60,18 @@ it.each([
     expect(await readFile(path, "utf8")).toBe(damaged);
   }
 );
+
+it("counts text it can't read exactly as damage", async () => {
+  const damaged = Buffer.from(
+    libraryOf({ ...record, description: "Remplit é" }),
+    "latin1"
+  );
+  const path = await save("library.json", damaged);
+  await expect(sandbox.launchEngine().getLibraryOverview()).rejects.toThrow(
+    "library.json is damaged"
+  );
+  expect(await readFile(path)).toEqual(damaged);
+});
 
 it("never writes over a damaged Library, whatever the user tries to change", async () => {
   await sandbox.enableTargets("cursor");

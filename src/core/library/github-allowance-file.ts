@@ -12,7 +12,9 @@ import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 import { isLogin } from "./github-connection-file";
 
 const savedAllowances = z.array(
-  z.tuple([z.unknown(), z.record(z.string(), z.unknown()).catch({})])
+  z
+    .tuple([z.unknown(), z.record(z.string(), z.unknown()).catch({})])
+    .catch([null, {}])
 );
 
 export function openGitHubAllowanceFile(path: string): SavedGitHubAllowances {

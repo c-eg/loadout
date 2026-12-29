@@ -20,7 +20,7 @@ export function openUpdateSettingsFile(path: string) {
     async getUpdateSettings() {
       // A damaged file can't establish consent to auto-apply. Leave it on
       // disk until the user saves a choice, and surface real I/O errors.
-      return readJsonFileIfIntact(path, updateSettingsSchema, defaults);
+      return readJsonFileIfIntact(path, updateSettingsSchema, { ...defaults });
     },
     async setUpdateSettings(settings: UpdateSettings) {
       const choice = updateSettingsSchema.safeParse(settings);

@@ -32,9 +32,9 @@ export async function readJsonFile<T>(
   schema: z.ZodType<T>,
   fallback: NoInfer<T>
 ): Promise<T> {
-  let text: string;
+  let bytes: Buffer;
   try {
-    text = await readFile(path, "utf8");
+    bytes = await readFile(path);
   } catch (error) {
     if (isMissingFileError(error)) {
       return fallback;
@@ -42,6 +42,11 @@ export async function readJsonFile<T>(
     throw error;
   }
   try {
+    // Text it can't read exactly would change for good on the next save.
+    const text = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: true,
+    }).decode(bytes);
     return schema.parse(JSON.parse(text));
   } catch (error) {
     throw new DamagedFileError(path, error);

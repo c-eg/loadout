@@ -98,6 +98,7 @@ it("still waits for GitHub if part of the saved allowance is damaged", async () 
     ["", { retryAt: 90_000, limit: "many", deferred: "yes" }],
     [5, null],
     ["octocat", null],
+    null,
   ]);
   expect(await reopen().getUpdateCheckState()).toMatchObject({
     kind: "waiting",
@@ -106,14 +107,28 @@ it("still waits for GitHub if part of the saved allowance is damaged", async () 
   });
 });
 
+const source = {
+  repository,
+  url: `https://github.com/${repository}`,
+  path: "",
+  branch: "main",
+  commitSha: "installed",
+  treeSha: "tree",
+};
+const alert = JSON.stringify(["pdf-tools", repository, "main", "", "known"]);
+
 it.each([
-  { saved: null, failuresLeft: 3 },
-  { saved: { failures: -1, announced: ["known"] }, failuresLeft: 3 },
-  { saved: { failures: 2, announced: "known" }, failuresLeft: 1 },
-  { saved: { failures: 2, announced: [5, null] }, failuresLeft: 1 },
+  { saved: null, failuresLeft: 3, knows: false },
+  { saved: { failures: -1, announced: [alert] }, failuresLeft: 3, knows: true },
+  { saved: { failures: 2, announced: alert }, failuresLeft: 1, knows: false },
+  {
+    saved: { failures: 2, announced: [5, null, alert] },
+    failuresLeft: 1,
+    knows: true,
+  },
 ])(
   "keeps what it can of damaged alerts ($saved)",
-  async ({ saved, failuresLeft }) => {
+  async ({ saved, failuresLeft, knows }) => {
     await saveCache("scheduled-alerts.json", saved);
     const engine = reopen();
     for (let left = failuresLeft; left > 0; left--)
@@ -124,5 +139,22 @@ it.each([
           shown: false,
         })
       ).toEqual({ thirdFailure: left === 1, newlyAvailable: 0 });
+    const find = async (availableCommitSha: string) => {
+      const { newlyAvailable } = await engine.recordCheckAlerts({
+        trigger: "scheduled",
+        result: {
+          kind: "completed",
+          checked: 1,
+          applied: 0,
+          available: 1,
+          unavailable: 0,
+          skills: [{ name: "pdf-tools", source, availableCommitSha }],
+        },
+        shown: true,
+      });
+      return newlyAvailable;
+    };
+    expect(await find("known")).toBe(knows ? 0 : 1);
+    expect(await find("newer")).toBe(1);
   }
 );

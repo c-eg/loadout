@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { BuiltInTargetId, SkillSource } from "../api";
 import { createSerialQueue } from "../serial-queue";
 import type { PlacedFiles } from "../skills/folder-contents";
+import { isValidSkillName } from "../skills/skill-inspector";
 import { readJsonFile, writeJsonFileAtomically } from "../storage/json-file";
 
 export interface SkillPlacement extends PlacedFiles {
@@ -80,7 +81,8 @@ const placementsSchema = z.record(
 
 const libraryManifestSchema = z.looseObject({
   skills: z.record(
-    z.string(),
+    // Each name is also a folder's, which Loadout replaces and deletes.
+    z.string().refine(isValidSkillName),
     z.looseObject({
       ...placedFilesShape,
       description: z.string(),

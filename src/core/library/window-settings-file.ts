@@ -21,7 +21,7 @@ const off: WindowSettings = {
 export function openWindowSettingsFile(path: string) {
   return {
     async read(): Promise<WindowSettings> {
-      return readJsonFileIfIntact(path, windowSettingsSchema, off);
+      return readJsonFileIfIntact(path, windowSettingsSchema, { ...off });
     },
     async save(choice: WindowSettings) {
       const parsed = windowSettingsSchema.safeParse(choice).data;
