@@ -1,10 +1,5 @@
 import { readFileSync } from "node:fs";
-import { babelParse, parse, type SFCDescriptor } from "vue/compiler-sfc";
-
-interface Comment {
-  start?: number;
-  end?: number;
-}
+import { parse, type SFCDescriptor } from "vue/compiler-sfc";
 
 // Neither count includes blank lines and comments.
 export interface CodeLines {
@@ -12,38 +7,37 @@ export interface CodeLines {
   script: number;
 }
 
-export function countLines(code: string, comments: Comment[] = []) {
-  let kept = "";
+function countLines(code: string) {
+  return code.split("\n").filter((line) => line.trim()).length;
+}
+
+// Keeps the code around a comment on lines of its own.
+function blankOut(comment: string) {
+  return comment.replace(/[^\n]/g, "");
+}
+
+export function countScriptLines(
+  script: string,
+  comments: Array<{ range: [number, number] }>
+) {
+  let code = "";
   let position = 0;
 
-  for (const { start = 0, end = 0 } of comments) {
-    kept += code.slice(position, start);
-    // Keep the code around a comment on lines of its own.
-    kept += code.slice(start, end).replace(/[^\n]/g, "");
+  for (const { range } of comments) {
+    const [start, end] = range;
+    code += script.slice(position, start) + blankOut(script.slice(start, end));
     position = end;
   }
 
-  kept += code.slice(position);
-
-  return kept.split("\n").filter((line) => line.trim()).length;
+  return countLines(code + script.slice(position));
 }
 
-function countScriptLines({ content }: { content: string }) {
-  const { comments } = babelParse(content, {
-    sourceType: "module",
-    plugins: ["typescript"],
-    errorRecovery: true,
-  });
+// For the code that Oxlint hasn't parsed. After code on the same line, `//` and
+// `/*` could be part of a string, and leaving them in rarely adds a line.
+function countOtherLines(code: string) {
+  const comments = /<!--.*?-->|^\s*\/\*.*?\*\/|^\s*\/\/[^\n]*/gms;
 
-  return countLines(content, comments ?? []);
-}
-
-function countStyleLines({ content }: { content: string }) {
-  return countLines(content.replace(/\/\*.*?\*\//gs, ""));
-}
-
-function sum(counts: number[]) {
-  return counts.reduce((total, count) => total + count, 0);
+  return countLines(code.replace(comments, blankOut));
 }
 
 function readComponent(path: string): SFCDescriptor | undefined {
@@ -60,32 +54,26 @@ function readComponent(path: string): SFCDescriptor | undefined {
 // the script isn't in the file, such as while an editor holds unsaved changes.
 export function componentLines(
   path: string,
-  script: string
+  script: string,
+  scriptLines: number
 ): CodeLines | undefined {
   const component = readComponent(path);
-  const scripts = [component?.script, component?.scriptSetup].filter(
+  const [first, second] = [component?.script, component?.scriptSetup].filter(
     (block) => !!block
   );
-  const position = scripts.findIndex(
-    ({ content }) => content.trim() === script.trim()
-  );
 
-  if (!component || position === -1) {
-    return undefined;
-  }
-
-  if (position > 0) {
+  if (second?.content.trim() === script.trim()) {
     return { file: 0, script: 0 };
   }
 
-  const { source, styles } = component;
-  const markup = [...scripts, ...styles]
-    .reduce((rest, { content }) => rest.replace(content, "\n"), source)
-    .replace(/<!--.*?-->/gs, "");
-  const scriptLines = sum(scripts.map(countScriptLines));
+  if (!component || first?.content.trim() !== script.trim()) {
+    return undefined;
+  }
+
+  const others = component.source.replace(first.content, "\n");
 
   return {
-    file: scriptLines + sum(styles.map(countStyleLines)) + countLines(markup),
-    script: scriptLines,
+    file: scriptLines + countOtherLines(others),
+    script: scriptLines + countOtherLines(second?.content ?? ""),
   };
 }

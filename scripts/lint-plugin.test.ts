@@ -116,6 +116,24 @@ tester.run("file-length", plugin.rules["file-length"], {
       ...counted(4, 3),
     },
     {
+      name: "a component with code on both sides of a long comment",
+      code: "a();",
+      filename: component(
+        "Between",
+        "<script>\na();\n</script>\n<template>\n  <p /><!-- One\n  Two\n  --><p />\n</template>\n"
+      ),
+      ...counted(7, 6),
+    },
+    {
+      name: "a component whose other script only Vue can parse",
+      code: "a();",
+      filename: component(
+        "Tsx",
+        '<script lang="tsx">\na();\n</script>\n<script setup lang="tsx">\nconst b = <p />;\n</script>\n'
+      ),
+      ...counted(6, 5),
+    },
+    {
       name: "a component that isn't saved yet",
       code: "a();\nb();\n",
       filename: join(folder, "Unsaved.vue"),

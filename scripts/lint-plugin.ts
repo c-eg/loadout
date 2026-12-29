@@ -1,5 +1,9 @@
 import type { RuleTester } from "oxlint/plugins-dev";
-import { componentLines, countLines, type CodeLines } from "./code-lines.ts";
+import {
+  componentLines,
+  countScriptLines,
+  type CodeLines,
+} from "./code-lines.ts";
 
 type Rule = Parameters<RuleTester["run"]>[1];
 type Context = Parameters<NonNullable<Rule["create"]>>[0];
@@ -10,17 +14,13 @@ type Expression = Extract<
 >["expression"];
 
 function codeLines({ filename, sourceCode }: Context): CodeLines {
+  const { text } = sourceCode;
+  const lines = countScriptLines(text, sourceCode.getAllComments());
   const component = filename.endsWith(".vue")
-    ? componentLines(filename, sourceCode.text)
+    ? componentLines(filename, text, lines)
     : undefined;
 
-  if (component) {
-    return component;
-  }
-
-  const lines = countLines(sourceCode.text, sourceCode.getAllComments());
-
-  return { file: lines, script: lines };
+  return component ?? { file: lines, script: lines };
 }
 
 function lengthRule(part: keyof CodeLines): Rule {
