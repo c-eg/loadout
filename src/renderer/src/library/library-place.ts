@@ -13,7 +13,6 @@ type LibraryPlace =
   | { kind: "skill" | "unmanaged"; name: string; targetId?: TargetId }
   | { kind: "adding"; targetId?: TargetId };
 
-// Which page of the Library the user is on, and what it is about.
 export function useLibraryPlace(
   visible: () => boolean,
   scroller: () => HTMLElement | null | undefined
@@ -51,7 +50,6 @@ export function useLibraryPlace(
       ? skills.value.find(({ name }) => name === value.name)
       : undefined;
   });
-  // The same name in several AI tools.
   const unmanaged = computed(() => {
     const { value } = place;
     return value.kind === "unmanaged"

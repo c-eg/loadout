@@ -34,7 +34,6 @@ async function requireSkillAndTarget(
   return { skill: requireSkill(turn.manifest, skillName), target };
 }
 
-// One Skill in the Library, and its copies in each AI tool.
 export function createSkillOperations({
   turns,
   libraryUpdates,

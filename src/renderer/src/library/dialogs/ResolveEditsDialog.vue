@@ -16,7 +16,7 @@ const { skill, copies } = defineProps<{
   skill: LibrarySkill;
   // Several. One alone has a simpler question.
   copies: ActiveTarget[];
-  // Their last answer was about files that have changed.
+  // The user's last answer was about files that have changed.
   again?: boolean;
 }>();
 const library = useLibrary();
@@ -48,7 +48,6 @@ function answerAll(answer: KeepOrReplaceAnswer) {
 }
 </script>
 
-<!-- One Skill, with an answer for each AI tool it was modified in. -->
 <template>
   <dialog
     ref="dialog"

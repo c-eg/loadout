@@ -5,7 +5,6 @@ import type { ToolFollowUps } from "./follow-ups";
 import type { LibraryState } from "./library-state";
 import type { ScreenQuestions } from "./screen-questions";
 
-// What the changes to the Library work with. Each takes only what it needs.
 export interface LibraryParts {
   library: LibraryState;
   questions: ScreenQuestions;

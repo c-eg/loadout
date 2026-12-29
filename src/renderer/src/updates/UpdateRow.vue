@@ -4,7 +4,6 @@ import type { LibrarySkill } from "../../../shared/loadout-bridge";
 defineProps<{ skill: LibrarySkill }>();
 </script>
 
-<!-- One Skill, anything to say about it and what the user can do. -->
 <template>
   <li class="update-row" :aria-label="skill.name">
     <div class="update-line">

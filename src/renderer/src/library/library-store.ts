@@ -26,8 +26,6 @@ interface Shell {
   setUpGitHub(): void;
 }
 
-// Puts the store together. What each action does is in the file under store/ that
-// is named after it.
 function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
   const { notify } = useToasts();
   const modalOpen = useModalOpen();

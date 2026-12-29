@@ -9,7 +9,6 @@ function splitPath(path: string) {
   return { folder: path.slice(0, Math.max(end, 0)), name: path.slice(end + 1) };
 }
 
-// Puts a Skill's files, listed by path, back in their folders.
 export function fileTree({
   files,
   scriptFiles,

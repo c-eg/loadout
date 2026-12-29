@@ -22,7 +22,8 @@ export interface GitHubCli {
 // refreshes a token loses the user's sign-in.
 const timeoutMs = 120_000;
 
-// These would answer in place of the account the user signed in with.
+// Ignore host and token overrides so GitHub CLI uses the signed-in account on
+// github.com.
 const ignoredVariables = ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST"];
 const quietVariables = {
   GH_PROMPT_DISABLED: "1",
@@ -183,8 +184,8 @@ export function createGitHubCli(host: HostEnvironment): GitHubCli {
           env
         );
         const token = stdout.trim();
-        // It also warns about tokens that expire, so only its exit code counts.
-        // A line break or a space would show the token in an error about headers.
+        // GitHub CLI also warns about tokens that expire, so only its exit code
+        // counts. A line break could expose the token in a header error.
         if (code === 0)
           return /^[\x21-\x7e]+$/.test(token)
             ? { kind: "token", token }
@@ -192,7 +193,7 @@ export function createGitHubCli(host: HostEnvironment): GitHubCli {
         if (/no oauth token found|has expired/i.test(stderr))
           return { kind: login ? "account-missing" : "signed-out" };
       } catch {
-        // It was removed or replaced just now.
+        // GitHub CLI may have been removed or replaced since the version check.
       }
       return { kind: "failed" };
     },

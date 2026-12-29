@@ -3,7 +3,6 @@ import { limitMessage } from "../../../shared/update-messages";
 import { timeAgo } from "./time-ago";
 import type { UpdateChecks } from "./update-checks";
 
-// When Loadout last checked or can check again, and why it has to wait.
 export function useCheckLine(
   visible: () => boolean,
   { wait, lastCheckedAt }: UpdateChecks

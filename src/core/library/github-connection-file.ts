@@ -12,7 +12,8 @@ export interface SavedGitHubLogin {
   forget(): Promise<void>;
 }
 
-// Its own words mean nothing to the user.
+// Puts this message in place of a file system error, whose own words mean nothing
+// to the user.
 function explain(message: string) {
   return (cause: unknown): never => {
     throw new Error(message, { cause });

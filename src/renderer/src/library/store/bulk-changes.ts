@@ -10,7 +10,6 @@ import {
 import { turnedOnToast, type OwnVersion } from "./follow-ups";
 import type { LibraryParts } from "./library-parts";
 
-// Changes to many Skills in one AI tool.
 export function useBulkChanges({
   questions,
   followUps,
@@ -31,7 +30,8 @@ export function useBulkChanges({
         });
         const earlier = followUps.ownVersionsBesides(target, asked);
         followUps.leaveAlone(target, earlier);
-        // Those are asked about in the list.
+        // The list asks about the Skills left from earlier changes, so keep it
+        // while there are any.
         if (!earlier.length) followUps.askWhichSkills(target);
         announceChange(describeTurnedOff(target, skillNames, kept));
         return { settled: [{ target, undoable: [] }] };
@@ -56,7 +56,8 @@ export function useBulkChanges({
           ? {
               label: "Undo",
               name: `Undo turning on Skills in ${target.name}`,
-              // It goes once that works, so the user can try again until then.
+              // The notification goes once undoing works, so the user can try
+              // again until then.
               dismissOnRun: false,
               disabled: () => !questions.idle(),
               run: () => undoTurningOn(target, asked),

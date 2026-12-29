@@ -28,7 +28,6 @@ async function scanUnmanagedSkills(
   return { unmanagedSkills: found.flat(), ...(unseen.length && { unseen }) };
 }
 
-// Everything Loadout shows about the Library, read together.
 export function createOverviewOperations({
   turns,
   libraryUpdates,

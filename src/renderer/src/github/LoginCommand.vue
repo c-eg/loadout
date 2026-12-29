@@ -6,7 +6,6 @@ import { useGitHubConnection } from "./github-connection";
 const { copyLoginCommand } = useGitHubConnection();
 </script>
 
-<!-- What signs in to GitHub CLI, to run in a terminal. -->
 <template>
   <div class="command">
     <code>{{ gitHubLoginCommand }}</code>

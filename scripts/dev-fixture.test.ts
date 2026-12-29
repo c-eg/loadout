@@ -21,7 +21,6 @@ const checkout = () => join(temp, "checkout");
 const fixture = () => join(checkout(), ".loadout-dev");
 const library = () => join(fixture(), "Loadout Development", "library");
 const realSkills = () => join(temp, "home", ".claude", "skills");
-// Where the copies go.
 const copies = () => join(temp, "copies");
 
 async function seed(folder: string) {

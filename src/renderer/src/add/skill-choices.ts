@@ -29,10 +29,8 @@ function hasNameConflict({ libraryStatus }: SkillPreview) {
   return libraryStatus.kind === "name-conflict";
 }
 
-// The Skills in the repository, and which of them the user wants.
 export function useSkillChoices(
   preview: Readonly<Ref<SourcePreview | undefined>>,
-  // A failed install the user came back to.
   review?: InstallJob
 ) {
   const { skills, installs } = useLibrary();

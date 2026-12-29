@@ -157,7 +157,6 @@ function createGitHubSourceAdapter(
       return `https://github.com/${encodePath(repository)}/compare/${encodeURIComponent(commitSha)}...${encodeURIComponent(incoming)}`;
     },
 
-    // Skills from one branch share a single look at it.
     createUpdateCheck() {
       const branches = new Map<string, Promise<BranchSnapshot>>();
       return async ({ repository, branch, path, treeSha, commitSha }) => {

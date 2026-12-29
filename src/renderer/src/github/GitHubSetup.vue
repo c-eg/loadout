@@ -10,7 +10,6 @@ import type { SetupGuidance } from "./setup-guidance";
 defineProps<{ setup: SetupGuidance }>();
 </script>
 
-<!-- What the user does outside Loadout before it can connect. -->
 <template>
   <div class="github-setup">
     <p v-if="setup.install" class="small">

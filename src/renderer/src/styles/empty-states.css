@@ -40,7 +40,7 @@
 .shelf-view:has(.empty-library) {
   flex: 1;
   width: 100%;
-  /* It leaves its own room for notifications, below. */
+  /* An empty Library leaves its own room for notifications, below. */
   margin-bottom: calc(-1 * var(--toast-room, 0px));
 }
 

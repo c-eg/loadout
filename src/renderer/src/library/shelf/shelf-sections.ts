@@ -11,7 +11,6 @@ function describeTally(total: number, on: number) {
   return on === total ? `All ${total} on` : `${on} of ${total} on`;
 }
 
-// The list's Skills by repository, and which of them are open.
 export function useShelfSections(
   shownTarget: () => Target | undefined,
   shelf: ShelfSkills,

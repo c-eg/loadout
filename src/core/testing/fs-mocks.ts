@@ -25,7 +25,6 @@ export function mockFs(fs: FileSystem): FileSystem {
   return { ...fs, ...mocks };
 }
 
-// Goes back to the real thing, and forgets any calls.
 export async function resetFsMocks() {
   const fs = await import("node:fs/promises");
   for (const name of mocked) vi.mocked(fs[name]).mockReset();

@@ -112,13 +112,11 @@ export async function skillsFolderOf(
   return targets.find(({ name }) => name === targetName)?.skillsFolder;
 }
 
-/** Opens one AI tool's page. */
 export async function openTool(page: Page, targetName: string): Promise<void> {
   await openLibrary(page);
   await choosePlace(page, new RegExp(`^${targetName}`), { label: targetName });
 }
 
-/** Opens a Skill's own page from the list of every Skill. */
 export async function openSkill(
   page: Page,
   skillName: string

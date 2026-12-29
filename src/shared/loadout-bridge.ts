@@ -23,7 +23,7 @@ export const screens = [
 ] as const;
 export type ScreenId = (typeof screens)[number]["id"];
 
-// Where the tray and notifications lead. Updates is a page of the Library.
+/** Where the tray and notifications lead. Updates is a page of the Library. */
 export const destinations = [
   { id: "library", label: "Library" },
   { id: "updates", label: "Updates" },
@@ -35,7 +35,6 @@ export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
 export const gitHubStatusChanged = "loadout:github-status-changed";
 export const progressChannel = (id: string) => `loadout:progress:${id}`;
-// They report how far along they are to whoever called them.
 export const methodsWithProgress = ["installSkills", "updateSkills"] as const;
 export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
 
@@ -52,11 +51,9 @@ export interface MissingPublicRepository {
   canConnect: boolean;
 }
 
-// An organization needs the user to authorize GitHub CLI first.
 export interface SsoRequired {
   kind: "sso-required";
   message: string;
-  // Where to do that, if GitHub said.
   ssoUrl?: string;
 }
 
@@ -66,8 +63,11 @@ function ssoRequired(error: unknown): SsoRequired {
   return { kind: "sso-required", message, ssoUrl: url };
 }
 
-// Electron only carries the message of a thrown error across the bridge.
-// Preserve what the user can act on without matching English text.
+/**
+ * Wraps previewSource to return the errors the user can act on as values.
+ * Electron only carries the message of a thrown error across the bridge, and
+ * the renderer shouldn't have to match English text.
+ */
 export function previewSourceForRenderer(engine: CoreEngine) {
   return async (
     source: string
@@ -90,7 +90,10 @@ export function installSkillsForRenderer(engine: CoreEngine) {
     engine.installSkills(...install).catch(ssoRequired);
 }
 
-// A failed check still says how far it got, so it crosses the bridge as a value.
+/**
+ * Turns a failed check into a value to cross the bridge, so the renderer gets
+ * any progress the check can still report.
+ */
 export async function outcomeOf(
   check: Promise<UpdateCheckResult>
 ): Promise<CheckOutcome> {
@@ -112,6 +115,10 @@ export interface LoadoutOperations extends Omit<
   | "installSkills"
   | "onGitHubStatusChange"
 > {
+  /**
+   * "background" leaves telling the user to the main process, because the
+   * window was out of sight or closing.
+   */
   checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
   previewSource(
     source: string
@@ -119,7 +126,6 @@ export interface LoadoutOperations extends Omit<
   installSkills(
     ...install: Parameters<CoreEngine["installSkills"]>
   ): Promise<LibrarySkill[] | SsoRequired>;
-  // The one that signs in to GitHub CLI. Loadout never runs it.
   copyGitHubLoginCommand(): Promise<void>;
   changeZoom(action: ZoomAction): Promise<void>;
 }
@@ -128,6 +134,7 @@ export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
   getZoomFactor(): number;
   onNavigate(listener: (destination: Destination) => void): () => void;
+  /** Only for checks the renderer didn't ask for, such as scheduled ones. */
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
   onGitHubStatusChange(listener: (status: GitHubStatus) => void): () => void;
 }

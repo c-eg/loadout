@@ -40,7 +40,6 @@ export interface LibraryTurn extends TargetSnapshot {
   requireTarget(targetId: BuiltInTargetId): Promise<Target>;
   // Places every copy and records the Skills, or puts everything back.
   place(changes: SkillChange[]): Promise<void>;
-  // Refuses if its files changed outside Loadout.
   readLibraryCopy(skill: ManagedSkill): Promise<SkillFile[]>;
   removePlacement(skillName: string, targetId: BuiltInTargetId): Promise<void>;
   removeSkill(skillName: string): Promise<void>;

@@ -1,7 +1,6 @@
 const nestedAtRules =
   /^@(?:media|supports|layer|container|scope|starting-style)\b/i;
 
-// Every class a stylesheet has a rule for.
 export function extractCssClassSelectors(css: string): Set<string> {
   const classes = new Set<string>();
   const blocks: Array<"at-rule" | "declarations"> = [];

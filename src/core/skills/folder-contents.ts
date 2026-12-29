@@ -239,7 +239,8 @@ export async function deleteContents(
       deleted = await deleteAt(doomed, inside);
       return deleted;
     } finally {
-      // It keeps that name if something else was saved under its own.
+      // The entry keeps its temporary name if something else was saved under
+      // its real one.
       if (!deleted) await moveBack(doomed, path).catch(() => {});
     }
   }

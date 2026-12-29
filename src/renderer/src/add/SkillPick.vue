@@ -12,7 +12,6 @@ import FileTree from "./FileTree.vue";
 
 const { name, folders, picked, folder, conflicts, answerOf } = defineProps<{
   name: string;
-  // Every folder in the repository that holds a Skill with this name.
   folders: SkillPreview[];
   picked: boolean;
   folder?: string;

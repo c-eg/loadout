@@ -10,7 +10,6 @@ import type { LibraryUpdates } from "../library/skill-updates";
 import type { TargetSettingsFile } from "../targets/target-settings-file";
 import type { SkillDescriber } from "./describe-skills";
 
-// What the Core Engine's operations share. Each takes only what it needs.
 export interface EngineContext {
   host: HostEnvironment;
   turns: LibraryTurns;

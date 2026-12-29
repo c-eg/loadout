@@ -25,9 +25,11 @@ export interface SourceUpdate extends Omit<AvailableUpdate, "compareUrl"> {
   treeSha: string;
 }
 
-// Reads Sources for one operation.
+/** Reads Sources for one operation. */
 export interface SourceAdapter {
-  // Who the Source sees asking, or an empty string for nobody in particular.
+  /**
+   * Who the Source sees asking, or an empty string for nobody in particular.
+   */
   account(): Promise<string>;
   compareUrl?(source: SkillSource, commitSha: string): string;
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
@@ -35,6 +37,11 @@ export interface SourceAdapter {
     source: SkillSource,
     onFileDownloaded?: (totalFiles: number) => void
   ): Promise<SkillFile[]>;
+  /**
+   * Starts a check of any number of Skills, so that those from one branch can
+   * share a single look at it. The check returns undefined for a Skill whose
+   * folder hasn't changed.
+   */
   createUpdateCheck(): (
     source: SkillSource
   ) => Promise<SourceUpdate | undefined>;

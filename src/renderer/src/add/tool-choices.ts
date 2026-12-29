@@ -3,7 +3,6 @@ import type { Target } from "../../../shared/loadout-bridge";
 import { useLibrary } from "../library/library-store";
 import type { InstallJob } from "../library/skill-installs";
 
-// Which AI tools the user wants the new Skills in.
 export function useToolChoices(review?: InstallJob) {
   const { enabledTargets } = useLibrary();
   const ticks = ref(

@@ -10,8 +10,6 @@ import { joinNames } from "../../join-names";
 import { namesOf } from "../skill-places";
 import type { OwnVersion } from "./follow-ups";
 
-// What Loadout says once a change is made.
-
 function nameOrCount(skillNames: string[]) {
   return skillNames.length === 1
     ? skillNames[0]!
@@ -75,7 +73,6 @@ export function describeStillOn(
   return `${skill.name} is still on in ${namesOf(places)} because it was modified there.`;
 }
 
-// Why turning a Skill on left some AI tools as they were.
 export function describeNotTurnedOn(
   skill: LibrarySkill,
   leftAlone: SkillTargetsOutcome["leftAlone"]

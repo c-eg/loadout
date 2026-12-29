@@ -40,7 +40,6 @@ async function requireFolder(path: string) {
   }
 }
 
-// Which AI tools Loadout manages, and all the Skills in one of them.
 export function createTargetOperations({
   host,
   turns,
