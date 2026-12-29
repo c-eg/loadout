@@ -22,10 +22,14 @@ export function registerLoadoutBridgeHandlers(
       channel,
       async (event, ...args): Promise<LoadoutBridgeResponse<unknown>> => {
         const frame = event.senderFrame;
-        const isTrusted = () =>
-          !contents.isDestroyed() &&
-          frame === contents.mainFrame &&
-          frame.url === rendererUrl;
+
+        function isTrusted() {
+          return (
+            !contents.isDestroyed() &&
+            frame === contents.mainFrame &&
+            frame.url === rendererUrl
+          );
+        }
 
         if (!frame || !isTrusted()) {
           return { ok: false, message: "This page cannot access Loadout." };

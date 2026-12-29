@@ -86,16 +86,20 @@ async function start() {
     )
   );
   const engine = await openCoreEngine();
-  const openWindow = () =>
-    createMainWindow(engine, profile, relaunch, headless);
+
+  function openWindow() {
+    return createMainWindow(engine, profile, relaunch, headless);
+  }
+
   await openWindow();
 
   // On macOS, Loadout keeps running without a window.
-  const reopen = () => {
+  function reopen() {
     if (BrowserWindow.getAllWindows().length === 0) {
       void openWindow();
     }
-  };
+  }
+
   app.on("activate", reopen);
   app.on("second-instance", reopen);
 }

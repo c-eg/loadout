@@ -69,21 +69,30 @@ function countBranches(skills: ManagedSkill[]) {
 
 // Keep the timestamp and its results together so a fresh launch can show
 // pending updates offline. Only the adapter can supply an external URL.
-export async function createLibraryUpdates(
-  allowance: GitHubAllowance,
-  readManifest: () => Promise<LibraryManifest>,
-  history: UpdateHistoryFile,
-  getSettings: () => Promise<UpdateSettings>,
-  now: () => number,
-  isQuitting: () => boolean
-) {
+export async function createLibraryUpdates({
+  allowance,
+  readManifest,
+  history,
+  getSettings,
+  now,
+  isQuitting,
+}: {
+  allowance: GitHubAllowance;
+  readManifest: () => Promise<LibraryManifest>;
+  history: UpdateHistoryFile;
+  getSettings: () => Promise<UpdateSettings>;
+  now: () => number;
+  isQuitting: () => boolean;
+}) {
   const saved = await history.read();
   let { lastCheck } = saved;
   const results = createUpdateResults(saved.checked);
   const { resultFor, requireUpdate, reconcile } = results;
   let state: CheckState = { kind: "idle" };
-  const hasManualCaller = () =>
-    state.kind === "running" && state.hasManualCaller;
+
+  function hasManualCaller() {
+    return state.kind === "running" && state.hasManualCaller;
+  }
 
   // Nobody can use the update, so say why in place of it. Another check may
   // have found a newer one meanwhile.
@@ -143,14 +152,20 @@ export async function createLibraryUpdates(
   }
 
   // Undefined if there is nothing for a retry to carry on with.
-  function interruptionBy(
-    error: unknown,
-    branches: number,
-    skills: ManagedSkill[],
-    progress: CheckProgress,
+  function interruptionBy({
+    error,
+    branches,
+    skills,
+    progress,
+    pendingManual,
+  }: {
+    error: unknown;
+    branches: number;
+    skills: ManagedSkill[];
+    progress: CheckProgress;
     // A manual check whose progress this scheduled one must not lose.
-    pendingManual: LastCheck["interruption"]
-  ): LastCheck["interruption"] {
+    pendingManual: LastCheck["interruption"];
+  }): LastCheck["interruption"] {
     // Other failures (for example HTTP 503) don't impose a new delay,
     // but must not erase a previous batch or a committed automatic update.
     const reason = reasonFor(error, branches);
@@ -258,13 +273,13 @@ export async function createLibraryUpdates(
 
       return { kind: "ran", trigger: due ? "scheduled" : "manual", result };
     } catch (error) {
-      interruption = interruptionBy(
+      interruption = interruptionBy({
         error,
         branches,
         skills,
         progress,
-        pendingManual
-      );
+        pendingManual,
+      });
       throw error;
     } finally {
       // Exit leaves the previous schedule intact. Already placed Skills are
@@ -300,7 +315,9 @@ export async function createLibraryUpdates(
   }
 
   // What happened to a check matters more than where that leaves the next one.
-  const stateAfterCheck = () => getCheckState().catch(() => undefined);
+  function stateAfterCheck() {
+    return getCheckState().catch(() => undefined);
+  }
 
   async function startCheck(
     trigger: CheckTrigger,
@@ -418,28 +435,31 @@ export async function createLibraryUpdates(
         seen.add(skillName);
         const update = requireUpdate(skill, commitSha);
         let downloadedFiles = 0;
-        const report = (totalFiles?: number) =>
-          onProgress?.({
+
+        function report(totalFiles?: number) {
+          return onProgress?.({
             kind: "downloading",
             skillIndex,
             downloadedFiles,
             totalFiles,
           });
+        }
+
         report();
 
         try {
           downloads.push(
-            await downloadUpdate(
+            await downloadUpdate({
               request,
               skill,
-              update.treeSha,
+              treeSha: update.treeSha,
               adapter,
               check,
-              (totalFiles) => {
+              onFileDownloaded(totalFiles) {
                 downloadedFiles++;
                 report(totalFiles);
-              }
-            )
+              },
+            })
           );
         } catch (error) {
           // Unless another check has answered since.

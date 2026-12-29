@@ -176,13 +176,19 @@ async function resolveRealLocation(
   }
 }
 
-function mapRealHomeToHostHome(
-  realPath: string,
-  realHomeDir: string,
-  hostHomeDir: string,
-  paths: PlatformPath,
-  caseInsensitive: boolean
-): string {
+function mapRealHomeToHostHome({
+  realPath,
+  realHomeDir,
+  hostHomeDir,
+  paths,
+  caseInsensitive,
+}: {
+  realPath: string;
+  realHomeDir: string;
+  hostHomeDir: string;
+  paths: PlatformPath;
+  caseInsensitive: boolean;
+}): string {
   const realKey = foldCase(realPath, caseInsensitive) as RealPathKey;
   const realHomeKey = foldCase(realHomeDir, caseInsensitive) as RealPathKey;
 
@@ -207,11 +213,12 @@ export async function createFolderLocationResolver(
   const hostHomeDir = normalizeLocation(host.homeDir, paths);
   const realHomeDir = await resolveRealLocation(host.homeDir, host);
 
-  const toLexicalKey = (rawPath: string): LexicalPathKey =>
-    foldCase(
+  function toLexicalKey(rawPath: string): LexicalPathKey {
+    return foldCase(
       normalizeLocation(rawPath, paths),
       caseInsensitive
     ) as LexicalPathKey;
+  }
 
   return {
     paths,
@@ -220,13 +227,13 @@ export async function createFolderLocationResolver(
       const realPath = await resolveRealLocation(rawPath, host);
 
       return {
-        displayPath: mapRealHomeToHostHome(
+        displayPath: mapRealHomeToHostHome({
           realPath,
           realHomeDir,
           hostHomeDir,
           paths,
-          caseInsensitive
-        ),
+          caseInsensitive,
+        }),
         lexicalKey: toLexicalKey(rawPath),
         realKey: foldCase(realPath, caseInsensitive) as RealPathKey,
       };

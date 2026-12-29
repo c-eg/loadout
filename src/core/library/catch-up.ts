@@ -81,7 +81,10 @@ export function createCatchUp(warn: (message: string) => void) {
 
     // The ones that were stuck go last, so they can't keep the others waiting at
     // every look.
-    const key = ({ skill }: OutdatedCopy) => `${target.id}/${skill.name}`;
+    function key({ skill }: OutdatedCopy) {
+      return `${target.id}/${skill.name}`;
+    }
+
     const all = await findOutdated(turn, target);
     let isAnyLeft = false;
     let stuckMs = 0;

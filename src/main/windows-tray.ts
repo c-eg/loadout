@@ -34,14 +34,21 @@ export async function readWindowSettings(engine: CoreEngine, signIn: boolean) {
   return saved;
 }
 
-export function registerWindowsTray(
-  window: BrowserWindow,
-  engine: CoreEngine,
-  initialSettings: WindowSettings | undefined,
-  icon: string,
-  check: () => void,
-  profileRoot?: string
-) {
+export function registerWindowsTray({
+  window,
+  engine,
+  initialSettings,
+  icon,
+  check,
+  profileRoot,
+}: {
+  window: BrowserWindow;
+  engine: CoreEngine;
+  initialSettings: WindowSettings | undefined;
+  icon: string;
+  check: () => void;
+  profileRoot?: string;
+}) {
   const contents = window.webContents;
   let settings = initialSettings;
   let tray: Tray | undefined;

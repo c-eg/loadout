@@ -215,13 +215,19 @@ async function cleanUp(stagingFolder: string, error: unknown): Promise<void> {
 
 // Writes the new copy beside its own path and only then moves it there, so a
 // failure never leaves half a Skill or loses what it replaces.
-export async function placeSkillFolder(
-  parentFolder: string,
-  skillName: string,
-  files: SkillFile[],
-  mode: SkillFolderPlacementMode,
-  isLibraryCopy: boolean
-): Promise<SkillFolderPlacement> {
+export async function placeSkillFolder({
+  parentFolder,
+  skillName,
+  files,
+  mode,
+  isLibraryCopy,
+}: {
+  parentFolder: string;
+  skillName: string;
+  files: SkillFile[];
+  mode: SkillFolderPlacementMode;
+  isLibraryCopy: boolean;
+}): Promise<SkillFolderPlacement> {
   await mkdir(parentFolder, { recursive: true });
   const skillFolder = join(parentFolder, skillName);
   const stagingFolder = workingFolderFor(parentFolder, skillName, "staging");

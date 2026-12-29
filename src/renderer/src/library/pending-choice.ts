@@ -56,13 +56,15 @@ export function askAboutUpdating(
   skills: UpdatableSkill[],
   again?: boolean
 ): PendingChoice | undefined {
-  if (!skills.some(isModified)) {
+  const [skill, ...others] = skills;
+
+  if (!skill || !skills.some(isModified)) {
     return undefined;
   }
 
-  return skills.length > 1
+  return others.length
     ? { kind: "update-all", skills, again }
-    : { kind: "update-modified", skill: skills[0]!, again };
+    : { kind: "update-modified", skill, again };
 }
 
 /**

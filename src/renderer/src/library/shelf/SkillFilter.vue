@@ -22,10 +22,11 @@ const menu = useTemplateRef("menu");
 const { open, closeAndRestoreFocus, dismissOnFocusElsewhere } =
   useDismissibleMenu(button, menu);
 
-const describe = ({ label, count }: SkillFilterOption) => `${label} ${count}`;
-const current = computed(() =>
-  describe(options.find(({ value }) => value === chosen.value)!)
-);
+const current = computed(() => {
+  const option = options.find(({ value }) => value === chosen.value);
+
+  return option ? `${option.label} ${option.count}` : "";
+});
 
 function choose(value: SkillFilterChoice) {
   chosen.value = value;

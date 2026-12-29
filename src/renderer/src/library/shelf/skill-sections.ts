@@ -20,7 +20,7 @@ interface RepositorySection<Entry extends Row> {
 
 export function repositorySections<Entry extends Row>(
   skills: Entry[]
-): RepositorySection<Entry>[] {
+): Array<RepositorySection<Entry>> {
   const sections = new Map<string, RepositorySection<Entry>>();
 
   // Installing rows sort by name too, so they keep their position when they finish.

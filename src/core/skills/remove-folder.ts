@@ -21,8 +21,10 @@ export async function removeFolderIf(
 ): Promise<"removed" | "kept" | "missing"> {
   const liveFolder = join(parentFolder, name);
   const displacedFolder = workingFolderFor(parentFolder, name, "displaced");
-  const isMissing = () =>
-    lstat(liveFolder).then(() => false, isMissingPathError);
+
+  function isMissing() {
+    return lstat(liveFolder).then(() => false, isMissingPathError);
+  }
 
   if (await isMissing()) {
     return "missing";

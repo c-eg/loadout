@@ -25,9 +25,7 @@ function isTruthyEnv(value: string | undefined): boolean {
 }
 
 export function isPlaywrightElectron(
-  globalObject: Readonly<Record<string, unknown>> = globalThis as Readonly<
-    Record<string, unknown>
-  >
+  globalObject: Readonly<Record<string, unknown>> = globalThis
 ): boolean {
   return typeof globalObject[playwrightHookKey] === "function";
 }

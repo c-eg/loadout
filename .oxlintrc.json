@@ -12,7 +12,9 @@
     "@stylistic/lines-between-class-members": [
       "error",
       "always",
-      { "exceptAfterSingleLine": true }
+      {
+        "exceptAfterSingleLine": true
+      }
     ],
     "@stylistic/padding-line-between-statements": [
       "error",
@@ -57,7 +59,38 @@
           }
         ]
       }
-    ]
+    ],
+    "func-style": ["error", "declaration"],
+    "max-params": ["error", 4],
+    "no-param-reassign": "error",
+    "no-nested-ternary": "error",
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "import/no-cycle": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/array-type": [
+      "error",
+      {
+        "default": "array-simple"
+      }
+    ],
+    "typescript/consistent-type-definitions": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/unbound-method": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-unnecessary-type-parameters": "off"
   },
   "ignorePatterns": [
     "out/**",
@@ -66,6 +99,12 @@
     "test-results/**"
   ],
   "overrides": [
+    {
+      "files": ["**/*.test.ts", "e2e/**", "src/**/testing/**"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
     {
       "files": ["scripts/**"],
       "rules": {
@@ -232,5 +271,8 @@
         ]
       }
     }
-  ]
+  ],
+  "options": {
+    "typeAware": true
+  }
 }

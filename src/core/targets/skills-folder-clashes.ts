@@ -118,8 +118,9 @@ function formatOverlapExplanation(
     }
   }
 
-  if (same.length > 0) {
-    const firstSame = same[0]!;
+  const [firstSame] = same;
+
+  if (firstSame) {
     const names = conjunction.format([
       target.name,
       ...same.map((overlap) => overlap.other.name),
@@ -128,20 +129,21 @@ function formatOverlapExplanation(
     addClause(`${names} ${verb} `, firstSame.sharedFolder);
   }
 
-  if (contains.length === 1) {
-    const inner = contains[0]!;
+  const [inner] = contains;
+
+  if (inner && contains.length === 1) {
     addClause(
       `${inner.other.name}'s Skills Folder is inside ${target.name}'s (`,
       inner.sharedFolder,
       ")"
     );
-  } else if (contains.length > 1) {
+  } else if (inner) {
     const names = conjunction.format(
       contains.map((overlap) => overlap.other.name)
     );
     addClause(
       `${names} have Skills Folders inside ${target.name}'s (`,
-      contains[0]!.sharedFolder,
+      inner.sharedFolder,
       ")"
     );
   }
@@ -353,7 +355,9 @@ export async function detectSkillsFolderClashes(
       });
     }
 
-    if (overlaps.length === 0) {
+    const [firstOverlap] = overlaps;
+
+    if (!firstOverlap) {
       const pause = sandboxClash?.(target);
 
       if (pause) {
@@ -366,7 +370,7 @@ export async function detectSkillsFolderClashes(
     clashes.set(target.id, {
       kind: "skills-folder-clash",
       otherTargets: overlaps.map((overlap) => overlap.other),
-      sharedFolder: overlaps[0]!.sharedFolder,
+      sharedFolder: firstOverlap.sharedFolder,
       ...formatOverlapExplanation(target, overlaps),
     });
   }

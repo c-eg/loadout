@@ -9,7 +9,9 @@ export function useToolChoices(review?: InstallJob) {
     new Set<Target["id"]>(review?.batch.targets.map(({ id }) => id))
   );
 
-  const isTicked = ({ id }: Target) => ticks.value.has(id);
+  function isTicked({ id }: Target) {
+    return ticks.value.has(id);
+  }
 
   function tick({ id }: Target, on: boolean) {
     if (on) {

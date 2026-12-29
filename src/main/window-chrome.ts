@@ -85,7 +85,10 @@ export function createLoadoutWindow(
   let sharedGeometry: Promise<string | undefined> | undefined;
 
   function shareGeometry(zoomFactor: number) {
-    const pixels = (size: number) => `${Math.ceil(size / zoomFactor)}px`;
+    function pixels(size: number) {
+      return `${Math.ceil(size / zoomFactor)}px`;
+    }
+
     const trafficLightsEnd = trafficLights.x + trafficLights.width;
     const properties = [
       `--top-bar-min-height: ${pixels(captionButtonHeight)};`,

@@ -30,8 +30,9 @@ export type CopyStatus =
   | { state: "missing" }
   | { state: "modified"; version?: FolderVersion };
 
-const folderIn = (target: Target, skillName: string) =>
-  join(target.skillsFolder, skillName);
+function folderIn(target: Target, skillName: string) {
+  return join(target.skillsFolder, skillName);
+}
 
 // An answer covers what the user gives up and, for a Skill already in the
 // Library, the version of it they get instead.
@@ -187,11 +188,14 @@ export async function findConflict(
   skill?: ManagedSkill
 ): Promise<PlacementConflict | undefined> {
   const wanted = { skillName, target: { id: target.id, name: target.name } };
-  const blocked = (explanation: string): PlacementConflict => ({
-    kind: "blocked",
-    explanation,
-    ...wanted,
-  });
+
+  function blocked(explanation: string): PlacementConflict {
+    return {
+      kind: "blocked",
+      explanation,
+      ...wanted,
+    };
+  }
 
   if (isToolOwnedFolder(target.id, skillName)) {
     return blocked(

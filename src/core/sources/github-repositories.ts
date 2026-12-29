@@ -65,13 +65,19 @@ export function createBranchCache() {
 
 export type BranchCache = ReturnType<typeof createBranchCache>;
 
-export function createGitHubRepositories(
-  client: GitHubClient,
-  access: GitHubAccess,
-  canConnect: () => boolean,
-  cacheFor: BranchCache,
-  rawBaseUrl: string
-) {
+export function createGitHubRepositories({
+  client,
+  access,
+  canConnect,
+  cacheFor,
+  rawBaseUrl,
+}: {
+  client: GitHubClient;
+  access: GitHubAccess;
+  canConnect: () => boolean;
+  cacheFor: BranchCache;
+  rawBaseUrl: string;
+}) {
   async function getRepository(repository: string): Promise<RepositoryJson> {
     const credential = await access.credential();
     const response = await client.getWithCredential(

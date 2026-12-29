@@ -139,12 +139,8 @@ export function createLibraryTurns({
         return false;
       });
 
-      if (!finished) {
-        leftovers.push({
-          skillName,
-          targetId: targetId!,
-          folder: displacedFolder!,
-        });
+      if (!finished && targetId && displacedFolder) {
+        leftovers.push({ skillName, targetId, folder: displacedFolder });
       }
     }
 

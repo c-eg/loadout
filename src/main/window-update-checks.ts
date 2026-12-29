@@ -30,7 +30,10 @@ export function registerWindowUpdateChecks(
 ) {
   const contents = window.webContents;
   let stopped = false;
-  const finished = () => stopped || contents.isDestroyed();
+
+  function finished() {
+    return stopped || contents.isDestroyed();
+  }
 
   function send(event: CheckEvent) {
     if (!finished()) {
@@ -111,11 +114,11 @@ export function registerWindowUpdateChecks(
   // A Library request owns the IPC reply. Otherwise the tray publishes the
   // manual outcome once, even when it joined an already running schedule.
   type Owner = "tray" | "library";
-  type Manual = {
+  interface Manual {
     kind: "manual";
     owner: Owner;
     result: ReturnType<LoadoutOperations["checkForUpdates"]>;
-  };
+  }
   let active: Manual | { kind: "scheduled" } | undefined;
 
   async function checkIfDue() {
@@ -188,17 +191,21 @@ export function registerWindowUpdateChecks(
     send({ kind: "background" });
   }
 
-  contents.once("did-finish-load", checkIfDue);
-  window.on("focus", checkIfDue);
-  powerMonitor.on("resume", checkIfDue);
-  const timer = setInterval(checkIfDue, 60_000);
+  function startCheckIfDue() {
+    void checkIfDue();
+  }
+
+  contents.once("did-finish-load", startCheckIfDue);
+  window.on("focus", startCheckIfDue);
+  powerMonitor.on("resume", startCheckIfDue);
+  const timer = setInterval(startCheckIfDue, 60_000);
 
   function stop() {
     stopped = true;
     clearInterval(timer);
-    powerMonitor.off("resume", checkIfDue);
-    window.off("focus", checkIfDue);
-    contents.off("did-finish-load", checkIfDue);
+    powerMonitor.off("resume", startCheckIfDue);
+    window.off("focus", startCheckIfDue);
+    contents.off("did-finish-load", startCheckIfDue);
   }
 
   window.once("closed", stop);

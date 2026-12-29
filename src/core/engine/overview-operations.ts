@@ -1,6 +1,6 @@
 import type { CoreEngine, LibraryOverview, Target } from "../api";
 import type { LibraryManifest } from "../library/library-manifest-file";
-import { describeTargets } from "../targets/target-snapshot";
+import { describeTargets, referTo } from "../targets/target-snapshot";
 import { findUnmanagedSkills } from "../targets/unmanaged-skills";
 import type { EngineContext } from "./engine-context";
 
@@ -63,9 +63,9 @@ export function createOverviewOperations({
           ...(settings.damaged && { targetSettingsDamaged: true }),
           ...(turns.warnings.length && { warnings: [...turns.warnings] }),
           ...(leftovers.length && {
-            leftovers: leftovers.map(({ targetId: id, ...leftover }) => ({
+            leftovers: leftovers.map(({ targetId, ...leftover }) => ({
               ...leftover,
-              target: { id, name: targets.find((t) => t.id === id)!.name },
+              target: referTo(targetId),
             })),
           }),
         };

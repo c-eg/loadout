@@ -17,5 +17,7 @@ export function workingFolderFor(
 
 // The rest of the message names files as they were called while being deleted.
 export function reasonOf(error: unknown): string {
-  return messageOf(error).split(", ")[0]!;
+  const [reason = ""] = messageOf(error).split(", ");
+
+  return reason;
 }

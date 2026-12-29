@@ -35,39 +35,38 @@ async function describeActiveTargets(
 }
 
 export function createSkillDescriber(libraryUpdates: Promise<LibraryUpdates>) {
-  async function describeSkills(
-    skills: ManagedSkill[],
+  async function describe(
+    skill: ManagedSkill,
     enabledTargets: readonly Target[]
-  ): Promise<LibrarySkill[]> {
-    const updates = await libraryUpdates;
+  ): Promise<LibrarySkill> {
+    const update = (await libraryUpdates).summary(skill);
 
-    return Promise.all(
-      skills.map(async (skill) => {
-        const update = updates.summary(skill);
-
-        return {
-          name: skill.name,
-          description: skill.description,
-          source: skill.source,
-          ...(update && { update }),
-          activeTargets: await describeActiveTargets(skill, enabledTargets),
-        };
-      })
-    );
+    return {
+      name: skill.name,
+      description: skill.description,
+      source: skill.source,
+      ...(update && { update }),
+      activeTargets: await describeActiveTargets(skill, enabledTargets),
+    };
   }
 
   return {
-    describeSkills,
+    describeSkills(
+      skills: ManagedSkill[],
+      enabledTargets: readonly Target[]
+    ): Promise<LibrarySkill[]> {
+      return Promise.all(
+        skills.map((skill) => describe(skill, enabledTargets))
+      );
+    },
     async describeSkill(
       skillName: string,
       snapshot: TargetSnapshot
     ): Promise<LibrarySkill> {
-      const [skill] = await describeSkills(
-        [requireSkill(snapshot.manifest, skillName)],
+      return describe(
+        requireSkill(snapshot.manifest, skillName),
         await listEnabledTargets(snapshot)
       );
-
-      return skill!;
     },
   };
 }

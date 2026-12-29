@@ -137,7 +137,11 @@ export function createSkillDiscovery({
       return { problem: symlinkMessage(symlink.path) };
     }
 
-    if (treeSha === undefined) {
+    const entryPointFile = folder.blobs.find(
+      (entry) => entry.path === skillEntryPoint
+    );
+
+    if (treeSha === undefined || !entryPointFile) {
       return {
         problem: `GitHub didn't list the ${path} folder of ${source.repository}. Try again later.`,
       };
@@ -147,10 +151,7 @@ export function createSkillDiscovery({
     let entryPoint: Uint8Array;
 
     try {
-      entryPoint = await downloadFile(
-        found,
-        folder.blobs.find((entry) => entry.path === skillEntryPoint)!
-      );
+      entryPoint = await downloadFile(found, entryPointFile);
     } catch (error) {
       if (isAboutAccess(error)) {
         throw error;

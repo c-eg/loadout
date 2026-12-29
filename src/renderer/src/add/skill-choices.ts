@@ -9,14 +9,20 @@ import type { InstallJob } from "../library/skill-installs";
 export interface NamedSkill {
   name: string;
   // Every folder in the repository that holds a Skill with this name.
-  folders: SkillPreview[];
+  folders: [SkillPreview, ...SkillPreview[]];
 }
 
 function groupByName(skills: SkillPreview[]): NamedSkill[] {
-  const groups = new Map<string, SkillPreview[]>();
+  const groups = new Map<string, NamedSkill["folders"]>();
 
   for (const skill of skills) {
-    groups.set(skill.name, [...(groups.get(skill.name) ?? []), skill]);
+    const folders = groups.get(skill.name);
+
+    if (folders) {
+      folders.push(skill);
+    } else {
+      groups.set(skill.name, [skill]);
+    }
   }
 
   return [...groups]
@@ -25,7 +31,7 @@ function groupByName(skills: SkillPreview[]): NamedSkill[] {
 }
 
 function onlyFolder({ folders }: NamedSkill) {
-  return folders.length === 1 ? folders[0]!.source.path : undefined;
+  return folders.length === 1 ? folders[0].source.path : undefined;
 }
 
 function hasNameConflict({ libraryStatus }: SkillPreview) {
@@ -88,8 +94,12 @@ export function useSkillChoices(
           !fresh.value.includes(skill) && !skill.folders.every(hasNameConflict)
       )
       .map(({ name }) => name);
-    const those = (where: "library" | "adding" | "failed") =>
-      names.filter((name) => (taken.value.get(name) ?? "library") === where);
+
+    function those(where: "library" | "adding" | "failed") {
+      return names.filter(
+        (name) => (taken.value.get(name) ?? "library") === where
+      );
+    }
 
     return [
       { names: those("library"), what: "already in your Library", help: "" },

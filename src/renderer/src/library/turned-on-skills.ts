@@ -24,8 +24,10 @@ export function describeTurnedOnSkills(
     sentences.push(`Turned on ${skills} in ${target.name}.`);
   }
 
-  if (blocked.length === 1) {
-    sentences.push(blocked[0]!.explanation);
+  const [firstBlocked] = blocked;
+
+  if (firstBlocked && blocked.length === 1) {
+    sentences.push(firstBlocked.explanation);
   } else if (blocked.length) {
     const names = joinNames(blocked.map((skill) => skill.skillName));
     sentences.push(

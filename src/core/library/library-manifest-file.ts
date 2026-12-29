@@ -191,15 +191,16 @@ export function openLibraryManifestFile(
   const key = scope === "sandbox" ? "sandboxTargets" : "targets";
   const runSerially = createSerialQueue();
 
-  const readManifestJson = () =>
-    readJsonFile(filePath, libraryManifestSchema, emptyManifestJson);
+  function readManifestJson() {
+    return readJsonFile(filePath, libraryManifestSchema, emptyManifestJson);
+  }
 
-  const updateSkills = (
+  function updateSkills(
     update: (
       skills: LibraryManifestJson["skills"]
     ) => LibraryManifestJson["skills"]
-  ) =>
-    runSerially(async () => {
+  ) {
+    return runSerially(async () => {
       const json = await readManifestJson();
       const updated = { ...json, skills: update(json.skills) };
       // Fails before the save if it's going to. After that, nothing goes back.
@@ -208,6 +209,7 @@ export function openLibraryManifestFile(
 
       return manifest;
     });
+  }
 
   return {
     async read() {

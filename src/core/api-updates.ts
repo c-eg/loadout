@@ -31,12 +31,12 @@ interface UpdateCheckOutcomes {
    * attempts. For an interrupted check, the list reflects the Library as it is
    * now.
    */
-  skills: {
+  skills: Array<{
     name: string;
     source: SkillSource;
     availableCommitSha?: string;
     unavailableReason?: string;
-  }[];
+  }>;
 }
 
 export interface CompletedUpdateCheck extends UpdateCheckOutcomes {
@@ -158,7 +158,7 @@ export interface SkillUpdateRequest {
    */
   modifiedCopies?: {
     answer: "keep" | "replace";
-    copies: { targetId: BuiltInTargetId; version?: FolderVersion }[];
+    copies: Array<{ targetId: BuiltInTargetId; version?: FolderVersion }>;
   };
 }
 

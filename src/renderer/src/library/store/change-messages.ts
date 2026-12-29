@@ -12,7 +12,7 @@ import type { OwnVersion } from "./follow-ups";
 
 function nameOrCount(skillNames: string[]) {
   return skillNames.length === 1
-    ? skillNames[0]!
+    ? joinNames(skillNames)
     : countLabel(skillNames.length, "Skill");
 }
 

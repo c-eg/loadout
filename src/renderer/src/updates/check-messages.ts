@@ -21,7 +21,7 @@ function describeReason(
       return "Loadout couldn't finish checking for updates.";
     case "connection":
       return "Loadout couldn't use your GitHub CLI connection.";
-    default:
+    case "network":
       return "GitHub couldn't be reached. Check your internet connection.";
   }
 }

@@ -33,12 +33,14 @@ async function rollBackAll(
   );
   const failures: string[] = [];
 
-  for (const [index, result] of results.entries()) {
-    if (result.status === "fulfilled") {
+  for (const [index, { placement }] of written.entries()) {
+    const result = results[index];
+
+    if (result?.status !== "rejected") {
       continue;
     }
 
-    const { folder, displacedFolder } = written[index]!.placement;
+    const { folder, displacedFolder } = placement;
     const original =
       displacedFolder && (await findEntry(displacedFolder))
         ? ` Original preserved at ${displacedFolder}.`
@@ -67,13 +69,13 @@ export async function writeCopies<Recorded>(
   try {
     for (const copy of plannedCopies) {
       const { parentFolder, skillName, files, mode, targetId } = copy;
-      const placement = await placeSkillFolder(
+      const placement = await placeSkillFolder({
         parentFolder,
         skillName,
         files,
         mode,
-        !targetId
-      );
+        isLibraryCopy: !targetId,
+      });
       written.push({ ...copy, placement });
     }
 

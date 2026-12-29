@@ -182,7 +182,10 @@ async function deleteFile(
   shownAs: string
 ): Promise<boolean> {
   const file = await open(path);
-  const lastChange = async () => (await file.stat({ bigint: true })).ctimeNs;
+
+  async function lastChange() {
+    return (await file.stat({ bigint: true })).ctimeNs;
+  }
 
   try {
     let unchanged = false;
@@ -239,14 +242,14 @@ export async function deleteContents(
   shownAs: string
 ): Promise<boolean> {
   async function deleteAt(path: string, inside: string): Promise<boolean> {
-    const expected = found.get(inside)!;
+    const expected = found.get(inside);
     const now = await lstat(path);
 
-    if (expected.kind === "file" && now.isFile()) {
+    if (expected?.kind === "file" && now.isFile()) {
       return deleteFile(path, expected, join(shownAs, inside));
     }
 
-    if (expected.kind !== "folder" || !now.isDirectory()) {
+    if (expected?.kind !== "folder" || !now.isDirectory()) {
       if (!isDeepStrictEqual(await describeEntry(path), expected)) {
         return false;
       }
@@ -256,7 +259,10 @@ export async function deleteContents(
       return true;
     }
 
-    const list = () => readdir(path, { withFileTypes: true });
+    function list() {
+      return readdir(path, { withFileTypes: true });
+    }
+
     let deleted = true;
 
     for (const entry of await list()) {

@@ -52,7 +52,7 @@ export function useBulkSwitch(
     }
 
     const asking = among.filter((name) => library.hasOwnVersion(name, target));
-    library.turnOnSkills(target, skillNames, { asking });
+    void library.turnOnSkills(target, skillNames, { asking });
   }
 
   // The filter and each repository already say how many are on.

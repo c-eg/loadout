@@ -6,7 +6,10 @@ import type {
 import { clockTime } from "../../../shared/update-messages";
 import { useLoadoutBridge } from "../loadout-bridge";
 
-type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
+interface GitHubWait {
+  reason: "github" | "reserve";
+  anonymous: boolean;
+}
 type WaitOrigin = "manual" | "failure" | "silent";
 export interface CheckWaiting {
   kind: "waiting";

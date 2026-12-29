@@ -66,30 +66,34 @@ export function configureGitHub({
     return {
       connection: session.connection,
       createSourceAdapter: (allowance, mode) =>
-        createGitHubSourceAdapter(
-          { apiBaseUrl, rawBaseUrl, request },
+        createGitHubSourceAdapter({
+          apiBaseUrl,
+          rawBaseUrl,
+          request,
           session,
           allowance,
           mode,
-          branchCache
-        ),
+          branchCache,
+        }),
     };
   };
 }
 
-function createGitHubSourceAdapter(
-  {
-    apiBaseUrl = defaultApiBaseUrl,
-    rawBaseUrl = defaultRawBaseUrl,
-    request,
-  }: Pick<GitHubSourceAdapterOptions, "apiBaseUrl" | "rawBaseUrl"> & {
-    request: GitHubFetch;
-  },
-  session: GitHubSession,
-  allowance: GitHubRequestAllowance,
-  mode: "check" | "manual",
-  branchCache: BranchCache
-): SourceAdapter {
+function createGitHubSourceAdapter({
+  apiBaseUrl = defaultApiBaseUrl,
+  rawBaseUrl = defaultRawBaseUrl,
+  request,
+  session,
+  allowance,
+  mode,
+  branchCache,
+}: Pick<GitHubSourceAdapterOptions, "apiBaseUrl" | "rawBaseUrl"> & {
+  request: GitHubFetch;
+  session: GitHubSession;
+  allowance: GitHubRequestAllowance;
+  mode: "check" | "manual";
+  branchCache: BranchCache;
+}): SourceAdapter {
   const access = session.openAccess();
   const { canConnect } = session;
   const client = createGitHubClient({
@@ -100,13 +104,13 @@ function createGitHubSourceAdapter(
     allowance,
     mode,
   });
-  const repositories = createGitHubRepositories(
+  const repositories = createGitHubRepositories({
     client,
     access,
     canConnect,
-    branchCache,
-    rawBaseUrl
-  );
+    cacheFor: branchCache,
+    rawBaseUrl,
+  });
 
   return {
     async account() {
@@ -132,6 +136,7 @@ function createGitHubSourceAdapter(
       }
 
       const blobs = tree.filter((entry) => entry.type === "blob");
+      let report = onFileDownloaded;
 
       for (const entry of blobs) {
         if (isSymlink(entry)) {
@@ -146,7 +151,7 @@ function createGitHubSourceAdapter(
           blobs,
           async (entry) => {
             const content = await repositories.downloadFile(source, entry);
-            onFileDownloaded?.(blobs.length);
+            report?.(blobs.length);
 
             return {
               path: entry.path,
@@ -158,7 +163,7 @@ function createGitHubSourceAdapter(
         );
       } finally {
         // Other files in a failed batch can still finish after we reject.
-        onFileDownloaded = undefined;
+        report = undefined;
       }
     },
 

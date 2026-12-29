@@ -12,7 +12,7 @@ import FileTree from "./FileTree.vue";
 
 const { name, folders, picked, folder, conflicts, answerOf } = defineProps<{
   name: string;
-  folders: SkillPreview[];
+  folders: [SkillPreview, ...SkillPreview[]];
   picked: boolean;
   folder?: string;
   conflicts: PlacementConflict[];
@@ -28,7 +28,7 @@ const id = useId();
 const filesShown = ref(false);
 const preview = computed(
   () =>
-    folders.find((candidate) => candidate.source.path === folder) ?? folders[0]!
+    folders.find((candidate) => candidate.source.path === folder) ?? folders[0]
 );
 const scripts = computed(() => preview.value.scriptFiles.length);
 const files = computed(() => fileTree(preview.value));

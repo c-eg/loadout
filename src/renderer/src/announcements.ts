@@ -89,13 +89,12 @@ export function useAnnouncement(state?: () => string | undefined) {
   }
 
   const source = Symbol();
-  const announce = (message?: Message) => publish(source, message);
 
   if (state) {
-    watch(state, announce, { immediate: true });
+    watch(state, (message) => publish(source, message), { immediate: true });
   }
 
-  onScopeDispose(() => announce());
+  onScopeDispose(() => publish(source));
 
-  return announce;
+  return (message?: Message) => publish(source, message);
 }

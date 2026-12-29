@@ -20,7 +20,11 @@ function fileNameOf({ path }: FileDigest): string {
 }
 
 function byPath(a: FileDigest, b: FileDigest): number {
-  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+  if (a.path === b.path) {
+    return 0;
+  }
+
+  return a.path < b.path ? -1 : 1;
 }
 
 export function hashFileDigests(files: FileDigest[]): string {

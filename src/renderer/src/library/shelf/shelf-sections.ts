@@ -33,8 +33,10 @@ export function useShelfSections(
 
   const sections = computed(() =>
     repositorySections([...listed.value, ...incoming.value]).map((section) => {
-      const inRepository = (skill: LibrarySkill) =>
-        repositoryKey(skill) === section.key;
+      function inRepository(skill: LibrarySkill) {
+        return repositoryKey(skill) === section.key;
+      }
+
       const total = shelf.shownSkills.value.filter(inRepository).length;
       const on = shelf.on.value.filter(inRepository).length;
       const shown = listed.value.filter(inRepository);
@@ -53,8 +55,10 @@ export function useShelfSections(
   // An AI tool with several repositories starts as an overview of them. Looking
   // for something opens them all. Closing one then lasts only as long as that.
   const toggled = reactive(new Map<string, boolean>());
-  const toggleKey = (key: string) =>
-    JSON.stringify([shownTarget()?.id, filter.value, words.value, key]);
+
+  function toggleKey(key: string) {
+    return JSON.stringify([shownTarget()?.id, filter.value, words.value, key]);
+  }
 
   function isExpanded(key: string) {
     return (

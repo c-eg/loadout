@@ -92,12 +92,14 @@ export function findDataFolderClash({
   );
 }
 
-function referTo(targetId: BuiltInTargetId): TargetReference {
-  const { id, name } = builtInTargetPresets.find(
-    (preset) => preset.id === targetId
-  )!;
+export function referTo(targetId: BuiltInTargetId): TargetReference {
+  const preset = builtInTargetPresets.find(({ id }) => id === targetId);
 
-  return { id, name };
+  if (!preset) {
+    throw new Error(`Unknown AI tool: ${targetId}`);
+  }
+
+  return { id: preset.id, name: preset.name };
 }
 
 export async function describeTarget(

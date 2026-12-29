@@ -84,7 +84,11 @@ export function useSkillInstalls(
 ) {
   const bridge = useLoadoutBridge();
   const { notify, dismiss } = useToasts();
-  const toastId = (job: InstallJob) => "install:" + job.batch.skills[0]!.name;
+
+  function toastId(job: InstallJob) {
+    return `install:${job.batch.skills[0]?.name}`;
+  }
+
   // Keep IPC inputs plain. Only changes of stage need to be reactive.
   const jobs = shallowReactive<InstallJob[]>([]);
   const rows = computed(() =>
@@ -131,12 +135,13 @@ export function useSkillInstalls(
     }
 
     if (stage.kind === "downloading") {
+      const current = skills[stage.skillIndex];
       const position =
         skills.length > 1
           ? " (" + (stage.skillIndex + 1) + " of " + skills.length + ")"
           : "";
 
-      return "Downloading " + skills[stage.skillIndex]!.name + position;
+      return current && "Downloading " + current.name + position;
     }
   });
 
@@ -157,8 +162,8 @@ export function useSkillInstalls(
 
   function fail(job: InstallJob, reason: string, ssoUrl?: string) {
     const message = installFailure(job.batch.skills, reason);
-    const notified =
-      !canSeeLibrary() || !job.visible.has(job.batch.skills[0]!.name);
+    const [first] = job.batch.skills;
+    const notified = !canSeeLibrary() || !first || !job.visible.has(first.name);
     job.stage = { kind: "failed", message, notified, ssoUrl };
 
     if (notified) {
@@ -240,9 +245,9 @@ export function useSkillInstalls(
     }
 
     const { skills } = job.batch;
-    const current = skills[job.stage.skillIndex]!;
+    const current = skills[job.stage.skillIndex];
 
-    if (canSeeLibrary() && job.visible.has(current.name)) {
+    if (!current || (canSeeLibrary() && job.visible.has(current.name))) {
       return;
     }
 

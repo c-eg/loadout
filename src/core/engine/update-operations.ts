@@ -221,12 +221,12 @@ export function createUpdateOperations(
   ): Promise<void> {
     const manifest = await turns.readManifest();
     const skill = manifest.findSkill(error.skillName);
-    const { commitSha } = requests.find(
+    const request = requests.find(
       ({ skillName }) => skillName === error.skillName
-    )!;
+    );
 
-    if (skill) {
-      await (await libraryUpdates).reject(skill, commitSha, error);
+    if (skill && request) {
+      await (await libraryUpdates).reject(skill, request.commitSha, error);
     }
   }
 

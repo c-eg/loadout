@@ -121,13 +121,13 @@ function desktop() {
   const check = vi.fn<() => void>();
 
   async function launch(signIn = false) {
-    const tray = registerWindowsTray(
-      window as unknown as BrowserWindow,
+    const tray = registerWindowsTray({
+      window: window as unknown as BrowserWindow,
       engine,
-      await readWindowSettings(engine, signIn),
-      "icon.png",
-      check
-    );
+      initialSettings: await readWindowSettings(engine, signIn),
+      icon: "icon.png",
+      check,
+    });
     tray.open(signIn);
 
     return tray;

@@ -62,8 +62,13 @@ export function useUpdateChecks(library: Library) {
   const checkUnavailable = computed(
     () => checking.value || wait.value.kind !== "ready"
   );
-  const canCheck = () =>
-    !checkUnavailable.value && library.idle() && !!library.skills()?.length;
+
+  function canCheck() {
+    return (
+      !checkUnavailable.value && library.idle() && !!library.skills()?.length
+    );
+  }
+
   const showProgress = computed(
     () =>
       updateCheck.value.kind === "checking" && updateCheck.value.showProgress
@@ -102,7 +107,10 @@ export function useUpdateChecks(library: Library) {
     notice.recall(interruption);
   }
 
-  const onFocus = () => void refreshWait();
+  function onFocus() {
+    void refreshWait();
+  }
+
   onMounted(() => {
     window.addEventListener("focus", onFocus);
     void refreshWait();
@@ -253,19 +261,7 @@ export function useUpdateChecks(library: Library) {
     }
   }
 
-  // Never interrupt a local change or a confirmation dialog when a check finishes.
-  watchEffect(async (onCleanup) => {
-    const check = updateCheck.value;
-
-    if (check.kind !== "finished" || !library.idle()) {
-      return;
-    }
-
-    // A local change or a newer result invalidates this read. Resume when idle.
-    let stale = false;
-    onCleanup(() => {
-      stale = true;
-    });
+  async function readAndReport(check: FinishedCheck, isStale: () => boolean) {
     const { result } = check;
 
     try {
@@ -276,13 +272,13 @@ export function useUpdateChecks(library: Library) {
           : undefined,
       ]);
 
-      if (stale || !overview.apply()) {
+      if (isStale() || !overview.apply()) {
         return;
       }
 
       report(check, overview, interruption);
     } catch (error) {
-      if (stale) {
+      if (isStale()) {
         return;
       }
 
@@ -300,6 +296,22 @@ export function useUpdateChecks(library: Library) {
     }
 
     updateCheck.value = { kind: "idle" };
+  }
+
+  // Never interrupt a local change or a confirmation dialog when a check finishes.
+  watchEffect((onCleanup) => {
+    const check = updateCheck.value;
+
+    if (check.kind !== "finished" || !library.idle()) {
+      return;
+    }
+
+    // A local change or a newer result invalidates this read. Resume when idle.
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+    });
+    void readAndReport(check, () => stale);
   });
 
   return {

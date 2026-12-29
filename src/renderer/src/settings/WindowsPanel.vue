@@ -21,7 +21,7 @@ const rows = {
     help: "Right-click the tray icon to exit.",
   },
 } satisfies Record<keyof WindowSettings, { label: string; help?: string }>;
-const keys = Object.keys(rows) as (keyof WindowSettings)[];
+const keys = Object.keys(rows) as Array<keyof WindowSettings>;
 const { state, save } = useSavedPreference<WindowSettings>(
   () => visible,
   useTemplateRef("saveError"),

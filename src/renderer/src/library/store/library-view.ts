@@ -27,7 +27,10 @@ interface LibraryViewOptions {
 export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   const bridge = useLoadoutBridge();
   const state = shallowRef<LibraryView>({ view: "loading" });
-  const read = () => bridge.getLibraryOverview();
+
+  function read() {
+    return bridge.getLibraryOverview();
+  }
 
   // Every change makes a new state, so this tells whether there has been one.
   function watchForChange() {

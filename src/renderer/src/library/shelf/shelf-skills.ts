@@ -22,7 +22,7 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
   // Uppercasing treats both forms of Greek sigma alike, even mid-query.
   const words = computed(() => query.value.trim().toUpperCase());
 
-  function matches(...fields: (string | undefined)[]) {
+  function matches(...fields: Array<string | undefined>) {
     return (
       !words.value ||
       fields.some((field) => field?.toUpperCase().includes(words.value))
@@ -89,7 +89,7 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
     return installs.rows.value.filter(
       ({ skill, job, index }) =>
         matches(skill.name, skill.description, skill.source.repository) &&
-        (!target || job.batch.requests[index]!.targetIds.includes(target.id))
+        (!target || job.batch.requests[index]?.targetIds.includes(target.id))
     );
   });
 

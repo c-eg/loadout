@@ -27,7 +27,10 @@ export function useRowVisibility(
       ([entry]) => setVisible(!!entry && entry.intersectionRatio >= 0.5),
       { threshold: 0.5 }
     );
-    observer.observe(element.value!);
+
+    if (element.value) {
+      observer.observe(element.value);
+    }
   });
   onUnmounted(() => {
     observer?.disconnect();

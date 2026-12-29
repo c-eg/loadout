@@ -24,8 +24,10 @@ export function createWindowsNotifications(
       });
       notifications.add(notification);
 
-      if (notifications.size > 20) {
-        notifications.delete(notifications.values().next().value!);
+      const [oldest] = notifications;
+
+      if (oldest && notifications.size > 20) {
+        notifications.delete(oldest);
       }
 
       notification.once("failed", () => notifications.delete(notification));

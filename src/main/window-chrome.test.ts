@@ -1,10 +1,8 @@
 import { EventEmitter } from "node:events";
 import {
   nativeTheme,
-  type BaseWindow,
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
-  type KeyboardEvent,
   type MenuItemConstructorOptions,
   type Point,
   type TitleBarOverlay,
@@ -123,11 +121,7 @@ function chooseMenuItem(
     throw new Error(`The menu has no ${label} item.`);
   }
 
-  item.click(
-    item as never,
-    window as unknown as BaseWindow,
-    {} as KeyboardEvent
-  );
+  item.click(item as never, window, {});
 }
 
 describe("Loadout window chrome", () => {
@@ -220,7 +214,11 @@ describe("Loadout window chrome", () => {
     "tells the $platform top bar how much room the window controls need as the page zooms",
     async ({ platform, atLoad, zoomedOut }) => {
       const window = openWindow(platform);
-      const insertedCss = () => [...window.webContents.insertedCss.values()];
+
+      function insertedCss() {
+        return [...window.webContents.insertedCss.values()];
+      }
+
       window.webContents.emit("did-finish-load");
       await vi.waitFor(() => expect(insertedCss()).toEqual([atLoad]));
       const menu = applicationMenuTemplate(platform);

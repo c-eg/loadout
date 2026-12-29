@@ -32,8 +32,10 @@ async function downloadAll(
   let downloadedFiles = 0;
 
   for (const [skillIndex, request] of requests.entries()) {
-    const report = () =>
-      onProgress?.({ kind: "downloading", skillIndex, downloadedFiles });
+    function report() {
+      return onProgress?.({ kind: "downloading", skillIndex, downloadedFiles });
+    }
+
     report();
     const skill = await downloadSkill(adapter, request.source, () => {
       downloadedFiles++;

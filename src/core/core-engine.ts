@@ -80,19 +80,19 @@ export function createCoreEngine({
     now,
     createSourceAdapter,
   });
-  const libraryUpdates = createLibraryUpdates(
+  const libraryUpdates = createLibraryUpdates({
     allowance,
-    turns.readManifest,
-    {
+    readManifest: turns.readManifest,
+    history: {
       read: history.read,
       save(lastCheck, checked) {
         return turns.saveIfWritable(() => history.save(lastCheck, checked));
       },
     },
-    updateSettings.getUpdateSettings,
+    getSettings: updateSettings.getUpdateSettings,
     now,
-    shutdown.isClosing
-  );
+    isQuitting: shutdown.isClosing,
+  });
   const context: EngineContext = {
     host,
     turns,

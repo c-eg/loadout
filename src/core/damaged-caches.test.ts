@@ -142,7 +142,7 @@ it.each([
       ).toEqual({ thirdFailure: left === 1, newlyAvailable: 0 });
     }
 
-    const find = async (availableCommitSha: string) => {
+    async function find(availableCommitSha: string) {
       const { newlyAvailable } = await engine.recordCheckAlerts({
         trigger: "scheduled",
         result: {
@@ -157,7 +157,8 @@ it.each([
       });
 
       return newlyAvailable;
-    };
+    }
+
     expect(await find("known")).toBe(knows ? 0 : 1);
     expect(await find("newer")).toBe(1);
   }

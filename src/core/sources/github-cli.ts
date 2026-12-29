@@ -59,14 +59,17 @@ function readVariable({ platform, env }: HostEnvironment, name: string) {
 // may not have the PATH that a terminal does.
 function usualFolders(host: HostEnvironment): string[] {
   const { join } = hostPaths(host);
-  const home = (...path: string[]) => join(host.homeDir, ...path);
+
+  function home(...path: string[]) {
+    return join(host.homeDir, ...path);
+  }
 
   if (host.platform === "win32") {
-    const within = (variable: string, ...path: string[]) => {
+    function within(variable: string, ...path: string[]) {
       const folder = readVariable(host, variable);
 
       return folder ? [join(folder, ...path)] : [];
-    };
+    }
 
     return [
       ...within("ProgramFiles", "GitHub CLI"),

@@ -19,7 +19,10 @@ function pageOn(hosts: string[], value: unknown): string | undefined {
     : undefined;
 }
 
-export const gitHubPage = (value: unknown) => pageOn(["github.com"], value);
+export function gitHubPage(value: unknown) {
+  return pageOn(["github.com"], value);
+}
 
-export const gitHubOrCliPage = (value: unknown) =>
-  pageOn(["github.com", "cli.github.com"], value);
+export function gitHubOrCliPage(value: unknown) {
+  return pageOn(["github.com", "cli.github.com"], value);
+}

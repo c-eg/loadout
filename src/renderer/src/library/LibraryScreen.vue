@@ -26,7 +26,10 @@ const shelf = useTemplateRef("shelf");
 const updates = useTemplateRef("updates");
 const pageView = useTemplateRef("pageView");
 const addPage = useTemplateRef("addPage");
-const scroller = () => root.value?.closest("main");
+
+function scroller() {
+  return root.value?.closest("main");
+}
 
 const {
   page,

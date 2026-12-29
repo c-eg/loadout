@@ -1,7 +1,8 @@
 import { nextTick, onMounted, onUnmounted, ref, type Ref } from "vue";
 
-const canObserve = () =>
-  !!window.IntersectionObserver && !!window.ResizeObserver;
+function canObserve() {
+  return !!window.IntersectionObserver && !!window.ResizeObserver;
+}
 
 // Brings a new notification into view, and says when the user can read it.
 export function useToastVisibility(

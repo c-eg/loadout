@@ -51,9 +51,10 @@ export function createGitHubClient({
 
   async function getWithCredential(
     path: string,
-    credential: ActiveCredential | undefined,
+    initialCredential: ActiveCredential | undefined,
     { publicFileUrl, etag }: GetOptions = {}
   ): Promise<Response> {
+    let credential = initialCredential;
     const raw = !credential && publicFileUrl;
     const release = raw
       ? undefined

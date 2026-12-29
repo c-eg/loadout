@@ -74,9 +74,11 @@ export function useUpdateChanges({
     }
 
     const skillNames = skills.map(({ name }) => name);
-    const showProgress = (progress: UpdateProgress) => {
+
+    function showProgress(progress: UpdateProgress) {
       updating.value = { skillNames, progress };
-    };
+    }
+
     showProgress({ kind: "downloading", skillIndex: 0, downloadedFiles: 0 });
     await runChange(
       async () => {

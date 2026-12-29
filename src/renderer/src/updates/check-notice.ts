@@ -28,6 +28,14 @@ type Notice =
   | { kind: "failure"; applied: number; interruption?: UpdateCheckInterruption }
   | ResultNotice;
 
+function resultKind(unavailable: number, available: number): Toast["kind"] {
+  if (unavailable) {
+    return "warning";
+  }
+
+  return available ? "info" : "success";
+}
+
 export type Checked = Pick<LibraryOverview, "skills" | "upToDate">;
 
 interface CheckNoticeOptions {
@@ -178,7 +186,7 @@ export function useCheckNotice({
     if (messages.length) {
       publish(
         {
-          kind: unavailable ? "warning" : available ? "info" : "success",
+          kind: resultKind(unavailable, available),
           message: messages.join(" "),
           action: unavailable
             ? { label: "Open Updates", run: openUpdates }

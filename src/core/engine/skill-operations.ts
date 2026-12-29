@@ -189,8 +189,9 @@ export function createSkillOperations({
     },
 
     removeSkillFromLibrary(skillName, expectedTargetIds) {
-      const isUnexpected = ({ id }: Target) =>
-        expectedTargetIds?.includes(id) === false;
+      function isUnexpected({ id }: Target) {
+        return expectedTargetIds?.includes(id) === false;
+      }
 
       return turns.changeLibrary(async (turn) => {
         const skill = requireSkill(turn.manifest, skillName);

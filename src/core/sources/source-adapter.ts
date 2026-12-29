@@ -15,7 +15,7 @@ export interface SkillFile {
 }
 
 export interface SourceDiscovery extends LinkedSource {
-  skills: (InspectedSkill & { source: SkillSource })[];
+  skills: Array<InspectedSkill & { source: SkillSource }>;
   rejectedFolders: RejectedSkillFolder[];
 }
 

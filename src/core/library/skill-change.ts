@@ -11,7 +11,7 @@ export interface SkillChange {
   files: SkillFile[];
   // Absent if the Library's own copy stays as it is.
   libraryCopy?: "create" | "restore";
-  copies: { target: Target; mode: SkillFolderPlacementMode }[];
+  copies: Array<{ target: Target; mode: SkillFolderPlacementMode }>;
 }
 
 export function planCopies(

@@ -29,8 +29,11 @@ function describeFolders(conflicts: PlacementConflict[]) {
 
   const [first] = conflicts;
 
-  if (conflicts.every(({ skillName }) => skillName === first!.skillName)) {
-    return `the existing ${first!.skillName} in ${namesOf(conflicts.map(({ target }) => target))}`;
+  if (
+    first &&
+    conflicts.every(({ skillName }) => skillName === first.skillName)
+  ) {
+    return `the existing ${first.skillName} in ${namesOf(conflicts.map(({ target }) => target))}`;
   }
 
   return joinNames(
@@ -41,7 +44,7 @@ function describeFolders(conflicts: PlacementConflict[]) {
 }
 
 function capitalise(text: string) {
-  return `${text[0]!.toUpperCase()}${text.slice(1)}`;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 function describeLibraryOnly({ picked, ticked }: Plan) {

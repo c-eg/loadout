@@ -5,7 +5,7 @@ const maxConcurrentDownloads = 6;
 
 // A missing file must not hide a later limit or interruption from another
 // request already in flight.
-async function findInterruption(pending: Promise<unknown>[]) {
+async function findInterruption(pending: Array<Promise<unknown>>) {
   const failures = (await Promise.allSettled(pending)).filter(
     (item) => item.status === "rejected"
   );

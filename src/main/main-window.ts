@@ -75,14 +75,14 @@ export async function createMainWindow(
   }
 
   const tray = windows
-    ? registerWindowsTray(
+    ? registerWindowsTray({
         window,
         engine,
-        settings,
-        windowIcon,
-        checks.checkFromTray,
-        customRoot
-      )
+        initialSettings: settings,
+        icon: windowIcon,
+        check: () => void checks.checkFromTray(),
+        profileRoot: customRoot,
+      })
     : undefined;
 
   if (tray && app.isPackaged) {

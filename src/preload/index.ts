@@ -36,7 +36,10 @@ const operations = Object.fromEntries(
 ) as unknown as LoadoutOperations;
 
 function listen<T>(channel: string, listener: (value: T) => void) {
-  const hear = (_event: unknown, value: T) => listener(value);
+  function hear(_event: unknown, value: T) {
+    return listener(value);
+  }
+
   ipcRenderer.on(channel, hear);
 
   return () => {
