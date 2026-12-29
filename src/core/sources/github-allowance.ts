@@ -50,7 +50,10 @@ export type CreateSourceAdapter = (
   mode: RequestMode
 ) => SourceAdapter;
 
-// An empty key represents anonymous requests. Account keys never contain tokens.
+/**
+ * Keys are lower-case logins or the empty string for anonymous requests.
+ * Never use tokens as keys because Loadout saves this map to disk.
+ */
 export type Allowances = Map<string, Allowance>;
 
 export interface SavedGitHubAllowances {
@@ -65,7 +68,7 @@ interface GitHubAllowanceOptions {
   createSourceAdapter: CreateSourceAdapter;
 }
 
-// Tracks what GitHub still allows each account, across every operation.
+/** Shares each account's remaining requests across checks and downloads. */
 export function openGitHubAllowance({
   saved,
   connection,

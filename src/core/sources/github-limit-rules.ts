@@ -1,7 +1,10 @@
 import type { GitHubObservation } from "./github-rate-limit";
 
-// What Loadout knows about one account's limit. A reported window ends at
-// `resetAt`. Without one, `estimateUntil` says when to stop trusting the count.
+/**
+ * GitHub's request limit for one account or for anonymous requests.
+ * `resetAt` comes from GitHub. Without it, `estimateUntil` tells Loadout
+ * when to discard the count.
+ */
 export interface Allowance {
   limit?: number;
   remaining?: number;
@@ -14,7 +17,7 @@ export interface Allowance {
 
 export interface RequestContext {
   time: number;
-  // Whether the request was sent with an account's token.
+  /** Whether the request used a token. Authenticated 304s cost no requests. */
   connected: boolean;
 }
 
@@ -92,7 +95,7 @@ function remainingAfter(
     : remaining;
 }
 
-// The window and what is left of it. Waits and backoff are carried over.
+/** Updates the request count and reset time while preserving waits and backoff. */
 export function updateWindow(
   previous: Allowance,
   observation: GitHubObservation,
@@ -125,7 +128,7 @@ function exhaustedUntil(
   return deadline && deadline > time ? deadline : 0;
 }
 
-// How long to wait after GitHub refuses a request. The longest wait wins.
+/** Keeps the latest retry deadline when GitHub refuses a request. */
 export function slowDown(
   previous: Allowance,
   observation: GitHubObservation,
@@ -164,8 +167,7 @@ function reportsNothing(observation: GitHubObservation) {
   );
 }
 
-// Applies one reply to the last known allowance. Returns undefined when the
-// reply changes nothing worth saving.
+/** Applies one reply, returning undefined when there's nothing new to save. */
 export function nextAllowance(
   last: Allowance | undefined,
   observation: GitHubObservation,
@@ -196,7 +198,7 @@ export function needsBatches(branches: number, key: string, limit?: number) {
   return branches + reserve > (limit ?? (key ? 5000 : 60));
 }
 
-// When the window ends, if it can't cover `cost` and still leave the reserve.
+/** Returns the window end if spending `cost` would dip into the reserve. */
 export function blockedUntil(entry: Allowance, cost: number) {
   if (entry.remaining !== undefined && entry.remaining < cost + reserve)
     return windowEnd(entry);
