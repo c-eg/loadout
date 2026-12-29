@@ -161,9 +161,15 @@ describe("a Skill's own page", () => {
     async (state) => {
       await sandbox.enableTargets("claude-code", "cursor");
       await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
-      if (state === "disabled")
+
+      if (state === "disabled") {
         await sandbox.launchEngine().setTargetEnabled("cursor", false);
-      if (state === "undetected") await sandbox.hideAiTool("cursor");
+      }
+
+      if (state === "undetected") {
+        await sandbox.hideAiTool("cursor");
+      }
+
       const { within: page } = await openPdfTools(
         state === "paused"
           ? sandbox.launchEngineWithOpenCodeClash("cursor")
@@ -228,6 +234,7 @@ describe("a Skill's own page", () => {
       ...engine,
       async setSkillActiveInTarget(change) {
         await pending.waiting;
+
         return engine.setSkillActiveInTarget(change);
       },
     });
@@ -236,6 +243,7 @@ describe("a Skill's own page", () => {
     expect(cursor).toBeEnabled();
     expect(cursor).toHaveAttribute("aria-disabled", "true");
     expect(cursor).toHaveFocus();
+
     for (const control of [
       page.getByRole("switch", { name: "Claude Code" }),
       page.getByRole("button", { name: /^Remove from Library/ }),
@@ -243,6 +251,7 @@ describe("a Skill's own page", () => {
       expect(control).toHaveAttribute("aria-disabled", "true");
       await user.click(control);
     }
+
     expect(screen.queryByRole("alertdialog")).toBeNull();
     await user.click(page.getByRole("link"));
     await vi.waitFor(() => expect(sandbox.openedUrls).toHaveLength(1));
@@ -310,8 +319,11 @@ describe("a copy deleted outside Loadout", () => {
 
   it("puts every copy back when it is turned on everywhere", async () => {
     await installInClaudeAndCursor();
-    for (const id of ["claude-code", "cursor"] as const)
+
+    for (const id of ["claude-code", "cursor"] as const) {
       await removePath(sandbox.skillFolderIn(id, "pdf-tools"));
+    }
+
     const { user, within: page } = await openPdfTools();
     await user.click(page.getByRole("button", { name: "Turn on all" }));
     await waitForSwitch("Claude Code", "on");

@@ -110,14 +110,17 @@ for (const theme of ["light", "dark"] as const) {
           name: "Connect GitHub CLI",
         });
         await expect(connect).toBeVisible();
+
         if (process.platform === "win32") {
           for (const name of [
             "Start Loadout with Windows",
             "Minimise to tray",
             "Close to tray",
-          ])
+          ]) {
             await expect(page.getByRole("switch", { name })).toBeVisible();
+          }
         }
+
         await scan(page, "Settings, not connected");
 
         await gh!.set({ version: "2.39.2", waiting: true });
@@ -193,6 +196,7 @@ for (const theme of ["light", "dark"] as const) {
           clipboard.writeText = async (text) => {
             texts.push(text);
           };
+
           return texts;
         });
         await page.getByRole("button", { name: "Copy command" }).click();

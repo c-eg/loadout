@@ -22,6 +22,7 @@ export function repositorySections<Entry extends Row>(
   skills: Entry[]
 ): RepositorySection<Entry>[] {
   const sections = new Map<string, RepositorySection<Entry>>();
+
   // Installing rows sort by name too, so they keep their position when they finish.
   for (const skill of skills.toSorted((a, b) =>
     skillOf(a).name < skillOf(b).name ? -1 : 1
@@ -32,5 +33,6 @@ export function repositorySections<Entry extends Row>(
     section.skills.push(skill);
     sections.set(key, section);
   }
+
   return [...sections.values()].toSorted((a, b) => a.key.localeCompare(b.key));
 }

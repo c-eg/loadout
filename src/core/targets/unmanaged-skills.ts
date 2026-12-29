@@ -16,7 +16,10 @@ async function listFolderEntryNames(folder: string): Promise<string[]> {
   try {
     return await readdir(folder);
   } catch (error) {
-    if (isMissingPathError(error)) return [];
+    if (isMissingPathError(error)) {
+      return [];
+    }
+
     throw error;
   }
 }
@@ -51,6 +54,7 @@ async function placementNameOf(
   skillsFolder: string
 ): Promise<string> {
   const placementName = entryName.toLowerCase();
+
   return placementName !== entryName &&
     !entryNames.includes(placementName) &&
     (await findEntry(join(skillsFolder, placementName)))
@@ -77,16 +81,29 @@ export async function findUnmanagedSkills(
         entryNames,
         skillsFolder
       );
-      if (managedNames.has(placementName)) return [];
-      if (isToolOwnedFolder(id, placementName)) return [];
-      const folder = join(skillsFolder, name);
-      try {
-        if (!(await looksLikeSkill(folder))) return [];
-      } catch {
-        unseen.push(placementName);
+
+      if (managedNames.has(placementName)) {
         return [];
       }
+
+      if (isToolOwnedFolder(id, placementName)) {
+        return [];
+      }
+
+      const folder = join(skillsFolder, name);
+
+      try {
+        if (!(await looksLikeSkill(folder))) {
+          return [];
+        }
+      } catch {
+        unseen.push(placementName);
+
+        return [];
+      }
+
       const description = await readDescription(folder);
+
       return [
         {
           name,
@@ -98,5 +115,6 @@ export async function findUnmanagedSkills(
       ];
     })
   );
+
   return { skills: found.flat(), unseen };
 }

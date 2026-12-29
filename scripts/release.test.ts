@@ -18,6 +18,7 @@ beforeEach(async () => {
   );
   const folder = await createTempFolder("loadout-release-");
   downloads = folder.path;
+
   return folder.remove;
 });
 
@@ -28,6 +29,7 @@ async function addDownload(file: string) {
     `${path}.sha256`,
     `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad *${file}\n`
   );
+
   return [path, `${path}.sha256`];
 }
 

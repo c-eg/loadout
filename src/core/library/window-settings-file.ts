@@ -25,13 +25,16 @@ export function openWindowSettingsFile(path: string) {
     },
     async save(choice: WindowSettings) {
       const parsed = windowSettingsSchema.safeParse(choice).data;
+
       if (
         !parsed ||
         parsed.startWithWindows !== choice.startWithWindows ||
         parsed.minimiseToTray !== choice.minimiseToTray ||
         parsed.closeToTray !== choice.closeToTray
-      )
+      ) {
         throw new Error("Invalid window settings.");
+      }
+
       await writeJsonFileAtomically(path, parsed);
     },
   };

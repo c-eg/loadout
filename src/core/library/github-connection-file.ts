@@ -33,6 +33,7 @@ export function openGitHubConnectionFile(path: string): SavedGitHubLogin {
     async read() {
       try {
         const saved = await readJsonFileIfIntact(path, savedLoginSchema, {});
+
         return saved.login;
       } catch (error) {
         return rethrowAs("Loadout couldn't read your GitHub CLI connection.")(

@@ -41,36 +41,56 @@ const { fresh, picked } = session.skills;
 watch(
   () => (visible && preview.value ? picked.value.length : undefined),
   (count, previous) => {
-    if (previous !== undefined && count !== undefined)
+    if (previous !== undefined && count !== undefined) {
       announceSelection(`${countLabel(count, "Skill")} selected.`);
+    }
   }
 );
 
 function focusHeading() {
-  if (source.lookup.value.kind === "found") focusScreenHeading(heading.value);
-  else form.value?.focus();
+  if (source.lookup.value.kind === "found") {
+    focusScreenHeading(heading.value);
+  } else {
+    form.value?.focus();
+  }
 }
+
 defineExpose({ focusHeading });
 onMounted(async () => {
   // After setup, what this page is in shows up later than the page itself.
   await nextTick();
-  if (review) focusScreenHeading(heading.value);
-  else form.value?.focus();
+
+  if (review) {
+    focusScreenHeading(heading.value);
+  } else {
+    form.value?.focus();
+  }
 });
 // A refresh can take away the folder, Skill or AI tool the user is on.
 watch([folders.relevant, folders.look, fresh, enabledTargets], () =>
   handOffLostFocus(root.value, () => {
     const mainAction = footer.value?.mainAction;
-    if (mainAction && !mainAction.disabled) mainAction.focus();
-    else focusScreenHeading(heading.value);
+
+    if (mainAction && !mainAction.disabled) {
+      mainAction.focus();
+    } else {
+      focusScreenHeading(heading.value);
+    }
   })
 );
 
 async function add({ detail }: MouseEvent) {
   // The button moves as the page changes. Never take a second click as consent.
-  if (detail > 1) return;
+  if (detail > 1) {
+    return;
+  }
+
   const batch = await session.confirm();
-  if (batch) return emit("install", batch, review);
+
+  if (batch) {
+    return emit("install", batch, review);
+  }
+
   await nextTick();
   problemNote.value?.scrollIntoView?.({ block: "nearest" });
 }

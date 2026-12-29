@@ -26,7 +26,11 @@ it("saves each new reset learned while previewing and installing a Skill during 
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
-    if (reset) return withAllowance(response, 4, reset);
+
+    if (reset) {
+      return withAllowance(response, 4, reset);
+    }
+
     return new Response(await response.arrayBuffer(), {
       headers: { "X-RateLimit-Remaining": "5" },
     });
@@ -39,6 +43,7 @@ it("saves each new reset learned while previewing and installing a Skill during 
   reset = 900;
   const preview = previewOnlySkill(engine, "acme/beta");
   await branch.started;
+
   try {
     // The repository response counts immediately, but the preview is still
     // waiting for its branch. Library reads can proceed before the save.
@@ -52,6 +57,7 @@ it("saves each new reset learned while previewing and installing a Skill during 
   } finally {
     branch.release();
   }
+
   const { source } = await preview;
   expect(await launch().getUpdateCheckState()).toMatchObject({
     reason: "reserve",
@@ -75,6 +81,7 @@ it("retains the latest GitHub wait after a scheduled check and applying a known 
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
+
     return url.includes("/git/trees/")
       ? withAllowance(response, 0, reset)
       : response;
@@ -103,20 +110,26 @@ it("reports an install failure before a sibling finishes and saves both GitHub w
   const started = gate();
   const held = gate();
   sandbox.account.request = async (url, init) => {
-    if (!url.startsWith("https://raw.githubusercontent.com/"))
+    if (!url.startsWith("https://raw.githubusercontent.com/")) {
       return withAllowance(await request(url, init), 0, 60);
+    }
+
     if (url.endsWith("/guide")) {
       await started.waiting;
+
       return new Response(null, { status: 503 });
     }
+
     started.release();
     await held.waiting;
+
     return new Response(null, {
       status: 429,
       headers: { "Retry-After": "90" },
     });
   };
   const launch = () => sandbox.launchEngine(undefined, () => 0);
+
   try {
     await expect(
       launch().installSkills([{ source, targetIds: [] }])
@@ -130,6 +143,7 @@ it("reports an install failure before a sibling finishes and saves both GitHub w
   } finally {
     held.release();
   }
+
   await expect
     .poll(() => launch().getUpdateCheckState())
     .toMatchObject({
@@ -195,6 +209,7 @@ it("budgets an anonymous conditional request when the 304 omits allowance header
   let scanning = false;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
+
     return scanning ? response : withAllowance(response, 7);
   };
   const engine = sandbox.launchEngine(undefined, () => 0);
@@ -219,15 +234,25 @@ it("budgets an anonymous conditional request when the 304 omits allowance header
 it.each([undefined, "bad", "0"])(
   "stops at five with reset %s and permits a fresh observation after one minute",
   async (reset) => {
-    for (const tool of ["alpha", "beta"])
+    for (const tool of ["alpha", "beta"]) {
       await sandbox.installSkill(`acme/${tool}`, namedSkillFiles(tool), []);
+    }
+
     let now = 0;
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
       const response = await request(url, init);
-      if (now) return withAllowance(response, 50);
+
+      if (now) {
+        return withAllowance(response, 50);
+      }
+
       const headers = new Headers({ "X-RateLimit-Remaining": "5" });
-      if (reset) headers.set("X-RateLimit-Reset", reset);
+
+      if (reset) {
+        headers.set("X-RateLimit-Reset", reset);
+      }
+
       return new Response(await response.arrayBuffer(), { headers });
     };
     const engine = sandbox.launchEngine(undefined, () => now);
@@ -250,7 +275,11 @@ it("budgets both branches of one repository and finishes shared work at the rese
   let now = 0;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
-    if (now === 0) return withAllowance(response, 6);
+
+    if (now === 0) {
+      return withAllowance(response, 6);
+    }
+
     return withAllowance(response, response.status === 304 ? 5 : 7, 4500);
   };
   const engine = sandbox.launchEngine(undefined, () => now);
@@ -269,13 +298,16 @@ it("budgets both branches of one repository and finishes shared work at the rese
 });
 
 it("uses the available batch when a full window cannot fit all branches", async () => {
-  for (const tool of ["alpha", "beta", "gamma"])
+  for (const tool of ["alpha", "beta", "gamma"]) {
     await sandbox.installSkill(`acme/${tool}`, namedSkillFiles(tool), []);
+  }
+
   const { request } = sandbox.account;
   let remaining = 7;
   let scanning = false;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
+
     return withAllowance(response, scanning ? --remaining : remaining, 900, 7);
   };
   const engine = sandbox.launchEngine(undefined, () => 0);
@@ -299,7 +331,10 @@ it.each(["bad", "0"])(
       sandbox,
       "acme/tools",
       async (response, requestNumber) => {
-        if (requestNumber === 1) return withAllowance(response, 6);
+        if (requestNumber === 1) {
+          return withAllowance(response, 6);
+        }
+
         return new Response(await response.arrayBuffer(), {
           headers: { "X-RateLimit-Remaining": "5", "X-RateLimit-Reset": reset },
         });
@@ -328,9 +363,13 @@ it("retains results across a broken tree lookup and reconciles removals and repl
       private: name === "beta",
     });
   }
+
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
-    if (url.includes("/last/git/trees/")) throw new Error("Offline");
+    if (url.includes("/last/git/trees/")) {
+      throw new Error("Offline");
+    }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine(undefined, () => 0);
@@ -344,7 +383,10 @@ it("retains results across a broken tree lookup and reconciles removals and repl
   await sandbox.installSkill("other/gamma", namedSkillFiles("gamma"), []);
   const branches: string[] = [];
   sandbox.account.request = (url, init) => {
-    if (url.includes("/branches/")) branches.push(new URL(url).pathname);
+    if (url.includes("/branches/")) {
+      branches.push(new URL(url).pathname);
+    }
+
     return request(url, init);
   };
   const restarted = sandbox.launchEngine(undefined, () => 10_000);
@@ -370,17 +412,20 @@ it("retains results across a broken tree lookup and reconciles removals and repl
 });
 
 it("defers ten branches at 14 requests and starts at 15 on explicit retry", async () => {
-  for (let i = 0; i < 10; i++)
+  for (let i = 0; i < 10; i++) {
     await sandbox.installSkill(
       `acme/tool-${i}`,
       namedSkillFiles(`tool-${i}`),
       []
     );
+  }
+
   let now = 0;
   let remaining = 14;
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
+
     return withAllowance(response, remaining, now === 0 ? 900 : 4500);
   };
   const launch = () => sandbox.launchEngine(undefined, () => now);

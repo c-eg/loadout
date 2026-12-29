@@ -126,14 +126,19 @@ describe("a check GitHub or the network interrupts", () => {
         checkForUpdates,
         async getUpdateCheckState() {
           const state = await engine.getUpdateCheckState();
+
           if (state.interruption && fail) {
             fail = false;
             throw new Error("State unavailable");
           }
+
           if (state.interruption && state.kind === "waiting") {
             captured.release();
             await held.waiting;
-          } else if (state.interruption) expired.release();
+          } else if (state.interruption) {
+            expired.release();
+          }
+
           return state;
         },
       });
@@ -144,7 +149,11 @@ describe("a check GitHub or the network interrupts", () => {
       reconnect();
       await fireEvent.focus(window);
       await captured.waiting;
-      if (dismissed) await user.click(await findDismissNotification());
+
+      if (dismissed) {
+        await user.click(await findDismissNotification());
+      }
+
       await returnAfter(10_000);
       await expired.waiting;
       held.release();
@@ -194,7 +203,10 @@ describe("a check GitHub or the network interrupts", () => {
     renderLoadout({
       ...engine,
       async getLibraryOverview() {
-        if (failing) throw new Error("Overview unavailable");
+        if (failing) {
+          throw new Error("Overview unavailable");
+        }
+
         return engine.getLibraryOverview();
       },
     });
@@ -221,7 +233,11 @@ describe("a check GitHub or the network interrupts", () => {
         const delay = first;
         first = false;
         const result = await engine.getUpdateCheckState();
-        if (delay) await held.waiting;
+
+        if (delay) {
+          await held.waiting;
+        }
+
         return result;
       },
     });

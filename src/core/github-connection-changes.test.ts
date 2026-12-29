@@ -14,9 +14,13 @@ afterEach(() => {
 
 async function installThree() {
   const names = ["alpha", "beta", "gamma"];
-  for (const name of names)
+
+  for (const name of names) {
     publishPrivate(`acme/${name}`, namedSkillFiles(name));
+  }
+
   const engine = await connect();
+
   for (const name of names) {
     const { source } = await previewOnlySkill(engine, `acme/${name}`);
     await engine.installSkills([{ source, targetIds: [] }]);
@@ -45,7 +49,10 @@ describe("work that is under way when the connection changes", () => {
   it.each(["connectGitHub", "retryGitHub"] as const)(
     "sends GitHub nothing once the user disconnects during %s",
     async (change) => {
-      if (change === "retryGitHub") await connect();
+      if (change === "retryGitHub") {
+        await connect();
+      }
+
       const { cli } = sandbox.account;
       const { readToken } = cli;
       const asked = gate();
@@ -53,6 +60,7 @@ describe("work that is under way when the connection changes", () => {
       cli.readToken = async (login) => {
         asked.release();
         await held.waiting;
+
         return readToken(login);
       };
       const before = cli.calls.length;
@@ -79,6 +87,7 @@ describe("work that is under way when the connection changes", () => {
         asked.release();
         await held.waiting;
       }
+
       return request(url, init);
     };
     const engine = await connect();
@@ -99,7 +108,10 @@ describe("work that is under way when the connection changes", () => {
     afterEachBranch(() => engine.connectGitHub());
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
-      if (gone && url.includes("/gamma/")) throw new Error("Offline");
+      if (gone && url.includes("/gamma/")) {
+        throw new Error("Offline");
+      }
+
       return request(url, init);
     };
     vi.useFakeTimers({ toFake: ["Date"] });

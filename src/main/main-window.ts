@@ -47,10 +47,12 @@ export async function createMainWindow(
     windows || signIn
       ? await readWindowSettings(engine, signIn).catch(() => undefined)
       : undefined;
+
   // A Run entry can outlive the profile. Require consent before wiring up
   // the launch check, unless another launch has explicitly requested the UI.
   if (signIn && !settings?.startWithWindows && !relaunch.explicit) {
     app.quit();
+
     return;
   }
 
@@ -67,7 +69,11 @@ export async function createMainWindow(
       ? createWindowsNotifications(window, () => tray?.openScreen("updates"))
       : undefined
   );
-  if (windows) app.once("before-quit", checks.stop);
+
+  if (windows) {
+    app.once("before-quit", checks.stop);
+  }
+
   const tray = windows
     ? registerWindowsTray(
         window,
@@ -78,13 +84,24 @@ export async function createMainWindow(
         customRoot
       )
     : undefined;
-  if (tray && app.isPackaged) quitWhenSetupAsks(window);
+
+  if (tray && app.isPackaged) {
+    quitWhenSetupAsks(window);
+  }
+
   if (!headless) {
     window.once("ready-to-show", () => {
       relaunch.restore = tray?.restore ?? (() => bringToFront(window));
-      if (!tray) return window.show();
-      if (relaunch.explicit) tray.restore();
-      else tray.open(signIn);
+
+      if (!tray) {
+        return window.show();
+      }
+
+      if (relaunch.explicit) {
+        tray.restore();
+      } else {
+        tray.open(signIn);
+      }
     });
   }
 
@@ -102,7 +119,9 @@ export async function createMainWindow(
   });
 
   const stopTelling = engine.onGitHubStatusChange((status) => {
-    if (!contents.isDestroyed()) contents.send(gitHubStatusChanged, status);
+    if (!contents.isDestroyed()) {
+      contents.send(gitHubStatusChanged, status);
+    }
   });
   window.once("closed", () => {
     relaunch.restore = undefined;

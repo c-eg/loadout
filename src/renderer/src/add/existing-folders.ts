@@ -13,6 +13,7 @@ type Look =
 // A folder that changes in any way needs another look, like a new folder.
 export function folderKey(conflict: PlacementConflict) {
   const { skillName, target, kind } = conflict;
+
   return JSON.stringify([
     skillName,
     target.id,
@@ -41,28 +42,37 @@ export function useExistingFolders(
   async function lookAgain(): Promise<boolean> {
     const current = (look.value = { kind: "looking" } as Look);
     const before = replaceable.value.map(folderKey);
+
     try {
       const found = await bridge.findPlacementConflicts(
         [...names.value],
         targets.value.map(({ id }) => id)
       );
-      if (look.value !== current) return false;
+
+      if (look.value !== current) {
+        return false;
+      }
+
       conflicts.value = found;
       look.value = { kind: "ready" };
       const after = replaceable.value.map(folderKey);
+
       return (
         before.length === after.length &&
         after.every((key) => before.includes(key))
       );
     } catch (error) {
-      if (look.value === current)
+      if (look.value === current) {
         look.value = {
           kind: "failed",
           message: `Loadout couldn't check for existing folders: ${messageOf(error)}`,
         };
+      }
+
       return false;
     }
   }
+
   watch(
     () => JSON.stringify([names.value, targets.value.map(({ id }) => id)]),
     () => void lookAgain(),
@@ -81,9 +91,11 @@ export function useExistingFolders(
   function answerOf(conflict: PlacementConflict) {
     return answers.value[folderKey(conflict)];
   }
+
   function answer(conflict: PlacementConflict, value: KeepOrReplaceAnswer) {
     answers.value = { ...answers.value, [folderKey(conflict)]: value };
   }
+
   function forgetAnswers(skillName: string) {
     const about = new Set(
       relevant.value
@@ -94,6 +106,7 @@ export function useExistingFolders(
       Object.entries(answers.value).filter(([key]) => !about.has(key))
     );
   }
+
   function answerAll(value: KeepOrReplaceAnswer) {
     answers.value = Object.fromEntries(
       replaceable.value.map((conflict) => [folderKey(conflict), value])

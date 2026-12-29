@@ -199,8 +199,11 @@ describe("turning on many Skills in one AI tool", () => {
   it("offers it for whatever was added since", async () => {
     await installInClaude();
     await turnOnInCursor("alpha", "beta", "slides");
-    for (const name of ["notes", "forms"])
+
+    for (const name of ["notes", "forms"]) {
       await sandbox.installSkill(`studio/${name}`, namedSkillFiles(name), []);
+    }
+
     const { click } = await openCursor();
     await click("Turn on all Skills");
     await expectToast("Turned on 2 Skills in Cursor.");
@@ -278,6 +281,7 @@ describe("turning on many Skills in one AI tool", () => {
     const held = gate();
     const turnOnSkills = vi.fn<CoreEngine["turnOnSkills"]>(async (request) => {
       await held.waiting;
+
       return engine.turnOnSkills(request);
     });
     const { user } = await openCursor({ ...engine, turnOnSkills });

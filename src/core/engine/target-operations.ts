@@ -20,10 +20,15 @@ import { isOnIn, turnOff, turnOn } from "./skill-activation";
 async function groupPlacedSkills(target: Target, snapshot: TargetSnapshot) {
   const on: ManagedSkill[] = [];
   const missing: ManagedSkill[] = [];
+
   for (const skill of snapshot.manifest.listSkills()) {
-    if (!isPlacedIn(skill, target.id)) continue;
+    if (!isPlacedIn(skill, target.id)) {
+      continue;
+    }
+
     ((await isOnIn(skill, target)) ? on : missing).push(skill);
   }
+
   return { on, missing };
 }
 
@@ -33,8 +38,10 @@ async function requireFolder(path: string) {
     if (isMissingPathError(error)) {
       throw new Error(`There's no folder at ${path} yet.`, { cause: error });
     }
+
     throw error;
   });
+
   if (!folder.isDirectory()) {
     throw new Error("The path points to a file instead of a folder.");
   }
@@ -61,9 +68,11 @@ export function createTargetOperations({
 
     async openTargetSkillsFolder(targetId) {
       const entry = resolveTargetById(resolveBuiltInTargets(host), targetId);
+
       if (!(await isDetected(entry))) {
         throw new Error("This AI tool is no longer detected.");
       }
+
       const { skillsFolder } = entry.paths;
       await requireFolder(skillsFolder);
       await fileManager.openFolder(skillsFolder);
@@ -73,9 +82,11 @@ export function createTargetOperations({
       return turns.withTargets(async (snapshot, catchUpTogether) => {
         const entry = resolveTargetById(snapshot.resolvedTargets, targetId);
         const pause = snapshot.clashes.get(entry.preset.id);
+
         if (pause) {
           throw new Error(pause.explanation);
         }
+
         if (enabled) {
           if (!(await isDetected(entry))) {
             throw new Error(
@@ -84,14 +95,20 @@ export function createTargetOperations({
           }
         } else if (options?.onlyIfEmpty) {
           const current = await describeTarget(entry, snapshot);
-          for (const skill of snapshot.manifest.listSkills())
-            if (await isOnIn(skill, current)) return current;
+
+          for (const skill of snapshot.manifest.listSkills()) {
+            if (await isOnIn(skill, current)) {
+              return current;
+            }
+          }
         }
+
         const settings = await targetSettings.saveEnabledChoice(
           entry.preset.id,
           enabled
         );
         const target = await describeTarget(entry, { ...snapshot, settings });
+
         if (target.enabled && !snapshot.settings.isTargetEnabled(target.id)) {
           try {
             await catchUpTogether(target);
@@ -102,6 +119,7 @@ export function createTargetOperations({
             throw error;
           }
         }
+
         return target;
       });
     },
@@ -114,6 +132,7 @@ export function createTargetOperations({
       return turns.changeLibrary(async (turn) => {
         const target = await requireEnabledTarget(targetId, turn);
         const { on, missing } = await groupPlacedSkills(target, turn);
+
         if (
           expectedSkills &&
           (on.length !== expectedSkills.length ||
@@ -123,14 +142,18 @@ export function createTargetOperations({
             `The Skills in ${target.name} changed while you were deciding. Check them and try again.`
           );
         }
-        for (const { name } of missing)
+
+        for (const { name } of missing) {
           await turn.removePlacement(name, target.id);
+        }
+
         const removal = await turnOff(turn, on, target);
         // Modified copies keep their placements, so they stay protected if
         // the Target is enabled again.
         const settings = disableTarget
           ? await targetSettings.saveEnabledChoice(target.id, false)
           : turn.settings;
+
         return {
           target: await describeTarget(
             resolveTargetById(turn.resolvedTargets, target.id),
@@ -153,6 +176,7 @@ export function createTargetOperations({
               ?.version,
           }))
         );
+
         return { turnedOn: turnedOn.map(({ skill }) => skill.name), leftAlone };
       });
     },
@@ -167,6 +191,7 @@ export function createTargetOperations({
             .filter(({ name }) => skillNames.includes(name)),
           target
         );
+
         return { keptModifiedCopies };
       });
     },

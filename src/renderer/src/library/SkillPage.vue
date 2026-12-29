@@ -25,9 +25,11 @@ const { enabledTargets, busy, checks } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const headingId = useId();
+
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
+
 defineExpose({ focusHeading });
 // Updating, or resolving a modified copy, removes its button.
 watch(
@@ -38,7 +40,9 @@ watch(
 const sourceUrl = computed(() => gitHubSourceUrl(skill.source));
 
 function update() {
-  if (hasAvailableUpdate(skill)) library.updateSkills([skill]);
+  if (hasAvailableUpdate(skill)) {
+    library.updateSkills([skill]);
+  }
 }
 </script>
 

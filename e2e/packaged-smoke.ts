@@ -34,6 +34,7 @@ export async function checkPackagedApp(executablePath: string) {
         LOADOUT_REAL_TARGETS: "0",
       },
     });
+
   try {
     const skillsFolder = await sandbox.installClaudeCode();
     const app = await launch();

@@ -31,18 +31,27 @@ async function selectCollection(
 ) {
   fixture.github.publish("acme/examples", { files: collectionFiles(names) });
   const app = await launchNarrowWindowWithSkillSource();
+
   for (const name of existing) {
     const folder = join(fixture.homeDir, ".claude", "skills", name);
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, "SKILL.md"), "original");
   }
+
   const page = await app.firstWindow();
-  for (const tool of tools) await setTargetEnabled(page, tool, true);
+
+  for (const tool of tools) {
+    await setTargetEnabled(page, tool, true);
+  }
+
   await findSkills(page, "acme/examples");
   const all = page.getByRole("checkbox", { name: "Select all new Skills" });
   await all.press("Space");
-  for (const name of tools)
+
+  for (const name of tools) {
     await page.getByRole("checkbox", { name, exact: true }).check();
+  }
+
   return { app, page, all };
 }
 
@@ -64,10 +73,13 @@ test("keeps the pinned action steady and asks about a folder that appears late",
   // Inspect the very next paint. Waiting for a locator to settle would miss
   // a flash of the loading state or a temporary shift in the pinned footer.
   const frames = await row.evaluate(async (choice) => {
-    if (!(choice instanceof HTMLInputElement))
+    if (!(choice instanceof HTMLInputElement)) {
       throw new Error("Missing Skill checkbox");
+    }
+
     const action = document.querySelector(".add-foot > button")!;
     const samples = [];
+
     for (let i = 0; i < 12; i++) {
       choice.click();
       await new Promise(requestAnimationFrame);
@@ -77,14 +89,17 @@ test("keeps the pinned action steady and asks about a folder that appears late",
         text: action.textContent?.trim(),
       });
     }
+
     return samples;
   });
+
   for (const [index, frame] of frames.entries()) {
     expect(frame).toEqual({
       ...frames[0],
       text: index % 2 ? "Add 24 Skills" : "Add 23 Skills",
     });
   }
+
   await expect(row).toBeFocused();
   const folder = join(fixture.homeDir, ".claude", "skills", "sample-22");
   await mkdir(folder, { recursive: true });
@@ -103,9 +118,11 @@ test("keeps the pinned action steady and asks about a folder that appears late",
 test("a press on Add or Replace all can't cover a folder found in the meantime", async () => {
   const names = Array.from({ length: 5 }, (_, i) => "sample-" + (10 + i));
   const { page } = await selectCollection(names, names.slice(0, 3));
+
   async function appearDuringPress(button: Locator, name: string) {
     await button.hover();
     await page.mouse.down();
+
     try {
       const folder = join(fixture.homeDir, ".claude", "skills", name);
       await mkdir(folder);
@@ -116,6 +133,7 @@ test("a press on Add or Replace all can't cover a folder found in the meantime",
       await page.mouse.up();
     }
   }
+
   const replaceAll = page.getByRole("button", { name: "Replace all" });
   await appearDuringPress(replaceAll, "sample-13");
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
@@ -139,6 +157,7 @@ async function expectVisibleFocus(choice: Locator) {
   expect(
     await choice.evaluate((el) => {
       const { x, y, width, height } = el.getBoundingClientRect();
+
       return el.contains(
         document.elementFromPoint(x + width / 2, y + height / 2)
       );
@@ -159,31 +178,40 @@ test("keeps every folder question reachable by keyboard in a small window and at
     ["GitHub Copilot", ".copilot"],
   ] as const;
   await mkdir(join(fixture.homeDir, ".codex"), { recursive: true });
+
   for (const [, root] of tools.slice(1)) {
     const folder = join(fixture.homeDir, root, "skills", "notes");
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, "SKILL.md"), "original");
   }
+
   const { app, page } = await selectCollection(
     ["notes", "other"],
     ["notes"],
     tools.map(([name]) => name)
   );
   await expect(page.getByText("4 folders already exist.")).toBeVisible();
+
   for (const zoom of [1, 2.5]) {
     await setPageZoom(app, page, zoom);
     await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
     await page.getByRole("button", { name: "1 file in notes" }).focus();
+
     for (const [name] of tools) {
       const group = ownVersion(page, "notes", name);
       const [keep, replace] = await group.getByRole("radio").all();
       await page.keyboard.press("Tab");
       await expect(zoom === 1 ? keep! : replace!).toBeFocused();
-      if (zoom === 1) await page.keyboard.press("ArrowRight");
+
+      if (zoom === 1) {
+        await page.keyboard.press("ArrowRight");
+      }
+
       await expect(replace!).toBeChecked();
       await expectVisibleFocus(replace!);
     }
   }
+
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
@@ -301,6 +329,7 @@ test("chooses between folders with the same Skill by keyboard at 200% zoom, then
     page.getByRole("button", { name: "2 files in pdf-tools" })
   ).toBeVisible();
   await expectFits(page, "Add Skills in forced colours");
+
   for (const control of await page
     .getByRole("main")
     .locator("label:has(input), button")
@@ -310,12 +339,14 @@ test("chooses between folders with the same Skill by keyboard at 200% zoom, then
     expect(bounds.width).toBeGreaterThanOrEqual(24);
     expect(bounds.height).toBeGreaterThanOrEqual(24);
   }
+
   const tool = page.getByRole("checkbox", { name: "Claude Code" });
   await tool.press("Space");
   const confirm = page.getByRole("button", { name: "Add 1 Skill" });
   await expect(confirm).toBeEnabled();
   const responses = gate();
   fixture.github.pauseResponsesUntil(responses.waiting);
+
   try {
     await confirm.press("Enter");
     await expect(
@@ -330,6 +361,7 @@ test("chooses between folders with the same Skill by keyboard at 200% zoom, then
   } finally {
     responses.release();
   }
+
   await expect(page.getByRole("alert")).toContainText(
     "already has a folder named pdf-tools"
   );

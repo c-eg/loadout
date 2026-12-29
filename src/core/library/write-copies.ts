@@ -32,8 +32,12 @@ async function rollBackAll(
     written.map(({ placement }) => placement.rollBack())
   );
   const failures: string[] = [];
+
   for (const [index, result] of results.entries()) {
-    if (result.status === "fulfilled") continue;
+    if (result.status === "fulfilled") {
+      continue;
+    }
+
     const { folder, displacedFolder } = written[index]!.placement;
     const original =
       displacedFolder && (await findEntry(displacedFolder))
@@ -41,6 +45,7 @@ async function rollBackAll(
         : "";
     failures.push(`${folder} (${messageOf(result.reason)})${original}`);
   }
+
   if (failures.length > 0) {
     throw new IncompleteRecoveryError(
       `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
@@ -58,6 +63,7 @@ export async function writeCopies<Recorded>(
   record: (written: WrittenCopy[]) => Promise<Recorded>
 ): Promise<{ written: WrittenCopy[]; recorded: Recorded }> {
   const written: WrittenCopy[] = [];
+
   try {
     for (const copy of plannedCopies) {
       const { parentFolder, skillName, files, mode, targetId } = copy;
@@ -70,8 +76,12 @@ export async function writeCopies<Recorded>(
       );
       written.push({ ...copy, placement });
     }
+
     // Earlier copies may have changed while the remaining copies were written.
-    for (const { placement } of written) await placement.verifyAgain?.();
+    for (const { placement } of written) {
+      await placement.verifyAgain?.();
+    }
+
     return { written, recorded: await record(written) };
   } catch (error) {
     await rollBackAll(written, error);

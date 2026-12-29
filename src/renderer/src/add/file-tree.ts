@@ -6,6 +6,7 @@ export type FileTreeEntry =
 
 function splitPath(path: string) {
   const end = path.lastIndexOf("/");
+
   return { folder: path.slice(0, Math.max(end, 0)), name: path.slice(end + 1) };
 }
 
@@ -18,11 +19,16 @@ export function fileTree({
 
   function entriesOf(path: string): FileTreeEntry[] {
     const known = folders.get(path);
-    if (known) return known;
+
+    if (known) {
+      return known;
+    }
+
     const { folder, name } = splitPath(path);
     const entries: FileTreeEntry[] = [];
     folders.set(path, entries);
     entriesOf(folder).push({ kind: "folder", name, entries });
+
     return entries;
   }
 
@@ -31,5 +37,6 @@ export function fileTree({
     const isScript = scriptFiles.includes(file);
     entriesOf(folder).push({ kind: "file", name, isScript });
   }
+
   return top;
 }

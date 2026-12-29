@@ -49,8 +49,13 @@ describe("a check GitHub or the network interrupts", () => {
     "explains being %s, for checks and for adding Skills",
     async (problem) => {
       await sandbox.installSkill(repository, pdfToolsFiles, []);
-      if (problem === "offline") await sandbox.github.close();
-      else sandbox.github.simulateRateLimit();
+
+      if (problem === "offline") {
+        await sandbox.github.close();
+      } else {
+        sandbox.github.simulateRateLimit();
+      }
+
       const user = userEvent.setup();
       renderLoadout(sandbox.launchEngine());
       await check(user);
@@ -75,8 +80,10 @@ describe("a check GitHub or the network interrupts", () => {
     let attempts = 0;
     const { request } = sandbox.account;
     sandbox.account.request = (url, init) => {
-      if (url.includes("/branches/") && ++attempts <= 2)
+      if (url.includes("/branches/") && ++attempts <= 2) {
         return Promise.reject(new Error("Offline"));
+      }
+
       return request(url, init);
     };
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -159,11 +166,13 @@ describe("a check GitHub or the network interrupts", () => {
       ...reopened,
       async getUpdateCheckState() {
         const state = await reopened.getUpdateCheckState();
+
         if (delay) {
           delay = false;
           captured.release();
           await held.waiting;
         }
+
         return state;
       },
     });
@@ -196,8 +205,10 @@ describe("a check GitHub or the network interrupts", () => {
     const { request } = sandbox.account;
     let offline = true;
     sandbox.account.request = async (url, init) => {
-      if (offline && url.includes("/slides/branches/"))
+      if (offline && url.includes("/slides/branches/")) {
         throw new Error("Offline");
+      }
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine();
@@ -268,7 +279,11 @@ describe("a check GitHub or the network interrupts", () => {
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
       const response = await request(url, init);
-      if (Date.now() < reset * 1000) return withAllowance(response, 6, reset);
+
+      if (Date.now() < reset * 1000) {
+        return withAllowance(response, 6, reset);
+      }
+
       return withAllowance(response, retrying ? 5 : 7, reset + 3600);
     };
     const engine = sandbox.launchEngine();
@@ -309,11 +324,13 @@ describe("a check GitHub or the network interrupts", () => {
     const { request } = sandbox.account;
     let attempts = 0;
     sandbox.account.request = async (url, init) => {
-      if (url.includes("/branches/") && ++attempts === 1)
+      if (url.includes("/branches/") && ++attempts === 1) {
         return new Response(null, {
           status: 429,
           headers: { "Retry-After": "3600" },
         });
+      }
+
       return request(url, init);
     };
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });

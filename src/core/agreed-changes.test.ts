@@ -24,6 +24,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -68,7 +69,11 @@ describe("an answer that deletes files", () => {
       const seen = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
       const reference = { targetId: "claude-code", name: "notes" } as const;
       const asked = await engine.removeUnmanagedSkill(reference);
-      if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+      if (asked.kind !== "unmanaged-skill") {
+        throw new Error("Deleted unasked.");
+      }
+
       await change(claudeFolder());
       await change(notes);
       const before = await filesIn(sandbox.skillsFolderOf("claude-code"));
@@ -115,8 +120,10 @@ describe("an answer that deletes files", () => {
     );
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === claudeFolder())
+      if (from === claudeFolder()) {
         await writeFile(join(claudeFolder(), "later.md"), "later");
+      }
+
       return move(from, to);
     });
 
@@ -261,7 +268,10 @@ describe("turning one Skill on or off in several Targets", () => {
     };
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (to === cursorFolder) throw new Error("Cursor is busy");
+      if (to === cursorFolder) {
+        throw new Error("Cursor is busy");
+      }
+
       return move(from, to);
     });
     await expect(

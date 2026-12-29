@@ -17,6 +17,7 @@ await review(
       });
     await page.getByRole("combobox", { name: "Show Skills for" }).press("Tab");
     await check("Unobstructed");
+
     for (const outline of ["none", "2px solid rgb(37 99 235 / 0)"]) {
       const noRing = await page.addStyleTag({
         content: `:focus-visible { outline: ${outline} !important }`,
@@ -35,6 +36,7 @@ await review(
       assert.match(error.message, /main overflows horizontally/);
       assert.match(error.message, /focus center covered/);
       assert.match(error.message, /trial click failed/);
+
       return true;
     });
     await blocker.evaluate((style) => style.remove());

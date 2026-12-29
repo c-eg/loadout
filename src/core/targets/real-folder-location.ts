@@ -34,9 +34,11 @@ function stripWindowsExtendedPrefix(filePath: string): string {
   if (filePath.startsWith("\\\\?\\UNC\\")) {
     return `\\\\${filePath.slice("\\\\?\\UNC\\".length)}`;
   }
+
   if (filePath.startsWith("\\\\?\\")) {
     return filePath.slice("\\\\?\\".length);
   }
+
   return filePath;
 }
 
@@ -46,12 +48,14 @@ function stripTrailingSeparators(
 ): string {
   const { root } = paths.parse(filePath);
   let end = filePath.length;
+
   while (
     end > root.length &&
     (filePath[end - 1] === paths.sep || filePath[end - 1] === "/")
   ) {
     end -= 1;
   }
+
   return filePath.slice(0, end);
 }
 
@@ -97,6 +101,7 @@ async function resolveExistingParent(
   paths: PlatformPath
 ): Promise<string> {
   const parent = paths.dirname(filePath);
+
   try {
     return normalizeLocation(await realpath(parent), paths);
   } catch {
@@ -109,9 +114,11 @@ async function readDanglingLinkTarget(
 ): Promise<string | undefined> {
   try {
     const entry = await lstat(filePath);
+
     if (!entry.isSymbolicLink()) {
       return undefined;
     }
+
     return stripWindowsExtendedPrefix(await readlink(filePath));
   } catch {
     return undefined;
@@ -127,19 +134,23 @@ async function resolveRealLocation(
   let current = normalizeLocation(rawPath, paths);
   const canInspectLocalFs =
     (host.platform === "win32") === (process.platform === "win32");
+
   if (!canInspectLocalFs || remainingHops <= 0) {
     return current;
   }
 
   const tail: string[] = [];
+
   for (;;) {
     try {
       const resolved = normalizeLocation(await realpath(current), paths);
+
       return tail.length > 0
         ? normalizeLocation(paths.join(resolved, ...tail), paths)
         : resolved;
     } catch {
       const linkTarget = await readDanglingLinkTarget(current);
+
       if (linkTarget !== undefined) {
         const realParent = await resolveExistingParent(current, paths);
         const resolvedTarget = paths.resolve(realParent, linkTarget);
@@ -147,15 +158,18 @@ async function resolveRealLocation(
           tail.length > 0
             ? paths.join(resolvedTarget, ...tail)
             : resolvedTarget;
+
         return resolveRealLocation(combined, host, remainingHops - 1);
       }
 
       const parent = paths.dirname(current);
+
       if (parent === current) {
         return tail.length > 0
           ? normalizeLocation(paths.join(current, ...tail), paths)
           : current;
       }
+
       tail.unshift(paths.basename(current));
       current = parent;
     }
@@ -171,13 +185,17 @@ function mapRealHomeToHostHome(
 ): string {
   const realKey = foldCase(realPath, caseInsensitive) as RealPathKey;
   const realHomeKey = foldCase(realHomeDir, caseInsensitive) as RealPathKey;
+
   if (realKey === realHomeKey) {
     return hostHomeDir;
   }
+
   if (isKeyInside(realHomeKey, realKey, paths)) {
     const prefixLength = withTrailingSeparator(realHomeDir, paths).length;
+
     return paths.join(hostHomeDir, realPath.slice(prefixLength));
   }
+
   return realPath;
 }
 
@@ -200,6 +218,7 @@ export async function createFolderLocationResolver(
     toLexicalKey,
     async resolve(rawPath: string): Promise<FolderLocation> {
       const realPath = await resolveRealLocation(rawPath, host);
+
       return {
         displayPath: mapRealHomeToHostHome(
           realPath,

@@ -35,6 +35,7 @@ const changes: Record<string, (engine: CoreEngine) => Promise<unknown>> = {
   "install a Skill": async (engine) => {
     sandbox.github.publish("acme/charts", { files: namedSkillFiles("charts") });
     const { source } = await previewOnlySkill(engine, "acme/charts");
+
     return engine.installSkills([{ source, targetIds: ["claude-code"] }]);
   },
   "save a GitHub CLI connection": (engine) => engine.connectGitHub(),
@@ -55,8 +56,11 @@ describe.each(Object.entries(linkedFolders))(
         "claude-code",
       ]);
       await sandbox.installSkill("acme/slides", slidesFiles, []);
-      if (name === "put a Missing copy back")
+
+      if (name === "put a Missing copy back") {
         await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
+      }
+
       await sandbox.installAiTool("cursor");
       await linkFolder(linkedFolder(), sandbox.skillsFolderOf("cursor"));
       const before = await filesIn(sandbox.rootDir);

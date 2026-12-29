@@ -58,6 +58,7 @@ async function seedSampleHome({ homeDir }: { homeDir: string }) {
 
 function contains(parent: string, child: string) {
   const path = relative(parent, child);
+
   return !path.startsWith("..") && !isAbsolute(path);
 }
 
@@ -173,6 +174,7 @@ test("the legacy fixture pauses its Target under the earlier screenshot layout",
     args: [legacyMain, `--user-data-dir=${sandboxDir}`],
     env: isolatedElectronEnvironment(homeDir),
   });
+
   try {
     expect(
       await app.evaluate(() =>
@@ -190,6 +192,7 @@ test("the legacy fixture pauses its Target under the earlier screenshot layout",
 
 test("a session cleans up everything it made under a chosen temp root", async () => {
   const outer = await mkdtemp(join(tmpdir(), "loadout-e2e-"));
+
   try {
     await withCaptureSession(
       { tempRoot: join(outer, "lt"), setupSandbox: seedSampleHome },

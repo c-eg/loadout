@@ -69,6 +69,7 @@ describe("a token that GitHub CLI replaces", () => {
       expect(running).toBe(1);
       await new Promise((resolve) => setTimeout(resolve, 20));
       running--;
+
       return readToken(login);
     };
     const engine = sandbox.launchEngine();
@@ -103,9 +104,13 @@ describe("a token that GitHub CLI replaces", () => {
     const started = gate();
     const pending = gate();
     sandbox.account.request = async (url, init) => {
-      if (!url.includes("/repos/")) return request(url, init);
+      if (!url.includes("/repos/")) {
+        return request(url, init);
+      }
+
       started.release();
       await pending.waiting;
+
       return new Response(null, { status: 401 });
     };
     const engine = await connect();
@@ -128,6 +133,7 @@ describe("a token that GitHub CLI replaces", () => {
     cli.readToken = async (login) => {
       started.release();
       await pending.waiting;
+
       return readToken(login);
     };
     const requests = vi.spyOn(sandbox.account, "request");
@@ -200,10 +206,12 @@ describe("a connection that stops working", () => {
       engine.previewSource("acme/private"),
       engine.previewSource("acme/slides"),
     ]);
-    for (const preview of previews)
+
+    for (const preview of previews) {
       expect(preview).toMatchObject({
         reason: { message: expect.stringMatching(/no longer accepts/) },
       });
+    }
   });
 
   // Each repository is refused twice, the second time with another token.
@@ -217,16 +225,25 @@ describe("a connection that stops working", () => {
     "gives the same reason when GitHub refuses $order one after another",
     async ({ order, lookups }) => {
       const names = [...new Set(order)];
-      for (const name of names) publishPrivate(`acme/${name}`);
+
+      for (const name of names) {
+        publishPrivate(`acme/${name}`);
+      }
+
       await connect();
       sandbox.github.rejectToken("gho_fixture");
       const { request, cli } = sandbox.account;
       const waiting = [...order];
       sandbox.account.request = async (url, init) => {
         const response = await request(url, init);
-        while (!url.endsWith(`/acme/${waiting[0]}`)) await setImmediate();
+
+        while (!url.endsWith(`/acme/${waiting[0]}`)) {
+          await setImmediate();
+        }
+
         // Loadout acts on this one before it hears the next.
         void setImmediate().then(() => waiting.shift());
+
         return response;
       };
       const before = cli.calls.length;
@@ -234,10 +251,13 @@ describe("a connection that stops working", () => {
       const previews = await Promise.allSettled(
         names.map((name) => engine.previewSource(`acme/${name}`))
       );
-      for (const preview of previews)
+
+      for (const preview of previews) {
         expect(preview).toMatchObject({
           reason: { message: expect.stringMatching(/no longer accepts/) },
         });
+      }
+
       expect(cli.calls).toHaveLength(before + lookups);
     }
   );
@@ -291,12 +311,14 @@ describe("a connection that stops working", () => {
     sandbox.github.rejectToken("gho_fixture");
     expectAttention(await engine.retryGitHub(), /no longer accepts/);
     rotateToken();
+
     for (status of [503, 429]) {
       await expect(engine.previewSource("acme/private")).rejects.toThrow(
         /GitHub/
       );
       expectAttention(await engine.getGitHubStatus(), /no longer accepts/);
     }
+
     status = 0;
     await engine.previewSource("acme/private");
     expect(await engine.getGitHubStatus()).toEqual(connected);
@@ -320,9 +342,14 @@ describe("a connection that stops working", () => {
     const held = gate();
     sandbox.account.request = async (url, init) => {
       const response = await request(url, init);
-      if (!url.endsWith("/user")) return response;
+
+      if (!url.endsWith("/user")) {
+        return response;
+      }
+
       asked.release();
       await held.waiting;
+
       return response;
     };
     const engine = sandbox.launchEngine();

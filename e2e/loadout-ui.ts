@@ -38,20 +38,29 @@ export async function showScreen(page: Page, name: string): Promise<void> {
   await page
     .locator('.skeleton[data-shape="library"]')
     .waitFor({ state: "detached" });
+
   if (await setup.isVisible()) {
     const skip = page.getByRole("button", { name: "Skip", exact: true });
     const next = page.getByRole("button", { name: "Next", exact: true });
     const field = setup.getByRole("textbox");
+
     // Step 1 says Next when there is no AI tool to tick.
-    if (!(await field.isVisible())) await skip.or(next).click();
+    if (!(await field.isVisible())) {
+      await skip.or(next).click();
+    }
+
     await field.waitFor();
     await skip.click();
   }
+
   await tab.or(menu).first().waitFor();
+
   if (await tab.isVisible()) {
     await tab.click();
+
     return;
   }
+
   // A narrow top bar swaps the tabs for a menu.
   await menu.click();
   await nav
@@ -80,10 +89,12 @@ export async function openSettings(page: Page): Promise<void> {
 /** Updates is a page of the Library. Stays there if it is already open. */
 export async function openUpdates(page: Page): Promise<void> {
   const heading = page.getByRole("heading", { level: 1, name: "Updates" });
+
   if (!(await heading.isVisible())) {
     await openLibrary(page);
     await chooseSideItem(page, /^Updates/, { value: "updates" });
   }
+
   await page.getByRole("button", { name: "Check now" }).waitFor();
 }
 
@@ -96,11 +107,14 @@ async function chooseSideItem(
   const side = page
     .getByRole("navigation", { name: "Skills by AI tool" })
     .getByRole("button", { name });
-  if (await side.isVisible()) await side.click();
-  else
+
+  if (await side.isVisible()) {
+    await side.click();
+  } else {
     await page
       .getByRole("combobox", { name: "Show Skills for" })
       .selectOption(option);
+  }
 }
 
 /** Where Loadout puts an AI tool's copies, as its own bridge reports it. */
@@ -109,6 +123,7 @@ export async function skillsFolderOf(
   targetName: string
 ): Promise<string | undefined> {
   const targets = await page.evaluate(() => window.loadout.listTargets());
+
   return targets.find(({ name }) => name === targetName)?.skillsFolder;
 }
 
@@ -127,6 +142,7 @@ export async function openSkill(
   await libraryRow(page, skillName).getByRole("button").first().click();
   const skill = page.getByRole("article", { name: skillName, exact: true });
   await skill.waitFor();
+
   return skill;
 }
 
@@ -150,6 +166,7 @@ async function withPageStyle<T>(
   capture: () => Promise<T>
 ): Promise<T> {
   const tag = await page.addStyleTag({ content });
+
   try {
     return await capture();
   } finally {
@@ -193,9 +210,11 @@ export function capturePagePng(
       caret-color: transparent !important;
     }
   `;
+
   return withPageStyle(page, style, async () => {
     await waitForFontsAndFrame(page);
     const session = await page.context().newCDPSession(page);
+
     try {
       // Chromium clips in device-independent pixels (contentSize). Using
       // CSS pixels as Playwright does crops the right and bottom when zoomed in.
@@ -208,6 +227,7 @@ export function capturePagePng(
           ? { captureBeyondViewport: true, clip: { ...bounds, scale: 1 } }
           : {}
       );
+
       return Buffer.from(data, "base64");
     } finally {
       await session.detach();
@@ -232,9 +252,11 @@ export async function setSwitch(
   on: boolean
 ): Promise<void> {
   const toggle = scope.getByRole("switch", { name, exact: true });
+
   if ((await toggle.isChecked()) !== on) {
     await toggle.click();
   }
+
   await scope.getByRole("switch", { name, exact: true, checked: on }).waitFor();
 }
 
@@ -305,6 +327,7 @@ export async function turnOffEverySkill(
     .getByRole("status")
     .filter({ hasText: /^Turned off/ });
   await report.waitFor();
+
   return (await report.textContent()) ?? "";
 }
 
@@ -331,15 +354,25 @@ export async function installSkills(
   names: string[]
 ): Promise<void> {
   await findSkills(page, repository);
-  for (const name of names)
+
+  for (const name of names) {
     await page.getByRole("checkbox", { name, exact: true }).check();
+  }
+
   const tools = page
     .getByRole("region", { name: "Turn on in" })
     .locator(".tool-ticks")
     .getByRole("checkbox");
-  for (const tool of await tools.all()) await tool.check();
+
+  for (const tool of await tools.all()) {
+    await tool.check();
+  }
+
   await page.getByRole("button", { name: /^Add \d+ Skills?$/ }).click();
-  for (const name of names) await libraryRow(page, name).waitFor();
+
+  for (const name of names) {
+    await libraryRow(page, name).waitFor();
+  }
 }
 
 /** Adds one Skill, as `installSkills` does, and returns its Library row. */
@@ -349,6 +382,7 @@ export async function installSkill(
   skillName: string
 ): Promise<Locator> {
   await installSkills(page, repository, [skillName]);
+
   return libraryRow(page, skillName);
 }
 
@@ -372,7 +406,10 @@ export async function dismissNotifications(page: Page): Promise<void> {
       name: /^Dismiss notification/,
     })
     .first();
-  while (await dismiss.isVisible()) await dismiss.click();
+
+  while (await dismiss.isVisible()) {
+    await dismiss.click();
+  }
 }
 
 /**

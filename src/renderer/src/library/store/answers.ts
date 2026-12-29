@@ -57,7 +57,11 @@ export function createAnswers(
 
   return function answer(chosen: Answer) {
     const question = questionHere();
-    if (!question) return;
+
+    if (!question) {
+      return;
+    }
+
     const goAhead = answers[question.kind] as (
       asked: PendingChoice,
       answer: Answer

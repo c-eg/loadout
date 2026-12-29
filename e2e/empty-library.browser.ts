@@ -16,6 +16,7 @@ const picture = (page: Page) => page.locator(".empty-picture");
 
 test("an empty Library fits its page at any size", async ({ page }) => {
   await expect(emptyTitle(page)).toBeVisible();
+
   for (const [width, height] of [
     [960, 700],
     [960, 581],
@@ -30,6 +31,7 @@ test("an empty Library fits its page at any size", async ({ page }) => {
       `${width} × ${height}`
     ).toBe(0);
   }
+
   // The smallest window at 500% zoom, where the button only just fits.
   await page.setViewportSize({ width: 128, height: 96 });
   expect((await addButton(page).boundingBox())!.height).toBe(44);
@@ -57,8 +59,10 @@ test("an empty Library stays where it is when a notification leaves", async ({
   await page.getByRole("alertdialog").getByRole("button", remove).click();
   await expect(emptyTitle(page)).toBeVisible();
   await expect(page.locator(".toast")).toBeVisible();
+
   async function places() {
     const found = [];
+
     for (const [width, height] of [
       [960, 700],
       [960, 581],
@@ -67,9 +71,12 @@ test("an empty Library stays where it is when a notification leaves", async ({
       await waitForFontsAndFrame(page);
       found.push(await addButton(page).boundingBox());
     }
+
     return found;
   }
+
   const before = await places();
+
   // In windows with no room to spare, the button can still be used.
   for (const [width, height] of [
     [800, 200],
@@ -78,6 +85,7 @@ test("an empty Library stays where it is when a notification leaves", async ({
     await page.setViewportSize({ width, height });
     await addButton(page).click({ trial: true, timeout: 1000 });
   }
+
   await expect(page.locator(".toast")).toBeVisible();
   await dismissNotifications(page);
   await expect(page.locator(".toast")).toHaveCount(0);
@@ -126,6 +134,7 @@ test("an empty Library's picture follows reduced motion and High Contrast", asyn
     const sample = document.createElement("span");
     sample.style.color = "CanvasText";
     document.body.append(sample);
+
     return [getComputedStyle(el).stroke, getComputedStyle(sample).color];
   });
   expect(stroke).toBe(text);
@@ -146,6 +155,7 @@ test("an empty Library keeps its heading above Skills added outside Loadout", as
         const unmanagedSkills = [
           { name: "notes", folder: "/notes", target: { id, name } },
         ];
+
         return { ...overview, unmanagedSkills };
       },
     });

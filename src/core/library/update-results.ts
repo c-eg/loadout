@@ -10,9 +10,12 @@ import { isSameInstall, type CheckProgress } from "./update-progress";
 
 // A manual Update can install the exact pending revision during a wait.
 function wasInstalledSince(previous: SkillProgress, { source }: ManagedSkill) {
-  if (previous.kind !== "available" && previous.kind !== "pending")
+  if (previous.kind !== "available" && previous.kind !== "pending") {
     return false;
+  }
+
   const { commitSha, treeSha } = previous;
+
   return sameRevision({ ...previous.source, commitSha, treeSha }, source);
 }
 
@@ -26,6 +29,7 @@ export function createUpdateResults(checked: Map<string, CheckedRevision>) {
     skill: ManagedSkill
   ): CheckedRevision["result"] | undefined {
     const entry = checked.get(skill.name);
+
     if (entry && isSameInstall({ ...entry, source: entry.installed }, skill)) {
       return entry.result;
     }
@@ -35,14 +39,21 @@ export function createUpdateResults(checked: Map<string, CheckedRevision>) {
     { name, source, installation }: ManagedSkill,
     result: CheckedRevision["result"] | undefined
   ) {
-    if (result) checked.set(name, { installed: source, installation, result });
-    else checked.delete(name);
+    if (result) {
+      checked.set(name, { installed: source, installation, result });
+    } else {
+      checked.delete(name);
+    }
   }
 
   // Whether what a Skill's progress says is still what Loadout knows about it.
   function stillHolds(previous: SkillProgress, skill: ManagedSkill) {
-    if (!sameRevision(previous.source, skill.source)) return false;
+    if (!sameRevision(previous.source, skill.source)) {
+      return false;
+    }
+
     const kind = resultFor(skill)?.kind ?? "unchanged";
+
     return (
       previous.kind === kind ||
       (previous.kind === "pending" && kind === "available") ||
@@ -57,19 +68,24 @@ export function createUpdateResults(checked: Map<string, CheckedRevision>) {
 
     markUnavailable(skill: ManagedSkill, error: SourceUnavailableError) {
       const result = { kind: "unavailable", reason: error.message } as const;
-      if (error instanceof GitHubSsoError && error.url)
+
+      if (error instanceof GitHubSsoError && error.url) {
         ssoUrls.set(result, error.url);
+      }
+
       record(skill, result);
     },
     ssoUrlOf: (result: object) => ssoUrls.get(result),
 
     requireUpdate(skill: ManagedSkill, commitSha: string): SourceUpdate {
       const update = resultFor(skill);
+
       if (update?.kind !== "available" || update.commitSha !== commitSha) {
         throw new Error(
           `Check for updates again before updating ${skill.name}.`
         );
       }
+
       return update;
     },
 
@@ -81,16 +97,24 @@ export function createUpdateResults(checked: Map<string, CheckedRevision>) {
     ): CheckProgress {
       const progress: CheckProgress = new Map();
       const byName = new Map(entries.map((entry) => [entry.name, entry]));
+
       for (const skill of skills) {
         const { name, source, installation } = skill;
         const previous = byName.get(name);
-        if (!previous || previous.installation !== installation) continue;
+
+        if (!previous || previous.installation !== installation) {
+          continue;
+        }
+
         // If the user installed the pending version themselves, that completes
         // the Skill without counting as an automatic update.
-        if (wasInstalledSince(previous, skill))
+        if (wasInstalledSince(previous, skill)) {
           progress.set(name, { name, source, installation, kind: "unchanged" });
-        else if (stillHolds(previous, skill)) progress.set(name, previous);
+        } else if (stillHolds(previous, skill)) {
+          progress.set(name, previous);
+        }
       }
+
       return progress;
     },
   };

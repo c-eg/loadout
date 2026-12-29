@@ -21,6 +21,7 @@ interface GetOptions {
 // Any other answer can come from before GitHub looks at the token.
 function knowsAccount(response: Response): boolean {
   const { ok, status } = response;
+
   return ok || status === 304 || status === 404 || needsSso(response);
 }
 
@@ -57,6 +58,7 @@ export function createGitHubClient({
     const release = raw
       ? undefined
       : allowance.beforeRequest(credential?.login, mode);
+
     function sendApiRequest(current: ActiveCredential | undefined) {
       return send(request, `${apiBaseUrl}${path}`, {
         ...apiHeaders,
@@ -67,27 +69,40 @@ export function createGitHubClient({
         ...(publicFileUrl && { Accept: "application/vnd.github.raw+json" }),
       });
     }
+
     try {
       let response = raw
         ? await send(request, publicFileUrl, userAgentHeaders)
         : await sendApiRequest(credential);
+
       if (credential && response.status === 401) {
         // GitHub CLI may have replaced the token since. Retry once.
         credential = await access.credential(credential);
         response = await sendApiRequest(credential);
       }
-      if (credential && response.status === 401)
+
+      if (credential && response.status === 401) {
         throw await access.refused(credential);
-      if (credential && knowsAccount(response))
+      }
+
+      if (credential && knowsAccount(response)) {
         await access.accepted(credential);
+      }
+
       const observation = await readGitHubObservation(
         response,
         raw ? "raw" : "rest"
       );
       const retryAt = await allowance.observe(observation, credential?.login);
-      if (retryAt !== undefined)
+
+      if (retryAt !== undefined) {
         throw new GitHubRateLimitError(retryAt, connectHint(credential));
-      if (needsSso(response)) throw explainSso(path, response);
+      }
+
+      if (needsSso(response)) {
+        throw explainSso(path, response);
+      }
+
       return response;
     } finally {
       release?.();

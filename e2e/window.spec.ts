@@ -51,12 +51,14 @@ test("@smoke pins Loadout's own top bar above scrolling content in place of the 
   await expect(topBar).toHaveCSS("height", "44px");
   // The empty bar drags the window; the brand and tabs stay clickable.
   await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
+
   for (const control of [
     topBar.getByRole("button", { name: "Loadout" }),
     tabs.getByRole("button", { name: "Library" }),
   ]) {
     await expect(control).toHaveCSS("-webkit-app-region", "no-drag");
   }
+
   await expectNativeControls(app, window);
 
   const source = window.getByRole("textbox", { name: "GitHub repository" });
@@ -73,6 +75,7 @@ test("@smoke pins Loadout's own top bar above scrolling content in place of the 
   await waitForFontsAndFrame(window);
   const scrolled = await content.evaluate((region) => {
     region.scrollTo(0, region.scrollHeight);
+
     return region.scrollTop;
   });
   expect(scrolled).toBeGreaterThan(0);
@@ -96,6 +99,7 @@ test("captures the viewport and full scrolling page at different zoom levels", a
   const window = await app.firstWindow();
   await openSettings(window);
   const content = window.getByRole("main");
+
   for (const zoom of [1, 1.5]) {
     await setPageZoom(app, window, zoom);
     await expect.poll(() => window.evaluate(() => devicePixelRatio)).toBe(zoom);
@@ -119,6 +123,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
   const window = await app.firstWindow();
   const skip = window.getByRole("link", { name: "Skip to main content" });
   const heading = setupHeading(window);
+
   for (const zoom of [1, 5]) {
     if (zoom !== 1) {
       await setPageZoom(app, window, zoom);
@@ -127,6 +132,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
         .poll(() => window.evaluate(() => devicePixelRatio))
         .toBe(zoom);
     }
+
     await heading.waitFor();
     await expect(skip).not.toBeInViewport();
     await window.keyboard.press("Tab");
@@ -140,6 +146,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
     expect(
       await heading.evaluate((el) => {
         const style = getComputedStyle(el);
+
         return (
           el.getBoundingClientRect().bottom +
             parseFloat(style.outlineOffset) +
@@ -157,11 +164,13 @@ test("Settings tracks both = and + zoom shortcuts on a US keyboard", async () =>
   const window = await app.firstWindow();
   await setupHeading(window).waitFor();
   const native = await app.browserWindow(window);
+
   // Playwright's page.keyboard bypasses Electron's input and menu handling.
   // Send the US equals key through WebContents, with and without Shift.
   for (const shift of [false, true]) {
     await native.evaluate((win, shifted) => {
       const modifier = process.platform === "darwin" ? "meta" : "control";
+
       for (const type of ["keyDown", "keyUp"] as const) {
         win.webContents.sendInputEvent({
           type,
@@ -173,7 +182,11 @@ test("Settings tracks both = and + zoom shortcuts on a US keyboard", async () =>
     await expect
       .poll(() => native.evaluate((win) => win.webContents.zoomLevel))
       .toBeCloseTo(shift ? 1 : 0.5);
-    if (!shift) await openSettings(window);
+
+    if (!shift) {
+      await openSettings(window);
+    }
+
     await expect(
       window.getByText(shift ? "120%" : "110%", { exact: true })
     ).toBeVisible();
@@ -187,6 +200,7 @@ test("Settings changes the window zoom in shortcut steps and resets to actual si
   const native = await app.browserWindow(page);
   const zoom = page.getByRole("group", { name: "Zoom" });
   await expect(zoom).toContainText("100%");
+
   for (const [name, level, percentage] of [
     ["Zoom out", -0.5, "91%"],
     ["Zoom in", 0, "100%"],
@@ -225,6 +239,7 @@ test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
         }),
       [ticks, modifiers] as const
     );
+
   for (const [ticks, percentage] of [
     [1, "110%"],
     [1, "120%"],
@@ -235,6 +250,7 @@ test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
     await turnWheel(ticks, ["control"]);
     await expect(zoom).toContainText(percentage);
   }
+
   // Without Ctrl the wheel only scrolls.
   const scrollTop = () =>
     page.getByRole("main").evaluate((region) => region.scrollTop);
@@ -249,20 +265,24 @@ test("keeps zoom controls in view and marks the limits in a narrow window", asyn
   const page = await app.firstWindow();
   await openSettings(page);
   const zoom = page.getByRole("group", { name: "Zoom" });
+
   for (const [action, steps, limit] of [
     ["Zoom in", 18, "500%"],
     ["Zoom out", 16, "25%"],
   ] as const) {
     const button = zoom.getByRole("button", { name: action });
     await button.focus();
+
     for (let step = 0; step < steps; step++) {
       await page.keyboard.press("Enter");
       await waitForFontsAndFrame(page);
       await expect(button).toBeInViewport({ ratio: 1 });
+
       if (action === "Zoom out" && step === steps - 2) {
         await expect(zoom).toContainText("25.5%");
       }
     }
+
     await expect(zoom).toContainText(limit);
     await expect(button).toBeFocused();
     await expect(button).toBeDisabled();
@@ -309,11 +329,14 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
         ?.items.flatMap((item) => item.submenu?.items ?? [])
         .find((item) => item.label === "Zoom In");
       const mainWindow = BrowserWindow.getAllWindows()[0]!;
+
       for (let click = 0; click < clicks; click++) {
         zoomInItem!.click(undefined, mainWindow, mainWindow.webContents);
       }
+
       return Math.round(mainWindow.webContents.getZoomFactor() * 100);
     }, times);
+
   // Each click zooms half a level: 158%, which is narrow enough even beside
   // macOS's traffic lights, then 249%, then the 500% limit.
   for (const [times, screenName, title, zoomPercent] of [
@@ -324,6 +347,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
     expect(await zoomIn(times)).toBe(zoomPercent);
     await expect(menuButton).toBeVisible();
     await expect(settingsTab).toBeHidden();
+
     if (zoomPercent === 500) {
       // At 500% the brand gives way to the menu, including its gap.
       await expect(
@@ -331,6 +355,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
       ).toBeHidden();
       await expect(nav).toHaveCSS("margin-left", "0px");
     }
+
     const room = await nav.evaluate(() => {
       // Chromium's Window Controls Overlay API is missing from TypeScript's DOM.
       const { windowControlsOverlay: overlay } = navigator as Navigator & {
@@ -339,6 +364,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
           getTitlebarAreaRect(): { right: number };
         };
       };
+
       return {
         controlsStart: overlay?.visible
           ? overlay.getTitlebarAreaRect().right
@@ -410,10 +436,12 @@ test("keeps native and rendered backgrounds in sync across Appearance changes an
   await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
   // Restart with the opposite preference so falling back to the OS is visible.
   const override = systemDark ? "light" : "dark";
+
   for (const source of [systemDark ? "dark" : "light", override] as const) {
     await setAppearance(window, source);
     await expectTheme(app, source);
   }
+
   await app.close();
 
   const restarted = await launchLoadout();

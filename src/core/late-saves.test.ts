@@ -26,6 +26,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -53,28 +54,41 @@ async function saveOnAFullDrive(
   let doomed: unknown;
   vi.mocked(open).mockImplementation(async (path, ...rest) => {
     const file = await openFile(path, ...rest);
-    if (unreadable) file.readFile = () => Promise.reject(new Error("EIO"));
+
+    if (unreadable) {
+      file.readFile = () => Promise.reject(new Error("EIO"));
+    }
+
     // Closing it fails too, which says nothing about the save.
     const close = file.close.bind(file);
     file.close = async () => {
       file.close = close;
       await close();
-      if (path === doomed) throw new Error("EIO: close");
+
+      if (path === doomed) {
+        throw new Error("EIO: close");
+      }
     };
+
     return file;
   });
   let tries = 0;
   vi.mocked(rename).mockImplementation(async (from, to) => {
     await move(from, to);
-    if (String(from).endsWith(join(".loadout-displaced", "notes.md")))
+
+    if (String(from).endsWith(join(".loadout-displaced", "notes.md"))) {
       doomed = to;
+    }
   });
   vi.mocked(unlink).mockImplementation(async (path) => {
     if (path === doomed && !tries++) {
       await write(path, "saved late");
-      if (when === "before another try")
+
+      if (when === "before another try") {
         throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+      }
     }
+
     return remove(path);
   });
   vi.mocked(writeFile).mockImplementation((path, ...rest) =>
@@ -89,11 +103,18 @@ describe("an answer that deletes files", () => {
     "never deletes %s while it is being carried out, and can be given again",
     async (what) => {
       const { engine, notes } = await prepareLinkedFolders();
-      for (const name of ["notes", "pdf-tools"])
+
+      for (const name of ["notes", "pdf-tools"]) {
         await sandbox.seedTargetFolder("claude-code", name, templates);
+      }
+
       const reference = { targetId: "claude-code", name: "notes" } as const;
       const asked = await engine.removeUnmanagedSkill(reference);
-      if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+      if (asked.kind !== "unmanaged-skill") {
+        throw new Error("Deleted unasked.");
+      }
+
       const agreedVersion = await sandbox.modifiedVersionIn(
         "claude-code",
         "pdf-tools"
@@ -103,16 +124,27 @@ describe("an answer that deletes files", () => {
         ...reference,
         agreedVersion: asked.version,
       });
-      if (again.kind !== "unmanaged-skill") throw new Error("Deleted the save");
+
+      if (again.kind !== "unmanaged-skill") {
+        throw new Error("Deleted the save");
+      }
+
       const modifiedAgain = await engine.setSkillActiveInTarget({
         ...claudeCopy,
         active: false,
         agreedVersion,
       });
-      if (modifiedAgain.kind !== "modified-copy") throw new Error("Deleted it");
+
+      if (modifiedAgain.kind !== "modified-copy") {
+        throw new Error("Deleted it");
+      }
+
       stop();
-      for (const folder of [notes, claudeFolder()])
+
+      for (const folder of [notes, claudeFolder()]) {
         expect(Object.values(await filesIn(folder))).toContain("saved late");
+      }
+
       const skillsFolder = sandbox.skillsFolderOf("claude-code");
       expect((await readdir(skillsFolder)).toSorted()).toEqual([
         "notes",
@@ -136,7 +168,11 @@ describe("an answer that deletes files", () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
     const asked = await engine.removeUnmanagedSkill(reference);
-    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+    if (asked.kind !== "unmanaged-skill") {
+      throw new Error("Deleted unasked.");
+    }
+
     await saveDuringDeletion("a new file", "SKILL.md");
     await expect(
       engine.removeUnmanagedSkill({
@@ -163,10 +199,12 @@ describe("an answer that deletes files", () => {
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       const path = String(from);
+
       if (path.endsWith(join(".loadout-displaced", name))) {
         await removePath(path);
         await linkFolder(elsewhere, path);
       }
+
       return move(from, to);
     });
     expect(
@@ -207,25 +245,36 @@ describe("an answer that deletes files", () => {
       let isGone = false;
       vi.mocked(rename).mockImplementation(async (from, to) => {
         await move(from, to);
-        if (String(from).endsWith(join(".loadout-displaced", "notes.md")))
+
+        if (String(from).endsWith(join(".loadout-displaced", "notes.md"))) {
           doomed = to;
+        }
       });
       vi.mocked(unlink).mockImplementation(async (path) => {
         if (path === doomed) {
           await write(path, "saved late");
           isGone = true;
         }
+
         return remove(path);
       });
       vi.mocked(open).mockImplementation(async (path, ...rest) => {
         const file = await openFile(path, ...rest);
-        if (path !== doomed) return file;
+
+        if (path !== doomed) {
+          return file;
+        }
+
         const read = file.createReadStream.bind(file);
         // Only the look after it is gone fails.
         file.createReadStream = (options) => {
-          if (isGone) throw new Error("EIO: i/o error");
+          if (isGone) {
+            throw new Error("EIO: i/o error");
+          }
+
           return read(options);
         };
+
         return file;
       });
       vi.mocked(writeFile).mockImplementation((path, ...rest) =>
@@ -283,7 +332,11 @@ describe("an answer that deletes files", () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
     const asked = await engine.removeUnmanagedSkill(reference);
-    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+    if (asked.kind !== "unmanaged-skill") {
+      throw new Error("Deleted unasked.");
+    }
+
     await saveOnAFullDrive("at the last moment");
     const { unlink: remove } = await realFs();
     const save = vi.mocked(unlink).getMockImplementation()!;
@@ -308,7 +361,11 @@ describe("an answer that deletes files", () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
     const asked = await engine.removeUnmanagedSkill(reference);
-    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+    if (asked.kind !== "unmanaged-skill") {
+      throw new Error("Deleted unasked.");
+    }
+
     await saveOnAFullDrive("before another try");
     expect(
       await engine.removeUnmanagedSkill({
@@ -325,7 +382,11 @@ describe("an answer that deletes files", () => {
       const { engine, notes } = await prepareLinkedFolders();
       const reference = { targetId: "claude-code", name: "notes" } as const;
       const asked = await engine.removeUnmanagedSkill(reference);
-      if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+      if (asked.kind !== "unmanaged-skill") {
+        throw new Error("Deleted unasked.");
+      }
+
       const agreedVersion = await sandbox.modifiedVersionIn(
         "claude-code",
         "pdf-tools"
@@ -357,7 +418,11 @@ describe("an answer that deletes files", () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
     const asked = await engine.removeUnmanagedSkill(reference);
-    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+    if (asked.kind !== "unmanaged-skill") {
+      throw new Error("Deleted unasked.");
+    }
+
     const { open: openFile } = await realFs();
     // Its working name is longer, which a deep path may have no room for.
     vi.mocked(open).mockImplementation((path, ...rest) =>
@@ -387,7 +452,11 @@ describe("an answer that deletes files", () => {
     });
     const reference = { targetId: "claude-code", name } as const;
     const asked = await engine.removeUnmanagedSkill(reference);
-    if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+    if (asked.kind !== "unmanaged-skill") {
+      throw new Error("Deleted unasked.");
+    }
+
     const agreedVersion = asked.version;
     expect(
       await engine.removeUnmanagedSkill({ ...reference, agreedVersion })
@@ -400,10 +469,15 @@ describe("an answer that deletes files", () => {
   it("leaves what can't be deleted under its own name, however often it is tried", async () => {
     const { engine, notes } = await prepareLinkedFolders();
     const reference = { targetId: "claude-code", name: "notes" } as const;
+
     for (let attempt = 0; attempt < 2; attempt++) {
       vi.mocked(unlink).mockRejectedValueOnce(new Error("EIO: i/o error"));
       const asked = await engine.removeUnmanagedSkill(reference);
-      if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+      if (asked.kind !== "unmanaged-skill") {
+        throw new Error("Deleted unasked.");
+      }
+
       await expect(
         engine.removeUnmanagedSkill({
           ...reference,
@@ -411,6 +485,7 @@ describe("an answer that deletes files", () => {
         })
       ).rejects.toThrow(`Some files in ${notes} can't be deleted (EIO`);
     }
+
     expect(await filesIn(notes)).toEqual({
       "SKILL.md": "my notes Skill",
       ...localChange,

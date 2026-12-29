@@ -39,13 +39,17 @@ export function useSourceLookup(
   // waiting for that one's Skills any more. Ones already found stay, labelled,
   // so a stray key doesn't cost the user their choices.
   watch(input, () => {
-    if (lookup.value.kind === "found" || !elsewhere.value) return;
+    if (lookup.value.kind === "found" || !elsewhere.value) {
+      return;
+    }
+
     lookup.value = { kind: "waiting" };
   });
 
   async function look(): Promise<Lookup> {
     try {
       const result = await bridge.previewSource(searched.value);
+
       return "kind" in result ? result : { kind: "found", preview: result };
     } catch (error) {
       return {
@@ -56,27 +60,40 @@ export function useSourceLookup(
   }
 
   async function find() {
-    if (lookup.value.kind === "finding" || !input.value.trim()) return;
+    if (lookup.value.kind === "finding" || !input.value.trim()) {
+      return;
+    }
+
     searched.value = input.value;
     const finding: Lookup = { kind: "finding" };
     lookup.value = finding;
     let next = await look();
+
     // The user may have connected an account while this looked without one.
     if (
       lookup.value === finding &&
       next.kind === "missing-public-repository" &&
       login.value
-    )
+    ) {
       next = await look();
-    if (lookup.value !== finding) return;
+    }
+
+    if (lookup.value !== finding) {
+      return;
+    }
+
     lookup.value = next;
-    if (next.kind !== "found") void checks.refreshWait();
+
+    if (next.kind !== "found") {
+      void checks.refreshWait();
+    }
   }
 
   // An account may be able to see what Loadout couldn't without one.
   watch(login, (connected) => {
-    if (connected && lookup.value.kind === "missing-public-repository")
+    if (connected && lookup.value.kind === "missing-public-repository") {
       void find();
+    }
   });
 
   return {

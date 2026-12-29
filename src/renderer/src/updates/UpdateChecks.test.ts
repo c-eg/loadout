@@ -101,15 +101,18 @@ describe("checking for new versions", () => {
       async checkForUpdates() {
         const result = await engine.checkForUpdates();
         delay = true;
+
         return result;
       },
       async getLibraryOverview() {
         const overview = await engine.getLibraryOverview();
+
         if (delay) {
           delay = false;
           captured.release();
           await refresh.waiting;
         }
+
         return overview;
       },
     });
@@ -189,7 +192,11 @@ describe("checking for new versions", () => {
       ...engine,
       async getUpdateCheckState() {
         const state = await engine.getUpdateCheckState();
-        if (state.kind === "waiting") await held.waiting;
+
+        if (state.kind === "waiting") {
+          await held.waiting;
+        }
+
         return state;
       },
     });
@@ -229,11 +236,13 @@ describe("checking for new versions", () => {
       ...engine,
       async getUpdateCheckState() {
         const state = await engine.getUpdateCheckState();
+
         if (delay) {
           delay = false;
           captured.release();
           await held.waiting;
         }
+
         return state;
       },
     });
@@ -286,6 +295,7 @@ describe("what a check reports", () => {
       notes: "mine",
     });
     sandbox.github.publish(repository, { files: revised });
+
     for (const name of ["slides", "charts"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
       sandbox.github.publish(`acme/${name}`, {
@@ -294,6 +304,7 @@ describe("what a check reports", () => {
         },
       });
     }
+
     const engine = sandbox.launchEngine();
     await engine.setUpdateSettings({
       frequency: "manual",
@@ -364,10 +375,13 @@ describe("what a check reports", () => {
         "aria-current",
         "page"
       );
-      for (const name of ["slides", "charts"])
+
+      for (const name of ["slides", "charts"]) {
         expect(screen.getByRole("listitem", { name })).toHaveTextContent(
           `no folder at ${name}`
         );
+      }
+
       expect(warning).not.toBeInTheDocument();
     }
   );
@@ -425,7 +439,10 @@ describe("what a check reports", () => {
     renderLoadout({
       ...engine,
       async getLibraryOverview() {
-        if (fail) throw new Error("Read failed.");
+        if (fail) {
+          throw new Error("Read failed.");
+        }
+
         return engine.getLibraryOverview();
       },
     });

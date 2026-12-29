@@ -1,12 +1,52 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "vue", "vitest"],
+  "jsPlugins": ["@stylistic/eslint-plugin"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
   },
   "rules": {
     "import/no-unassigned-import": "off",
+    "curly": "error",
+    "@stylistic/lines-between-class-members": [
+      "error",
+      "always",
+      { "exceptAfterSingleLine": true }
+    ],
+    "@stylistic/padding-line-between-statements": [
+      "error",
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": ["if", "for", "while", "do", "switch", "try", "return"]
+      },
+      {
+        "blankLine": "always",
+        "prev": ["if", "for", "while", "do", "switch", "try"],
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": [
+          "function",
+          {
+            "selector": "ExportNamedDeclaration[declaration.type='FunctionDeclaration']"
+          }
+        ]
+      },
+      {
+        "blankLine": "always",
+        "prev": [
+          "function",
+          {
+            "selector": "ExportNamedDeclaration[declaration.type='FunctionDeclaration']"
+          }
+        ],
+        "next": "*"
+      }
+    ],
     "no-restricted-imports": [
       "error",
       {

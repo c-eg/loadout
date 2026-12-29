@@ -12,19 +12,23 @@ async function scanUnmanagedSkills(
   const found = await Promise.all(
     targets.map(async (target) => {
       const targetId = target.id;
+
       try {
         const { skills, unseen: names } = await findUnmanagedSkills(
           target,
           manifest
         );
         unseen.push(...names.map((skillName) => ({ targetId, skillName })));
+
         return skills;
       } catch {
         unseen.push({ targetId });
+
         return [];
       }
     })
   );
+
   return { unmanagedSkills: found.flat(), ...(unseen.length && { unseen }) };
 }
 
@@ -49,6 +53,7 @@ export function createOverviewOperations({
         const upToDate = (await libraryUpdates).isUpToDate(
           manifest.listSkills()
         );
+
         return {
           skills,
           targets,

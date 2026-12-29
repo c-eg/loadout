@@ -31,8 +31,10 @@ registerHooks({
     if (
       specifier === "electron" &&
       context.parentURL?.endsWith("/out/main/index.js")
-    )
+    ) {
       return { url: desktop, shortCircuit: true };
+    }
+
     return next(specifier, context);
   },
 });

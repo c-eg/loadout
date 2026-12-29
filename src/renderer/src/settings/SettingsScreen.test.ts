@@ -28,6 +28,7 @@ it("saves independent Windows switches with the keyboard and keeps focus", async
   const open = async () => {
     renderLoadout({ ...sandbox.launchEngine(), platform: "win32" });
     await user.click(tab("Settings"));
+
     return within(await screen.findByRole("region", { name: "Windows" }));
   };
   const windows = await open();
@@ -36,6 +37,7 @@ it("saves independent Windows switches with the keyboard and keeps focus", async
     "Minimise to tray",
     "Close to tray",
   ];
+
   for (const name of names) {
     const control = await windows.findByRole("switch", { name });
     expect(control).not.toBeChecked();
@@ -44,6 +46,7 @@ it("saves independent Windows switches with the keyboard and keeps focus", async
     await waitFor(() => expect(control).toBeChecked());
     expect(control).toHaveFocus();
   }
+
   await user.click(windows.getByRole("switch", { name: names[1] }));
   await waitFor(() =>
     expect(windows.getByRole("switch", { name: names[1] })).not.toBeChecked()
@@ -65,7 +68,11 @@ it("keeps Windows switches focusable through a failed save and announces the ret
     platform: "win32",
     async setWindowSettings(next) {
       await pending.waiting;
-      if (!writable) throw new Error("Disk full.");
+
+      if (!writable) {
+        throw new Error("Disk full.");
+      }
+
       await engine.setWindowSettings(next);
     },
   });
@@ -131,6 +138,7 @@ async function openSettings() {
   const user = userEvent.setup();
   renderLoadout(sandbox.launchEngine());
   await user.click(tab("Settings"));
+
   return user;
 }
 
@@ -260,7 +268,10 @@ it("loads every preference again when Settings is shown after a failed read", as
   const unlessReachable =
     <T>(read: () => Promise<T>) =>
     async () => {
-      if (!reachable) throw new Error("Disk busy.");
+      if (!reachable) {
+        throw new Error("Disk busy.");
+      }
+
       return read();
     };
   renderLoadout({
@@ -300,10 +311,12 @@ it("saves how often to check and what to do with new versions", async () => {
   ).toBeChecked();
   await waitForAnnouncer();
   const messages = observeAnnouncements();
+
   for (const label of ["Only when I ask", "Every 6 hours"]) {
     await user.selectOptions(frequency, label);
     await waitFor(() => expect(frequency).toHaveDisplayValue(label));
   }
+
   await user.click(install);
   await waitFor(() =>
     expect(messages).toEqual([
@@ -329,7 +342,11 @@ it("keeps update settings as saved while a change is pending or fails", async ()
   let writable = false;
   const save = vi.fn<typeof engine.setUpdateSettings>(async (next) => {
     await pending.waiting;
-    if (!writable) throw new Error("Disk full.");
+
+    if (!writable) {
+      throw new Error("Disk full.");
+    }
+
     return engine.setUpdateSettings(next);
   });
   renderLoadout({ ...engine, setUpdateSettings: save });

@@ -144,10 +144,13 @@ describe("turning on several Skills in one Target", () => {
 
   it("replaces only the Unmanaged Skills the user agreed to", async () => {
     await installThreeSkills();
-    for (const name of ["pdf-tools", "slides"])
+
+    for (const name of ["pdf-tools", "slides"]) {
       await sandbox.seedTargetFolder("cursor", name, {
         "SKILL.md": "my own Skill",
       });
+    }
+
     const engine = sandbox.launchEngine();
 
     const slides = sandbox.skillFolderIn("cursor", "slides");

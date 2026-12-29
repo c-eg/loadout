@@ -27,6 +27,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -54,8 +55,10 @@ it("lets the rest catch up if a returning tool's drive can't keep one Skill", as
   await away.restore();
   const { writeFile: write } = await realFs();
   vi.mocked(writeFile).mockImplementation(async (path, ...rest) => {
-    if (String(path).includes(".pdf-tools."))
+    if (String(path).includes(".pdf-tools.")) {
       throw Object.assign(new Error("EINVAL"), { code: "EINVAL" });
+    }
+
     return write(path, ...rest);
   });
 
@@ -68,6 +71,7 @@ it("lets the rest catch up if a returning tool's drive can't keep one Skill", as
       await filesIn(sandbox.skillFolderIn("claude-code", "slides"))
     ).toEqual(revised);
   }
+
   vi.mocked(writeFile).mockReset();
   expect(await copyState(engine, "claude-code")).toBe("synced");
   expect(await filesIn(claudeFolder())).toEqual(revisedPdfToolsFiles);
@@ -87,7 +91,10 @@ it("doesn't hold a version that failed against a newer one found meanwhile", asy
   const placing = { reached: gate(), answer: gate() };
   const { writeFile: write } = await realFs();
   vi.mocked(writeFile).mockImplementation(async (path, ...rest) => {
-    if (!String(path).includes(".pdf-tools.")) return write(path, ...rest);
+    if (!String(path).includes(".pdf-tools.")) {
+      return write(path, ...rest);
+    }
+
     placing.reached.release();
     await placing.answer.waiting;
     throw Object.assign(new Error("EINVAL"), { code: "EINVAL" });
@@ -123,8 +130,11 @@ it("puts the Library's own copy back even if it can't delete the new one", async
       saving = true;
       throw new Error("ENOSPC: no space left on device");
     }
-    if (saving && dirname(String(from)).endsWith(".loadout-staging"))
+
+    if (saving && dirname(String(from)).endsWith(".loadout-staging")) {
       throw new Error("EIO: i/o error");
+    }
+
     return move(from, to);
   });
   await expect(engine.updateSkills([update])).rejects.toThrow(
@@ -146,10 +156,16 @@ it.each(["can't be read", "was edited"])(
     const { rename: move, open: openFile, writeFile: write } = await realFs();
     let saving = false;
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (to !== join(sandbox.dataDir, "library.json")) return move(from, to);
+      if (to !== join(sandbox.dataDir, "library.json")) {
+        return move(from, to);
+      }
+
       saving = true;
-      if (problem === "was edited")
+
+      if (problem === "was edited") {
         await write(join(libraryFolder(), "by-hand.md"), "mine");
+      }
+
       throw new Error("ENOSPC: no space left on device");
     });
     vi.mocked(open).mockImplementation((path, ...rest) =>
@@ -164,9 +180,12 @@ it.each(["can't be read", "was edited"])(
     );
     vi.mocked(rename).mockReset();
     vi.mocked(open).mockReset();
+
     // It matches its record, so everything goes on working.
-    for (const folder of [libraryFolder(), claudeFolder()])
+    for (const folder of [libraryFolder(), claudeFolder()]) {
       expect(await filesIn(folder)).toEqual(pdfToolsFiles);
+    }
+
     await engine.updateSkills([update]);
     expect(await filesIn(libraryFolder())).toEqual(revisedPdfToolsFiles);
   }
@@ -179,7 +198,10 @@ it("can add a Skill again after a failure, even if its files changed meanwhile",
   const request = { source: skills[0]!.source, targetIds: [] };
   const { rename: move } = await realFs();
   vi.mocked(rename).mockImplementation(async (from, to) => {
-    if (to !== join(sandbox.dataDir, "library.json")) return move(from, to);
+    if (to !== join(sandbox.dataDir, "library.json")) {
+      return move(from, to);
+    }
+
     await writeFile(join(libraryFolder(), "stray.md"), "stray");
     throw new Error("ENOSPC: no space left on device");
   });
@@ -197,16 +219,20 @@ it("puts everything back if the Library's record can't be understood by then", a
   const damaged = JSON.stringify({ skills: { unrelated: {} } });
   const { readFile: read, writeFile: write } = await realFs();
   vi.mocked(readFile).mockImplementation(async (path, options) => {
-    if (path === record && existsSync(claudeFolder()))
+    if (path === record && existsSync(claudeFolder())) {
       await write(record, damaged);
+    }
+
     return read(path, options);
   });
   await expect(
     sandbox.installSkill(repository, pdfToolsFiles, ["claude-code"])
   ).rejects.toThrow("library.json is damaged");
   expect(await read(record, "utf8")).toBe(damaged);
-  for (const folder of [libraryFolder(), claudeFolder()])
+
+  for (const folder of [libraryFolder(), claudeFolder()]) {
     expect(existsSync(folder)).toBe(false);
+  }
 });
 
 it("says what happened to files during automatic updates", async () => {
@@ -219,10 +245,14 @@ it("says what happened to files during automatic updates", async () => {
   });
   const { rename: move } = await realFs();
   vi.mocked(rename).mockImplementation(async (from, to) => {
-    if (to === join(sandbox.dataDir, "library.json"))
+    if (to === join(sandbox.dataDir, "library.json")) {
       throw new Error("ENOSPC: no space left on device");
-    if (to === claudeFolder() && String(from).endsWith(".loadout-displaced"))
+    }
+
+    if (to === claudeFolder() && String(from).endsWith(".loadout-displaced")) {
       throw new Error("EIO: i/o error");
+    }
+
     return move(from, to);
   });
   await expect(engine.checkForUpdatesIfDue()).rejects.toThrow("ENOSPC");

@@ -108,7 +108,11 @@ export function createCoreEngine({
     ...connection,
     async openGitHubPage(url) {
       const page = gitHubOrCliPage(url);
-      if (!page) throw new Error("Loadout only opens pages on GitHub.");
+
+      if (!page) {
+        throw new Error("Loadout only opens pages on GitHub.");
+      }
+
       await openExternal(page);
     },
     openDataFolder: () => fileManager.openFolder(dataDir),

@@ -28,6 +28,7 @@ if (app.isPackaged && process.platform === "win32") {
 const osFileManager: FileManager = {
   async openFolder(folder) {
     const problem = await shell.openPath(folder);
+
     if (problem) {
       throw new Error(problem);
     }
@@ -38,6 +39,7 @@ function gitHubEndpointOverrides() {
   if (app.isPackaged) {
     return {};
   }
+
   return {
     apiBaseUrl: process.env.LOADOUT_GITHUB_API_URL,
     rawBaseUrl: process.env.LOADOUT_GITHUB_RAW_URL,
@@ -46,9 +48,11 @@ function gitHubEndpointOverrides() {
 
 function openCoreEngine(): Promise<CoreEngine> {
   const host = currentHostEnvironment();
+
   if (!app.isPackaged && process.env.LOADOUT_REAL_TARGETS !== "1") {
     host.sandboxTargetsDir = join(profile.root, "Loadout Development Targets");
   }
+
   return withWindowAppearance(
     createCoreEngine({
       dataDir: profile.dataDir,
@@ -69,11 +73,13 @@ async function start() {
     env: process.env,
     isPlaywright: isPlaywrightElectron(),
   });
+
   if (headless) {
     app.dock?.hide();
   } else {
     app.dock?.setIcon(windowIcon);
   }
+
   Menu.setApplicationMenu(
     Menu.buildFromTemplate(
       applicationMenuTemplate(platform, { developerTools: !app.isPackaged })
@@ -101,7 +107,10 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
-    if (argv.includes(`--${signInSwitch}`)) return;
+    if (argv.includes(`--${signInSwitch}`)) {
+      return;
+    }
+
     relaunch.explicit = true;
     relaunch.restore?.();
   });

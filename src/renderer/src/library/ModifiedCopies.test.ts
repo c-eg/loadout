@@ -82,6 +82,7 @@ describe("a copy modified outside Loadout", () => {
       getLibraryOverview,
       async restoreTargetCopy(request) {
         await pending.waiting;
+
         return engine.restoreTargetCopy(request);
       },
     });
@@ -153,6 +154,7 @@ describe("a copy modified outside Loadout", () => {
       ...engine,
       async restoreTargetCopy(request) {
         await pending.waiting;
+
         return engine.restoreTargetCopy(request);
       },
     });

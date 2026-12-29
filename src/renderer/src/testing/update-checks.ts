@@ -27,8 +27,10 @@ export function findWait() {
 }
 
 export async function check(user: UserEvent = userEvent.setup()) {
-  if (!screen.queryByRole("heading", { level: 1, name: "Updates" }))
+  if (!screen.queryByRole("heading", { level: 1, name: "Updates" })) {
     await showUpdates(user);
+  }
+
   await user.click(await screen.findByRole("button", { name: "Check now" }));
 }
 
@@ -44,7 +46,11 @@ export async function returnAfter(ms: number) {
 // How a scheduled check went, as the main process would tell the window.
 export async function scheduledResult(engine: CoreEngine) {
   const result = await outcomeOf(engine.checkForUpdatesIfDue());
-  if (result.kind === "skipped") throw new Error("Expected a scheduled check.");
+
+  if (result.kind === "skipped") {
+    throw new Error("Expected a scheduled check.");
+  }
+
   return result;
 }
 
@@ -58,6 +64,7 @@ export async function askToRemove(user: UserEvent, name = "pdf-tools") {
   });
   await user.click(trigger);
   const dialog = await screen.findByRole("alertdialog");
+
   return {
     dialog,
     trigger,
@@ -73,6 +80,7 @@ export async function askToRemove(user: UserEvent, name = "pdf-tools") {
 export function withDelayedResult(engine: CoreEngine) {
   const pending = gate();
   const finished = gate();
+
   return {
     pending,
     finished: finished.waiting,
@@ -82,6 +90,7 @@ export function withDelayedResult(engine: CoreEngine) {
         const result = await engine.checkForUpdates();
         finished.release();
         await pending.waiting;
+
         return result;
       },
     } satisfies CoreEngine,
@@ -107,10 +116,14 @@ export function updateCheckSteps(sandbox: CoreSandbox) {
     makePrivate("acme/slides", slidesFiles);
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
-      if (url.includes("/zed/branches/")) throw new Error("Offline");
+      if (url.includes("/zed/branches/")) {
+        throw new Error("Offline");
+      }
+
       return request(url, init);
     };
     vi.useFakeTimers({ toFake: ["Date"] });
+
     return {
       commitSha,
       reconnect: () => {

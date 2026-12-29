@@ -135,6 +135,7 @@ export function openUpdateHistoryFile(path: string) {
           updateHistorySchema,
           undefined
         );
+
         if (saved) {
           const { lastCheckedAt: at, newest, interruption } = saved;
           // Keep revisions from older histories or a damaged deadline.
@@ -153,6 +154,7 @@ export function openUpdateHistoryFile(path: string) {
             saved.retry === true
               ? { ...known, outcome: "retry" }
               : { ...known, outcome: "completed", cooldownUntil };
+
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -161,6 +163,7 @@ export function openUpdateHistoryFile(path: string) {
       } catch {
         // Fall back to a fresh check.
       }
+
       return {
         lastCheck: undefined,
         checked: new Map<string, CheckedRevision>(),

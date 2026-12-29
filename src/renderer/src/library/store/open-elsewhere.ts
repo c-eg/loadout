@@ -55,7 +55,10 @@ export function useOpenElsewhere() {
       );
     },
     openChanges(skill: LibrarySkill) {
-      if (!hasAvailableUpdate(skill)) return;
+      if (!hasAvailableUpdate(skill)) {
+        return;
+      }
+
       const { name, update } = skill;
       const { commitSha } = update;
       void open(`open-changes:${name}`, `the changes to ${name}`, () =>

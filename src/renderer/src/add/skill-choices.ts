@@ -14,8 +14,11 @@ export interface NamedSkill {
 
 function groupByName(skills: SkillPreview[]): NamedSkill[] {
   const groups = new Map<string, SkillPreview[]>();
-  for (const skill of skills)
+
+  for (const skill of skills) {
     groups.set(skill.name, [...(groups.get(skill.name) ?? []), skill]);
+  }
+
   return [...groups]
     .map(([name, folders]) => ({ name, folders }))
     .toSorted((a, b) => (a.name < b.name ? -1 : 1));
@@ -43,13 +46,20 @@ export function useSkillChoices(
   // Where the ones the user can't add again are.
   const taken = computed(() => {
     const names = new Map<string, "library" | "adding" | "failed">();
-    for (const { name } of skills.value) names.set(name, "library");
-    for (const { job, skill } of installs.rows.value)
-      if (job !== review)
+
+    for (const { name } of skills.value) {
+      names.set(name, "library");
+    }
+
+    for (const { job, skill } of installs.rows.value) {
+      if (job !== review) {
         names.set(
           skill.name,
           job.stage.kind === "failed" ? "failed" : "adding"
         );
+      }
+    }
+
     return names;
   });
   const fresh = computed(() =>
@@ -80,6 +90,7 @@ export function useSkillChoices(
       .map(({ name }) => name);
     const those = (where: "library" | "adding" | "failed") =>
       names.filter((name) => (taken.value.get(name) ?? "library") === where);
+
     return [
       { names: those("library"), what: "already in your Library", help: "" },
       { names: those("adding"), what: "being added now", help: "" },
@@ -112,8 +123,13 @@ export function useSkillChoices(
     ),
     setPicked(skill: NamedSkill, on: boolean) {
       const next = new Map(chosen.value);
-      if (on) next.set(skill.name, onlyFolder(skill));
-      else next.delete(skill.name);
+
+      if (on) {
+        next.set(skill.name, onlyFolder(skill));
+      } else {
+        next.delete(skill.name);
+      }
+
       chosen.value = next;
     },
     pickAll() {

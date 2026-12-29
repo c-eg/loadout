@@ -51,11 +51,15 @@ vi.mock("electron", () => ({
       preload.events.set(channel, listener);
     },
     off(channel: string, listener: EventListener) {
-      if (preload.events.get(channel) === listener)
+      if (preload.events.get(channel) === listener) {
         preload.events.delete(channel);
+      }
     },
     invoke(channel: string, ...args: unknown[]) {
-      if (!preload.invoke) throw new Error("No window is open.");
+      if (!preload.invoke) {
+        throw new Error("No window is open.");
+      }
+
       return preload.invoke(channel, ...args);
     },
   },
@@ -108,22 +112,33 @@ function openWindow(bridge: LoadoutOperations) {
     rendererUrl,
     bridge
   );
+
   function send(channel: string, senderFrame: unknown, ...args: unknown[]) {
     const listener = listeners.get(channel);
-    if (!listener) throw new Error(`Nothing handles ${channel}.`);
+
+    if (!listener) {
+      throw new Error(`Nothing handles ${channel}.`);
+    }
+
     return listener({ senderFrame }, ...structuredClone(args));
   }
+
   const answers: unknown[] = [];
   preload.invoke = async (channel, ...args) => {
     const answer = await send(channel, mainFrame, ...args);
     answers.push(answer);
+
     return answer;
   };
+
   return { mainFrame, channels: [...listeners.keys()], send, answers };
 }
 
 function rendererBridge(): LoadoutBridge {
-  if (!preload.bridge) throw new Error("The preload exposed no bridge.");
+  if (!preload.bridge) {
+    throw new Error("The preload exposed no bridge.");
+  }
+
   return preload.bridge;
 }
 
@@ -335,7 +350,11 @@ describe("Loadout bridge over IPC", () => {
     const renderer = rendererBridge();
     const sso = "https://github.com/orgs/acme/sso?authorization_request=A";
     const pages = ["https://cli.github.com/", sso];
-    for (const page of pages) await renderer.openGitHubPage(page);
+
+    for (const page of pages) {
+      await renderer.openGitHubPage(page);
+    }
+
     for (const url of [
       "http://github.com/orgs/acme/sso",
       "https://github.com.example.org/",
@@ -345,10 +364,12 @@ describe("Loadout bridge over IPC", () => {
       "https://api.github.com/user",
       "javascript:alert(1)",
       null,
-    ])
+    ]) {
       await expect(renderer.openGitHubPage(url as string)).rejects.toThrow(
         "Loadout only opens pages on GitHub."
       );
+    }
+
     expect(sandbox.openedUrls).toEqual(pages);
   });
 
@@ -407,10 +428,15 @@ describe("Loadout bridge over IPC", () => {
         "platform",
       ].toSorted()
     );
+
     for (const method of bridgeMethods) {
       const call = renderer[method] as (...args: unknown[]) => Promise<unknown>;
       const args = ["first", 2];
-      if (methodsWithProgress.some((name) => name === method)) args.pop();
+
+      if (methodsWithProgress.some((name) => name === method)) {
+        args.pop();
+      }
+
       await expect(call(...args)).resolves.toEqual({ method, args });
     }
   });
@@ -465,6 +491,7 @@ describe("Loadout bridge over IPC", () => {
       sender: "the main frame after it navigated away",
       frame: (mainFrame: { url: string }) => {
         mainFrame.url = "https://example.com/";
+
         return mainFrame;
       },
     },
@@ -473,6 +500,7 @@ describe("Loadout bridge over IPC", () => {
     const { mainFrame, send } = openWindow(engine);
 
     const senderFrame = frame(mainFrame);
+
     for (const method of bridgeMethods) {
       await expect(
         send(loadoutBridgeChannels[method], senderFrame)

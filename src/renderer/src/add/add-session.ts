@@ -50,17 +50,20 @@ export function useAddSession({ repository, review }: Start) {
     skills.clear();
     tools.clear();
   }
+
   watch(
     source.lookup,
     ({ kind }) => {
       if (kind === "finding") {
         startOver();
         announce("Looking for Skills…");
-      } else if (kind === "found")
+      } else if (kind === "found") {
         announce(
           `Found ${countLabel(skills.fresh.value.length, "new Skill")}.`
         );
-      else announce();
+      } else {
+        announce();
+      }
     },
     { flush: "sync" }
   );
@@ -75,10 +78,14 @@ export function useAddSession({ repository, review }: Start) {
   );
   // Files can change while the user is in another app.
   watch(targets, () => {
-    if (preview.value && !adding.value) void folders.lookAgain();
+    if (preview.value && !adding.value) {
+      void folders.lookAgain();
+    }
   });
   onMounted(() => {
-    if (repository && !review) void source.find();
+    if (repository && !review) {
+      void source.find();
+    }
   });
 
   return {
@@ -102,16 +109,22 @@ export function useAddSession({ repository, review }: Start) {
     async confirm(): Promise<InstallBatch | undefined> {
       const current = preview.value;
       const agreed = plan.batch.value;
-      if (!current || !agreed || adding.value) return undefined;
+
+      if (!current || !agreed || adding.value) {
+        return undefined;
+      }
+
       problem.value = "";
       adding.value = true;
+
       try {
         const sameFolders = await folders.lookAgain();
         const samePlan =
           preview.value === current &&
           JSON.stringify(plan.batch.value?.requests) ===
             JSON.stringify(agreed.requests);
-        if (sameFolders && samePlan)
+
+        if (sameFolders && samePlan) {
           return {
             ...agreed,
             draft: {
@@ -122,10 +135,14 @@ export function useAddSession({ repository, review }: Start) {
               ),
             },
           };
-        if (folders.look.value.kind !== "failed")
+        }
+
+        if (folders.look.value.kind !== "failed") {
           problem.value = sameFolders
             ? "Your choices changed before Loadout added anything. Check them and try again."
             : "The folders in your AI tools changed. Check your answers and try again.";
+        }
+
         return undefined;
       } finally {
         adding.value = false;

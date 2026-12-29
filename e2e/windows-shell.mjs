@@ -25,6 +25,7 @@ export class Tray extends EventEmitter {
       menu.items.find((item) => item.label === label).click();
     app.on("test-tray-menu", this.select);
   }
+
   destroy() {
     app.off("test-tray-menu", this.select);
   }
@@ -34,6 +35,7 @@ export class Notification extends EventEmitter {
   static isSupported() {
     return true;
   }
+
   show() {
     app.once("test-activate-notification", () => this.emit("click"));
   }

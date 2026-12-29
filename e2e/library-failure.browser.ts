@@ -15,6 +15,7 @@ test("both ways out of a failed Library stay reachable beside a notification", a
   await page.reload();
   await page.getByRole("button", { name: "Open folder" }).click();
   await expect(page.locator(".toast")).toBeVisible();
+
   for (const name of ["Open folder", "Try again"]) {
     await page
       .getByRole("main")
@@ -34,9 +35,14 @@ test("a failed Library leaves no gap above setup for a notification", async ({
     Object.assign(window.loadout, {
       async getLibraryOverview() {
         reads += 1;
-        if (reads > 1) throw new Error("Disk busy.");
+
+        if (reads > 1) {
+          throw new Error("Disk busy.");
+        }
+
         const overview = await getLibraryOverview();
         overview.targets[0]!.detected = true;
+
         return { ...overview, targetSettingsDamaged: true };
       },
       setTargetEnabled: () => Promise.resolve(),

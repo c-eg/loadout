@@ -65,6 +65,7 @@ const geminiCliExclusiveMarkers = [
 
 function pathHelpersFor(host: HostEnvironment): PathHelpers {
   const { join } = hostPaths(host);
+
   return { join, home: (...segments) => join(host.homeDir, ...segments) };
 }
 
@@ -95,6 +96,7 @@ function configDirPreset(
         paths,
         host.env
       );
+
       return buildTargetPaths(
         paths.join(configDir, "skills"),
         [configDir],
@@ -108,6 +110,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
   {
     ...configDirPreset("claude-code", "Claude Code", ({ home }, env) => {
       const defaultConfigDir = home(".claude");
+
       if (env.CLAUDE_CONFIG_DIR !== undefined) {
         return {
           configDir: env.CLAUDE_CONFIG_DIR,
@@ -117,6 +120,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
           },
         };
       }
+
       return { configDir: defaultConfigDir };
     }),
     toolOwnedFolders: ["synced"],
@@ -127,6 +131,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     alsoReadBy: ["cursor", "github-copilot", "gemini-cli", "devin", "opencode"],
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
+
       return buildTargetPaths(home(".agents", "skills"), [
         host.env.CODEX_HOME ?? home(".codex"),
       ]);
@@ -137,6 +142,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     name: "Cursor",
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
+
       return buildTargetPaths(home(".cursor", "skills"), [
         home(".cursor"),
         home(".grok"),
@@ -158,9 +164,11 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       const detectionPaths = geminiCliExclusiveMarkers.map((marker) =>
         join(baseDir, marker)
       );
+
       if (host.platform === "darwin") {
         detectionPaths.push(home(".cache", ".gemini"));
       }
+
       return buildTargetPaths(
         join(baseDir, "skills"),
         detectionPaths,
@@ -178,6 +186,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
     name: "Google Antigravity",
     resolvePaths(host) {
       const { home } = pathHelpersFor(host);
+
       return buildTargetPaths(home(".gemini", "config", "skills"), [
         home(".gemini", "config"),
         home(".gemini", "antigravity"),
@@ -199,6 +208,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
       const windsurfConfigDirs = windsurfReleaseChannels.map((channel) =>
         home(".codeium", channel)
       );
+
       return buildTargetPaths(join(configDir, "skills"), [
         configDir,
         ...windsurfConfigDirs,
@@ -208,6 +218,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
   configDirPreset("opencode", "OpenCode", ({ join, home }, env) => {
     const defaultConfigDir = join(home(".config"), "opencode");
     const defaultSkillsFolder = join(defaultConfigDir, "skills");
+
     if (env.OPENCODE_CONFIG_DIR !== undefined) {
       return {
         configDir: env.OPENCODE_CONFIG_DIR,
@@ -217,6 +228,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
         },
       };
     }
+
     if (env.XDG_CONFIG_HOME !== undefined) {
       return {
         configDir: join(env.XDG_CONFIG_HOME, "opencode"),
@@ -226,6 +238,7 @@ export const builtInTargetPresets: readonly BuiltInTargetPreset[] = [
         },
       };
     }
+
     return { configDir: defaultConfigDir };
   }),
 ];
@@ -235,5 +248,6 @@ export function isToolOwnedFolder(
   folderName: string
 ): boolean {
   const preset = builtInTargetPresets.find((entry) => entry.id === targetId);
+
   return preset?.toolOwnedFolders?.includes(folderName) ?? false;
 }

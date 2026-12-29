@@ -28,6 +28,7 @@ export function copyIn(
 // AI tool can't use it, and turning it on puts it back.
 export function isOn(skill: LibrarySkill, target: Pick<Target, "id">) {
   const copy = copyIn(skill, target);
+
   return copy === "synced" || copy === "modified";
 }
 
@@ -82,6 +83,7 @@ export function mayHaveOwnVersion(
   target: Pick<Target, "id">
 ) {
   const skill = overview.skills.find(({ name }) => name === skillName);
+
   return (
     !!skill &&
     !isOn(skill, target) &&
@@ -120,6 +122,7 @@ export function describeSharing(lenders: Target[], targets: Target[]) {
     const readers = readersOf(lender, targets).filter(
       ({ id }) => !lenders.some((other) => other.id === id)
     );
+
     return readers.length
       ? [
           {
@@ -137,8 +140,13 @@ export function describeFolderSharing(
   targets: Target[]
 ) {
   const readers = readersOf(target, targets);
-  if (readers.length) return `${namesOf(readers)} can use these too.`;
+
+  if (readers.length) {
+    return `${namesOf(readers)} can use these too.`;
+  }
+
   const [lender] = lendersTo(target, enabledTargets);
+
   return lender
     ? `${target.name} can also use the Skills you turn on for ${lender.name}.`
     : "";
@@ -154,20 +162,27 @@ export function statusEverywhere(
   targets: Target[]
 ): StatusLabel {
   const modified = modifiedIn(skill);
-  if (modified.length)
+
+  if (modified.length) {
     return { text: `Modified in ${shortly(modified)}`, tone: "modified" };
+  }
+
   const on = targetsWith(skill, targets, "synced");
+
   if (!on.length) {
     const unchecked = skill.activeTargets.filter(
       ({ copy }) => copy === "not-checked"
     );
+
     return {
       text: unchecked.length
         ? `Not checked in ${shortly(unchecked)}`
         : "Not in use",
     };
   }
+
   const everywhere = on.length === targets.length && targets.length > 1;
+
   return { text: everywhere ? "All tools" : shortly(on) };
 }
 
@@ -178,12 +193,22 @@ export function statusIn(
   hasOwnVersion: boolean
 ): StatusLabel | undefined {
   const copy = copyIn(skill, target);
-  if (copy === "modified")
+
+  if (copy === "modified") {
     return { text: "Modified outside Loadout", tone: "modified" };
-  if (isOn(skill, target)) return;
-  if (hasOwnVersion) return { text: "Has its own version" };
+  }
+
+  if (isOn(skill, target)) {
+    return;
+  }
+
+  if (hasOwnVersion) {
+    return { text: "Has its own version" };
+  }
+
   const lender = lendersTo(target, enabledTargets).find((other) =>
     isOn(skill, other)
   );
+
   return lender && { text: `Available through ${lender.name}` };
 }

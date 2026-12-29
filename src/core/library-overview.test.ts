@@ -18,11 +18,13 @@ function revised(name: string) {
 it("shows a returning Target's new placements alongside Modified, Missing and Unmanaged Skills", async () => {
   await sandbox.enableTargets("cursor");
   const names = ["charts", "forms", "slides"];
+
   for (const name of names) {
     await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
       "cursor",
     ]);
   }
+
   const forms = await sandbox.seedTargetFolder("cursor", "forms", {
     notes: "mine",
   });
@@ -39,6 +41,7 @@ it("shows a returning Target's new placements alongside Modified, Missing and Un
     const { commitSha } = sandbox.github.publish(`acme/${skillName}`, {
       files: revised(skillName),
     });
+
     return { skillName, commitSha };
   });
   await engine.checkForUpdates();
@@ -62,11 +65,13 @@ it("shows a returning Target's new placements alongside Modified, Missing and Un
       target: { id: "cursor", name: "Cursor" },
     },
   ]);
+
   for (const name of names) {
     expect(await filesIn(join(sandbox.dataDir, "library", name))).toEqual(
       revised(name)
     );
   }
+
   expect(await filesIn(sandbox.skillFolderIn("cursor", "charts"))).toEqual(
     revised("charts")
   );

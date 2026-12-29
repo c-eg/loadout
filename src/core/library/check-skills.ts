@@ -57,13 +57,17 @@ export async function checkSkills({
           }
         : { name, source, installation, kind: "unchanged" }
     );
+
     return result;
   }
 
   // A Source that is gone doesn't stop the others. A lost connection or a rate
   // limit does.
   function recordFailure(skill: ManagedSkill, error: unknown) {
-    if (!(error instanceof SourceUnavailableError)) throw error;
+    if (!(error instanceof SourceUnavailableError)) {
+      throw error;
+    }
+
     const { name, source, installation } = skill;
     results.markUnavailable(skill, error);
     progress.set(name, {
@@ -81,22 +85,33 @@ export async function checkSkills({
   async function applyPending(skill: ManagedSkill): Promise<boolean> {
     const { name, source, installation } = skill;
     const pending = progress.get(name);
+
     if (
       pending?.kind !== "pending" ||
       results.resultFor(skill)?.kind !== "available"
-    )
+    ) {
       return true;
+    }
+
     try {
       // Revalidate pending revisions across retries.
       const update = carried.has(name) ? await lookup(skill) : pending;
-      if (!update) return true;
+
+      if (!update) {
+        return true;
+      }
+
       const { commitSha, treeSha } = update;
       const applied = await autoApply(
         [{ skillName: name, commitSha }],
         "automatic",
         adapter
       );
-      if (!applied) return false;
+
+      if (!applied) {
+        return false;
+      }
+
       progress.set(name, {
         name,
         source: { ...source, commitSha, treeSha },
@@ -106,32 +121,52 @@ export async function checkSkills({
     } catch (error) {
       recordFailure(skill, error);
     }
+
     return true;
   }
 
   for (const skill of skills) {
-    if (carried.has(skill.name)) continue;
-    if (isQuitting()) return false;
+    if (carried.has(skill.name)) {
+      continue;
+    }
+
+    if (isQuitting()) {
+      return false;
+    }
+
     try {
       await lookup(skill);
     } catch (error) {
       recordFailure(skill, error);
     }
   }
+
   // Commit one automatic update at a time so a later interruption can't
   // discard a window's work.
   if (autoApplyUpdates) {
     for (const skill of skills) {
-      if (isQuitting()) return false;
-      if (!(await applyPending(skill))) break;
+      if (isQuitting()) {
+        return false;
+      }
+
+      if (!(await applyPending(skill))) {
+        break;
+      }
     }
   }
-  if (isQuitting()) return false;
+
+  if (isQuitting()) {
+    return false;
+  }
+
   // A finished run may still have queued downloads if Auto-apply was
   // switched off. Those revisions now need review. Interrupted runs
   // retain pending entries for automatic revalidation on retry.
   for (const entry of progress.values()) {
-    if (entry.kind === "pending") entry.kind = "available";
+    if (entry.kind === "pending") {
+      entry.kind = "available";
+    }
   }
+
   return true;
 }

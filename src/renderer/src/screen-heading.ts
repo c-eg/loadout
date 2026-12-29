@@ -4,13 +4,19 @@ export function focusScreenHeading(
   heading: HTMLElement | null,
   options?: FocusOptions
 ) {
-  if (!heading) return;
-  heading.tabIndex = -1;
-  heading.focus(options);
-  if (document.activeElement !== heading) {
-    heading.removeAttribute("tabindex");
+  if (!heading) {
     return;
   }
+
+  heading.tabIndex = -1;
+  heading.focus(options);
+
+  if (document.activeElement !== heading) {
+    heading.removeAttribute("tabindex");
+
+    return;
+  }
+
   heading.addEventListener("blur", () => heading.removeAttribute("tabindex"), {
     once: true,
   });

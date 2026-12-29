@@ -28,11 +28,19 @@ const unanswered = computed(
 
 function toggle(target: Target, event: Event) {
   const enabled = requestedState(event, target.enabled);
-  if (!busy.value) library.setTargetEnabled(target, enabled);
+
+  if (!busy.value) {
+    library.setTargetEnabled(target, enabled);
+  }
 }
+
 function toggleAll(event: Event) {
   requestedState(event, allTicked.value);
-  if (busy.value) return;
+
+  if (busy.value) {
+    return;
+  }
+
   const enabled = !allTicked.value;
   library.setTargetsEnabled(
     detected.value.filter((target) => target.enabled !== enabled),

@@ -73,6 +73,7 @@ export function useInstallPlan(
     const kept = here
       .map(({ target }) => target.id)
       .filter((id) => !replacing.some(([replaced]) => replaced === id));
+
     return {
       source,
       targetIds: targets.map(({ id }) => id).filter((id) => !kept.includes(id)),
@@ -87,11 +88,15 @@ export function useInstallPlan(
     label: computed(() => labelAdd(plan.value)),
     // Nothing while something is undecided.
     batch: computed(() => {
-      if (blocked.value) return undefined;
+      if (blocked.value) {
+        return undefined;
+      }
+
       const skills = picked.value.map(({ name, folders: options }) =>
         options.find(({ source }) => source.path === chosen.value.get(name))!
       );
       const targets = ticked.value.map(({ id, name }) => ({ id, name }));
+
       return {
         skills,
         targets,

@@ -20,7 +20,9 @@ export function isTransientLockError(
   if (!(error instanceof Error) || !("code" in error)) {
     return false;
   }
+
   const { code } = error;
+
   return (
     typeof code === "string" &&
     (baseTransientLockErrorCodes.has(code) || (extraCodes?.has(code) ?? false))
@@ -38,16 +40,20 @@ export async function retryOnTransientLock(
   for (const retryDelayMs of retryDelaysMs) {
     try {
       await operation();
+
       return;
     } catch (error) {
       const retryable =
         isTransientLockError(error, options.extraRetryableCodes) &&
         (options.shouldRetry ? await options.shouldRetry(error) : true);
+
       if (!retryable) {
         throw error;
       }
+
       await delayFn(retryDelayMs);
     }
   }
+
   await operation();
 }

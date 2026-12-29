@@ -55,6 +55,7 @@ describe("Skills on their way into the Library", () => {
         await downloading.waiting;
         onProgress?.({ kind: "placing" });
         await saving.waiting;
+
         return engine.installSkills(requests);
       },
     });
@@ -95,6 +96,7 @@ describe("Skills on their way into the Library", () => {
       ...engine,
       async installSkills(requests) {
         await pending.waiting;
+
         return engine.installSkills(requests);
       },
     });
@@ -119,6 +121,7 @@ describe("Skills on their way into the Library", () => {
           downloadedFiles: 1,
         });
         await pending.waiting;
+
         return engine.installSkills(requests);
       },
     });
@@ -148,6 +151,7 @@ describe("Skills on their way into the Library", () => {
       ...engine,
       async installSkills(requests) {
         await first.waiting;
+
         return engine.installSkills(requests);
       },
     });
@@ -170,8 +174,10 @@ describe("Skills on their way into the Library", () => {
     const user = openLoadout({
       ...engine,
       async installSkills(requests, onProgress) {
-        if (requests[0]!.source.repository === "acme/slides")
+        if (requests[0]!.source.repository === "acme/slides") {
           await first.waiting;
+        }
+
         return engine.installSkills(requests, onProgress);
       },
     });
@@ -204,6 +210,7 @@ describe("Skills on their way into the Library", () => {
       ...engine,
       async installSkills(requests) {
         await pending.waiting;
+
         return engine.installSkills(requests);
       },
     });
@@ -239,15 +246,24 @@ describe("Skills on their way into the Library", () => {
         ...engine,
         async installSkills(requests) {
           await installing.waiting;
+
           return engine.installSkills(requests);
         },
         async getLibraryOverview() {
           const overview = await engine.getLibraryOverview();
-          if (looks === undefined || ++looks === 2) return overview;
+
+          if (looks === undefined || ++looks === 2) {
+            return overview;
+          }
+
           const look = looks === 1 ? first : last;
           look.reached.release();
           await look.answer.waiting;
-          if (look === first && what === "fails") throw new Error("busy");
+
+          if (look === first && what === "fails") {
+            throw new Error("busy");
+          }
+
           return overview;
         },
       });

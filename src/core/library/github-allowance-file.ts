@@ -18,7 +18,7 @@ export function openGitHubAllowanceFile(path: string): SavedGitHubAllowances {
       await readJsonFile(path, savedAllowances, [])
         .then((saved) => {
           for (const [key, value] of saved) {
-            if (key === "" || isLogin(key))
+            if (key === "" || isLogin(key)) {
               entries.set(key, {
                 limit: count(value.limit),
                 remaining: count(value.remaining),
@@ -28,11 +28,13 @@ export function openGitHubAllowanceFile(path: string): SavedGitHubAllowances {
                 deferred: value.deferred === true,
                 backoffMs: count(value.backoffMs, maxBackoff),
               });
+            }
           }
         })
         .catch(() => {
           /* A damaged cache must not prevent checking. */
         });
+
       return entries;
     },
     save: (entries) =>

@@ -84,6 +84,7 @@ describe("screenshot options", () => {
     expect(captureOptions({ fakeGitHub: true }).githubConnection).toBe(
       "unavailable"
     );
+
     for (const options of [
       { width: NaN },
       { height: 600.2 },

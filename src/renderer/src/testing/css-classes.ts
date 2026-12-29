@@ -17,6 +17,7 @@ export function extractCssClassSelectors(css: string): Set<string> {
         inComment = false;
         index += 1;
       }
+
       continue;
     }
 
@@ -26,6 +27,7 @@ export function extractCssClassSelectors(css: string): Set<string> {
       } else if (ch === quote) {
         quote = null;
       }
+
       continue;
     }
 
@@ -44,22 +46,27 @@ export function extractCssClassSelectors(css: string): Set<string> {
       const header = buffer.trim();
       buffer = "";
       const insideDeclarations = blocks.at(-1) === "declarations";
+
       if (insideDeclarations) {
         blocks.push("declarations");
       } else if (header.startsWith("@")) {
         blocks.push(nestedAtRules.test(header) ? "at-rule" : "declarations");
       } else {
         const withoutAttributes = header.replace(/\[[^\]]*\]/g, "");
+
         for (const match of withoutAttributes.matchAll(
           /\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g
         )) {
           const className = match[1];
+
           if (className) {
             classes.add(className);
           }
         }
+
         blocks.push("declarations");
       }
+
       continue;
     }
 

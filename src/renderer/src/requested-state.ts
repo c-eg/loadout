@@ -3,5 +3,6 @@ export function requestedState(event: Event, current: boolean): boolean {
   const control = event.target as HTMLInputElement;
   const requested = control.checked;
   control.checked = current;
+
   return requested;
 }

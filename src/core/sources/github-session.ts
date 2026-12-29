@@ -119,6 +119,7 @@ export function createGitHubSession(
 
   // GitHub CLI can replace a token while it answers. Never ask it twice at once.
   const takeTurn = createSerialQueue();
+
   function askGitHubCli(login?: string): Promise<GitHubCliAnswer> {
     return takeTurn(async () => cli?.readToken(login) ?? { kind: "missing" });
   }
@@ -126,25 +127,38 @@ export function createGitHubSession(
   function load(): Promise<void> {
     loading ??= saved.read().then(
       (login) => {
-        if (login) pin = createPin(login, { kind: "unknown" });
+        if (login) {
+          pin = createPin(login, { kind: "unknown" });
+        }
       },
       (error: unknown) => {
         loading = undefined;
         throw error;
       }
     );
+
     return loading;
   }
 
   async function currentPin(): Promise<Pin | undefined> {
-    if (cli) await load();
+    if (cli) {
+      await load();
+    }
+
     return pin;
   }
 
   function describe(): GitHubStatus {
-    if (!cli) return { kind: "unavailable" };
-    if (!pin) return { kind: "disconnected" };
+    if (!cli) {
+      return { kind: "unavailable" };
+    }
+
+    if (!pin) {
+      return { kind: "disconnected" };
+    }
+
     const { login, problem } = pin;
+
     return problem
       ? { kind: "needs-attention", login, ...problem }
       : { kind: "connected", login };
@@ -152,32 +166,44 @@ export function createGitHubSession(
 
   async function status(): Promise<GitHubStatus> {
     await currentPin();
+
     return describe();
   }
 
   function tellListeners() {
-    for (const listener of listeners) listener(describe());
+    for (const listener of listeners) {
+      listener(describe());
+    }
   }
 
   function setPin(next: Pin | undefined) {
     const changed = pin !== next;
     pin = next;
-    if (changed) tellListeners();
+
+    if (changed) {
+      tellListeners();
+    }
   }
 
   function setProblem(current: Pin, problem?: GitHubConnectionProblem) {
     const changed = current.problem?.message !== problem?.message;
     current.problem = problem;
-    if (changed && current === pin) tellListeners();
+
+    if (changed && current === pin) {
+      tellListeners();
+    }
   }
 
   async function lookUpToken(current: Pin): Promise<KnownToken> {
     const answer = await askGitHubCli(current.login);
+
     if (answer.kind === "token") {
       const token: KnownToken = { kind: "known", value: answer.token };
       current.token = token;
+
       return token;
     }
+
     const problem = describeProblem(current.login, answer);
     current.token = { kind: "unknown" };
     setProblem(current, problem);
@@ -185,15 +211,22 @@ export function createGitHubSession(
   }
 
   async function findToken(current: Pin): Promise<KnownToken> {
-    if (current.token.kind === "known") return current.token;
-    if (current.token.kind === "unknown")
+    if (current.token.kind === "known") {
+      return current.token;
+    }
+
+    if (current.token.kind === "unknown") {
       current.token = { kind: "looking", lookup: lookUpToken(current) };
+    }
+
     return current.token.lookup;
   }
 
   // Leaves a look for another one alone.
   function forgetToken(current: Pin) {
-    if (current.token.kind === "known") current.token = { kind: "unknown" };
+    if (current.token.kind === "known") {
+      current.token = { kind: "unknown" };
+    }
   }
 
   function refuse(current: Pin): GitHubConnectionError {
@@ -203,6 +236,7 @@ export function createGitHubSession(
     };
     forgetToken(current);
     setProblem(current, problem);
+
     return new GitHubConnectionError(problem);
   }
 
@@ -212,12 +246,19 @@ export function createGitHubSession(
       ...apiHeaders,
       Authorization: `Bearer ${token}`,
     });
-    if (response.status === 401) return undefined;
+
+    if (response.status === 401) {
+      return undefined;
+    }
+
     const user = response.ok
       ? await readJson<{ login?: unknown } | null>(response).catch(() => null)
       : null;
-    if (!isLogin(user?.login))
+
+    if (!isLogin(user?.login)) {
       throw new Error("GitHub couldn't confirm your account. Try again later.");
+    }
+
     return user.login;
   }
 
@@ -226,15 +267,26 @@ export function createGitHubSession(
     forgetToken(current);
     // Without a token, why not is the account's problem already.
     const token = await findToken(current).catch(() => undefined);
-    if (!token || current !== pin) return;
+
+    if (!token || current !== pin) {
+      return;
+    }
+
     const answer = await readLogin(token.value).then(
       (login) => (login ? "accepted" : "refused"),
       (error: unknown) => ({ message: messageOf(error), signIn: false })
     );
+
     // A request may have found out more since, with a newer token.
-    if (current.token !== token) return;
-    if (answer === "refused") refuse(current);
-    else setProblem(current, answer === "accepted" ? undefined : answer);
+    if (current.token !== token) {
+      return;
+    }
+
+    if (answer === "refused") {
+      refuse(current);
+    } else {
+      setProblem(current, answer === "accepted" ? undefined : answer);
+    }
   }
 
   const connection: GitHubConnection = {
@@ -243,37 +295,73 @@ export function createGitHubSession(
     async connectGitHub() {
       const attempt = (choice = {});
       const before = await status();
-      if (before.kind !== "disconnected") return before;
+
+      if (before.kind !== "disconnected") {
+        return before;
+      }
+
       const active = await askGitHubCli();
-      if (active.kind === "failed" || active.kind === "account-missing")
+
+      if (active.kind === "failed" || active.kind === "account-missing") {
         throw noToken();
-      if (active.kind !== "token") return active;
-      if (choice !== attempt) return status();
+      }
+
+      if (active.kind !== "token") {
+        return active;
+      }
+
+      if (choice !== attempt) {
+        return status();
+      }
+
       const login = await readLogin(active.token);
-      if (!login) return { kind: "signed-out" };
-      if (choice !== attempt) return status();
+
+      if (!login) {
+        return { kind: "signed-out" };
+      }
+
+      if (choice !== attempt) {
+        return status();
+      }
+
       // Loadout asks for the account by name from now on, and GitHub CLI only
       // learns a new name when the user signs in.
       const named = await askGitHubCli(login);
-      if (named.kind === "account-missing")
+
+      if (named.kind === "account-missing") {
         throw new Error(
           `GitHub CLI doesn't know your account as @${login}. Run ${gitHubLoginCommand} in a terminal, then try again.`
         );
-      if (named.kind !== "token") throw noToken();
-      if (choice === attempt) await saved.save(login);
-      if (choice === attempt)
+      }
+
+      if (named.kind !== "token") {
+        throw noToken();
+      }
+
+      if (choice === attempt) {
+        await saved.save(login);
+      }
+
+      if (choice === attempt) {
         setPin(createPin(login, { kind: "known", value: named.token }));
+      }
+
       return status();
     },
 
     async retryGitHub() {
       const current = await currentPin();
-      if (current) await tryAgain(current);
+
+      if (current) {
+        await tryAgain(current);
+      }
+
       return status();
     },
 
     async disconnectGitHub() {
       choice = {};
+
       if (cli) {
         // An unreadable connection can still be forgotten.
         await load().catch(() => {});
@@ -281,11 +369,13 @@ export function createGitHubSession(
         setPin(undefined);
         loading = Promise.resolve();
       }
+
       return status();
     },
 
     onGitHubStatusChange(listener) {
       listeners.add(listener);
+
       return () => {
         listeners.delete(listener);
       };
@@ -296,8 +386,10 @@ export function createGitHubSession(
   // Looking for a private Source without the account finds that it is gone.
   function openAccess() {
     let started: Promise<Pin | undefined> | undefined;
+
     function start() {
       started ??= currentPin();
+
       return started;
     }
 
@@ -312,32 +404,56 @@ export function createGitHubSession(
         rejected?: ActiveCredential
       ): Promise<ActiveCredential | undefined> {
         const current = await start();
-        if (!current) return undefined;
-        if (current !== pin) throw new GitHubConnectionChanged();
+
+        if (!current) {
+          return undefined;
+        }
+
+        if (current !== pin) {
+          throw new GitHubConnectionChanged();
+        }
+
         // Another request may have replaced it already.
-        if (rejected && current.token === rejected.token) forgetToken(current);
+        if (rejected && current.token === rejected.token) {
+          forgetToken(current);
+        }
+
         const token = await findToken(current);
-        if (current !== pin) throw new GitHubConnectionChanged();
+
+        if (current !== pin) {
+          throw new GitHubConnectionChanged();
+        }
+
         const { login, sessionKey } = current;
+
         return { login, token, sessionKey };
       },
 
       // GitHub answered as the account, so whatever was wrong with it is over.
       async accepted({ token }: ActiveCredential): Promise<void> {
         const current = await start();
-        if (current?.token === token) setProblem(current);
+
+        if (current?.token === token) {
+          setProblem(current);
+        }
       },
 
       // GitHub refused a token that GitHub CLI had only just given out.
       async refused({ token }: ActiveCredential): Promise<Error> {
         const current = await start();
-        if (!current || current !== pin) return new GitHubConnectionChanged();
+
+        if (!current || current !== pin) {
+          return new GitHubConnectionChanged();
+        }
+
         // GitHub CLI has given out a different one since, which may well work.
         if (
           current.token.kind === "known" &&
           current.token.value !== token.value
-        )
+        ) {
           return new GitHubConnectionChanged();
+        }
+
         return refuse(current);
       },
     };

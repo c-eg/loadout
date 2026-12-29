@@ -30,12 +30,16 @@ export function createChangeRunner(
   view: ShownLibrary
 ) {
   const { notify } = useToasts();
+
   return async function runChange(
     change: () => Promise<Outcome>,
     describeFailure: (message: string) => string,
     progress?: string
   ) {
-    if (state.value.view !== "loaded" || busy.value) return;
+    if (state.value.view !== "loaded" || busy.value) {
+      return;
+    }
+
     const screen = currentDestination.value;
     // A replacement question needs to explain why the user is seeing it again.
     const again = hasQuestion(screen);
@@ -43,26 +47,44 @@ export function createChangeRunner(
     setProblem(screen);
     view.setActivity({ kind: "working", screen, progress });
     let problem: string | undefined;
+
     try {
       const outcome = await change();
+
       if (!outcome.settled) {
         view.setActivity({ kind: "idle" });
         setQuestion(screen, { ...outcome.question, again });
+
         return;
       }
+
       followUps.settle(outcome.settled);
-      if (outcome.report) notify(outcome.report);
+
+      if (outcome.report) {
+        notify(outcome.report);
+      }
+
       problem = outcome.problem;
+
       // Reading the Library drops it if it no longer applies.
-      if (outcome.question) setQuestion(screen, { ...outcome.question, again });
+      if (outcome.question) {
+        setQuestion(screen, { ...outcome.question, again });
+      }
     } catch (error) {
       problem = describeFailure(messageOf(error));
     }
+
     await view.load();
+
     // Nothing can be answered until the Library is back.
-    if (state.value.view !== "loaded") setQuestion(screen);
+    if (state.value.view !== "loaded") {
+      setQuestion(screen);
+    }
+
     // What went wrong is only explained once the user can do something about it.
-    if (problem) setProblem(screen, problem);
+    if (problem) {
+      setProblem(screen, problem);
+    }
   };
 }
 

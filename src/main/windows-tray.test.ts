@@ -17,25 +17,34 @@ import { readWindowSettings, registerWindowsTray } from "./windows-tray";
 
 const sandbox = useCoreSandbox();
 const icons = new Set<TestTray>();
+
 function currentIcon() {
   return [...icons][0];
 }
+
 function selectTrayItem(label: string) {
   const item = currentIcon()!.menu.find((entry) => entry.label === label);
   (item!.click as () => void)();
 }
+
 let broken = false;
 class TestTray extends EventEmitter {
   menu: MenuItemConstructorOptions[] = [];
   constructor() {
     super();
-    if (broken) throw new Error("Unavailable");
+
+    if (broken) {
+      throw new Error("Unavailable");
+    }
+
     icons.add(this);
   }
+
   setToolTip() {}
   setContextMenu(menu: MenuItemConstructorOptions[]) {
     this.menu = menu;
   }
+
   destroy() {
     icons.delete(this);
   }
@@ -102,11 +111,15 @@ function desktop() {
     close() {
       const event = { preventDefault: vi.fn<() => void>() };
       window.emit("close", event);
-      if (!event.preventDefault.mock.calls.length) state = "closed";
+
+      if (!event.preventDefault.mock.calls.length) {
+        state = "closed";
+      }
     },
   });
   const engine = sandbox.launchEngine();
   const check = vi.fn<() => void>();
+
   async function launch(signIn = false) {
     const tray = registerWindowsTray(
       window as unknown as BrowserWindow,
@@ -116,8 +129,10 @@ function desktop() {
       check
     );
     tray.open(signIn);
+
     return tray;
   }
+
   return { window, engine, launch, check, state: () => state };
 }
 
@@ -221,7 +236,8 @@ it.each(["disabled", "unreadable"])(
     };
     await engine.setWindowSettings(saved);
     const getLogin = vi.mocked(app.getLoginItemSettings, { partial: true });
-    if (status === "disabled")
+
+    if (status === "disabled") {
       getLogin.mockReturnValue({
         launchItems: [
           {
@@ -233,10 +249,12 @@ it.each(["disabled", "unreadable"])(
           },
         ],
       });
-    else
+    } else {
       getLogin.mockImplementation(() => {
         throw new Error("Access denied");
       });
+    }
+
     const tray = await launch();
     expect(await tray.getWindowSettings()).toEqual(saved);
     await tray.setWindowSettings({ ...saved, minimiseToTray: false });
@@ -303,6 +321,7 @@ it("Exit waits for an automatic update, bypasses Close to tray and keeps startup
       started.release();
       await download.waiting;
     }
+
     return request(url, init);
   };
   const { launch, engine, window, state } = desktop();
@@ -320,7 +339,10 @@ it("Exit waits for an automatic update, bypasses Close to tray and keeps startup
   vi.mocked(app.quit).mockImplementation(() => {
     const event = { preventDefault: vi.fn<() => void>() };
     app.emit("before-quit", event);
-    if (!event.preventDefault.mock.calls.length) window.close();
+
+    if (!event.preventDefault.mock.calls.length) {
+      window.close();
+    }
   });
   const result = engine.checkForUpdatesIfDue();
   await started.waiting;

@@ -15,6 +15,7 @@ async function skillsFoldersById(
   host: HostEnvironment
 ): Promise<Record<string, string>> {
   const targets = await sandbox.launchEngine(host).listTargets();
+
   return Object.fromEntries(
     targets.map((target) => [target.id, target.skillsFolder])
   );
@@ -233,11 +234,13 @@ describe("built-in Target auto-detection", () => {
     async (marker) => {
       await mkdir(join(sandbox.homeDir, ".gemini"), { recursive: true });
       const markerPath = join(sandbox.homeDir, ".gemini", marker);
+
       if (marker.includes(".")) {
         await writeFile(markerPath, "{}", "utf8");
       } else {
         await mkdir(markerPath);
       }
+
       const engine = sandbox.launchEngine();
 
       const targets = await engine.listTargets();

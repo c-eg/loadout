@@ -23,6 +23,7 @@ beforeEach(async () => {
 function button(name: string) {
   return gitHub().getByRole("button", { name });
 }
+
 function gitHub() {
   return within(screen.getByRole("region", { name: "GitHub" }));
 }
@@ -39,6 +40,7 @@ async function openSettings(
   await user.click(tab("Settings"));
   await gitHub().findByRole("button");
   await waitForAnnouncer();
+
   return {
     user,
     engine,
@@ -123,7 +125,10 @@ describe("connecting in Settings", () => {
     let failing = true;
     const { click } = await openSettings((engine) => ({
       async getGitHubStatus() {
-        if (failing) throw new Error("Disk busy.");
+        if (failing) {
+          throw new Error("Disk busy.");
+        }
+
         return engine.getGitHubStatus();
       },
     }));
@@ -308,6 +313,7 @@ describe("a connection that needs attention", () => {
       async getGitHubStatus() {
         const status = await engine.getGitHubStatus();
         await opening.waiting;
+
         return status;
       },
     });

@@ -29,9 +29,14 @@ const notifications = computed<Toast[]>((previous = []) =>
 
 const region = useTemplateRef("region");
 onMounted(() => {
-  if (!window.ResizeObserver || !region.value) return;
+  if (!window.ResizeObserver || !region.value) {
+    return;
+  }
+
   const observer = new ResizeObserver(([entry]) => {
-    if (entry) emit("resize", entry.contentRect.height);
+    if (entry) {
+      emit("resize", entry.contentRect.height);
+    }
   });
   observer.observe(region.value);
   onBeforeUnmount(() => observer.disconnect());
@@ -43,8 +48,9 @@ function rememberFocus({ relatedTarget }: FocusEvent) {
   if (
     relatedTarget instanceof HTMLElement &&
     !region.value?.contains(relatedTarget)
-  )
+  ) {
     returnFocus = relatedTarget;
+  }
 }
 
 // Dismissal, resolution or replacement can remove the focused button.
@@ -52,20 +58,34 @@ function rememberFocus({ relatedTarget }: FocusEvent) {
 watch(notifications, async () => {
   const stack = region.value;
   const focused = document.activeElement;
-  if (!stack || !focused || !stack.contains(focused)) return;
+
+  if (!stack || !focused || !stack.contains(focused)) {
+    return;
+  }
+
   const index = [...stack.children].findIndex((child) =>
     child.contains(focused)
   );
   await nextTick();
-  if (focused.isConnected || document.activeElement !== document.body) return;
-  const buttons = stack.querySelectorAll<HTMLButtonElement>(".toast-dismiss");
-  if (buttons.length) {
-    buttons[Math.min(index, buttons.length - 1)]?.focus();
+
+  if (focused.isConnected || document.activeElement !== document.body) {
     return;
   }
+
+  const buttons = stack.querySelectorAll<HTMLButtonElement>(".toast-dismiss");
+
+  if (buttons.length) {
+    buttons[Math.min(index, buttons.length - 1)]?.focus();
+
+    return;
+  }
+
   returnFocus?.focus();
   returnFocus = null;
-  if (document.activeElement === document.body) focusFallback();
+
+  if (document.activeElement === document.body) {
+    focusFallback();
+  }
 });
 </script>
 

@@ -19,8 +19,12 @@ function jump(event: Event) {
   const page = select.value as Page | "";
   // The page being left may be shown again.
   select.value = current ?? "";
-  if (page === "updates") emit("showUpdates");
-  else emit("show", page || undefined);
+
+  if (page === "updates") {
+    emit("showUpdates");
+  } else {
+    emit("show", page || undefined);
+  }
 }
 </script>
 

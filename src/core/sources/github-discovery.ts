@@ -36,26 +36,31 @@ function scopedFolderOnDefaultBranch(
   if (!segments) {
     return "";
   }
+
   const decoded = segments.flatMap((segment) => segment.split("/"));
   const branchSegments = repository.default_branch.split("/");
   const matchesDefaultBranch =
     decoded.length >= branchSegments.length &&
     branchSegments.every((segment, index) => decoded[index] === segment);
+
   if (!matchesDefaultBranch) {
     throw new Error(
       `Loadout only installs Skills from ${repository.full_name}'s default branch (${repository.default_branch}). Paste a link to the repository or a folder on ${repository.default_branch} instead.`
     );
   }
+
   return decoded.slice(branchSegments.length).join("/");
 }
 
 function requireLink(sourceInput: string): GitHubSourceLink {
   const link = parseGitHubSourceLink(sourceInput);
+
   if (!link) {
     throw new Error(
       "Enter a GitHub repository link, such as https://github.com/owner/repo, or its owner/repo shorthand."
     );
   }
+
   return link;
 }
 
@@ -78,21 +83,28 @@ export function createSkillDiscovery({
     const refKind =
       target?.kind === "unsupported-ref" ? target.refKind : undefined;
     let repository: RepositoryJson;
+
     try {
       repository = await getRepository(`${owner}/${repo}`);
     } catch (error) {
-      if (isAboutAccess(error) || !refKind) throw error;
+      if (isAboutAccess(error) || !refKind) {
+        throw error;
+      }
+
       throw new Error(
         `Loadout only installs Skills from a repository's default branch, not from a specific ${refKind}. Paste a link to the repository or a folder on its default branch instead.`,
         { cause: error }
       );
     }
+
     const { full_name, html_url, default_branch } = repository;
+
     if (refKind) {
       throw new Error(
         `Loadout only installs Skills from ${full_name}'s default branch (${default_branch}), not from a specific ${refKind}. Paste a link to the repository or a folder on ${default_branch} instead.`
       );
     }
+
     const segments =
       target?.kind === "unsupported-ref" ? undefined : target?.segments;
     const linked: LinkedSource = {
@@ -101,6 +113,7 @@ export function createSkillDiscovery({
       path: scopedFolderOnDefaultBranch(repository, segments),
       branch: default_branch,
     };
+
     return linked;
   }
 
@@ -113,33 +126,44 @@ export function createSkillDiscovery({
     | { skill?: undefined; problem: string }
   > {
     const { path } = source;
+
     if (path !== "" && !isSafeSkillFilePath(path)) {
       return { problem: unsafeSkillFilePathMessage(path) };
     }
+
     const symlink = folder.blobs.find(isSymlink);
+
     if (symlink) {
       return { problem: symlinkMessage(symlink.path) };
     }
+
     if (treeSha === undefined) {
       return {
         problem: `GitHub didn't list the ${path} folder of ${source.repository}. Try again later.`,
       };
     }
+
     const found: SkillSource = { ...source, treeSha };
     let entryPoint: Uint8Array;
+
     try {
       entryPoint = await downloadFile(
         found,
         folder.blobs.find((entry) => entry.path === skillEntryPoint)!
       );
     } catch (error) {
-      if (isAboutAccess(error)) throw error;
+      if (isAboutAccess(error)) {
+        throw error;
+      }
+
       return { problem: messageOf(error) };
     }
+
     const inspection = inspectSkill(
       folder.blobs.map((entry) => entry.path),
       entryPoint
     );
+
     return inspection.valid
       ? { skill: { ...inspection.skill, source: found } }
       : { problem: inspection.problem };
@@ -160,11 +184,13 @@ export function createSkillDiscovery({
       linked.repository,
       scopeTreeSha
     );
+
     if (truncated) {
       throw new Error(
         `There are too many files in ${describeSourceLocation(linked)} for Loadout to search for Skills. Link to the folder of the Skill you want instead.`
       );
     }
+
     const folderTreeShas = new Map([
       ["", scopeTreeSha],
       ...tree
@@ -185,16 +211,20 @@ export function createSkillDiscovery({
         { ...linked, path, commitSha: commit.sha },
         folderTreeShas.get(folder.path)
       );
+
       if (skill) {
         discovery.skills.push(skill);
+
         return;
       }
+
       // There can still be Skills further down.
       discovery.rejectedFolders.push({ path, problem });
       queue.push(...folder.children);
     });
     discovery.skills.sort((a, b) => (a.source.path < b.source.path ? -1 : 1));
     discovery.rejectedFolders.sort((a, b) => (a.path < b.path ? -1 : 1));
+
     return discovery;
   };
 }

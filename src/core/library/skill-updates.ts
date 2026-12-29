@@ -93,17 +93,24 @@ export async function createLibraryUpdates(
     error: SourceUnavailableError
   ) {
     const update = resultFor(skill);
-    if (update?.kind !== "available" || update.commitSha !== commitSha) return;
+
+    if (update?.kind !== "available" || update.commitSha !== commitSha) {
+      return;
+    }
+
     results.markUnavailable(skill, error);
+
     // The reason matters more than remembering it.
-    if (lastCheck)
+    if (lastCheck) {
       await history.save(lastCheck, results.checked).catch(() => {});
+    }
   }
 
   async function eligibility(): Promise<UpdateCheckProgress> {
     const budget = await allowance.current();
     const savedFailure = lastCheck?.interruption;
     let interruption;
+
     if (savedFailure) {
       const { reason, retryAt, manual, progress } = savedFailure;
       const skills = (await readManifest()).listSkills();
@@ -115,14 +122,23 @@ export async function createLibraryUpdates(
         ...outcomes(skills, reconcile(skills, progress)),
       };
     }
+
     return findWait(budget, lastCheck, interruption, now());
   }
 
   function reasonFor(error: unknown, branches: number) {
-    if (error instanceof GitHubReserveError)
+    if (error instanceof GitHubReserveError) {
       return allowance.defer(error, branches);
-    if (error instanceof GitHubRateLimitError) return "github";
-    if (error instanceof SourceNetworkError) return "network";
+    }
+
+    if (error instanceof GitHubRateLimitError) {
+      return "github";
+    }
+
+    if (error instanceof SourceNetworkError) {
+      return "network";
+    }
+
     return error instanceof GitHubConnectionError ? "connection" : "failed";
   }
 
@@ -141,7 +157,11 @@ export async function createLibraryUpdates(
     const recoverable = pendingManual
       ? new Map([...reconcile(skills, pendingManual.progress), ...progress])
       : progress;
-    if (reason === "failed" && !recoverable.size) return undefined;
+
+    if (reason === "failed" && !recoverable.size) {
+      return undefined;
+    }
+
     return {
       reason,
       retryAt:
@@ -165,14 +185,25 @@ export async function createLibraryUpdates(
     adapter: SourceAdapter
   ): Promise<CheckRun> {
     const account = await adapter.account();
-    if ((await eligibility()).kind === "waiting") return skip("waiting");
+
+    if ((await eligibility()).kind === "waiting") {
+      return skip("waiting");
+    }
+
     const { frequency, autoApplyUpdates } = await getSettings();
     const due =
       trigger === "scheduled" && checkIsDue(frequency, lastCheck, now());
+
     // A click while reading preferences still counts when the timer isn't due.
-    if (!due && !hasManualCaller()) return skip("not-due");
+    if (!due && !hasManualCaller()) {
+      return skip("not-due");
+    }
+
     const skills = (await readManifest()).listSkills();
-    if (!skills.length) return skip("no-skills");
+
+    if (!skills.length) {
+      return skip("no-skills");
+    }
 
     // An independently due schedule must not start a pending manual download.
     // Keep its own coverage so a failed schedule can't erase manual progress.
@@ -185,16 +216,20 @@ export async function createLibraryUpdates(
     // An earlier account may have lacked access to a private Source. Keep
     // successful results and revisit access failures only on an actual check.
     const budget = await allowance.current();
+
     for (const [name, entry] of progress) {
-      if (entry.kind === "unavailable" && entry.account !== account)
+      if (entry.kind === "unavailable" && entry.account !== account) {
         progress.delete(name);
+      }
     }
+
     const branches = countBranches(
       skills.filter(({ name }) => !progress.has(name))
     );
 
     let newest: CheckedSkill[] | undefined;
     let interruption: LastCheck["interruption"];
+
     try {
       allowance.preflight(budget, branches);
       const finished = await checkSkills({
@@ -207,12 +242,20 @@ export async function createLibraryUpdates(
         account,
         isQuitting,
       });
-      if (!finished) return skip("closing");
+
+      if (!finished) {
+        return skip("closing");
+      }
+
       const result: CompletedUpdateCheck = {
         kind: "completed",
         ...outcomes(skills, progress),
       };
-      if (reachedAny(result)) newest = newestRevisions(progress);
+
+      if (reachedAny(result)) {
+        newest = newestRevisions(progress);
+      }
+
       return { kind: "ran", trigger: due ? "scheduled" : "manual", result };
     } catch (error) {
       interruption = interruptionBy(
@@ -228,10 +271,14 @@ export async function createLibraryUpdates(
       // in the manifest, so a due check can finish the rest on relaunch.
       if (!isQuitting()) {
         const at = now();
+
         if (newest) {
           await allowance.checkSucceeded();
           lastCheck = afterCompleted(at, newest);
-        } else lastCheck = afterUnfinished(at, due, lastCheck, interruption);
+        } else {
+          lastCheck = afterUnfinished(at, due, lastCheck, interruption);
+        }
+
         await history.save(lastCheck, results.checked);
       }
     }
@@ -243,6 +290,7 @@ export async function createLibraryUpdates(
       current.kind !== "waiting" && state.kind === "running"
         ? { kind: "running", interruption: current.interruption }
         : current;
+
     return {
       ...progress,
       ...(lastCheck?.finishedAt !== undefined && {
@@ -287,10 +335,12 @@ export async function createLibraryUpdates(
       const newest = new Map(
         (lastCheck?.newest ?? []).map((found) => [found.name, found])
       );
+
       return (
         skills.length > 0 &&
         skills.every((skill) => {
           const found = newest.get(skill.name);
+
           return !!found && isSameInstall(found, skill);
         })
       );
@@ -298,13 +348,20 @@ export async function createLibraryUpdates(
 
     summary(skill: ManagedSkill): LibrarySkill["update"] {
       const result = resultFor(skill);
-      if (!result) return undefined;
+
+      if (!result) {
+        return undefined;
+      }
+
       if (result.kind === "unavailable") {
         const ssoUrl = results.ssoUrlOf(result);
+
         return { ...result, ...(ssoUrl && { ssoUrl }) };
       }
+
       const { kind, commitSha } = result;
       const compareUrl = allowance.compareUrl?.(skill.source, commitSha);
+
       return { kind, commitSha, compareUrl };
     },
 
@@ -321,15 +378,21 @@ export async function createLibraryUpdates(
       } else if (trigger === "manual") {
         state.hasManualCaller = true;
       }
+
       const run = await state.run;
-      if (run.kind === "skipped")
+
+      if (run.kind === "skipped") {
         return { ...run, state: await stateAfterCheck() };
-      if (trigger === "scheduled" && run.trigger === "manual")
+      }
+
+      if (trigger === "scheduled" && run.trigger === "manual") {
         return {
           kind: "skipped",
           reason: "joined",
           state: await stateAfterCheck(),
         };
+      }
+
       return run.result;
     },
 
@@ -343,11 +406,15 @@ export async function createLibraryUpdates(
       const check = mode === "manual" ? adapter.createUpdateCheck() : undefined;
       const seen = new Set<string>();
       const downloads: SkillUpdateDownload[] = [];
+
       for (const [skillIndex, request] of requests.entries()) {
         const { skillName, commitSha } = request;
         const skill = installed.findSkill(skillName);
-        if (!skill || seen.has(skillName))
+
+        if (!skill || seen.has(skillName)) {
           throw new Error(`Invalid update for ${skillName}.`);
+        }
+
         seen.add(skillName);
         const update = requireUpdate(skill, commitSha);
         let downloadedFiles = 0;
@@ -359,6 +426,7 @@ export async function createLibraryUpdates(
             totalFiles,
           });
         report();
+
         try {
           downloads.push(
             await downloadUpdate(
@@ -379,11 +447,14 @@ export async function createLibraryUpdates(
             mode === "manual" &&
             error instanceof SourceUnavailableError &&
             resultFor(skill) === update
-          )
+          ) {
             await reject(skill, commitSha, error);
+          }
+
           throw error;
         }
       }
+
       return downloads;
     },
   };

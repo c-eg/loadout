@@ -18,7 +18,11 @@ export function useDialogFocusRestoration(
   watch(phase, async (current, previous) => {
     if (current !== "idle") {
       pending ??= { trigger: document.activeElement, asked: false };
-      if (current === "choosing") pending.asked = true;
+
+      if (current === "choosing") {
+        pending.asked = true;
+      }
+
       if (previous === "choosing") {
         // Native close() can return focus to the navigation button that
         // revealed a delayed question. Only a subsequent move is the user's.
@@ -26,15 +30,21 @@ export function useDialogFocusRestoration(
         await nextTick();
         request.focusAfterClose = document.activeElement;
       }
+
       return;
     }
 
     // Dismissing the dialog can immediately start another read. Only
     // restore focus once the controls are enabled and the user hasn't moved on.
     await nextTick();
-    if (phase() !== "idle") return;
+
+    if (phase() !== "idle") {
+      return;
+    }
+
     const restore = pending;
     pending = undefined;
+
     if (
       shown() &&
       restore?.asked &&
@@ -44,11 +54,14 @@ export function useDialogFocusRestoration(
         document.activeElement === restore.focusAfterClose)
     ) {
       const { trigger } = restore;
+
       // The trigger's page can stay in the DOM, hidden, after the user leaves
       // it.
-      if (trigger.isConnected && trigger.checkVisibility?.() !== false)
+      if (trigger.isConnected && trigger.checkVisibility?.() !== false) {
         trigger.focus();
-      else focusFallback();
+      } else {
+        focusFallback();
+      }
     }
   });
 }

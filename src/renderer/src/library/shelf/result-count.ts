@@ -17,7 +17,11 @@ export function useResultCount(
   function describeResults() {
     const count =
       listed.value.length + incoming.value.length + unmanaged.value.length;
-    if (!count) return "No matching Skills.";
+
+    if (!count) {
+      return "No matching Skills.";
+    }
+
     return `${countLabel(count, "Skill")} shown.`;
   }
 
@@ -29,7 +33,10 @@ export function useResultCount(
   onUnmounted(cancel);
   watch(visible, (shown) => !shown && cancel());
   watch(query, () => {
-    if (!visible()) return;
+    if (!visible()) {
+      return;
+    }
+
     cancel();
     timer = window.setTimeout(() => announce(describeResults), 300);
   });

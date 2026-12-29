@@ -51,6 +51,7 @@ async function runPowerShell(
     180_000,
     env
   );
+
   return stdout.trim();
 }
 
@@ -69,6 +70,7 @@ async function install(
     version,
     location,
   ]);
+
   return JSON.parse(result);
 }
 
@@ -90,6 +92,7 @@ async function seedSlides(
     frequency: "manual",
     autoApplyUpdates: false,
   });
+
   return source;
 }
 
@@ -107,6 +110,7 @@ const test = base.extend<{
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();
     await use({ sandbox, github });
+
     try {
       await Promise.all([sandbox.close(), github.close()]);
     } finally {
@@ -146,9 +150,11 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       await runPowerShell("windows-installation.ps1", ["Startup"])
     );
   }
+
   const loginItems = () =>
     first.evaluate(({ app }) => app.getLoginItemSettings().launchItems);
   expect(await loginItems()).toEqual([]);
+
   try {
     await setSwitch(page, "Start Loadout with Windows", true);
     expect(await loginItems()).toMatchObject([
@@ -161,6 +167,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   } finally {
     await setSwitch(page, "Start Loadout with Windows", false);
   }
+
   expect(await loginItems()).toEqual([]);
   await setSwitch(page, "Minimise to tray", true);
   await setSwitch(page, "Start Loadout with Windows", true);
@@ -204,7 +211,11 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   async function installCurrent(location: "Remembered" | "Default") {
     const current = await install(installer, pkg.version, location);
     expect(current.shortcut).toBe(shortcut);
-    if (location === "Remembered") expect(current.executable).toBe(executable);
+
+    if (location === "Remembered") {
+      expect(current.executable).toBe(executable);
+    }
+
     const instance = await launch(current.executable);
     expect(
       await instance.evaluate(({ app }) => [app.getVersion(), process.arch])
@@ -316,6 +327,7 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
     const older = ["Install", "Decline", "Downgrade", "Repair"].includes(
       scenario
     );
+
     return test.step(scenario, () =>
       runPowerShell("windows-wizard.ps1", [
         older ? baseline : installer,
@@ -390,6 +402,7 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
       );
       globalThis.fetch = async (input, init) => {
         const url = new URL(String(input));
+
         if (
           url.hostname === "raw.githubusercontent.com" ||
           url.pathname.includes("/git/blobs/")
@@ -397,7 +410,9 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
           process.env.LOADOUT_FIXTURE_DOWNLOADING = "1";
           await quitting;
         }
+
         const endpoint = url.hostname === "api.github.com" ? api : raw;
+
         return request(endpoint + url.pathname + url.search, init);
       };
     },

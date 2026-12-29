@@ -25,7 +25,10 @@ export function useRequestedDestination(
   watch(
     [pending, modalOpen],
     ([destination, blocked]) => {
-      if (!destination || blocked) return;
+      if (!destination || blocked) {
+        return;
+      }
+
       pending.value = undefined;
       void follow(destination);
     },

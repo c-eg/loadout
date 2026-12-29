@@ -23,8 +23,11 @@ function filesInTool(id: (typeof tools)[number]) {
 async function openModified(change?: (engine: CoreEngine) => CoreEngine) {
   await sandbox.enableTargets(...tools);
   await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [...tools]);
-  for (const id of tools)
+
+  for (const id of tools) {
     await sandbox.seedTargetFolder(id, "pdf-tools", { local: "mine" });
+  }
+
   const engine = sandbox.launchEngine();
   renderLoadout(change?.(engine) ?? engine);
   const user = userEvent.setup();
@@ -32,6 +35,7 @@ async function openModified(change?: (engine: CoreEngine) => CoreEngine) {
     "Modified in 3 tools"
   );
   await chooseFilter(user, "Modified 1");
+
   return user;
 }
 
@@ -39,7 +43,10 @@ function failInCodex(engine: CoreEngine): CoreEngine {
   return {
     ...engine,
     async restoreTargetCopy(request) {
-      if (request.targetId === "codex") throw new Error("the disk is full.");
+      if (request.targetId === "codex") {
+        throw new Error("the disk is full.");
+      }
+
       return engine.restoreTargetCopy(request);
     },
   };
@@ -54,6 +61,7 @@ function findQuestion(count = 3) {
 async function ask(user: UserEvent) {
   await user.click(screen.getByRole("button", { name: "Resolve… pdf-tools" }));
   const dialog = within(await findQuestion());
+
   return {
     dialog,
     click: (name: string) => user.click(dialog.getByRole("button", { name })),
@@ -114,7 +122,10 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     await first.click("Cancel");
     const resolve = screen.getByRole("button", { name: "Resolve… pdf-tools" });
     expect(resolve).toHaveFocus();
-    for (const id of tools) expect(await filesInTool(id)).toEqual(mine);
+
+    for (const id of tools) {
+      expect(await filesInTool(id)).toEqual(mine);
+    }
 
     const { dialog, click } = await ask(user);
     expect(dialog.queryByRole("radio", { checked: true })).toBeNull();
@@ -123,15 +134,21 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     await expectToast(
       "Kept the modified copies of pdf-tools in Claude Code, OpenAI Codex, and Cursor. Loadout no longer updates those copies."
     );
-    for (const id of tools) expect(await filesInTool(id)).toEqual(mine);
+
+    for (const id of tools) {
+      expect(await filesInTool(id)).toEqual(mine);
+    }
   });
 
   it("asks again about only the ones modified since", async () => {
     const user = await openModified();
     const { click } = await ask(user);
     await click("Replace all");
-    for (const id of ["codex", "cursor"] as const)
+
+    for (const id of ["codex", "cursor"] as const) {
       await sandbox.seedTargetFolder(id, "pdf-tools", { later: "more" });
+    }
+
     await click("Resolve all 3");
     await expectToast(
       "Replaced pdf-tools in Claude Code with the version in your Library."
@@ -144,16 +161,20 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     expect(await filesInTool("claude-code")).toEqual(pdfToolsFiles);
     expect(await filesInTool("codex")).toEqual({ ...mine, later: "more" });
 
-    for (const group of within(again).getAllByRole("radiogroup"))
+    for (const group of within(again).getAllByRole("radiogroup")) {
       await user.click(
         within(group).getByRole("radio", { name: "Replace it" })
       );
+    }
+
     await user.click(
       within(again).getByRole("button", { name: "Resolve both" })
     );
     expect(await findShown("All 1")).toBeVisible();
-    for (const id of tools)
+
+    for (const id of tools) {
       expect(await filesInTool(id)).toEqual(pdfToolsFiles);
+    }
   });
 
   it("says which one failed, and still does the others", async () => {
@@ -198,28 +219,39 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     const user = await openModified((engine) => ({
       ...engine,
       async restoreTargetCopy(request) {
-        if (request.targetId === failing) throw new Error("the disk is full.");
+        if (request.targetId === failing) {
+          throw new Error("the disk is full.");
+        }
+
         return engine.restoreTargetCopy(request);
       },
     }));
     const { click } = await ask(user);
     await click("Replace all");
-    for (const id of ["claude-code", "cursor"] as const)
+
+    for (const id of ["claude-code", "cursor"] as const) {
       await sandbox.seedTargetFolder(id, "pdf-tools", { later: "more" });
+    }
+
     await click("Resolve all 3");
 
     const again = within(await findQuestion(2));
-    for (const button of again.getAllByRole("radio", { name: "Replace it" }))
+
+    for (const button of again.getAllByRole("radio", { name: "Replace it" })) {
       await user.click(button);
+    }
+
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", { later: "!" });
     failing = "cursor";
     await user.click(again.getByRole("button", { name: "Resolve both" }));
     await answer(user, "pdf-tools was modified in Claude Code", "Cancel");
     expect(await filesInTool("claude-code")).toEqual({ ...mine, later: "!" });
-    for (const tool of ["OpenAI Codex", "Cursor"])
+
+    for (const tool of ["OpenAI Codex", "Cursor"]) {
       await expectToast(
         `Loadout couldn't replace pdf-tools in ${tool}: the disk is full.`
       );
+    }
   });
 
   it("doesn't claim to have replaced a copy whose changes were undone", async () => {
@@ -241,12 +273,16 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
       ...engine,
       async restoreTargetCopy(request) {
         const outcome = await engine.restoreTargetCopy(request);
+
         // Someone undoes the changes right after Loadout looked.
-        if (request.targetId === "claude-code")
-          for (const name of ["local", "later"])
+        if (request.targetId === "claude-code") {
+          for (const name of ["local", "later"]) {
             await removePath(
               join(sandbox.skillFolderIn("claude-code", "pdf-tools"), name)
             );
+          }
+        }
+
         return outcome;
       },
     }));
@@ -264,7 +300,10 @@ describe("resolving a Skill's modified copies in several AI tools together", () 
     const user = await openModified((engine) => ({
       ...engine,
       async getLibraryOverview() {
-        if (broken) throw new Error("the disk is gone.");
+        if (broken) {
+          throw new Error("the disk is gone.");
+        }
+
         return engine.getLibraryOverview();
       },
     }));

@@ -10,6 +10,7 @@ const sandbox = useCoreSandbox();
 
 async function previewRepositoryWith(files: Record<string, string>) {
   sandbox.github.publish("acme/skill", { files });
+
   return previewOnlySkill(sandbox.launchEngine(), "acme/skill");
 }
 

@@ -30,9 +30,11 @@ function gitHubUrlPathSegments(input: string): string[] | undefined {
     ? input
     : `https://${input}`;
   const url = URL.parse(absoluteInput);
+
   if (!url || !webProtocols.has(url.protocol) || !gitHubHosts.has(url.host)) {
     return undefined;
   }
+
   return decodeSegments(url.pathname.split("/").filter(Boolean));
 }
 
@@ -65,6 +67,7 @@ function repositoryName(
   repoSegment: string
 ): Omit<GitHubSourceLink, "target"> | undefined {
   const repo = repoSegment.replace(gitSuffixPattern, "");
+
   return isGitHubRepository(owner, repo) ? { owner, repo } : undefined;
 }
 
@@ -72,16 +75,20 @@ function parseGitHubUrl(input: string): GitHubSourceLink | undefined {
   const [owner = "", repoSegment = "", view, ...rest] =
     gitHubUrlPathSegments(input) ?? [];
   const name = repositoryName(owner, repoSegment);
+
   if (!name || view === undefined) {
     return name;
   }
+
   const target = parseLinkTarget(view, rest);
+
   return target ? { ...name, target } : undefined;
 }
 
 function parseShorthand(input: string): GitHubSourceLink | undefined {
   const segments = input.split("/").filter(Boolean);
   const [owner = "", repoSegment = ""] = segments;
+
   return segments.length === 2 ? repositoryName(owner, repoSegment) : undefined;
 }
 
@@ -91,5 +98,6 @@ export function parseGitHubSourceLink(
   const trimmed = input.trim();
   const looksLikeUrl =
     urlSchemePattern.test(trimmed) || schemelessGitHubUrlPattern.test(trimmed);
+
   return looksLikeUrl ? parseGitHubUrl(trimmed) : parseShorthand(trimmed);
 }

@@ -37,7 +37,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
     "Minimise to tray",
     "Close to tray",
   ];
-  for (const name of switches) await setSwitch(page, name, true);
+
+  for (const name of switches) {
+    await setSwitch(page, name, true);
+  }
+
   await chooseUpdates(page, "Install it");
   await first.close();
 
@@ -75,8 +79,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   await relaunch();
   await expect.poll(visible).toBe(true);
   await openSettings(restored);
-  for (const name of switches)
+
+  for (const name of switches) {
     await expect(restored.getByRole("switch", { name })).toBeChecked();
+  }
+
   await win.evaluate((window) => window.close());
   await expect.poll(visible).toBe(false);
   await relaunch();
@@ -121,6 +128,7 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
     restored.getByRole("button", { name: "Update pdf-tools" })
   ).toBeVisible();
   await expect(restored.getByText("1 update available.")).toHaveCount(0);
+
   for (const [name, heading] of [
     ["Settings", "Settings"],
     ["Library", "All Skills"],
@@ -134,11 +142,13 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
       restored.getByRole("heading", { level: 1, name: heading })
     ).toBeFocused();
   }
+
   expect(app.windows()).toHaveLength(1);
   await selectTrayItem("Settings");
   await waitForFontsAndFrame(restored);
   const position = await main.evaluate((region) => {
     region.scrollTo(0, region.scrollHeight);
+
     return region.scrollTop;
   });
   expect(position).toBeGreaterThan(0);

@@ -20,9 +20,11 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
     channel,
     ...args
   )) as LoadoutBridgeResponse<unknown>;
+
   if (!response.ok) {
     throw new Error(response.message);
   }
+
   return response.value;
 }
 
@@ -36,6 +38,7 @@ const operations = Object.fromEntries(
 function listen<T>(channel: string, listener: (value: T) => void) {
   const hear = (_event: unknown, value: T) => listener(value);
   ipcRenderer.on(channel, hear);
+
   return () => {
     ipcRenderer.off(channel, hear);
   };
@@ -49,9 +52,14 @@ async function invokeWithProgress<Progress>(
   onProgress?: (progress: Progress) => void
 ): Promise<unknown> {
   const channel = loadoutBridgeChannels[method];
-  if (!onProgress) return invoke(channel, requests);
+
+  if (!onProgress) {
+    return invoke(channel, requests);
+  }
+
   const id = crypto.randomUUID();
   const stopListening = listen(progressChannel(id), onProgress);
+
   try {
     return await invoke(channel, requests, id);
   } finally {

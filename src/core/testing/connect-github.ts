@@ -8,11 +8,13 @@ export function connectSteps(sandbox: CoreSandbox) {
   async function installPdfTools(engine: CoreEngine, repository: string) {
     const { source } = await previewOnlySkill(engine, repository);
     await engine.installSkills([{ source, targetIds: [] }]);
+
     return filesIn(join(sandbox.dataDir, "library", "pdf-tools"));
   }
 
   async function connect(engine = sandbox.launchEngine()) {
     await engine.connectGitHub();
+
     return engine;
   }
 
@@ -28,7 +30,11 @@ export function connectSteps(sandbox: CoreSandbox) {
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
       const response = await request(url, init);
-      if (url.includes("/branches/")) await then();
+
+      if (url.includes("/branches/")) {
+        await then();
+      }
+
       return response;
     };
   }
@@ -38,9 +44,13 @@ export function connectSteps(sandbox: CoreSandbox) {
     const { request } = sandbox.account;
     const anonymous: string[] = [];
     sandbox.account.request = (url, init) => {
-      if (!new Headers(init.headers).has("authorization")) anonymous.push(url);
+      if (!new Headers(init.headers).has("authorization")) {
+        anonymous.push(url);
+      }
+
       return request(url, init);
     };
+
     return anonymous;
   }
 

@@ -21,6 +21,7 @@ it.each(["contains", "inside", "same"] as const)(
       same: sandbox.dataDir,
     };
     await linkFolder(location[relation], folder);
+
     try {
       const before = await filesIn(sandbox.dataDir);
       sandbox.github.simulateRateLimit();
@@ -143,6 +144,7 @@ it("honors turning off auto-apply while an update is downloading", async () => {
         autoApplyUpdates: false,
       });
     }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine();

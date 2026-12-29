@@ -26,10 +26,14 @@ const removal = { recursive: true, maxRetries: 10, retryDelay: 100 };
 function running(pid) {
   try {
     process.kill(Number(pid), 0);
+
     return true;
   } catch (error) {
     // Access denied or an ambiguous PID must never grant permission to delete.
-    if (error.code !== "ESRCH") throw error;
+    if (error.code !== "ESRCH") {
+      throw error;
+    }
+
     return false;
   }
 }
@@ -42,6 +46,7 @@ async function release(lock) {
     assert(child && !running(child[1]), busy);
     await rmdir(join(lock, name));
   }
+
   await rmdir(lock);
 }
 
@@ -49,14 +54,20 @@ async function exclusive(root, use) {
   // Publish our PID atomically before looking for contenders. Two concurrent
   // callers can both back off, but cannot both miss each other's claim.
   const lock = await mkdtemp(join(root, "in-use-" + process.pid + "-"));
+
   try {
     for (const entry of await readdir(root, { withFileTypes: true })) {
       const path = join(root, entry.name);
-      if (path === lock || !entry.name.startsWith("in-use")) continue;
+
+      if (path === lock || !entry.name.startsWith("in-use")) {
+        continue;
+      }
+
       const owner = /^in-use-(\d+)-[a-zA-Z0-9]{6}$/.exec(entry.name);
       assert(entry.isDirectory() && owner && !running(owner[1]), busy);
       await release(path);
     }
+
     await use(lock);
   } finally {
     await release(lock);
@@ -67,17 +78,25 @@ async function ownership(root) {
   for (const name of [ready, incomplete]) {
     const file = join(root, name);
     const stat = await lstat(file).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
+      if (error.code !== "ENOENT") {
+        throw error;
+      }
     });
-    if (!stat) continue;
+
+    if (!stat) {
+      continue;
+    }
+
     assert(stat.isFile(), "Unexpected sandbox marker");
     const saved = JSON.parse(await readFile(file, "utf8"));
     assert(
       saved.root === root && (await realpath(saved.repo)) === repo,
       "Not a sandbox created by this checkout"
     );
+
     return { name, saved };
   }
+
   throw new Error("Missing sandbox ownership marker");
 }
 
@@ -85,6 +104,7 @@ export async function createSandbox(args, seed) {
   const folder = await createTempFolder(prefix, temp);
   const root = folder.path;
   const id = root.slice(-6);
+
   try {
     await exclusive(root, async (lock) => {
       await writeFile(
@@ -102,6 +122,7 @@ export async function createSandbox(args, seed) {
     );
     throw error;
   }
+
   return id;
 }
 
@@ -114,6 +135,7 @@ async function ownedRoot(id) {
   );
   // Check before creating any lock in this directory.
   await ownership(root);
+
   return root;
 }
 
@@ -141,23 +163,35 @@ export async function cleanSandbox(id) {
   const root = await ownedRoot(id);
   const marker = join(root, incomplete);
   let removed;
+
   try {
     await exclusive(root, async () => {
       const { name, saved } = await ownership(root);
-      if (name === ready) await rename(join(root, ready), marker);
+
+      if (name === ready) {
+        await rename(join(root, ready), marker);
+      }
+
       for (const entry of await readdir(root)) {
-        if (entry === incomplete || entry.startsWith("in-use")) continue;
+        if (entry === incomplete || entry.startsWith("in-use")) {
+          continue;
+        }
+
         await rm(join(root, entry), removal);
       }
+
       // Keep proof of ownership through every potentially locked data file.
       await unlink(marker);
       removed = saved;
     });
     await rmdir(root);
   } catch (error) {
-    if (removed)
+    if (removed) {
       await writeFile(marker, JSON.stringify(removed), { flag: "wx" });
+    }
+
     throw error;
   }
+
   console.log("Removed", root);
 }

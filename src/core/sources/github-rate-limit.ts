@@ -1,13 +1,20 @@
 import { needsSso } from "./github-sso";
 
 function header(value: string | null) {
-  if (!value || !/^\d+$/.test(value)) return;
+  if (!value || !/^\d+$/.test(value)) {
+    return;
+  }
+
   const n = Number(value);
-  if (Number.isSafeInteger(n)) return n;
+
+  if (Number.isSafeInteger(n)) {
+    return n;
+  }
 }
 
 async function limitMessage(response: Response) {
   const body = await response.json().catch(() => undefined);
+
   return (
     body !== null &&
     typeof body === "object" &&
@@ -45,6 +52,7 @@ export async function readGitHubObservation(
       (remaining === 0 ||
         headers.has("retry-after") ||
         (await limitMessage(response))));
+
   return {
     resource,
     notModified: status === 304,

@@ -34,12 +34,14 @@ vi.mock("electron", () => ({
       async insertCSS(css: string) {
         const key = `css-${this.insertedCss.size}-${Math.random()}`;
         this.insertedCss.set(key, css);
+
         return key;
       },
       async removeInsertedCSS(key: string) {
         this.insertedCss.delete(key);
       },
     });
+
     constructor(options: BrowserWindowConstructorOptions) {
       super();
       this.options = options;
@@ -47,27 +49,35 @@ vi.mock("electron", () => ({
       this.overlay = options.titleBarOverlay;
       this.buttonPosition = options.trafficLightPosition;
     }
+
     getBackgroundColor() {
       return this.background;
     }
+
     setBackgroundColor(color: string) {
       this.background = color;
     }
+
     setTitleBarOverlay(options: TitleBarOverlay) {
       this.overlay = { ...(this.overlay as TitleBarOverlay), ...options };
     }
+
     titleBarOverlay() {
       return this.overlay;
     }
+
     getWindowButtonPosition() {
       return this.buttonPosition;
     }
+
     setWindowButtonPosition(position: Point) {
       this.buttonPosition = position;
     }
+
     setMenuBarVisibility(visible: boolean) {
       this.menuBarVisible = visible;
     }
+
     isMenuBarVisible() {
       return this.menuBarVisible;
     }
@@ -108,7 +118,11 @@ function chooseMenuItem(
   const item = menuItems(template).find(
     (candidate) => candidate.label === label
   );
-  if (!item?.click) throw new Error(`The menu has no ${label} item.`);
+
+  if (!item?.click) {
+    throw new Error(`The menu has no ${label} item.`);
+  }
+
   item.click(
     item as never,
     window as unknown as BaseWindow,
@@ -180,6 +194,7 @@ describe("Loadout window chrome", () => {
       const labels = ["Zoom In", ...Array(5).fill("Zoom Out"), "Actual Size"];
       const seen = labels.map((label) => {
         chooseMenuItem(menu, label, window);
+
         return controls(window);
       });
       expect(seen).toEqual(sizes);

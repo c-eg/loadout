@@ -57,7 +57,8 @@ export function useSkillChanges({
           active,
           agreedVersion,
         });
-        if (outcome.kind !== "changed")
+
+        if (outcome.kind !== "changed") {
           return {
             question: {
               kind:
@@ -69,9 +70,12 @@ export function useSkillChanges({
               version: outcome.version,
             },
           };
+        }
+
         announceChange(
           `${skill.name} ${active ? "on" : "off"} in ${target.name}.`
         );
+
         return { settled: settledIn([target], skill) };
       },
       (message) =>
@@ -96,11 +100,14 @@ export function useSkillChanges({
         const changed = targets.filter(
           (target) => !skipped.some(({ id }) => id === target.id)
         );
-        if (changed.length)
+
+        if (changed.length) {
           announceChange(
             `${skill.name} ${active ? "on" : "off"} in ${countLabel(changed.length, "AI tool")}.`
           );
-        if (skipped.length)
+        }
+
+        if (skipped.length) {
           notify({
             id: `skipped:${skill.name}`,
             kind: "info",
@@ -108,6 +115,8 @@ export function useSkillChanges({
               ? describeNotTurnedOn(skill, leftAlone)
               : describeStillOn(skill, skipped),
           });
+        }
+
         return { settled: settledIn(changed, skill) };
       },
       (message) => `Loadout couldn't change ${skill.name}: ${message}`
@@ -124,24 +133,34 @@ export function useSkillChanges({
         const resolved: ActiveTarget[] = [];
         const changed: ActiveTarget[] = [];
         const failures: string[] = [];
+
         for (const { copy, answer } of answers) {
           const copyReference = { skillName: skill.name, targetId: copy.id };
+
           try {
             // The user may have deleted it by now, or undone the edits.
             if (answer === "keep") {
               const now = await bridge.stopManagingTargetCopy(copyReference);
-              if (!copyIn(now, copy)) kept.push(copy);
+
+              if (!copyIn(now, copy)) {
+                kept.push(copy);
+              }
             } else {
               const outcome = await bridge.restoreTargetCopy({
                 ...copyReference,
                 agreedVersion: copy.version,
               });
+
               if (outcome.kind !== "changed") {
                 changed.push({ ...copy, version: outcome.version });
                 continue;
               }
-              if (outcome.replaced) replaced.push(copy);
+
+              if (outcome.replaced) {
+                replaced.push(copy);
+              }
             }
+
             resolved.push(copy);
           } catch (error) {
             const action =
@@ -151,18 +170,29 @@ export function useSkillChanges({
             );
           }
         }
+
         const done = describeResolved(skill, kept, replaced);
-        if (done) completed(done);
+
+        if (done) {
+          completed(done);
+        }
+
         const settled = settledIn(resolved, skill);
         const problem = failures.join(" ");
-        if (!changed.length) return { settled, problem };
+
+        if (!changed.length) {
+          return { settled, problem };
+        }
+
         // The question covers the page, and answering it clears any problem there.
-        if (problem)
+        if (problem) {
           notify({
             id: `unresolved:${problem}`,
             kind: "error",
             message: problem,
           });
+        }
+
         return {
           settled,
           question: { kind: "resolve-modified", skill, copies: changed },
@@ -182,6 +212,7 @@ export function useSkillChanges({
             .map(({ id }) => id)
         );
         completed(describeRemoved(skill, keptModifiedCopies));
+
         return { settled: settledIn(library.targets.value, skill) };
       },
       (message) =>
@@ -202,7 +233,8 @@ export function useSkillChanges({
           name,
           agreedVersion,
         });
-        if (outcome.kind !== "removed")
+
+        if (outcome.kind !== "removed") {
           return {
             question: {
               kind: "delete-unmanaged-skill",
@@ -210,7 +242,10 @@ export function useSkillChanges({
               version: outcome.version,
             },
           };
+        }
+
         completed(`Deleted ${name} from ${target.name}.`);
+
         return { settled: [{ target, skillNames: [placementName] }] };
       },
       (message) =>

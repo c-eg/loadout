@@ -25,6 +25,7 @@ delete env.ELECTRON_RUN_AS_NODE;
 // profile.
 let testData;
 const fixture = path.join(import.meta.dirname, "../.loadout-dev");
+
 if (
   process.argv.slice(2).join(" ") === "dev" &&
   process.env.LOADOUT_REAL_TARGETS !== "1" &&
@@ -35,12 +36,14 @@ if (
     path.join(import.meta.dirname, "dev-fixture.ts"),
     { configFile: false, logLevel: "error" }
   );
+
   try {
     testData = await module.openDevFixture(fixture);
   } catch (error) {
     console.error(`Loadout didn't open its test data: ${error.message}`);
     process.exit(1);
   }
+
   env = testData.env;
   console.log("Using a copy of the test data in", fixture);
   // Ctrl+C reaches Electron Vite too. Wait for it, then delete the copy.
@@ -60,10 +63,13 @@ child.on("exit", async (code, signal) => {
   await testData?.close().catch((error) => {
     console.error(`Couldn't delete the test data: ${error.message}`);
   });
+
   if (signal) {
     process.removeAllListeners(signal);
     process.kill(process.pid, signal);
+
     return;
   }
+
   process.exit(code ?? 1);
 });

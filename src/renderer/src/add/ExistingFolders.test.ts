@@ -57,9 +57,15 @@ async function chooseAll(
   const user = userEvent.setup();
   renderLoadout(engine);
   await findSkills(user, "acme/skills");
-  for (const name of names)
+
+  for (const name of names) {
     await user.click(await screen.findByRole("checkbox", { name }));
-  for (const id of targetIds) await user.click(checkbox(toolNames[id]));
+  }
+
+  for (const id of targetIds) {
+    await user.click(checkbox(toolNames[id]));
+  }
+
   return {
     user,
     decide: async (
@@ -70,6 +76,7 @@ async function chooseAll(
       const group = await vi.waitFor(() => {
         const found = answersFor(name, target);
         expect(found).toBeVisible();
+
         return found!;
       });
       await user.click(within(group).getByRole("radio", { name: answer }));
@@ -182,8 +189,11 @@ it("only says who else can use a copy where there will be one", async () => {
 it("answers for many folders at once, then replaces exactly those left chosen", async () => {
   const targets = ["claude-code", "cursor", "codex"] as const;
   await sandbox.enableTargets(...targets);
-  for (const target of targets)
+
+  for (const target of targets) {
     await sandbox.seedTargetFolder(target, "alpha", own);
+  }
+
   await sandbox.seedTargetFolder("cursor", "beta", own);
   const { user, decide } = await chooseAll(["alpha", "beta"], [...targets]);
   expect(await screen.findByText("4 folders already exist.")).toBeVisible();
@@ -198,18 +208,21 @@ it("answers for many folders at once, then replaces exactly those left chosen", 
   await user.click(await findAddButton("Add 2 Skills and replace 3 folders"));
   await expectToast("Added 2 Skills to your Library.");
   expect(await filesOf("alpha", "codex")).toEqual(own);
+
   for (const [name, target] of [
     ["alpha", "claude-code"],
     ["alpha", "cursor"],
     ["beta", "cursor"],
-  ] as const)
+  ] as const) {
     expect(await filesOf(name, target)).toEqual(namedSkillFiles(name));
+  }
 });
 
 it("forgets an answer when its Skill, AI tool or folder goes away", async () => {
   await sandbox.enableTargets("claude-code", "cursor");
   const folder = await sandbox.seedTargetFolder("cursor", "alpha", own);
   const { user, decide } = await chooseAll(["alpha"], ["cursor"]);
+
   for (const name of ["alpha", "Cursor"]) {
     await decide("alpha", "cursor", "Replace it");
     await user.click(checkbox(name));
@@ -217,6 +230,7 @@ it("forgets an answer when its Skill, AI tool or folder goes away", async () => 
     await user.click(checkbox(name));
     expectUndecided("alpha", "cursor");
   }
+
   await decide("alpha", "cursor", "Replace it");
   await removePath(folder);
   await fireEvent.focus(window);
@@ -271,7 +285,10 @@ it("never acts on an answer given after Add was pressed", async () => {
   const { user, decide } = await chooseAll(["alpha"], ["cursor"], {
     ...engine,
     async findPlacementConflicts(names, targets) {
-      if (hold) await last.waiting;
+      if (hold) {
+        await last.waiting;
+      }
+
       return engine.findPlacementConflicts(names, targets);
     },
   });
@@ -301,7 +318,11 @@ it.each(["was edited", "is a different one"])(
     const { decide } = await chooseAll(["alpha"], ["cursor"]);
     await decide("alpha", "cursor", "Replace it");
     await findAddButton();
-    if (change !== "was edited") await removePath(folder);
+
+    if (change !== "was edited") {
+      await removePath(folder);
+    }
+
     await sandbox.seedTargetFolder("cursor", "alpha", {
       ...own,
       "private.txt": "written since",
@@ -359,8 +380,14 @@ it("won't add anything until it can check the folders", async () => {
   const { user, decide } = await chooseAll(["alpha"], ["cursor"], {
     ...engine,
     async findPlacementConflicts(names, targets) {
-      if (failing) throw new Error("Could not read folders");
-      if (slow) await pending.waiting;
+      if (failing) {
+        throw new Error("Could not read folders");
+      }
+
+      if (slow) {
+        await pending.waiting;
+      }
+
       return engine.findPlacementConflicts(names, targets);
     },
   });
@@ -397,11 +424,13 @@ it("ignores an older check that finishes last", async () => {
     ...engine,
     async findPlacementConflicts(names, targets) {
       const found = await engine.findPlacementConflicts(names, targets);
+
       if (hold) {
         hold = false;
         reached.release();
         await old.waiting;
       }
+
       return found;
     },
   });
@@ -431,8 +460,11 @@ it("treats a differently spelled folder as the same one only where the disk does
   await findSkills(user, "acme/pdf-tools");
   await user.click(await screen.findByRole("checkbox", { name: "pdf-tools" }));
   await user.click(checkbox("Cursor"));
-  if (sameFolder)
+
+  if (sameFolder) {
     await user.click(await screen.findByRole("radio", { name: "Replace it" }));
+  }
+
   await user.click(await findAddButton());
   await expectToast("Added pdf-tools to your Library.");
   expect((await readdir(skillsFolder)).toSorted()).toEqual(

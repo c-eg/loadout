@@ -28,6 +28,7 @@ export function useSavedPreference<T>(
 
   async function load() {
     state.value = { kind: "loading" };
+
     try {
       state.value = { kind: "ready", value: await preference.read() };
     } catch (error) {
@@ -37,15 +38,22 @@ export function useSavedPreference<T>(
       };
     }
   }
+
   onMounted(load);
   watch(visible, (shown) => {
-    if (shown && state.value.kind === "load-failed") void load();
+    if (shown && state.value.kind === "load-failed") {
+      void load();
+    }
   });
 
   async function save(next: T, { target }: Event) {
-    if (!("value" in state.value) || state.value.kind === "saving") return;
+    if (!("value" in state.value) || state.value.kind === "saving") {
+      return;
+    }
+
     const { value } = state.value;
     state.value = { kind: "saving", value, next };
+
     try {
       await preference.write(next);
       state.value = { kind: "ready", value: next };

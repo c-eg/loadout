@@ -16,6 +16,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -51,6 +52,7 @@ const unavailableClaudeCode = {
     async interrupt() {
       const engine = sandbox.launchEngine();
       await engine.setTargetEnabled("claude-code", false);
+
       return engine;
     },
     copyWhileUnavailable: claudeCopy,
@@ -59,6 +61,7 @@ const unavailableClaudeCode = {
   undetected: {
     async interrupt() {
       hiddenClaude = await sandbox.hideAiTool("claude-code");
+
       return sandbox.launchEngine();
     },
     copyWhileUnavailable: () =>
@@ -76,6 +79,7 @@ const unavailableClaudeCode = {
     async interrupt() {
       await sandbox.installAiTool("cursor");
       await linkFolder(sandbox.dataDir, sandbox.skillsFolderOf("cursor"));
+
       return sandbox.launchEngine();
     },
     copyWhileUnavailable: claudeCopy,
@@ -359,6 +363,7 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
       if (from === copy) {
         await fs.writeFile(join(copy, "notes.md"), "saved mid-cleanup");
       }
+
       return fs.rename(from, to);
     });
 
@@ -393,9 +398,11 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
         displaced = String(to);
         await fs.writeFile(join(copy, "notes.md"), "saved mid-cleanup");
       }
+
       if (displaced && from === displaced) {
         throw new Error("restore blocked");
       }
+
       return fs.rename(from, to);
     });
     const engine = sandbox.launchEngine();
@@ -429,6 +436,7 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
       if (from === copy) {
         await fs.writeFile(join(copy, "notes.md"), "saved mid-toggle");
       }
+
       return fs.rename(from, to);
     });
     const engine = sandbox.launchEngine();
@@ -461,6 +469,7 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
       if (from === copy) {
         await fs.writeFile(join(copy, "notes.md"), "saved mid-removal");
       }
+
       return fs.rename(from, to);
     });
     const engine = sandbox.launchEngine();

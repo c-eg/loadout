@@ -17,17 +17,21 @@ function removeCopy(folder: string): Promise<void> {
 // folder that is new.
 export async function copyDevFixture(folder: string): Promise<string> {
   const copy = await realpath(await mkdtemp(join(tmpdir(), "loadout-dev-")));
+
   try {
     await cp(folder, copy, {
       recursive: true,
       async filter(source) {
-        if ((await lstat(source)).isSymbolicLink())
+        if ((await lstat(source)).isSymbolicLink()) {
           throw new Error(
             `${source} is a link. Remove it, because test data can't lead to other folders.`
           );
+        }
+
         return true;
       },
     });
+
     return copy;
   } catch (error) {
     // Why it can't be used matters more than a copy left behind.
@@ -58,22 +62,30 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
   const github = await startFakeGitHub((area, path, request) =>
     fetch(realGitHub[area] + path, request)
   );
+
   async function close() {
     await github.close();
     await removeCopy(copy);
   }
+
   try {
-    for (const { repository, files } of repositories)
+    for (const { repository, files } of repositories) {
       github.publish(repository, { files });
+    }
   } catch (error) {
     await close().catch(() => {});
     throw error;
   }
+
   const env = isolatedElectronEnvironment(join(copy, "home"));
   // Targets are sandboxed like in any other development launch, and a window
   // opens unless this one was asked not to.
   delete env.LOADOUT_REAL_TARGETS;
-  if (process.env.LOADOUT_HEADLESS === undefined) delete env.LOADOUT_HEADLESS;
+
+  if (process.env.LOADOUT_HEADLESS === undefined) {
+    delete env.LOADOUT_HEADLESS;
+  }
+
   return {
     env: {
       ...env,

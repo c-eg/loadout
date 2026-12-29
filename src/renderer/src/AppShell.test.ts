@@ -58,6 +58,7 @@ async function receiveConfirmationWhileAway() {
   question.answer();
   await question.answered;
   await setImmediate();
+
   return { user, show, trigger, finishSave: () => held[1]!.answer() };
 }
 
@@ -92,10 +93,12 @@ describe("switching screens", () => {
     await user.click(trigger);
     const dialog = await screen.findByRole("alertdialog");
     const messages = observeAnnouncements();
+
     for (const { answer, answered } of held) {
       answer();
       await answered;
     }
+
     await setImmediate();
     expect(messages).toEqual([]);
     const nextFrame = controlFrames();
@@ -127,10 +130,12 @@ describe("switching screens", () => {
     await waitForSwitch("Manage Skills for Cursor", "on");
     await show("Library");
     await openSkill(user, "pdf-tools");
+
     for (const state of ["on", "off"] as const) {
       await user.click(await screen.findByRole("switch", { name: "Cursor" }));
       await waitForSwitch("Cursor", state);
     }
+
     await show("Settings");
     await user.click(manage);
     await waitForSwitch("Manage Skills for Cursor", "off");
@@ -225,7 +230,11 @@ describe("switching screens", () => {
       await user.click(
         within(dialog).getByRole("button", { name: "Delete and turn off" })
       );
-      if (moved) tab("Settings").focus();
+
+      if (moved) {
+        tab("Settings").focus();
+      }
+
       finishSave();
       await waitForSwitch("pdf-tools in Cursor", "off");
       expect(moved ? tab("Settings") : trigger).toHaveFocus();
@@ -366,8 +375,11 @@ describe("switching screens", () => {
     const getLibraryOverview = vi.spyOn(engine, "getLibraryOverview");
     const { show } = openLoadout(engine);
     await findSkillRow("pdf-tools");
-    for (const name of ["Updates", "Settings", "Library", "Updates"] as const)
+
+    for (const name of ["Updates", "Settings", "Library", "Updates"] as const) {
       await show(name);
+    }
+
     expect(getLibraryOverview).toHaveBeenCalledTimes(1);
   });
 
@@ -436,8 +448,11 @@ describe("being sent to Updates from outside the window", () => {
     await installWithModifiedCursorCopy();
     const { navigate } = renderLoadout(sandbox.launchEngine());
     await findTitle("All Skills");
-    for (const name of ["updates", "library", "updates", "settings"] as const)
+
+    for (const name of ["updates", "library", "updates", "settings"] as const) {
       await navigateAndSettle(navigate, name);
+    }
+
     expect(await findTitle("Settings")).toHaveFocus();
     await navigateAndSettle(navigate, "library");
     expect(await findTitle("All Skills")).toHaveFocus();

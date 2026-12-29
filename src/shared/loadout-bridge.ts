@@ -58,8 +58,12 @@ export interface SsoRequired {
 }
 
 function ssoRequired(error: unknown): SsoRequired {
-  if (!(error instanceof GitHubSsoError)) throw error;
+  if (!(error instanceof GitHubSsoError)) {
+    throw error;
+  }
+
   const { message, url } = error;
+
   return { kind: "sso-required", message, ssoUrl: url };
 }
 
@@ -75,9 +79,12 @@ export function previewSourceForRenderer(engine: CoreEngine) {
     try {
       return await engine.previewSource(source);
     } catch (error) {
-      if (!(error instanceof PublicRepositoryNotFound))
+      if (!(error instanceof PublicRepositoryNotFound)) {
         return ssoRequired(error);
+      }
+
       const { repository, canConnect } = error;
+
       return { kind: "missing-public-repository", repository, canConnect };
     }
   };
@@ -101,6 +108,7 @@ export async function outcomeOf(
     return await check;
   } catch (error) {
     const state = error instanceof UpdateCheckError ? error.state : undefined;
+
     return { kind: "error", message: messageOf(error), state };
   }
 }

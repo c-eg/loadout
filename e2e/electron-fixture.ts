@@ -42,8 +42,12 @@ export async function expectFits(page: Page, state: string) {
     .evaluateAll((elements) =>
       elements
         .filter((el) => {
-          if (!el.clientWidth || !el.checkVisibility()) return false;
+          if (!el.clientWidth || !el.checkVisibility()) {
+            return false;
+          }
+
           const { left, right } = el.getBoundingClientRect();
+
           return (
             el.scrollWidth > el.clientWidth + 1 ||
             left < -1 ||
@@ -75,8 +79,10 @@ export function holdWriteFailure(
     ipc.removeHandler(channel);
     ipc.handle(channel, async () => {
       await failure;
+
       return { ok: false, message: "Test write failure" };
     });
+
     return fail;
   }, writeChannel);
 }
@@ -98,6 +104,7 @@ export async function finishCooldown(app: ElectronApplication) {
   const time = await app.evaluate(() => {
     const next = Date.now() + 60_000;
     Date.now = () => next;
+
     return next;
   });
   await window.clock.setFixedTime(time);
@@ -139,6 +146,7 @@ export function useElectronFixture() {
   async function launchNarrowWindowWithSkillSource() {
     await sandbox.installClaudeCode();
     github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+
     return launchLoadout(
       {
         ...isolatedEnvironment(),
@@ -163,6 +171,7 @@ export function useElectronFixture() {
     const row = await installSkill(window, "acme/pdf-tools", "pdf-tools");
     await seedMixedDrift(homeDir);
     await regainFocus(window);
+
     return { app, window, row };
   }
 

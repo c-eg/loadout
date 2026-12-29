@@ -37,8 +37,10 @@ describe("an AI tool's own versions in several repositories", () => {
   beforeEach(async () => {
     await installUnevenly();
     await installCollection("studio/docs", ["drafts", "forms"], []);
-    for (const name of ["beta", "forms"])
+
+    for (const name of ["beta", "forms"]) {
       await sandbox.seedTargetFolder("cursor", name, unmanagedFiles);
+    }
   });
 
   it("goes on asking, answer and all, after turning on another repository", async () => {

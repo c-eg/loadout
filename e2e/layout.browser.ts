@@ -66,6 +66,7 @@ test("a new completion notification keeps the focused Skill above the footer", a
   const pending = gate();
   const choice = page.getByRole("checkbox", { name: "one", exact: true });
   const toast = page.getByRole("region", { name: "Notifications" });
+
   try {
     github.pauseResponsesUntil(pending.waiting, treeSha);
     await add.press("Enter");
@@ -76,12 +77,14 @@ test("a new completion notification keeps the focused Skill above the footer", a
   } finally {
     pending.release();
   }
+
   await expect(toast).toBeVisible();
   await waitForFontsAndFrame(page);
   await expect(choice).toBeFocused();
   expect(
     await choice.evaluate((el) => {
       const { x, y, width, height } = el.getBoundingClientRect();
+
       return document.elementFromPoint(x + width / 2, y + height / 2) === el;
     })
   ).toBe(true);
@@ -158,6 +161,7 @@ test("switches and Skill choices keep their size and focus with reduced motion",
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openSettings(page);
+
   if (process.platform === "win32") {
     const toggle = page.getByRole("switch", { name: "Close to tray" });
     await expectTargetSize(toggle);
@@ -168,6 +172,7 @@ test("switches and Skill choices keep their size and focus with reduced motion",
       )
     ).toBe("0s");
   }
+
   github.publish("acme/collection", {
     files: {
       "forms/SKILL.md": pdfToolsFiles["SKILL.md"],
@@ -203,7 +208,7 @@ for (const { panel, method, role, name } of [
     role: "switch",
     name: "Close to tray",
   },
-] as const)
+] as const) {
   test(`a failed ${panel} setting stays in view beside its focused control`, async ({
     page,
   }) => {
@@ -228,6 +233,7 @@ for (const { panel, method, role, name } of [
     await expect(control).toBeInViewport({ ratio: 1 });
     await expect(control).toBeFocused();
   });
+}
 
 test("folders read as part of the sentence that explains a paused AI tool", async ({
   page,
@@ -242,6 +248,7 @@ test("folders read as part of the sentence that explains a paused AI tool", asyn
             explanationParts: ["Both use ", { path: "~/skills" }, ", so wait."],
           },
         });
+
         return overview;
       },
     });
@@ -254,6 +261,7 @@ test("folders read as part of the sentence that explains a paused AI tool", asyn
     const rest = document.createRange();
     rest.selectNodeContents(element.parentElement!);
     rest.setStartAfter(element);
+
     return [element.getBoundingClientRect(), rest.getBoundingClientRect()];
   });
   expect(start!.left).toBeCloseTo(end!.right, 0);
@@ -268,6 +276,7 @@ async function pretendClaudeCodeHas(page: Page, names: string[]) {
       async getLibraryOverview() {
         const overview = await getLibraryOverview();
         Object.assign(overview.targets[0]!, { enabled: true, detected: true });
+
         return overview;
       },
       async findPlacementConflicts() {
@@ -291,9 +300,11 @@ async function expectSelected(answer: Locator) {
     element.parentElement!.append(sample);
     const colours = [element, sample].map((node) => {
       const { backgroundColor, color } = getComputedStyle(node);
+
       return [backgroundColor, color];
     });
     sample.remove();
+
     return colours;
   });
   expect(chosen).toEqual(system);
@@ -316,6 +327,7 @@ test("High Contrast shows every chosen answer in the user's own colours", async 
   await findSkills(page, "acme/tools");
   await page.getByRole("checkbox", { name: "alpha" }).check();
   await page.getByRole("checkbox", { name: "Claude Code" }).check();
+
   for (const answer of ["Keep it", "Replace it"]) {
     await page.getByRole("radio", { name: answer }).check({ force: true });
     await expectSelected(page.getByText(answer, { exact: true }));
@@ -349,11 +361,14 @@ test("a page's heading is where the last page had it", async ({
   github.publish("acme/tools", { files: collectionFiles(several) });
   await installSkill(page, "acme/tools", "one");
   const heading = page.getByRole("heading", { level: 1 });
+
   async function corner(name: string) {
     await expect(heading).toHaveText(name);
     const { x, y } = (await heading.boundingBox())!;
+
     return { x, y };
   }
+
   for (const [width, height] of [
     [1480, 900],
     [960, 700],
@@ -398,11 +413,14 @@ test("the Add footer never covers what it asks about in a short window", async (
   const replaceAll = page.getByRole("button", { name: "Replace all" });
   await replaceAll.focus();
   await replaceAll.click({ trial: true });
-  for (const name of [names[1]!, names[10]!, names[19]!])
+
+  for (const name of [names[1]!, names[10]!, names[19]!]) {
     await page
       .getByRole("radiogroup", { name: `Claude Code’s own ${name}` })
       .getByRole("radio", { name: "Replace it" })
       .click({ trial: true, timeout: 2000 });
+  }
+
   await page.getByRole("button", { name: "Keep all" }).press("Enter");
   await page
     .getByRole("button", { name: "Add 20 Skills" })
@@ -428,13 +446,16 @@ test("starting an update leaves its button where it was at any width", async ({
 
   async function placesOf(button: Locator) {
     const places: Record<number, unknown> = {};
+
     for (let width = 320; width <= 1000; width += 40) {
       await page.setViewportSize({ width, height: 700 });
       await waitForFontsAndFrame(page);
       places[width] = await button.boundingBox();
     }
+
     return places;
   }
+
   const rowPlaces = await placesOf(inRow);
   await openLibrary(page);
   await openSkill(page, "writing");
@@ -442,6 +463,7 @@ test("starting an update leaves its button where it was at any width", async ({
 
   const pending = gate();
   github.pauseResponsesUntil(pending.waiting);
+
   try {
     await onPage.click();
     const bar = page.getByRole("progressbar", { name: "Updating writing" });
@@ -453,5 +475,6 @@ test("starting an update leaves its button where it was at any width", async ({
   } finally {
     pending.release();
   }
+
   await expect(inRow).toBeHidden();
 });

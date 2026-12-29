@@ -12,8 +12,10 @@ app.on("browser-window-created", (_event, window) => {
   window.webContents.setBackgroundThrottling(false);
   window.show = () => {};
 });
+
 // scripts/github-fixture.cjs already keeps requests on this computer.
-if (!globalThis.loadoutGitHubFixture)
+if (!globalThis.loadoutGitHubFixture) {
   globalThis.fetch = async () => {
     throw new Error("Unexpected network request in the packaged profile test.");
   };
+}

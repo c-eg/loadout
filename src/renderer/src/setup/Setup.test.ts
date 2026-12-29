@@ -27,6 +27,7 @@ let navigate: ReturnType<typeof renderLoadout>["navigate"];
 
 function openLoadout(engine = sandbox.launchEngine()) {
   ({ navigate } = renderLoadout(engine));
+
   return userEvent.setup();
 }
 
@@ -140,6 +141,7 @@ it("saves a tick even if the user moves on first", async () => {
     ...engine,
     async setTargetEnabled(...choice) {
       await saving.waiting;
+
       return engine.setTargetEnabled(...choice);
     },
   });
@@ -170,15 +172,19 @@ it("offers every AI tool at once when it finds more than five", async () => {
     "cursor",
     "codex",
     "github-copilot",
-  ] as const)
+  ] as const) {
     await sandbox.installAiTool(id);
+  }
+
   const engine = sandbox.launchEngine();
   const user = openLoadout();
   await screen.findByRole("checkbox", { name: "Cursor" });
   expect(screen.queryByRole("checkbox", { name: /^All/ })).toBeNull();
 
-  for (const folder of [".gemini/config", ".config/opencode"])
+  for (const folder of [".gemini/config", ".config/opencode"]) {
     await mkdir(join(sandbox.homeDir, folder), { recursive: true });
+  }
+
   await fireEvent.focus(window);
   const every = await screen.findByRole("checkbox", { name: "All 6 tools" });
   expect(every).not.toBeChecked();
@@ -240,7 +246,10 @@ it("explains once that the Library can't be read again", async () => {
   const user = openLoadout({
     ...engine,
     async getLibraryOverview() {
-      if (failing) throw new Error("the disk is full");
+      if (failing) {
+        throw new Error("the disk is full");
+      }
+
       return engine.getLibraryOverview();
     },
   });

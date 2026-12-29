@@ -45,12 +45,25 @@ export function gitHubSourceUrl({
     typeof path !== "string" ||
     typeof branch !== "string" ||
     url !== `https://github.com/${repository}`
-  )
+  ) {
     return;
+  }
+
   const [owner = "", repo = "", extra] = repository.split("/");
-  if (extra !== undefined || !isGitHubRepository(owner, repo)) return;
-  if (path === "") return url;
+
+  if (extra !== undefined || !isGitHubRepository(owner, repo)) {
+    return;
+  }
+
+  if (path === "") {
+    return url;
+  }
+
   const segments = [branch, ...path.split("/")];
-  if (segments.some((part) => !part || part === "." || part === "..")) return;
+
+  if (segments.some((part) => !part || part === "." || part === "..")) {
+    return;
+  }
+
   return `${url}/tree/${segments.map(encodeURIComponent).join("/")}`;
 }

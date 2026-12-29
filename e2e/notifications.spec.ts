@@ -36,6 +36,7 @@ async function removePdfTools(page: Page) {
   const skill = await openSkill(page, "pdf-tools");
   const trigger = skill.getByRole("button", { name: /^Remove from Library/ });
   await trigger.press("Enter");
+
   return {
     trigger,
     confirm: page
@@ -54,6 +55,7 @@ test("keeps keyboard focus on Try again while a repeated check runs", async () =
   await expect(retry).toBeEnabled();
   const responses = gate();
   fixture.github.pauseResponsesUntil(responses.waiting);
+
   try {
     await retry.press("Enter");
     await expect(retry).toBeDisabled();
@@ -77,16 +79,21 @@ test("keeps Updates steady throughout a delayed Skill Update Check", async () =>
   const row = main.locator(".all-clear");
   await expect(row).toBeVisible();
   await window.emulateMedia({ reducedMotion: "no-preference" });
+
   async function bounds() {
-    for (const element of [main, row, button])
+    for (const element of [main, row, button]) {
       expect(
         await element.evaluate((el) => el.scrollWidth - el.clientWidth)
       ).toBeLessThanOrEqual(0);
+    }
+
     return { row: await row.boundingBox() };
   }
+
   const before = await bounds();
   const responses = gate();
   fixture.github.pauseResponsesUntil(responses.waiting);
+
   try {
     await button.press("Enter");
     await expect(button).toHaveText("Checking…");
@@ -101,6 +108,7 @@ test("keeps Updates steady throughout a delayed Skill Update Check", async () =>
   } finally {
     responses.release();
   }
+
   await expect(window.getByText("All Skills are up to date.")).toBeVisible();
   await expect(button).toBeDisabled();
   await expect(button).toHaveAccessibleDescription(/^Check again at /);
@@ -163,7 +171,11 @@ test("shows a notification while its empty status is first rendered", async () =
     const sample = { visible: "", status: "" };
     const observer = new MutationObserver(() => {
       const status = stack.querySelector('[role="status"]');
-      if (!status) return;
+
+      if (!status) {
+        return;
+      }
+
       observer.disconnect();
       requestAnimationFrame(() => {
         sample.visible = status.parentElement!.innerText;
@@ -171,6 +183,7 @@ test("shows a notification while its empty status is first rendered", async () =
       });
     });
     observer.observe(stack, { childList: true });
+
     return sample;
   });
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
@@ -254,6 +267,7 @@ test("keeps Update reachable above notifications through failure and keyboard re
   const page = await app.firstWindow();
   await setPageZoom(app, page, 1.25);
   const names = ["alpha", "bravo", "charlie", "delta"];
+
   for (const name of names) {
     fixture.github.publish(`acme/${name}`, { files: namedSkillFiles(name) });
     await installSkill(page, `acme/${name}`, name);
@@ -263,6 +277,7 @@ test("keeps Update reachable above notifications through failure and keyboard re
       },
     });
   }
+
   const repository = "acme/pdf-tools";
   await installSkill(page, repository, "pdf-tools");
   fixture.github.publish(repository, { files: revisedPdfToolsFiles });
@@ -270,6 +285,7 @@ test("keeps Update reachable above notifications through failure and keyboard re
   const notice = page.getByRole("region", { name: "Notifications" });
   await notice.hover();
   const update = page.getByRole("button", { name: "Update pdf-tools" });
+
   async function expectUpdateAboveNotice() {
     await waitForFontsAndFrame(page);
     await expect(update).toBeFocused();
@@ -278,6 +294,7 @@ test("keeps Update reachable above notifications through failure and keyboard re
       (await notice.boundingBox())!.y
     );
   }
+
   await page.getByRole("link", { name: /in pdf-tools/ }).press("Tab");
   await expectUpdateAboveNotice();
   await update.click({ trial: true, timeout: 2000 });
@@ -287,6 +304,7 @@ test("keeps Update reachable above notifications through failure and keyboard re
   });
   const pending = gate();
   fixture.github.pauseResponsesUntil(pending.waiting);
+
   try {
     await page.keyboard.press("Enter");
     await expect(update).toBeDisabled();
@@ -294,6 +312,7 @@ test("keeps Update reachable above notifications through failure and keyboard re
   } finally {
     pending.release();
   }
+
   const error = page.getByRole("alert");
   await expect(error).toContainText("couldn't apply the update");
   await expect(update).toHaveCount(0);
@@ -321,9 +340,11 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
   const skill = await openSkill(window, "pdf-tools");
   const topBar = window.getByRole("banner", { includeHidden: true });
   const session = await window.context().newCDPSession(window);
+
   async function exposed() {
     const { nodes } = await session.send("Accessibility.getFullAXTree");
     const active = nodes.filter((node) => !node.ignored);
+
     return {
       banner: active.some((node) => node.role?.value === "banner"),
       navigation: active.some((node) => node.role?.value === "navigation"),
@@ -335,12 +356,14 @@ test("a modal confirmation isolates the shell and notifications in Chromium's ac
       dialog: active.some((node) => node.role?.value === "alertdialog"),
     };
   }
+
   const shell = {
     banner: true,
     navigation: true,
     dismiss: true,
     dialog: false,
   };
+
   try {
     await expect.poll(exposed).toEqual(shell);
     await expect(topBar).toHaveCSS("-webkit-app-region", "drag");
@@ -400,6 +423,7 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
   const main = window.getByRole("main");
   await window.getByRole("button", { name: "Check now" }).focus();
   const update = window.getByRole("button", { name: "Update… pdf-tools" });
+
   for (const action of [
     window.getByRole("link", { name: /^See what changed/ }),
     update,
@@ -416,6 +440,7 @@ test("keeps keyboard focus on Updates above notifications in forced colours at 2
     );
     await action.click({ trial: true });
   }
+
   await update.press("Enter");
   await window
     .getByRole("alertdialog")

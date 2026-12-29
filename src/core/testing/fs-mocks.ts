@@ -22,10 +22,14 @@ export function mockFs(fs: FileSystem): FileSystem {
       vi.fn<() => unknown>(fs[name] as () => unknown),
     ])
   );
+
   return { ...fs, ...mocks };
 }
 
 export async function resetFsMocks() {
   const fs = await import("node:fs/promises");
-  for (const name of mocked) vi.mocked(fs[name]).mockReset();
+
+  for (const name of mocked) {
+    vi.mocked(fs[name]).mockReset();
+  }
 }

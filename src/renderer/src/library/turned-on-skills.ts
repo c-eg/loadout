@@ -15,6 +15,7 @@ export function describeTurnedOnSkills(
     conflict.kind === "blocked" ? [conflict] : []
   );
   const sentences: string[] = [];
+
   if (turnedOn.length) {
     const skills =
       turnedOn.length === 1
@@ -22,14 +23,20 @@ export function describeTurnedOnSkills(
         : countLabel(turnedOn.length, "Skill");
     sentences.push(`Turned on ${skills} in ${target.name}.`);
   }
-  if (blocked.length === 1) sentences.push(blocked[0]!.explanation);
-  else if (blocked.length) {
+
+  if (blocked.length === 1) {
+    sentences.push(blocked[0]!.explanation);
+  } else if (blocked.length) {
     const names = joinNames(blocked.map((skill) => skill.skillName));
     sentences.push(
       `Loadout couldn't turn on ${names} because something else in the ${target.name} Skills Folder already uses those names.`
     );
   }
-  if (!sentences.length) return;
+
+  if (!sentences.length) {
+    return;
+  }
+
   return {
     kind: blocked.length ? "warning" : "success",
     message: sentences.join(" "),

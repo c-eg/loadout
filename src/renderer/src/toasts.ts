@@ -19,6 +19,7 @@ export interface Toast {
 
 export function createToasts() {
   const messages = shallowReactive(new Map<string, Toast>());
+
   return {
     visible: computed(() => [...messages.values()].slice(0, 3)),
     getToast(id: string) {
@@ -28,7 +29,10 @@ export function createToasts() {
       messages.set(toast.id, { ...toast });
     },
     dismiss(id: string, kind?: Toast["kind"]) {
-      if (kind && messages.get(id)?.kind !== kind) return;
+      if (kind && messages.get(id)?.kind !== kind) {
+        return;
+      }
+
       messages.delete(id);
     },
   };
@@ -39,7 +43,10 @@ export const toastsKey: InjectionKey<ReturnType<typeof createToasts>> =
 
 export function useToasts() {
   const toasts = inject(toastsKey);
-  if (!toasts)
+
+  if (!toasts) {
     throw new Error("Notifications have not been provided to the app.");
+  }
+
   return toasts;
 }

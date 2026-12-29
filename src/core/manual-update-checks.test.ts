@@ -16,6 +16,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -55,6 +56,7 @@ describe("manual update checks", () => {
         started.release();
         await pending.waiting;
       }
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine();
@@ -118,6 +120,7 @@ describe("manual update checks", () => {
         start();
         await waiting;
       }
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine();
@@ -137,11 +140,20 @@ describe("manual update checks", () => {
     async (failure) => {
       await sandbox.enableTargets("cursor");
       await sandbox.installSkill(repository, pdfToolsFiles, []);
-      if (failure === "offline") await sandbox.github.close();
-      if (failure === "rate limit") sandbox.github.simulateRateLimit();
-      if (failure === "HTTP 429")
+
+      if (failure === "offline") {
+        await sandbox.github.close();
+      }
+
+      if (failure === "rate limit") {
+        sandbox.github.simulateRateLimit();
+      }
+
+      if (failure === "HTTP 429") {
         sandbox.account.request = async () =>
           new Response(null, { status: 429 });
+      }
+
       const engine = sandbox.launchEngine();
       const reason =
         failure === "offline" ? /internet connection/i : /rate limit/i;
@@ -191,6 +203,7 @@ describe("manual update checks", () => {
             : { "01/pdf/readme": "gone" },
         private: loss === "private repository",
       });
+
       if (loss === "renamed repository") {
         const { request } = sandbox.account;
         sandbox.account.request = (url, init) =>
@@ -203,6 +216,7 @@ describe("manual update checks", () => {
               )
             : request(url, init);
       }
+
       const engine = sandbox.launchEngine();
       await engine.checkForUpdates();
       const [other, pdf] = await engine.listLibrarySkills();
@@ -213,6 +227,7 @@ describe("manual update checks", () => {
         ),
       });
       expect(other?.update?.kind).toBe("available");
+
       for (const folder of [
         join(sandbox.dataDir, "library", "pdf-tools"),
         sandbox.skillFolderIn("cursor", "pdf-tools"),
@@ -229,8 +244,10 @@ describe("manual update checks", () => {
     const { readFile: read } = await realFs();
     let reads = 0;
     vi.mocked(readFile).mockImplementation(async (path, options) => {
-      if (path === join(sandbox.dataDir, "library.json") && ++reads > 1)
+      if (path === join(sandbox.dataDir, "library.json") && ++reads > 1) {
         throw new Error("EBUSY: resource busy or locked");
+      }
+
       return read(path, options);
     });
     expect(await engine.checkForUpdatesIfDue()).toEqual({
@@ -250,6 +267,7 @@ describe("manual update checks", () => {
     const next = sandbox.github.publish(repository, {
       files: { ...files, "01/pdf/guide.txt": "new" },
     });
+
     for (let pass = 0; pass < 2; pass++) {
       expect(await engine.checkForUpdates()).toMatchObject({
         kind: "completed",
@@ -260,6 +278,7 @@ describe("manual update checks", () => {
       });
       now += 60_000;
     }
+
     expect(sandbox.github.branchRequests).toEqual([
       { status: 200 },
       { ifNoneMatch: `W/"${installed.commitSha}"`, status: 200 },

@@ -8,7 +8,11 @@ export function usePinnedFooter(foot: Readonly<Ref<HTMLElement | null>>) {
   onMounted(() => {
     const footer = foot.value;
     const main = footer?.closest("main");
-    if (!footer || !main || !window.ResizeObserver) return;
+
+    if (!footer || !main || !window.ResizeObserver) {
+      return;
+    }
+
     const observer = new ResizeObserver(() => {
       const height = footer.offsetHeight;
       pinned.value = height * 2 <= main.clientHeight;

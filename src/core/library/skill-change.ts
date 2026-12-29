@@ -25,6 +25,7 @@ export function planCopies(
     files,
     mode,
   }));
+
   return libraryCopy
     ? [
         { parentFolder: libraryFolder, skillName, files, mode: libraryCopy },
@@ -38,11 +39,17 @@ export function recordChange(
   written: WrittenCopy[]
 ): ManagedSkill {
   let recorded = skill;
+
   for (const { skillName, targetId, placement } of written) {
-    if (skillName !== skill.name) continue;
+    if (skillName !== skill.name) {
+      continue;
+    }
+
     const files = placement.placed;
-    if (!targetId) recorded = { ...recorded, ...files };
-    else {
+
+    if (!targetId) {
+      recorded = { ...recorded, ...files };
+    } else {
       const others = recorded.placements.filter(
         (other) => other.targetId !== targetId
       );
@@ -53,5 +60,6 @@ export function recordChange(
       };
     }
   }
+
   return recorded;
 }

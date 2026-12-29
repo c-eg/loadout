@@ -27,8 +27,11 @@ const answerTo = (asked: Asked) => answers.value.get(answerKey(asked));
 watch(
   () => versions.map(answerKey),
   (open) => {
-    for (const key of answers.value.keys())
-      if (!open.includes(key)) answers.value.delete(key);
+    for (const key of answers.value.keys()) {
+      if (!open.includes(key)) {
+        answers.value.delete(key);
+      }
+    }
   }
 );
 const introId = useId();
@@ -38,13 +41,21 @@ const replacing = computed(() =>
 const decided = computed(() => versions.every(answerTo));
 
 function answerAll(answer: KeepOrReplaceAnswer) {
-  for (const asked of versions) answers.value.set(answerKey(asked), answer);
+  for (const asked of versions) {
+    answers.value.set(answerKey(asked), answer);
+  }
 }
 
 function finish() {
-  if (busy) return;
-  if (replacing.value.length) emit("replace", replacing.value);
-  else emit("done");
+  if (busy) {
+    return;
+  }
+
+  if (replacing.value.length) {
+    emit("replace", replacing.value);
+  } else {
+    emit("done");
+  }
 }
 </script>
 

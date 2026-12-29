@@ -46,6 +46,7 @@ async function create(...args: string[]) {
   const { stdout } = await node(cli, "create", ...args);
   const [root = ""] = stdout.trim().split(/\r?\n/);
   expect(root.startsWith(join(temp, "loadout-sandbox-"))).toBe(true);
+
   return { root, id: root.slice(-6), stdout };
 }
 
@@ -86,6 +87,7 @@ test("reopens from another directory with Electron driving the renderer theme", 
   const appearance = openAppearanceFile(
     join(root, "Loadout Development", "appearance.json")
   );
+
   for (const theme of ["dark", "light"] as const) {
     await appearance.save(theme);
     await node(
@@ -96,6 +98,7 @@ test("reopens from another directory with Electron driving the renderer theme", 
     );
     expect(await appearance.read()).toBe(theme);
   }
+
   await node(cli, "clean", id);
   expect(await readdir(temp)).toEqual([]);
 });

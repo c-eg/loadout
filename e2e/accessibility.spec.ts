@@ -71,6 +71,7 @@ async function seedLibrary(
 
   await seedMixedDrift(homeDir);
   await seedUnmanagedNotes(claude);
+
   return engine;
 }
 
@@ -105,6 +106,7 @@ async function withSeededLibrary(
 ) {
   const sandbox = await createElectronSandbox();
   const github = await startFakeGitHub();
+
   try {
     const engine = await seedLibrary(sandbox, github);
     await engine.setAppearance(theme);
@@ -249,6 +251,7 @@ for (const theme of ["light", "dark"] as const) {
       await update.click();
       const pending = gate();
       github.pauseResponsesUntil(pending.waiting);
+
       try {
         await page.getByRole("button", { name: "Replace it" }).click();
         await expect(
@@ -258,6 +261,7 @@ for (const theme of ["light", "dark"] as const) {
       } finally {
         pending.release();
       }
+
       await expect(
         page.getByRole("status").filter({ hasText: "Updated pdf-tools." })
       ).toBeVisible();
@@ -314,6 +318,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`axe (${theme}): choosing which Skills an AI tool gets`, async () => {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();
+
     try {
       await sandbox.installClaudeCode();
       await sandbox.installCursor();
@@ -325,6 +330,7 @@ for (const theme of ["light", "dark"] as const) {
         repository: "acme/pdf-tools",
         files: pdfToolsFiles,
       });
+
       for (const name of ["notes", "charts"]) {
         github.publish(`acme/${name}`, { files: namedSkillFiles(name) });
         const { skills } = await engine.previewSource(`acme/${name}`);
@@ -332,12 +338,15 @@ for (const theme of ["light", "dark"] as const) {
           { source: skills[0]!.source, targetIds: ["claude-code"] },
         ]);
       }
+
       await engine.setTargetEnabled("cursor", true);
       const cursor = join(sandbox.homeDir, ".cursor", "skills");
+
       for (const name of ["notes", "charts"]) {
         await mkdir(join(cursor, name), { recursive: true });
         await writeFile(join(cursor, name, "SKILL.md"), "my own Skill");
       }
+
       await engine.setAppearance(theme);
       const app = await sandbox.launch({
         env: environmentWithFakeGitHub(sandbox, github),
@@ -390,8 +399,10 @@ for (const theme of ["light", "dark"] as const) {
         const folders: string[] = [];
         shell.openPath = async (path) => {
           folders.push(path);
+
           return "";
         };
+
         return folders;
       });
       const library = join(userDataDir, "library.json");

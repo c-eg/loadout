@@ -47,24 +47,33 @@ export async function writeSkillFiles(
   for (const file of files) {
     assertSafeSkillFilePath(file.path);
     const path = join(folder, ...file.path.split("/"));
+
     try {
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, file.content, {
         mode: file.executable ? executableFileMode : regularFileMode,
       });
     } catch (error) {
-      if (impossibleNameCodes.has((error as NodeJS.ErrnoException).code ?? ""))
+      if (
+        impossibleNameCodes.has((error as NodeJS.ErrnoException).code ?? "")
+      ) {
         throw new UnstorableSkillError(skillName, file.path);
+      }
+
       throw error;
     }
   }
+
   const written = await readContents(folder);
   const placed = placedFilesIn(written);
+
   // A collision such as Docs and docs would make a fresh copy look Modified.
-  if (placed.contentHash !== hashSkillFiles(files))
+  if (placed.contentHash !== hashSkillFiles(files)) {
     throw new UnstorableSkillError(
       skillName,
       files.find(({ path }) => !written.has(path))?.path
     );
+  }
+
   return placed;
 }

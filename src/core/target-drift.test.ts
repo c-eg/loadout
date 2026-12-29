@@ -189,8 +189,11 @@ describe("replacing a Modified copy with the Library copy", () => {
 
   it("re-copies a Missing copy when the Skill is turned on, alone or with others, even while offline", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
-    for (const target of ["claude-code", "cursor"] as const)
+
+    for (const target of ["claude-code", "cursor"] as const) {
       await sandbox.installAiTool(target);
+    }
+
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
       "cursor",
@@ -221,10 +224,12 @@ describe("replacing a Modified copy with the Library copy", () => {
         skillNames: ["pdf-tools"],
       })
     ).toEqual({ turnedOn: ["pdf-tools"], leftAlone: [] });
-    for (const target of ["claude-code", "cursor"] as const)
+
+    for (const target of ["claude-code", "cursor"] as const) {
       expect(await filesIn(sandbox.skillFolderIn(target, "pdf-tools"))).toEqual(
         pdfToolsFiles
       );
+    }
   });
 
   it("restores a Modified copy that no longer has a SKILL.md", async () => {

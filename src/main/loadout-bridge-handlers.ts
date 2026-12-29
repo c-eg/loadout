@@ -26,20 +26,25 @@ export function registerLoadoutBridgeHandlers(
           !contents.isDestroyed() &&
           frame === contents.mainFrame &&
           frame.url === rendererUrl;
+
         if (!frame || !isTrusted()) {
           return { ok: false, message: "This page cannot access Loadout." };
         }
+
         try {
           if (reportsProgress && typeof args[1] === "string") {
             const replyChannel = progressChannel(args[1]);
             args[1] = (progress: unknown) => {
               try {
-                if (isTrusted()) frame.send(replyChannel, progress);
+                if (isTrusted()) {
+                  frame.send(replyChannel, progress);
+                }
               } catch {
                 // A disposed frame must not abort the underlying change.
               }
             };
           }
+
           return { ok: true, value: await operation.apply(bridge, args) };
         } catch (error) {
           return { ok: false, message: messageOf(error) };

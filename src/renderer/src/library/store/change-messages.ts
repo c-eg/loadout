@@ -35,6 +35,7 @@ export function describeStaying(modifiedThere: boolean) {
 
 export function describeRemoved(skill: LibrarySkill, kept: TargetReference[]) {
   const removed = `Removed ${skill.name} from your Library.`;
+
   return kept.length
     ? `${removed} ${describeModifiedCopiesStaying(kept)}`
     : removed;
@@ -42,8 +43,13 @@ export function describeRemoved(skill: LibrarySkill, kept: TargetReference[]) {
 
 export function describeUpdated(skillNames: string[], kept: TargetReference[]) {
   const updated = `Updated ${nameOrCount(skillNames)}.`;
-  if (!kept.length) return updated;
+
+  if (!kept.length) {
+    return updated;
+  }
+
   const copies = kept.length === 1 ? "copy" : "copies";
+
   return `${updated} Loadout no longer updates the ${copies} in ${namesOf(kept)}.`;
 }
 
@@ -55,14 +61,19 @@ export function describeResolved(
 ) {
   const sentences = [];
   const copies = kept.length === 1 ? "copy" : "copies";
-  if (kept.length)
+
+  if (kept.length) {
     sentences.push(
       `Kept the modified ${copies} of ${skill.name} in ${namesOf(kept)}. Loadout no longer updates ${kept.length === 1 ? "that" : "those"} ${copies}.`
     );
-  if (replaced.length)
+  }
+
+  if (replaced.length) {
     sentences.push(
       `Replaced ${skill.name} in ${namesOf(replaced)} with the version in your Library.`
     );
+  }
+
   return sentences.join(" ");
 }
 
@@ -83,10 +94,13 @@ export function describeNotTurnedOn(
   const sentences = leftAlone.flatMap((conflict) =>
     conflict.kind === "blocked" ? [conflict.explanation] : []
   );
-  if (own.length)
+
+  if (own.length) {
     sentences.unshift(
       `${namesOf(own)} already ${own.length === 1 ? "has its" : "have their"} own ${skill.name}, so Loadout left it alone.`
     );
+  }
+
   return sentences.join(" ");
 }
 
@@ -97,12 +111,17 @@ export function describeTurnedOff(
 ) {
   const off = skillNames.filter((name) => !kept.includes(name));
   const sentences = [];
-  if (off.length)
+
+  if (off.length) {
     sentences.push(`Turned off ${nameOrCount(off)} in ${target.name}.`);
-  if (kept.length)
+  }
+
+  if (kept.length) {
     sentences.push(
       `${joinNames(kept)} ${kept.length === 1 ? "is still on because it was" : "are still on because they were"} modified there.`
     );
+  }
+
   return sentences.join(" ");
 }
 
@@ -113,6 +132,7 @@ export function describeLeftAlone(target: TargetReference, count: number) {
 export function describeChangedSince(target: Target, changed: OwnVersion[]) {
   const names = joinNames(changed.map(({ skillName }) => skillName));
   const versions = changed.length === 1 ? "version" : "versions";
+
   return `${names} changed since you chose, so Loadout left ${target.name}’s own ${versions} alone. Choose again.`;
 }
 
@@ -125,7 +145,12 @@ export function describeCleanup({
     ? ` and deleted ${countLabel(removedSkills.length, "Skill")} there`
     : "";
   const stopped = `Loadout stopped managing Skills for ${target.name}${deleted}.`;
-  if (!kept.length) return stopped;
+
+  if (!kept.length) {
+    return stopped;
+  }
+
   const [were, them] = kept.length === 1 ? ["was", "it"] : ["were", "them"];
+
   return `${stopped} ${joinNames(kept)} ${were} modified there, so Loadout left ${them} in place.`;
 }

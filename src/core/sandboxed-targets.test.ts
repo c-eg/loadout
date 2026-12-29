@@ -262,23 +262,31 @@ it("detects AI Tools through host settings but confines their copies to independ
   const before = await filesIn(sandbox.homeDir);
   const engine = launchDevelopment();
   const targets = await engine.listTargets();
+
   for (const target of targets) {
     expect(target.skillsFolder).toBe(
       join(sandbox.rootDir, "sandbox", target.id, "skills")
     );
     expect(target.pause).toBeUndefined();
   }
+
   const targetIds = ["claude-code", "cursor", "opencode"] as const;
-  for (const id of targetIds) await engine.setTargetEnabled(id, true);
+
+  for (const id of targetIds) {
+    await engine.setTargetEnabled(id, true);
+  }
+
   expect((await engine.getLibraryOverview()).unmanagedSkills).toEqual([]);
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
   await engine.installSkills([{ source, targetIds: [...targetIds] }]);
+
   for (const id of targetIds) {
     expect(
       await filesIn(join(sandbox.rootDir, "sandbox", id, "skills", "pdf-tools"))
     ).toEqual(pdfToolsFiles);
   }
+
   expect(await filesIn(realCopy)).toMatchObject(pdfToolsLocalChange);
   expect(await filesIn(sandbox.homeDir)).toEqual(before);
 });

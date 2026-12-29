@@ -8,14 +8,20 @@ export async function handOffLostFocus(
   fallback: () => void
 ) {
   const focused = document.activeElement;
-  if (!focused || !container?.contains(focused)) return;
+
+  if (!focused || !container?.contains(focused)) {
+    return;
+  }
+
   await nextTick();
+
   if (
     document.activeElement === document.body ||
     (document.activeElement === focused &&
       (focused.matches(":disabled") || focused.checkVisibility?.() === false))
-  )
+  ) {
     fallback();
+  }
 }
 
 // For a list whose rows can go away. Continue with the row that takes the lost
@@ -28,12 +34,20 @@ export function handOffRowFocus(
 ) {
   const row = document.activeElement?.closest(rows);
   const nearest = [row, row?.nextElementSibling, row?.previousElementSibling];
+
   return handOffLostFocus(container, () => {
-    if (!isShown()) return;
+    if (!isShown()) {
+      return;
+    }
+
     const control = nearest
       .find((item) => item?.isConnected)
       ?.querySelector<HTMLElement>("button, input");
-    if (control) control.focus();
-    else fallback();
+
+    if (control) {
+      control.focus();
+    } else {
+      fallback();
+    }
   });
 }

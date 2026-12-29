@@ -45,9 +45,13 @@ const {
 function stopDismissingOnResize() {
   window.removeEventListener("resize", dismissMenu);
 }
+
 watch(menuOpen, (open) => {
-  if (open) window.addEventListener("resize", dismissMenu);
-  else stopDismissingOnResize();
+  if (open) {
+    window.addEventListener("resize", dismissMenu);
+  } else {
+    stopDismissingOnResize();
+  }
 });
 onBeforeUnmount(stopDismissingOnResize);
 
@@ -55,6 +59,7 @@ onBeforeUnmount(stopDismissingOnResize);
 function hideMenu() {
   menuOpen.value = false;
 }
+
 defineExpose({ hideMenu, focusHome: () => home.value?.focus() });
 </script>
 

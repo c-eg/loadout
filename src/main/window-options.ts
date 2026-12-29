@@ -19,7 +19,9 @@ function parseWindowDimension(
   if (!value || !/^\d+$/.test(value)) {
     return fallback;
   }
+
   const parsed = Number(value);
+
   return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : fallback;
 }
 
@@ -27,6 +29,7 @@ function initialWindowSize(): { width: number; height: number } {
   if (app.isPackaged) {
     return { width: defaultWindowWidth, height: defaultWindowHeight };
   }
+
   return {
     width: parseWindowDimension(
       process.env.LOADOUT_WINDOW_WIDTH,
@@ -70,15 +73,20 @@ export function mainWindowOptions(
 
 export function rendererLocation(): string {
   const devServerUrl = process.env.ELECTRON_RENDERER_URL;
+
   if (!app.isPackaged && devServerUrl) {
     const url = new URL(devServerUrl);
+
     if (
       ["http:", "https:"].includes(url.protocol) &&
       ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-    )
+    ) {
       return url.href;
+    }
+
     throw new Error("The Loadout development server must run locally.");
   }
+
   return pathToFileURL(join(import.meta.dirname, "../renderer/index.html"))
     .href;
 }

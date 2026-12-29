@@ -33,6 +33,7 @@ function currentTheme() {
 // The window controls stay inside it.
 function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
   const barHeight = Math.max(topBarHeight * zoomFactor, captionButtonHeight);
+
   if (platform === "darwin") {
     return {
       trafficLightPosition: {
@@ -41,6 +42,7 @@ function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
       },
     };
   }
+
   return {
     titleBarOverlay: {
       color: transparentOverlay,
@@ -51,7 +53,10 @@ function windowControlOptions(platform: DesktopPlatform, zoomFactor: number) {
 }
 
 export function bringToFront(window: BrowserWindow) {
-  if (window.isMinimized()) window.restore();
+  if (window.isMinimized()) {
+    window.restore();
+  }
+
   window.show();
   window.focus();
 }
@@ -66,14 +71,19 @@ export function createLoadoutWindow(
     titleBarStyle: platform === "darwin" ? "hiddenInset" : "hidden",
     backgroundColor: currentTheme().background,
   });
+
   // The top bar replaces the menu bar. Its shortcuts still work while hidden.
-  if (platform !== "darwin") window.setMenuBarVisibility(false);
+  if (platform !== "darwin") {
+    window.setMenuBarVisibility(false);
+  }
+
   const contents = window.webContents;
 
   // Tells the top bar, in its zoomed pixels, the least height that fits the
   // window controls and, on macOS, where the traffic lights end, as
   // env(titlebar-area-x) does for the overlay on Windows and Linux.
   let sharedGeometry: Promise<string | undefined> | undefined;
+
   function shareGeometry(zoomFactor: number) {
     const pixels = (size: number) => `${Math.ceil(size / zoomFactor)}px`;
     const trafficLightsEnd = trafficLights.x + trafficLights.width;
@@ -96,11 +106,13 @@ export function createLoadoutWindow(
     window.setBackgroundColor(currentTheme().background);
     const zoomFactor = contents.getZoomFactor();
     const controls = windowControlOptions(platform, zoomFactor);
+
     if (controls.titleBarOverlay) {
       window.setTitleBarOverlay(controls.titleBarOverlay);
     } else {
       window.setWindowButtonPosition(controls.trafficLightPosition);
     }
+
     shareGeometry(zoomFactor);
   }
 
@@ -115,8 +127,10 @@ export function createLoadoutWindow(
       input.isComposing ||
       input.meta !== (platform === "darwin") ||
       input.control !== (platform !== "darwin")
-    )
+    ) {
       return;
+    }
+
     event.preventDefault();
     changeZoom(window, "in");
   });
@@ -128,12 +142,17 @@ export function createLoadoutWindow(
   contents.on("did-finish-load", refit);
   nativeTheme.on("updated", refit);
   window.once("closed", () => nativeTheme.off("updated", refit));
+
   return window;
 }
 
 export function changeZoom(window: BaseWindow | undefined, action: ZoomAction) {
-  if (!(window instanceof BrowserWindow)) return;
+  if (!(window instanceof BrowserWindow)) {
+    return;
+  }
+
   const contents = window.webContents;
+
   switch (action) {
     case "in":
       contents.zoomLevel += 0.5;
@@ -147,6 +166,7 @@ export function changeZoom(window: BaseWindow | undefined, action: ZoomAction) {
     default:
       throw new Error("Invalid zoom action.");
   }
+
   refits.get(window)?.();
 }
 
@@ -191,6 +211,7 @@ export function applicationMenuTemplate(
         : []),
     ],
   };
+
   return platform === "darwin"
     ? [{ role: "appMenu" }, { role: "editMenu" }, view, { role: "windowMenu" }]
     : [{ role: "editMenu" }, view];

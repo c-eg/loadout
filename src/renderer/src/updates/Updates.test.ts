@@ -85,6 +85,7 @@ describe("new versions", () => {
     const pending = gate();
     const updateSkills = vi.fn<typeof engine.updateSkills>(async (requests) => {
       await pending.waiting;
+
       return engine.updateSkills(requests);
     });
     const { user } = await openUpdates({ ...engine, updateSkills });
@@ -92,10 +93,12 @@ describe("new versions", () => {
     const all = screen.getByRole("button", { name: "Update all" });
     await user.click(all);
     const one = screen.getByRole("button", { name: "Update alpha" });
+
     for (const button of [all, one]) {
       expect(button).toHaveAttribute("aria-disabled", "true");
       await user.click(button);
     }
+
     expect(updateSkills).toHaveBeenCalledTimes(1);
     pending.release();
     await expectToast("Updated 2 Skills.");
@@ -155,8 +158,11 @@ describe("new versions", () => {
     ).toBeVisible();
     await click("Update all");
     await expectToast("Updated 2 Skills.");
-    for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)])
+
+    for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)]) {
       expect(await files).toEqual(revisedPdfToolsFiles);
+    }
+
     expect(
       await screen.findByRole("heading", { name: "Everything is up to date" })
     ).toBeVisible();
@@ -165,8 +171,11 @@ describe("new versions", () => {
   it("has no others to offer when every Skill has edits", async () => {
     await sandbox.enableTargets("cursor");
     const engine = await installOutdated(["alpha", "beta"], ["cursor"]);
-    for (const name of ["alpha", "beta"])
+
+    for (const name of ["alpha", "beta"]) {
       await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
+    }
+
     const { click } = await openUpdates(engine);
     await click("Update all…");
     const dialog = within(
@@ -185,8 +194,9 @@ describe("new versions", () => {
       await installOutdated(["alpha", "beta"], ["cursor"]),
       "Update all",
       async () => {
-        for (const name of ["alpha", "beta"])
+        for (const name of ["alpha", "beta"]) {
           await sandbox.seedTargetFolder("cursor", name, { notes: "mine" });
+        }
       }
     );
     await removePath(join(sandbox.skillFolderIn("cursor", "alpha"), "notes"));

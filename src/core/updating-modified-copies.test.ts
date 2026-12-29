@@ -29,6 +29,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -56,6 +57,7 @@ describe("updating a Skill with Modified copies", () => {
         { ...update, modifiedCopies: { answer: "replace", copies } },
       ])
     ).toMatchObject({ kind: "updated" });
+
     for (const targetId of ["claude-code", "cursor"] as const) {
       expect(await copyState(engine, targetId)).toBe("synced");
       expect(
@@ -195,12 +197,18 @@ describe("updating a Skill with Modified copies", () => {
       let doomed: unknown;
       vi.mocked(rename).mockImplementation(async (from, to) => {
         await move(from, to);
-        if (String(from).endsWith(join(".loadout-displaced", "notes.md")))
+
+        if (String(from).endsWith(join(".loadout-displaced", "notes.md"))) {
           doomed = to;
+        }
       });
       vi.mocked(open).mockImplementation(async (path, ...rest) => {
         const file = await openFile(path, ...rest);
-        if (path !== doomed) return file;
+
+        if (path !== doomed) {
+          return file;
+        }
+
         const lookUp = file.stat.bind(file) as typeof file.stat;
         let looks = 0;
         // The second look is right after reading it.
@@ -210,8 +218,10 @@ describe("updating a Skill with Modified copies", () => {
             // Some programs keep the time a file had.
             await program.utimes(modified, modified);
           }
+
           return lookUp(options);
         }) as typeof file.stat;
+
         return file;
       });
       await engine.updateSkills([
@@ -244,8 +254,10 @@ describe("updating a Skill with Modified copies", () => {
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       await move(from, to);
-      if (from === claudeFolder())
+
+      if (from === claudeFolder()) {
         await writeFile(claudeFolder(), "saved just now", { flag: "wx" });
+      }
     });
 
     const result = engine.restoreTargetCopy({ ...claudeCopy, agreedVersion });
@@ -284,8 +296,13 @@ describe("updating a Skill with Modified copies", () => {
         },
       ]);
       await download.started;
-      if (what === "deletes") await removePath(claudeFolder());
-      else await writeFile(join(claudeFolder(), "later.md"), "later");
+
+      if (what === "deletes") {
+        await removePath(claudeFolder());
+      } else {
+        await writeFile(join(claudeFolder(), "later.md"), "later");
+      }
+
       download.release();
 
       const deleted = what === "deletes";
@@ -330,12 +347,18 @@ describe("updating a Skill with Modified copies", () => {
       const { rename: move } = await realFs();
       let displaced = "";
       vi.mocked(rename).mockImplementation(async (from, to) => {
-        if (from === claudeFolder()) displaced ||= String(to);
+        if (from === claudeFolder()) {
+          displaced ||= String(to);
+        }
+
         if (from === cursorFolder) {
-          if (problem === "a later copy can't be replaced")
+          if (problem === "a later copy can't be replaced") {
             throw new Error("Cursor is busy");
+          }
+
           await writeFile(join(displaced, "later.md"), "later");
         }
+
         return move(from, to);
       });
 

@@ -48,9 +48,12 @@ function showList(targetId?: TargetId) {
 // Setup has nothing to update yet.
 async function showUpdates() {
   const { kind } = page.value;
-  if (kind === "opening") page.value = { kind, updates: true };
-  else if (kind !== "setup" && kind !== "updates")
+
+  if (kind === "opening") {
+    page.value = { kind, updates: true };
+  } else if (kind !== "setup" && kind !== "updates") {
     await go({ kind: "updates" });
+  }
 }
 
 // The dropdown belongs to the page it leaves, so the next page's takes over.
@@ -71,22 +74,34 @@ async function open(chosen: { kind: "skill" | "unmanaged"; name: string }) {
 
 async function back() {
   const { value } = page;
-  if (value.kind !== "skill" && value.kind !== "unmanaged") return;
+
+  if (value.kind !== "skill" && value.kind !== "unmanaged") {
+    return;
+  }
+
   await returnToList();
-  if (visible) shelf.value?.focusSkill(value.name);
+
+  if (visible) {
+    shelf.value?.focusSkill(value.name);
+  }
 }
 
 // A change can take away the Skill or the AI tool on screen.
 watch([state, skill, unmanaged, target], () => {
-  if (state.value.view !== "loaded") return;
+  if (state.value.view !== "loaded") {
+    return;
+  }
+
   const { value } = page;
+
   if (
     (value.kind === "skill" && !skill.value) ||
     (value.kind === "unmanaged" && !unmanaged.value.length)
-  )
+  ) {
     void back();
-  else if (value.kind === "list" && value.targetId && !target.value)
+  } else if (value.kind === "list" && value.targetId && !target.value) {
     void showList();
+  }
 });
 
 // What Add Skills starts from. It stays open, even if the user goes elsewhere,
@@ -96,26 +111,38 @@ const addPageKey = shallowRef(0);
 
 async function add(repository?: string, review?: InstallJob) {
   const resuming = adding.value && !repository && !review;
+
   if (!resuming) {
     adding.value = { repository, review };
     addPageKey.value++;
   }
+
   await go({ kind: "adding", targetId: shownTargetId.value });
-  if (resuming) addPage.value?.focusHeading();
+
+  if (resuming) {
+    addPage.value?.focusHeading();
+  }
 }
 
 async function leaveAdding(targetId?: TargetId) {
   adding.value = undefined;
   await showList(targetId);
-  if (visible) shelf.value?.focusHeading();
+
+  if (visible) {
+    shelf.value?.focusHeading();
+  }
 }
 
 // Every Skill just added is in this list, wherever it is on.
 async function install(batch: InstallBatch, review?: InstallJob) {
   installs.enqueue(batch, review);
+
   // The last look at the folders can finish after the user has gone elsewhere.
-  if (page.value.kind === "adding") await leaveAdding();
-  else adding.value = undefined;
+  if (page.value.kind === "adding") {
+    await leaveAdding();
+  } else {
+    adding.value = undefined;
+  }
 }
 
 function reviewInstall(job: InstallJob) {
@@ -135,11 +162,17 @@ watch(
 );
 
 function focusHeading() {
-  if (failure.value) focusScreenHeading(failure.value);
-  else if (page.value.kind === "adding") addPage.value?.focusHeading();
-  else if (page.value.kind === "updates") updates.value?.focusHeading();
-  else if (pageView.value) pageView.value.focusHeading();
-  else shelf.value?.focusHeading();
+  if (failure.value) {
+    focusScreenHeading(failure.value);
+  } else if (page.value.kind === "adding") {
+    addPage.value?.focusHeading();
+  } else if (page.value.kind === "updates") {
+    updates.value?.focusHeading();
+  } else if (pageView.value) {
+    pageView.value.focusHeading();
+  } else {
+    shelf.value?.focusHeading();
+  }
 }
 
 defineExpose({
@@ -150,8 +183,11 @@ defineExpose({
   // Chosen again while already here, such as from a Skill's page.
   leavePage: back,
   async showAllSkills() {
-    if (page.value.kind === "adding") await leaveAdding();
-    else if (browsing.value) await showList();
+    if (page.value.kind === "adding") {
+      await leaveAdding();
+    } else if (browsing.value) {
+      await showList();
+    }
   },
 });
 </script>

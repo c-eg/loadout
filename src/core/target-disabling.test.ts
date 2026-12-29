@@ -18,6 +18,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -25,11 +26,13 @@ afterEach(resetFsMocks);
 
 function isSameOrInside(folder: string, candidate: unknown): boolean {
   const rel = relative(folder, String(candidate));
+
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
 function isStrictlyInside(folder: string, candidate: unknown): boolean {
   const rel = relative(folder, String(candidate));
+
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
 }
 

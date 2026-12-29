@@ -51,12 +51,14 @@ test("@smoke guards close, reload and quit during a Skill install", async () => 
   await page.getByRole("checkbox", { name: "pdf-tools" }).check();
   const pending = gate();
   fixture.github.pauseResponsesUntil(pending.waiting);
+
   try {
     await page.getByRole("button", { name: "Add 1 Skill" }).click();
     const progress = page.getByRole("progressbar", {
       name: "Files downloaded for pdf-tools",
     });
     await expect(progress).toBeVisible();
+
     for (const action of ["close", "reload", "quit"]) {
       const prompt = await app.evaluate(
         ({ app: electronApp, BrowserWindow, dialog }, request) =>
@@ -64,11 +66,17 @@ test("@smoke guards close, reload and quit during a Skill install", async () => 
             const win = BrowserWindow.getAllWindows()[0]!;
             dialog.showMessageBoxSync = ((...args: unknown[]) => {
               resolve(args[1]);
+
               return 0;
             }) as typeof dialog.showMessageBoxSync;
-            if (request === "reload") win.webContents.reload();
-            else if (request === "quit") electronApp.quit();
-            else win.close();
+
+            if (request === "reload") {
+              win.webContents.reload();
+            } else if (request === "quit") {
+              electronApp.quit();
+            } else {
+              win.close();
+            }
           }),
         action
       );
@@ -82,6 +90,7 @@ test("@smoke guards close, reload and quit during a Skill install", async () => 
   } finally {
     pending.release();
   }
+
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
 });
 

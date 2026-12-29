@@ -76,8 +76,13 @@ watch(
 // An install that fails says so once, in the first of its rows.
 const firstIncoming = computed(() => {
   const first = new Map<InstallJob, PendingSkill>();
-  for (const row of incoming.value)
-    if (!first.has(row.job)) first.set(row.job, row);
+
+  for (const row of incoming.value) {
+    if (!first.has(row.job)) {
+      first.set(row.job, row);
+    }
+  }
+
   return first;
 });
 
@@ -99,11 +104,13 @@ const matchHidden = computed(
     narrowed.value &&
     filters.value.some(({ value, count }) => value === "all" && count > 0)
 );
+
 // The search box goes away with the last Skill, but what was typed in it stays.
 function clearSearch() {
   query.value = "";
   search.value?.focus();
 }
+
 function searchEverySkill() {
   filter.value = "all";
   search.value?.focus();
@@ -113,17 +120,24 @@ function searchEverySkill() {
 watch([listed, sections, asking, ownVersions, everything], () =>
   handOffRowFocus(root.value, ".skill-row", () => visible, focusHeading)
 );
+
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
+
 function focusSkill(name: string) {
   const row = [
     ...(root.value?.querySelectorAll<HTMLElement>("[data-skill]") ?? []),
   ].find((item) => item.dataset.skill === name);
   const button = row?.querySelector<HTMLElement>("button");
-  if (button) button.focus();
-  else focusHeading();
+
+  if (button) {
+    button.focus();
+  } else {
+    focusHeading();
+  }
 }
+
 defineExpose({
   focusHeading,
   focusSkill,

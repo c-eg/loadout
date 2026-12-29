@@ -14,20 +14,24 @@ async function readStyles(): Promise<string> {
   const parts = await Promise.all(
     imported.map(([, path]) => readFile(join(rendererSrcDir, path!), "utf8"))
   );
+
   return parts.join("\n");
 }
 
 async function listVueFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
   const files: string[] = [];
+
   for (const entry of entries) {
     const fullPath = join(directory, entry.name);
+
     if (entry.isDirectory()) {
       files.push(...(await listVueFiles(fullPath)));
     } else if (entry.isFile() && entry.name.endsWith(".vue")) {
       files.push(fullPath);
     }
   }
+
   return files.toSorted();
 }
 
@@ -55,11 +59,17 @@ it("draws every button as a button", async () => {
     `(?<![\\w-])(?:${[...buttonLooks, ...waysAround].join("|")})(?![\\w-])`
   );
   const plain: string[] = [];
+
   for (const file of vueFiles.filter((name) => name.endsWith(".vue"))) {
     const source = await readFile(join(rendererSrcDir, file), "utf8");
-    for (const [tag] of source.matchAll(/<button\b(?:[^>"]|"[^"]*")*>/g))
-      if (!known.test(tag)) plain.push(`${file}: ${tag}`);
+
+    for (const [tag] of source.matchAll(/<button\b(?:[^>"]|"[^"]*")*>/g)) {
+      if (!known.test(tag)) {
+        plain.push(`${file}: ${tag}`);
+      }
+    }
   }
+
   expect(plain).toEqual([]);
 });
 
@@ -80,6 +90,7 @@ describe("renderer stylesheet coverage", () => {
         .split(sep)
         .join("/");
       const referenced = new Set(extractVueTemplateClasses(source));
+
       for (const className of [...referenced].toSorted()) {
         if (!definedClasses.has(className)) {
           missing.push(`${relativePath}: .${className}`);

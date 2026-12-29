@@ -18,8 +18,10 @@ export function confirmLeavingInstalls(
   window.webContents.on("will-prevent-unload", (event) => {
     if (isExiting()) {
       event.preventDefault();
+
       return;
     }
+
     const choice = dialog.showMessageBoxSync(window, {
       type: "warning",
       buttons: ["Keep open", "Leave anyway"],
@@ -29,7 +31,10 @@ export function confirmLeavingInstalls(
       detail:
         "Closing or reloading this window cancels the ones still waiting and may interrupt the current one.",
     });
+
     // In Electron, cancelling this event allows the unload to proceed.
-    if (choice === 1) event.preventDefault();
+    if (choice === 1) {
+      event.preventDefault();
+    }
   });
 }

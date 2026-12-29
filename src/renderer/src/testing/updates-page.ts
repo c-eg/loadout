@@ -26,6 +26,7 @@ export function watchReads(engine: CoreEngine) {
   const getLibraryOverview = vi.fn<typeof engine.getLibraryOverview>(
     engine.getLibraryOverview
   );
+
   return {
     engine: { ...engine, getLibraryOverview },
     async comeBack() {
@@ -53,6 +54,7 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
     const rendered = renderLoadout(engine);
     await showUpdates(user);
     await screen.findByRole("button", { name: "Check now" });
+
     return {
       user,
       ...rendered,
@@ -74,8 +76,10 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
       );
       sandbox.github.publish(`acme/${name}`, { files: revisedFiles(name) });
     }
+
     const engine = sandbox.launchEngine();
     await engine.checkForUpdates();
+
     return engine;
   }
 
@@ -89,6 +93,7 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
     ]);
     sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
     const modified = await sandbox.modifyBothCopies("pdf-tools");
+
     return { engine: await installOutdated(others, []), ...modified };
   }
 
@@ -104,6 +109,7 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
       ...engine,
       async updateSkills(requests) {
         await pending.waiting;
+
         return engine.updateSkills(requests);
       },
     });
@@ -116,6 +122,7 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
       name: "Manage Skills for Cursor",
     });
     await waitFor(() => expect(manage).not.toHaveAttribute("aria-disabled"));
+
     return { ...page, comeBack };
   }
 

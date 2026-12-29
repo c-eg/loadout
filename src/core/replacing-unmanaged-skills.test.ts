@@ -13,6 +13,7 @@ const sandbox = useCoreSandbox();
 
 async function previewPdfTools() {
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+
   return previewOnlySkill(sandbox.launchEngine(), "acme/pdf-tools");
 }
 

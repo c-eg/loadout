@@ -10,6 +10,7 @@ export const gitHubCliUrl = "https://cli.github.com/";
 // The address, if it is a page on one of these hosts and nothing else.
 function pageOn(hosts: string[], value: unknown): string | undefined {
   const url = typeof value === "string" ? URL.parse(value) : null;
+
   return url?.protocol === "https:" &&
     hosts.includes(url.host) &&
     !url.username &&

@@ -56,7 +56,10 @@ export function askAboutUpdating(
   skills: UpdatableSkill[],
   again?: boolean
 ): PendingChoice | undefined {
-  if (!skills.some(isModified)) return undefined;
+  if (!skills.some(isModified)) {
+    return undefined;
+  }
+
   return skills.length > 1
     ? { kind: "update-all", skills, again }
     : { kind: "update-modified", skill: skills[0]!, again };
@@ -75,8 +78,12 @@ export function reviseChoice(
     "target" in choice
       ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
       : undefined;
+
   if (choice.kind === "stop-managing" || choice.kind === "turn-off-skills") {
-    if (!target) return undefined;
+    if (!target) {
+      return undefined;
+    }
+
     const now =
       choice.kind === "stop-managing"
         ? namesOn(skills, target)
@@ -84,17 +91,25 @@ export function reviseChoice(
             .filter((skill) => copyIn(skill, target) === "synced")
             .map(({ name }) => name);
     const skillNames = now.filter((name) => choice.skillNames.includes(name));
+
     return skillNames.length ? { ...choice, target, skillNames } : undefined;
   }
+
   if (choice.kind === "update-all" || choice.kind === "update-modified") {
     const asked = choice.kind === "update-all" ? choice.skills : [choice.skill];
     let { again } = choice;
     const now = skills.filter(hasAvailableUpdate).flatMap((skill) => {
       const before = asked.find(({ name }) => name === skill.name);
-      if (!before) return [];
+
+      if (!before) {
+        return [];
+      }
+
       again ||= before.update.commitSha !== skill.update.commitSha;
+
       return [{ skill, before }];
     });
+
     // Edits the user wasn't asked about have no version, so no answer covers them.
     return askAboutUpdating(
       now.map(({ skill, before }) => ({
@@ -107,18 +122,29 @@ export function reviseChoice(
       again
     );
   }
+
   if (choice.kind === "delete-unmanaged-skill") {
     const { name, placementName = name } = choice.skill;
-    if (isUnseen(overview, placementName, choice.skill.target)) return choice;
+
+    if (isUnseen(overview, placementName, choice.skill.target)) {
+      return choice;
+    }
+
     const skill = unmanagedSkills.find(
       (other) =>
         other.name === choice.skill.name &&
         other.target.id === choice.skill.target.id
     );
+
     return skill && { ...choice, skill };
   }
+
   const skill = skills.find(({ name }) => name === choice.skill.name);
-  if (!skill) return undefined;
+
+  if (!skill) {
+    return undefined;
+  }
+
   switch (choice.kind) {
     case "remove-from-library":
       return choice;
@@ -126,6 +152,7 @@ export function reviseChoice(
       const copies = choice.copies.filter(
         (copy) => copyIn(skill, copy) === "modified"
       );
+
       return copies.length ? { ...choice, skill, copies } : undefined;
     }
     case "turn-off-modified":

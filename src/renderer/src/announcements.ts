@@ -32,7 +32,11 @@ export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
     modalOpen,
     (open, _, onCleanup) => {
       ready.value = false;
-      if (open) return;
+
+      if (open) {
+        return;
+      }
+
       let frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => {
           ready.value = true;
@@ -45,7 +49,10 @@ export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
 
   // Keep independent changes together, with only the latest per source.
   watchPostEffect(() => {
-    if (!ready.value || !pending.size) return;
+    if (!ready.value || !pending.size) {
+      return;
+    }
+
     announcements.value = Array.from(pending, ([source, message]) => ({
       source,
       id: Symbol(),
@@ -57,13 +64,18 @@ export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
   provide(announceKey, (source, message) => {
     if (message) {
       pending.set(source, message);
+
       return;
     }
+
     pending.delete(source);
     const current = announcements.value;
-    if (current.some((entry) => entry.source === source))
+
+    if (current.some((entry) => entry.source === source)) {
       announcements.value = current.filter((entry) => entry.source !== source);
+    }
   });
+
   return announcements;
 }
 
@@ -71,10 +83,19 @@ export function provideAnnouncer(modalOpen: Readonly<Ref<boolean>>) {
 // unmounting its owner also withdraws feedback held behind a modal.
 export function useAnnouncement(state?: () => string | undefined) {
   const publish = inject(announceKey);
-  if (!publish) throw new Error("The app announcer has not been provided.");
+
+  if (!publish) {
+    throw new Error("The app announcer has not been provided.");
+  }
+
   const source = Symbol();
   const announce = (message?: Message) => publish(source, message);
-  if (state) watch(state, announce, { immediate: true });
+
+  if (state) {
+    watch(state, announce, { immediate: true });
+  }
+
   onScopeDispose(() => announce());
+
   return announce;
 }

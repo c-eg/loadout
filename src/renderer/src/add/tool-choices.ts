@@ -10,10 +10,15 @@ export function useToolChoices(review?: InstallJob) {
   );
 
   const isTicked = ({ id }: Target) => ticks.value.has(id);
+
   function tick({ id }: Target, on: boolean) {
-    if (on) ticks.value.add(id);
-    else ticks.value.delete(id);
+    if (on) {
+      ticks.value.add(id);
+    } else {
+      ticks.value.delete(id);
+    }
   }
+
   const unticked = computed(() =>
     enabledTargets.value.filter((target) => !isTicked(target))
   );
@@ -26,7 +31,10 @@ export function useToolChoices(review?: InstallJob) {
     unticked,
     tickAll() {
       const on = unticked.value.length > 0;
-      for (const target of enabledTargets.value) tick(target, on);
+
+      for (const target of enabledTargets.value) {
+        tick(target, on);
+      }
     },
     clear() {
       ticks.value.clear();

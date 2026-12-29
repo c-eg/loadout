@@ -49,6 +49,7 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
   const byTarget = shallowRef<Partial<Record<Target["id"], FollowUps>>>({});
 
   const followUpsIn = ({ id }: HasTargetId) => byTarget.value[id] ?? nothing;
+
   function update(target: HasTargetId, change: Partial<FollowUps>) {
     byTarget.value = {
       ...byTarget.value,
@@ -76,11 +77,18 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
       for (const change of settled) {
         const { target } = change;
         const couldUndo = followUpsIn(target).undoable.length > 0;
-        if (change.undoable) update(target, { undoable: change.undoable });
-        else settleSkills(target, change.skillNames);
+
+        if (change.undoable) {
+          update(target, { undoable: change.undoable });
+        } else {
+          settleSkills(target, change.skillNames);
+        }
+
         const canUndo = followUpsIn(target).undoable.length > 0;
-        if (change.undoable || (couldUndo && !canUndo))
+
+        if (change.undoable || (couldUndo && !canUndo)) {
           dismiss(turnedOnToast(target));
+        }
       }
     },
     undoableIn: (target: HasTargetId) => followUpsIn(target).undoable,
@@ -95,7 +103,7 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
     },
     // What has been settled doesn't come back later.
     dropSettled(overview: LibraryOverview) {
-      for (const [id, { ownVersions }] of Object.entries(byTarget.value))
+      for (const [id, { ownVersions }] of Object.entries(byTarget.value)) {
         update(
           { id: id as Target["id"] },
           {
@@ -104,6 +112,7 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
             ),
           }
         );
+      }
     },
 
     isPickedByHand: (target: HasTargetId) => followUpsIn(target).pickedByHand,

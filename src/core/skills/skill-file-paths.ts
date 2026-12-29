@@ -4,7 +4,9 @@ export function isSafeSkillFilePath(path: string): boolean {
   if (path === "" || path.includes("\\") || path.includes("\0")) {
     return false;
   }
+
   const segments = path.split("/");
+
   return (
     !windowsDrivePrefix.test(segments[0] ?? "") &&
     segments.every(
@@ -31,5 +33,6 @@ export function findUnsafeSkillFilePath(
       return path;
     }
   }
+
   return undefined;
 }

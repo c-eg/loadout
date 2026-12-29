@@ -137,8 +137,12 @@ describe("when the AI tool already has its own version of a Skill", () => {
         ...engine,
         async removeUnmanagedSkill(request) {
           const outcome = await engine.removeUnmanagedSkill(request);
+
           // It can be there before Loadout looks again.
-          if (outcome.kind === "removed") await seedAnother();
+          if (outcome.kind === "removed") {
+            await seedAnother();
+          }
+
           return outcome;
         },
       });
@@ -203,7 +207,11 @@ describe("when the AI tool already has its own version of a Skill", () => {
         ...engine,
         async getLibraryOverview() {
           const overview = await engine.getLibraryOverview();
-          if (!looks.length) return overview;
+
+          if (!looks.length) {
+            return overview;
+          }
+
           return {
             ...overview,
             // Show that this look has arrived.
@@ -217,6 +225,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
       });
       await vi.waitFor(() => expect(ownVersions()).toBeVisible());
       await user.click(screen.getByRole("radio", { name: "Replace it" }));
+
       for (const look of ["It failed.", "It worked."]) {
         looks.push(look);
         await fireEvent.focus(window);
@@ -244,8 +253,11 @@ describe("when the AI tool already has its own version of a Skill", () => {
 
   it("answers for all of them at once and changes nothing when they're kept", async () => {
     await installInClaude();
-    for (const name of ["alpha", "beta", "slides"])
+
+    for (const name of ["alpha", "beta", "slides"]) {
       await sandbox.seedTargetFolder("cursor", name, unmanagedFiles);
+    }
+
     // None of them can be turned on yet.
     const { click } = await turnOnEverything();
     await click("Keep all");
@@ -255,17 +267,22 @@ describe("when the AI tool already has its own version of a Skill", () => {
       screen.queryByRole("region", { name: /its own version/ })
     ).toBeNull();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
-    for (const name of ["alpha", "beta", "slides"])
+
+    for (const name of ["alpha", "beta", "slides"]) {
       expect(await filesIn(sandbox.skillFolderIn("cursor", name))).toEqual(
         unmanagedFiles
       );
+    }
   });
 
   it("never carries an answer over to another AI tool", async () => {
     await sandbox.enableTargets("cursor", "codex");
     await installCollection("acme/tools", ["alpha", "beta"], []);
-    for (const id of ["cursor", "codex"] as const)
+
+    for (const id of ["cursor", "codex"] as const) {
       await sandbox.seedTargetFolder(id, "alpha", unmanagedFiles);
+    }
+
     const { user, click, choose } = await turnOnEverything();
     await screen.findByRole("region", { name: /^Cursor already had/ });
     await openTool(user, "OpenAI Codex");
@@ -357,10 +374,14 @@ describe("when the AI tool already has its own version of a Skill", () => {
       ...engine,
       async turnOnSkills(request) {
         failing = true;
+
         return engine.turnOnSkills(request);
       },
       async getLibraryOverview() {
-        if (!failing) return engine.getLibraryOverview();
+        if (!failing) {
+          return engine.getLibraryOverview();
+        }
+
         failing = false;
         throw new Error("busy");
       },
@@ -386,6 +407,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
       async setSkillActiveInTarget(change) {
         const outcome = await engine.setSkillActiveInTarget(change);
         await pending.waiting;
+
         return outcome;
       },
     });
@@ -425,6 +447,7 @@ describe("when the AI tool already has its own version of a Skill", () => {
         const outcome = await engine.setSkillActiveInTarget(change);
         asking.release();
         await pending.waiting;
+
         return outcome;
       },
     });

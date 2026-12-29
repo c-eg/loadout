@@ -24,6 +24,7 @@ test("a long AI tool name leaves its Skill count on one line", async ({
           name: `slides-${index}`,
           activeTargets: [{ id: tool.id, name: tool.name, copy: "synced" }],
         }));
+
         return { ...overview, skills };
       },
     });
@@ -46,10 +47,12 @@ test("a long AI tool name leaves its Skill count on one line", async ({
 // Selecting an item colours its count, so each is measured from the other.
 async function countIn(item: Locator) {
   await expect(item).not.toHaveAttribute("aria-current");
+
   return item.getByText("1", { exact: true }).evaluate((count) => {
     const box = count.getBoundingClientRect();
     const row = count.closest("button")!.getBoundingClientRect();
     const style = getComputedStyle(count);
+
     return {
       top: box.top - row.top,
       right: row.right - box.right,

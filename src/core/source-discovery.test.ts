@@ -19,9 +19,11 @@ function skillNamesIn(preview: SourcePreview): string[] {
 
 function findSkill(preview: SourcePreview, name: string) {
   const skill = preview.skills.find((candidate) => candidate.name === name);
+
   if (!skill) {
     throw new Error(`The preview has no Skill named ${name}.`);
   }
+
   return skill;
 }
 
@@ -158,14 +160,21 @@ describe("discovering every Skill in a multi-skill Source", () => {
     const spy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
-        if (!String(input).endsWith("/SKILL.md")) return fetch(input, init);
+        if (!String(input).endsWith("/SKILL.md")) {
+          return fetch(input, init);
+        }
+
         peak = Math.max(peak, ++active);
+
         try {
           const response = await fetch(input, init);
+
           if (String(input).endsWith("/folder-3/SKILL.md")) {
             await response.body?.cancel();
+
             return new Response(null, { status: 404 });
           }
+
           return response;
         } finally {
           active--;
@@ -236,9 +245,11 @@ describe("discovering every Skill in a multi-skill Source", () => {
     const chosen = preview.skills.find(
       (skill) => skill.source.path === "legacy/pdf-tools"
     );
+
     if (!chosen) {
       throw new Error("Expected legacy/pdf-tools in preview.");
     }
+
     await engine.installSkills([
       { source: chosen.source, targetIds: ["claude-code"] },
     ]);

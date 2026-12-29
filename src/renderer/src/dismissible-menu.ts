@@ -27,17 +27,23 @@ export function useDismissibleMenu(
   function dismiss() {
     open.value = false;
     setTimeout(() => {
-      if (document.activeElement === document.body) button.value?.focus();
+      if (document.activeElement === document.body) {
+        button.value?.focus();
+      }
     });
   }
 
   // Also catches clicks that move no focus, such as on a scrollbar.
   function dismissOnClickElsewhere(event: PointerEvent) {
-    if (!isInMenu(event.target)) dismiss();
+    if (!isInMenu(event.target)) {
+      dismiss();
+    }
   }
 
   function dismissOnFocusElsewhere(event: FocusEvent) {
-    if (open.value && !isInMenu(event.relatedTarget)) dismiss();
+    if (open.value && !isInMenu(event.relatedTarget)) {
+      dismiss();
+    }
   }
 
   function stopListening() {

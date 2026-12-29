@@ -21,5 +21,6 @@ export function selectProfile(): Profile {
   mkdirSync(dataDir, { recursive: true });
   app.setPath("userData", dataDir);
   app.setPath("sessionData", dataDir);
+
   return { root, dataDir, ...(isCustom && { customRoot: root }) };
 }

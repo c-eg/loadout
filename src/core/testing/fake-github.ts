@@ -76,9 +76,11 @@ interface TreeEntry {
 
 function sha1(...parts: (string | Buffer)[]): string {
   const hash = createHash("sha1");
+
   for (const part of parts) {
     hash.update(part);
   }
+
   return hash.digest("hex");
 }
 
@@ -90,12 +92,15 @@ function toStoredFile(file: FakeFile): StoredFile {
   if (typeof file === "string") {
     return { content: Buffer.from(file, "utf8"), mode: "100644" };
   }
+
   const mode = file.symlink ? "120000" : file.executable ? "100755" : "100644";
+
   return { content: Buffer.from(file.content, "utf8"), mode };
 }
 
 function parentDirectories(path: string): string[] {
   const segments = path.split("/").slice(0, -1);
+
   return segments.map((_, index) => segments.slice(0, index + 1).join("/"));
 }
 
@@ -104,6 +109,7 @@ function filesInFolder(
   folder: string
 ): Map<string, StoredFile> {
   const prefix = `${folder}/`;
+
   return new Map(
     [...files]
       .filter(([path]) => path.startsWith(prefix))
@@ -115,6 +121,7 @@ function treeShaFor(files: Map<string, StoredFile>): string {
   const lines = [...files]
     .map(([path, file]) => `${file.mode} ${gitBlobSha(file.content)} ${path}`)
     .toSorted();
+
   return sha1(`tree\n${lines.join("\n")}`);
 }
 
@@ -136,6 +143,7 @@ function treeEntriesFor(
     sha: gitBlobSha(file.content),
     size: file.content.length,
   }));
+
   return [...directoryEntries, ...blobEntries]
     .filter((entry) => recursive || !entry.path.includes("/"))
     .toSorted((a, b) => (a.path < b.path ? -1 : 1));
@@ -188,6 +196,7 @@ export async function startFakeGitHub(
   function storeTree(files: Map<string, StoredFile>, truncated: boolean) {
     const treeSha = treeShaFor(files);
     trees.set(treeSha, { files, truncated });
+
     return treeSha;
   }
 
@@ -199,18 +208,24 @@ export async function startFakeGitHub(
   ) {
     const commitSha = repository.branches.get(branch);
     const commit = commitSha ? commits.get(commitSha) : undefined;
+
     if (!commitSha || !commit) {
       sendJson(response, 404, { message: "Branch not found", status: "404" });
+
       return;
     }
+
     const etag = `W/"${commitSha}"`;
     response.setHeader("etag", etag);
     const status = ifNoneMatch === etag ? 304 : 200;
     branchRequests.push({ ifNoneMatch, status });
+
     if (status === 304) {
       response.writeHead(304).end();
+
       return;
     }
+
     sendJson(response, 200, {
       name: branch,
       commit: { sha: commitSha, commit: { tree: { sha: commit.treeSha } } },
@@ -226,32 +241,45 @@ export async function startFakeGitHub(
     apiRequests.push(`/${segments.join("/")}`);
     const { authorization } = request.headers;
     const login = logins.get(authorization?.replace("Bearer ", "") ?? "");
+
     if (authorization && !login) {
       sendJson(response, 401, { message: "Bad credentials" });
+
       return;
     }
+
     if (login && segments.join("/") === "user") {
       sendJson(response, 200, { login });
+
       return;
     }
+
     if (rateLimited) {
-      if (retryAfter !== undefined)
+      if (retryAfter !== undefined) {
         response.setHeader("Retry-After", retryAfter);
+      }
+
       response.writeHead(403, {
         "content-type": "application/json",
         "x-ratelimit-remaining": "0",
       });
       response.end(JSON.stringify({ message: "API rate limit exceeded" }));
+
       return;
     }
+
     const [resource, owner = "", repo = "", ...rest] = segments;
     const repository =
       resource === "repos" ? findRepository(owner, repo) : undefined;
+
     if (!repository || (repository.private && !login)) {
       sendNotFound(response);
+
       return;
     }
+
     const sso = login && ssoHeaders.get(owner.toLowerCase());
+
     if (sso) {
       response.setHeader("X-GitHub-SSO", sso);
       sendJson(response, 403, {
@@ -259,8 +287,10 @@ export async function startFakeGitHub(
           "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.",
         status: "403",
       });
+
       return;
     }
+
     if (rest.length === 0) {
       sendJson(response, 200, {
         full_name: repository.fullName,
@@ -268,8 +298,10 @@ export async function startFakeGitHub(
         html_url: `https://github.com/${repository.fullName}`,
         private: repository.private,
       });
+
       return;
     }
+
     if (rest[0] === "branches" && rest.length >= 2) {
       sendBranch(
         response,
@@ -277,23 +309,30 @@ export async function startFakeGitHub(
         rest.slice(1).join("/"),
         request.headers["if-none-match"]
       );
+
       return;
     }
+
     if (rest[0] === "git" && rest[1] === "trees" && rest.length === 3) {
       const treeSha = rest[2] ?? "";
       const tree = trees.get(treeSha);
+
       if (!tree) {
         sendNotFound(response);
+
         return;
       }
+
       const recursive = query.has("recursive");
       sendJson(response, 200, {
         sha: treeSha,
         tree: treeEntriesFor(tree.files, recursive),
         truncated: recursive && tree.truncated,
       });
+
       return;
     }
+
     if (
       rest[0] === "git" &&
       rest[1] === "blobs" &&
@@ -304,11 +343,13 @@ export async function startFakeGitHub(
         for (const file of commit.files.values()) {
           if (gitBlobSha(file.content) === rest[2]) {
             response.end(file.content);
+
             return;
           }
         }
       }
     }
+
     sendNotFound(response);
   }
 
@@ -317,11 +358,14 @@ export async function startFakeGitHub(
     const file =
       findRepository(owner, repo)?.private === false &&
       commits.get(commitSha)?.files.get(pathSegments.join("/"));
+
     if (!file) {
       response.writeHead(404, { "content-type": "text/plain" });
       response.end("404: Not Found");
+
       return;
     }
+
     response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
     response.end(file.content);
   }
@@ -333,13 +377,23 @@ export async function startFakeGitHub(
     response: ServerResponse
   ) {
     const kept = new Headers();
-    for (const [name, value] of Object.entries(headers))
-      if (typeof value === "string" && name !== "host") kept.set(name, value);
+
+    for (const [name, value] of Object.entries(headers)) {
+      if (typeof value === "string" && name !== "host") {
+        kept.set(name, value);
+      }
+    }
+
     try {
       const answer = await elsewhere!(area, path, { headers: kept });
       const body = Buffer.from(await answer.arrayBuffer());
-      for (const [name, value] of answer.headers)
-        if (!transferHeaders.has(name)) response.setHeader(name, value);
+
+      for (const [name, value] of answer.headers) {
+        if (!transferHeaders.has(name)) {
+          response.setHeader(name, value);
+        }
+      }
+
       response.writeHead(answer.status).end(body);
     } catch {
       // As if there were no connection.
@@ -350,17 +404,21 @@ export async function startFakeGitHub(
   const server = createServer(
     async (request: IncomingMessage, response: ServerResponse) => {
       const url = new URL(request.url ?? "/", "http://fake-github");
+
       if (
         paused &&
         (!paused.treeSha || url.pathname.endsWith("/trees/" + paused.treeSha))
-      )
+      ) {
         await paused.resume;
+      }
+
       const [area, ...segments] = url.pathname
         .split("/")
         .filter(Boolean)
         .map(decodeURIComponent);
       const [owner = "", repo = ""] =
         area === "api" ? segments.slice(1) : segments;
+
       if (
         elsewhere &&
         (area === "api" || area === "raw") &&
@@ -423,17 +481,24 @@ export async function startFakeGitHub(
         branches: new Map<string, string>(),
       };
       repository.private = isPrivate;
-      if (defaultBranch) repository.defaultBranch = defaultBranch;
+
+      if (defaultBranch) {
+        repository.defaultBranch = defaultBranch;
+      }
+
       repository.branches.set(branch ?? repository.defaultBranch, commitSha);
       repositories.set(key, repository);
+
       return {
         commitSha,
         treeSha,
         treeShaOf(folder) {
           const folderTreeSha = folderTreeShas.get(folder);
+
           if (!folderTreeSha) {
             throw new Error(`The published files have no ${folder} folder.`);
           }
+
           return folderTreeSha;
         },
       };
@@ -463,6 +528,7 @@ export async function startFakeGitHub(
       if (closed) {
         return;
       }
+
       closed = true;
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

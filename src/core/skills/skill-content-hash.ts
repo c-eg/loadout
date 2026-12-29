@@ -28,9 +28,11 @@ export function hashFileDigests(files: FileDigest[]): string {
   const skillFiles = files.filter(
     (file) => !isOsMetadataFile(fileNameOf(file))
   );
+
   for (const { path, sha256 } of skillFiles.toSorted(byPath)) {
     skillHash.update(`${path}\0${sha256}\n`);
   }
+
   return `${hashAlgorithm}:${skillHash.digest("hex")}`;
 }
 

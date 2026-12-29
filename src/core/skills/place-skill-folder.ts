@@ -52,14 +52,19 @@ async function takeBack(
   try {
     await moveAside(skillFolder, stagingFolder);
   } catch (error) {
-    if (isMissingPathError(error)) return restoreOriginal();
+    if (isMissingPathError(error)) {
+      return restoreOriginal();
+    }
+
     throw error;
   }
+
   const problems: string[] = [];
   const contents = await readContents(stagingFolder).catch((error: unknown) => {
     problems.push(`The new copy can't be read (${reasonOf(error)}).`);
   });
   const isUntouched = !!contents && isAsPlaced(contents, placed);
+
   // Edits go on working where the user made them. But the Library has to match
   // its record, and nobody knows what a copy that can't be read holds.
   if (contents && !isUntouched && !isLibraryCopy) {
@@ -70,8 +75,10 @@ async function takeBack(
         cause: error,
       });
     }
+
     throw new Error("The new copy was modified, so it was kept.");
   }
+
   await restoreOriginal().catch((error: unknown) => {
     problems.push(messageOf(error));
   });
@@ -82,15 +89,23 @@ async function takeBack(
         problems.push(
           error instanceof LostSaveError ? error.message : reasonOf(error)
         );
+
         return false;
       }
     ));
-  if (!isGone) problems.push(`The new copy is still at ${stagingFolder}.`);
-  if (problems.length) throw new Error(problems.join(" "));
+
+  if (!isGone) {
+    problems.push(`The new copy is still at ${stagingFolder}.`);
+  }
+
+  if (problems.length) {
+    throw new Error(problems.join(" "));
+  }
 }
 
 async function create(copy: NewCopy): Promise<SkillFolderPlacement> {
   await moveBack(copy.stagingFolder, copy.skillFolder);
+
   return {
     folder: copy.skillFolder,
     placed: copy.placed,
@@ -103,7 +118,11 @@ async function create(copy: NewCopy): Promise<SkillFolderPlacement> {
 // Skill. Its original spelling is restored if the batch fails.
 async function originalNameOf(parentFolder: string, skillName: string) {
   const names = await readdir(parentFolder);
-  if (names.includes(skillName)) return skillName;
+
+  if (names.includes(skillName)) {
+    return skillName;
+  }
+
   return names.find((name) => name.toLowerCase() === skillName) ?? skillName;
 }
 
@@ -124,14 +143,19 @@ async function replace(
     await originalNameOf(parentFolder, skillName)
   );
   let verified: FolderContents | undefined;
+
   async function verify() {
-    if (mode === "restore") return;
+    if (mode === "restore") {
+      return;
+    }
+
     const contents = await readContents(displacedFolder);
     mode.verifyDisplaced(contents);
     verified = contents;
   }
 
   await moveAside(skillFolder, displacedFolder);
+
   try {
     // Verify the folder we actually moved, including changes during rename retries.
     await verify();
@@ -145,6 +169,7 @@ async function replace(
         { cause: recoveryError }
       );
     }
+
     throw error;
   }
 
@@ -154,15 +179,21 @@ async function replace(
     displacedFolder,
     verifyAgain: verify,
     async finish() {
-      if (verified)
+      if (verified) {
         return deleteContents(displacedFolder, verified, skillFolder).catch(
           (error: unknown) => {
-            if (error instanceof LostSaveError) throw error;
+            if (error instanceof LostSaveError) {
+              throw error;
+            }
+
             return false;
           }
         );
+      }
+
       // Loadout's own copy in the Library. Nobody misses what can't be deleted.
       await removeSkillFolder(displacedFolder).catch(() => {});
+
       return true;
     },
     rollBack: () =>
@@ -194,9 +225,11 @@ export async function placeSkillFolder(
   await mkdir(parentFolder, { recursive: true });
   const skillFolder = join(parentFolder, skillName);
   const stagingFolder = workingFolderFor(parentFolder, skillName, "staging");
+
   try {
     const placed = await writeSkillFiles(stagingFolder, skillName, files);
     const copy = { skillFolder, stagingFolder, placed, isLibraryCopy };
+
     return mode === "create"
       ? await create(copy)
       : await replace(copy, parentFolder, skillName, mode);

@@ -23,13 +23,18 @@ function copyArguments(bridge: Partial<LoadoutOperations>) {
     Object.keys(loadoutBridgeChannels).flatMap((name) => {
       const operation = bridge[name as keyof LoadoutOperations] as
         ((...args: unknown[]) => unknown) | undefined;
-      if (!operation) return [];
+
+      if (!operation) {
+        return [];
+      }
+
       const copied = async (...args: unknown[]) =>
         operation(
           ...args.map((arg) =>
             typeof arg === "function" ? arg : structuredClone(arg)
           )
         );
+
       return [[name, copied]];
     })
   );
@@ -47,11 +52,13 @@ export function renderLoadout(
   const activations = new Set<(destination: Destination) => void>();
   const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
     activations.add(listener);
+
     return () => activations.delete(listener);
   };
   const listeners = new Set<(result: CheckEvent) => void>();
   const onCheckFinished: LoadoutBridge["onCheckFinished"] = (listener) => {
     listeners.add(listener);
+
     return () => {
       listeners.delete(listener);
     };
@@ -78,14 +85,19 @@ export function renderLoadout(
       },
     },
   });
+
   return {
     ...app,
     notify: toasts.notify,
     navigate(destination: Destination) {
-      for (const listener of activations) listener(destination);
+      for (const listener of activations) {
+        listener(destination);
+      }
     },
     finishScheduledCheck(result: CheckEvent) {
-      for (const listener of listeners) listener(result);
+      for (const listener of listeners) {
+        listener(result);
+      }
     },
   };
 }

@@ -11,6 +11,7 @@ export function workingFolderFor(
 ): string {
   // An Unmanaged Skill's name can be as long as a drive allows.
   const start = [...skillName].slice(0, 40).join("");
+
   return join(parentFolder, `.${start}.${randomUUID()}.loadout-${purpose}`);
 }
 

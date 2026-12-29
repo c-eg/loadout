@@ -26,6 +26,7 @@ const { openAiTools } = aiToolsSteps(sandbox);
 
 async function askToStop(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole("switch", { name: manageClaude }));
+
   return screen.findByRole("alertdialog", {
     name: "Stop managing Claude Code?",
   });
@@ -42,10 +43,13 @@ describe("stopping Loadout from managing an AI tool", () => {
 
   it("doesn't ask about copies that are already gone, or count them", async () => {
     await sandbox.enableTargets("claude-code");
-    for (const name of ["alpha", "beta"])
+
+    for (const name of ["alpha", "beta"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
         "claude-code",
       ]);
+    }
+
     await removePath(sandbox.skillFolderIn("claude-code", "alpha"));
     const { user } = await openAiTools();
     const claude = screen.getByRole("switch", { name: manageClaude });
@@ -140,12 +144,17 @@ describe("stopping Loadout from managing an AI tool", () => {
 
   it("deletes only the copies Loadout put there unchanged", async () => {
     await sandbox.enableTargets("claude-code");
-    for (const name of ["alpha", "beta", "gamma"])
+
+    for (const name of ["alpha", "beta", "gamma"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
         "claude-code",
       ]);
-    for (const name of ["beta", "gamma"])
+    }
+
+    for (const name of ["beta", "gamma"]) {
       await sandbox.seedTargetFolder("claude-code", name, { mine: "mine" });
+    }
+
     await sandbox.seedTargetFolder("claude-code", "notes", slidesFiles);
     const { user } = await openAiTools();
     const dialog = await askToStop(user);
@@ -217,9 +226,13 @@ describe("stopping Loadout from managing an AI tool", () => {
       ...engine,
       async setTargetEnabled(...change) {
         const target = await engine.setTargetEnabled(...change);
-        if (!gone)
+
+        if (!gone) {
           await removePath(sandbox.skillFolderIn("claude-code", "pdf-tools"));
+        }
+
         gone = true;
+
         return target;
       },
     });
@@ -248,6 +261,7 @@ describe("stopping Loadout from managing an AI tool", () => {
       ...engine,
       async installSkills(requests) {
         await arriving.waiting;
+
         return engine.installSkills(requests);
       },
     });

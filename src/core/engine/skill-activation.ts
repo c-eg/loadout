@@ -38,14 +38,21 @@ export async function turnOn(
   const changes = new Map<string, SkillChange>();
   const turnedOn: Activation[] = [];
   const leftAlone: PlacementConflict[] = [];
+
   for (const activation of activations) {
     const { skill, target, agreed } = activation;
-    if (await isOnIn(skill, target)) continue;
+
+    if (await isOnIn(skill, target)) {
+      continue;
+    }
+
     const plan = await planNewCopy(target, skill.name, agreed, skill);
+
     if (plan.conflict) {
       leftAlone.push(plan.conflict);
       continue;
     }
+
     const change = changes.get(skill.name) ?? {
       skill,
       files: await turn.readLibraryCopy(skill),
@@ -55,7 +62,11 @@ export async function turnOn(
     changes.set(skill.name, change);
     turnedOn.push(activation);
   }
-  if (changes.size) await turn.place([...changes.values()]);
+
+  if (changes.size) {
+    await turn.place([...changes.values()]);
+  }
+
   return { turnedOn, leftAlone };
 }
 
@@ -67,15 +78,25 @@ export async function turnOff(
   // A Missing copy is only taken off the record. There is nothing to remove.
   const removedSkills: string[] = [];
   const keptModifiedCopies: string[] = [];
+
   for (const skill of skills) {
-    if (!isPlacedIn(skill, target.id)) continue;
+    if (!isPlacedIn(skill, target.id)) {
+      continue;
+    }
+
     const outcome = await removeCopy(skill, target);
+
     if (outcome === "kept") {
       keptModifiedCopies.push(skill.name);
       continue;
     }
+
     await turn.removePlacement(skill.name, target.id);
-    if (outcome === "removed") removedSkills.push(skill.name);
+
+    if (outcome === "removed") {
+      removedSkills.push(skill.name);
+    }
   }
+
   return { removedSkills, keptModifiedCopies };
 }

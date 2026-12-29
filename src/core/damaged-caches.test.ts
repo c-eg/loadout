@@ -131,7 +131,8 @@ it.each([
   async ({ saved, failuresLeft, knows }) => {
     await saveCache("scheduled-alerts.json", saved);
     const engine = reopen();
-    for (let left = failuresLeft; left > 0; left--)
+
+    for (let left = failuresLeft; left > 0; left--) {
       expect(
         await engine.recordCheckAlerts({
           trigger: "scheduled",
@@ -139,6 +140,8 @@ it.each([
           shown: false,
         })
       ).toEqual({ thirdFailure: left === 1, newlyAvailable: 0 });
+    }
+
     const find = async (availableCommitSha: string) => {
       const { newlyAvailable } = await engine.recordCheckAlerts({
         trigger: "scheduled",
@@ -152,6 +155,7 @@ it.each([
         },
         shown: true,
       });
+
       return newlyAvailable;
     };
     expect(await find("known")).toBe(knows ? 0 : 1);

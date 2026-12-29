@@ -30,10 +30,15 @@ export function useBulkChanges({
         });
         const earlier = followUps.ownVersionsBesides(target, asked);
         followUps.leaveAlone(target, earlier);
+
         // The list asks about the Skills left from earlier changes, so keep it
         // while there are any.
-        if (!earlier.length) followUps.askWhichSkills(target);
+        if (!earlier.length) {
+          followUps.askWhichSkills(target);
+        }
+
         announceChange(describeTurnedOff(target, skillNames, kept));
+
         return { settled: [{ target, undoable: [] }] };
       },
       (message) =>
@@ -48,6 +53,7 @@ export function useBulkChanges({
     asked: string[]
   ): Toast | undefined {
     const report = describeTurnedOnSkills(outcome, target);
+
     return (
       report && {
         id: turnedOnToast(target),
@@ -115,15 +121,19 @@ export function useBulkChanges({
         followUps.leaveAlone(target, [...earlier, ...undecided]);
         // A replaced version is gone for good.
         const undoable = replacing ? [] : outcome.turnedOn;
-        if (replacing && undecided.length)
+
+        if (replacing && undecided.length) {
           notify({
             id: `changed-since:${target.id}`,
             kind: "info",
             message: describeChangedSince(target, undecided),
           });
-        else if (undecided.length)
+        } else if (undecided.length) {
           announceChange(describeLeftAlone(target, undecided.length));
+        }
+
         answered = true;
+
         return {
           settled: [{ target, undoable }],
           report: reportTurnedOn(target, outcome, undoable.length > 0, asked),
@@ -132,8 +142,11 @@ export function useBulkChanges({
       (message) =>
         `Loadout couldn't turn on Skills in ${target.name}: ${message}`
     );
+
     // Even if every one was left alone, the list is where that is settled.
-    if (answered) followUps.pickByHand(target);
+    if (answered) {
+      followUps.pickByHand(target);
+    }
   }
 
   function turnOffSkills(target: Target, skillNames: string[]) {
@@ -148,6 +161,7 @@ export function useBulkChanges({
           kind: kept.length ? "info" : "success",
           message: describeTurnedOff(target, skillNames, kept),
         });
+
         return { settled: [{ target, undoable: [] }] };
       },
       (message) =>

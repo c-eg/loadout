@@ -26,6 +26,7 @@ export async function findSideItem(name: string) {
   const side = await screen.findByRole("navigation", {
     name: "Skills by AI tool",
   });
+
   return within(side).findByRole("button", { name: new RegExp(`^${name}`) });
 }
 
@@ -37,8 +38,11 @@ export async function openTool(user: UserEvent, name: string) {
 export async function showUpdates(user?: UserEvent) {
   const click = (button: HTMLElement) =>
     user ? user.click(button) : fireEvent.click(button);
-  if (tab("Library").getAttribute("aria-current") !== "page")
+
+  if (tab("Library").getAttribute("aria-current") !== "page") {
     await click(tab("Library"));
+  }
+
   await click(await findSideItem("Updates"));
 }
 
@@ -49,6 +53,7 @@ export function findSkillRow(name: string) {
       .getAllByRole("listitem", { name })
       .find((item) => item.dataset.skill === name);
     expect(row).toBeVisible();
+
     return row!;
   });
 }
@@ -60,6 +65,7 @@ export async function openSkill(user: UserEvent, name: string) {
   await user.click(
     within(row!).getByRole("button", { name: new RegExp(`^${name}`) })
   );
+
   return screen.findByRole("article", { name });
 }
 
@@ -84,6 +90,7 @@ export function findAddButton(name: string | RegExp = /^Add \d+ Skill/) {
     const button = screen.getByRole("button", { name });
     expect(button).toBeEnabled();
     expect(button).not.toHaveAttribute("aria-disabled", "true");
+
     return button;
   });
 }
@@ -99,7 +106,11 @@ export async function waitForSwitch(
 ) {
   await vi.waitFor(() => {
     const toggle = within(container).getByRole("switch", { name });
-    if (state === "on") expect(toggle).toBeChecked();
-    else expect(toggle).not.toBeChecked();
+
+    if (state === "on") {
+      expect(toggle).toBeChecked();
+    } else {
+      expect(toggle).not.toBeChecked();
+    }
   });
 }

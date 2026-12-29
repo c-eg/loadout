@@ -46,8 +46,13 @@ const anyExecuteBit = 0o111;
 async function describeFile(file: FileHandle): Promise<Entry> {
   const hash = createHash("sha256");
   const contents = file.createReadStream({ start: 0, autoClose: false });
-  for await (const chunk of contents) hash.update(chunk);
+
+  for await (const chunk of contents) {
+    hash.update(chunk);
+  }
+
   const { mode } = await file.stat();
+
   return {
     kind: "file",
     sha256: hash.digest("hex"),
@@ -57,11 +62,21 @@ async function describeFile(file: FileHandle): Promise<Entry> {
 
 async function describeEntry(path: string): Promise<Entry> {
   const entry = await lstat(path);
-  if (entry.isSymbolicLink())
+
+  if (entry.isSymbolicLink()) {
     return { kind: "link", target: await readlink(path) };
-  if (entry.isDirectory()) return { kind: "folder" };
-  if (!entry.isFile()) return { kind: "other" };
+  }
+
+  if (entry.isDirectory()) {
+    return { kind: "folder" };
+  }
+
+  if (!entry.isFile()) {
+    return { kind: "other" };
+  }
+
   const file = await open(path);
+
   try {
     return await describeFile(file);
   } finally {
@@ -72,16 +87,25 @@ async function describeEntry(path: string): Promise<Entry> {
 export async function readContents(root: string): Promise<FolderContents> {
   const top = await describeEntry(root);
   const contents = new Map([["", top]]);
-  if (top.kind !== "folder") return contents;
+
+  if (top.kind !== "folder") {
+    return contents;
+  }
+
   const entries = await readdir(root, { recursive: true, withFileTypes: true });
+
   for (const entry of entries) {
-    if (entry.isFile() && isOsMetadataFile(entry.name)) continue;
+    if (entry.isFile() && isOsMetadataFile(entry.name)) {
+      continue;
+    }
+
     const path = join(entry.parentPath, entry.name);
     contents.set(
       relative(root, path).split(sep).join("/"),
       await describeEntry(path)
     );
   }
+
   return contents;
 }
 
@@ -100,6 +124,7 @@ export function placedFilesIn(contents: FolderContents): Required<PlacedFiles> {
   const files = [...contents].flatMap(([path, entry]) =>
     entry.kind === "file" ? [{ path, ...entry }] : []
   );
+
   return {
     contentHash: hashFileDigests(files),
     executeBits: Object.fromEntries(
@@ -116,10 +141,18 @@ export function isAsPlaced(
   contents: FolderContents,
   { contentHash, executeBits }: PlacedFiles
 ): boolean {
-  if (contents.get("")?.kind !== "folder") return false;
-  for (const { kind } of contents.values())
-    if (kind !== "file" && kind !== "folder") return false;
+  if (contents.get("")?.kind !== "folder") {
+    return false;
+  }
+
+  for (const { kind } of contents.values()) {
+    if (kind !== "file" && kind !== "folder") {
+      return false;
+    }
+  }
+
   const found = placedFilesIn(contents);
+
   return (
     found.contentHash === contentHash &&
     (!executeBits || isDeepStrictEqual(found.executeBits, executeBits))
@@ -150,6 +183,7 @@ async function deleteFile(
 ): Promise<boolean> {
   const file = await open(path);
   const lastChange = async () => (await file.stat({ bigint: true })).ctimeNs;
+
   try {
     let unchanged = false;
     // A lock can last for seconds, so every try looks again.
@@ -158,12 +192,23 @@ async function deleteFile(
       unchanged =
         isDeepStrictEqual(await describeFile(file), expected) &&
         (await lastChange()) === before;
-      if (unchanged) await unlink(path);
+
+      if (unchanged) {
+        await unlink(path);
+      }
     });
-    if (!unchanged) return false;
+
+    if (!unchanged) {
+      return false;
+    }
+
     // If nobody can tell, it counts as a save.
     const now = await describeFile(file).catch(() => undefined);
-    if (isDeepStrictEqual(now, expected)) return true;
+
+    if (isDeepStrictEqual(now, expected)) {
+      return true;
+    }
+
     try {
       const { mode } = await file.stat();
       const saved = await file.readFile();
@@ -173,6 +218,7 @@ async function deleteFile(
     } catch (error) {
       throw new LostSaveError(shownAs, !!now, error);
     }
+
     return false;
   } finally {
     // What happened to a save matters more than this.
@@ -195,29 +241,53 @@ export async function deleteContents(
   async function deleteAt(path: string, inside: string): Promise<boolean> {
     const expected = found.get(inside)!;
     const now = await lstat(path);
-    if (expected.kind === "file" && now.isFile())
+
+    if (expected.kind === "file" && now.isFile()) {
       return deleteFile(path, expected, join(shownAs, inside));
+    }
+
     if (expected.kind !== "folder" || !now.isDirectory()) {
-      if (!isDeepStrictEqual(await describeEntry(path), expected)) return false;
+      if (!isDeepStrictEqual(await describeEntry(path), expected)) {
+        return false;
+      }
+
       await retryOnTransientLock(() => unlink(path));
+
       return true;
     }
+
     const list = () => readdir(path, { withFileTypes: true });
     let deleted = true;
-    for (const entry of await list())
-      if (!isEntryPoint(entry))
+
+    for (const entry of await list()) {
+      if (!isEntryPoint(entry)) {
         deleted = (await deleteEntry(path, entry, inside)) && deleted;
+      }
+    }
+
     // Goes last, and only by itself. Otherwise what is left would no longer look
     // like a Skill, and the user could not delete it here.
     const rest = await list();
-    if (!deleted || !rest.every(isEntryPoint)) return false;
-    for (const entry of rest)
-      if (!(await deleteEntry(path, entry, inside))) return false;
+
+    if (!deleted || !rest.every(isEntryPoint)) {
+      return false;
+    }
+
+    for (const entry of rest) {
+      if (!(await deleteEntry(path, entry, inside))) {
+        return false;
+      }
+    }
+
     try {
       await retryOnTransientLock(() => rmdir(path));
+
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOTEMPTY") return false;
+      if ((error as NodeJS.ErrnoException).code === "ENOTEMPTY") {
+        return false;
+      }
+
       throw error;
     }
   }
@@ -227,21 +297,31 @@ export async function deleteContents(
   async function deleteEntry(parent: string, entry: Dirent, above: string) {
     const path = join(parent, entry.name);
     const inside = above ? `${above}/${entry.name}` : entry.name;
+
     if (!found.has(inside)) {
-      if (!entry.isFile() || !isOsMetadataFile(entry.name)) return false;
+      if (!entry.isFile() || !isOsMetadataFile(entry.name)) {
+        return false;
+      }
+
       await retryOnTransientLock(() => unlink(path));
+
       return true;
     }
+
     const doomed = join(parent, randomUUID());
     await moveAside(path, doomed);
     let deleted = false;
+
     try {
       deleted = await deleteAt(doomed, inside);
+
       return deleted;
     } finally {
       // The entry keeps its temporary name if something else was saved under
       // its real one.
-      if (!deleted) await moveBack(doomed, path).catch(() => {});
+      if (!deleted) {
+        await moveBack(doomed, path).catch(() => {});
+      }
     }
   }
 

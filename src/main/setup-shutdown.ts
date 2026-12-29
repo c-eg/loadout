@@ -9,7 +9,10 @@ export function quitWhenSetupAsks(window: BrowserWindow) {
     client.setTimeout(1000, () => client.destroy());
     client.once("data", (request) => {
       client.destroy();
-      if (request[0] === 1) app.quit();
+
+      if (request[0] === 1) {
+        app.quit();
+      }
     });
   });
   // If the pipe is unavailable, setup offers manual exit.

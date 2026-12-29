@@ -59,13 +59,16 @@ for (const theme of ["light", "dark"] as const) {
         ).toBeVisible();
         await expectTheme(page, theme);
         await scan(page, "First launch");
+
         for (const folder of [
           [".cursor"],
           [".copilot"],
           [".gemini", "config"],
           [".config", "opencode"],
-        ])
+        ]) {
           await mkdir(join(homeDir, ...folder), { recursive: true });
+        }
+
         await regainFocus(page);
         await expect(
           page.getByRole("checkbox", { name: "All 6 tools" })
@@ -130,7 +133,11 @@ for (const theme of ["light", "dark"] as const) {
           join(homeDir, ".claude", "skills"),
           join(homeDir, ".agents", "skills"),
         ];
-        for (const folder of own) await seedUnmanagedNotes(folder);
+
+        for (const folder of own) {
+          await seedUnmanagedNotes(folder);
+        }
+
         const slides = join(own[0]!, "slides");
         await mkdir(slides);
         await writeFile(join(slides, "SKILL.md"), "local slides");
@@ -179,13 +186,17 @@ for (const theme of ["light", "dark"] as const) {
           files: collectionFiles(names),
         });
         await findSkills(page, "acme/tools");
-        for (const name of names)
+
+        for (const name of names) {
           await page.getByRole("checkbox", { name }).check();
+        }
+
         const pending = gate();
         github!.pauseResponsesUntil(
           pending.waiting,
           commit.treeShaOf("pdf-tools")
         );
+
         try {
           await page.getByRole("button", { name: "Add 3 Skills" }).click();
           await expect(
@@ -205,6 +216,7 @@ for (const theme of ["light", "dark"] as const) {
         } finally {
           pending.release();
         }
+
         await expect(
           page.getByRole("button", { name: /^Try again: / })
         ).toBeVisible();
@@ -217,6 +229,7 @@ for (const theme of ["light", "dark"] as const) {
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();
     const pending = gate();
+
     try {
       github.publish("acme/slides", { files: slidesFiles });
       const app = await sandbox.launch({

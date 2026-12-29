@@ -35,6 +35,7 @@ function dimension(name: string, value: number, minimum: number) {
   if (!Number.isSafeInteger(value) || value < minimum) {
     throw new Error(`${name} must be an integer of at least ${minimum}.`);
   }
+
   return value;
 }
 
@@ -50,15 +51,18 @@ export function captureOptions({
   if (!Number.isFinite(scaleFactor) || scaleFactor <= 0) {
     throw new Error("Use a positive scale factor, such as 1.5 for 150%.");
   }
+
   if (
     zoom !== undefined &&
     (!Number.isFinite(zoom) || zoom < 25 || zoom > 500)
   ) {
     throw new Error("Use a zoom percentage from 25 to 500.");
   }
+
   if (theme !== undefined && theme !== "light" && theme !== "dark") {
     throw new Error("Use light or dark for the theme.");
   }
+
   if (
     githubConnection !== undefined &&
     githubConnection !== "unavailable" &&
@@ -69,6 +73,7 @@ export function captureOptions({
       "Use unavailable, disconnected or connected for the GitHub connection."
     );
   }
+
   return {
     width: dimension("Width", width, minWindowWidth),
     height: dimension("Height", height, minWindowHeight),
@@ -80,15 +85,24 @@ export function captureOptions({
 }
 
 function numeric(flag: string, value: string | undefined, integer = false) {
-  if (value === undefined) return undefined;
+  if (value === undefined) {
+    return undefined;
+  }
+
   const pattern = integer ? /^\d+$/ : /^(?:\d+\.?\d*|\.\d+)$/;
-  if (!pattern.test(value))
+
+  if (!pattern.test(value)) {
     throw new Error(`Invalid --${flag} value "${value}".`);
+  }
+
   return Number(value);
 }
 
 export function parseCliArgs(args: string[]) {
-  if (args.includes("--help")) return { help: true } as const;
+  if (args.includes("--help")) {
+    return { help: true } as const;
+  }
+
   const { values } = parseArgs({
     args,
     options: {
@@ -103,10 +117,15 @@ export function parseCliArgs(args: string[]) {
       "temp-root": { type: "string" },
     },
   });
-  if (values.out?.trim() === "")
+
+  if (values.out?.trim() === "") {
     throw new Error("Supply a directory for --out.");
-  if (values["temp-root"]?.trim() === "")
+  }
+
+  if (values["temp-root"]?.trim() === "") {
     throw new Error("Supply a directory for --temp-root.");
+  }
+
   return {
     help: false as const,
     outDir: values.out && resolve(values.out),

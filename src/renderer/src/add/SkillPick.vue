@@ -34,6 +34,7 @@ const scripts = computed(() => preview.value.scriptFiles.length);
 const files = computed(() => fileTree(preview.value));
 // Always taller than its limit, so it always scrolls.
 const isLongList = computed(() => preview.value.files.length > 18);
+
 function folderName(path: string) {
   return path || "Repository root";
 }

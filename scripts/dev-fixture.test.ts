@@ -30,7 +30,11 @@ async function seed(folder: string) {
 
 beforeEach(async () => {
   temp = await realpath(await mkdtemp(join(tmpdir(), "loadout-dev-test-")));
-  for (const name of ["TMPDIR", "TEMP", "TMP"]) vi.stubEnv(name, copies());
+
+  for (const name of ["TMPDIR", "TEMP", "TMP"]) {
+    vi.stubEnv(name, copies());
+  }
+
   await mkdir(copies());
   await seed(realSkills());
   await seed(join(library(), "notes"));
@@ -47,6 +51,7 @@ describe("the test data that pnpm dev opens", () => {
     const linked = join(temp, "linked-checkout");
     await linkFolder(checkout(), linked);
     const before = await filesIn(fixture());
+
     for (const folder of [fixture(), join(linked, ".loadout-dev")]) {
       const { env, close } = await openDevFixture(folder);
       const copy = env.LOADOUT_DEV_DATA!;
@@ -56,6 +61,7 @@ describe("the test data that pnpm dev opens", () => {
       await close();
       expect(await readdir(copies())).toEqual([]);
     }
+
     expect(await filesIn(fixture())).toEqual(before);
   });
 
@@ -78,6 +84,7 @@ describe("the test data that pnpm dev opens", () => {
     vi.stubGlobal("fetch", asked);
     const { env, close } = await openDevFixture(fixture());
     const api = env.LOADOUT_GITHUB_API_URL!;
+
     try {
       const own = await realFetch(`${api}/repos/Acme/tools`);
       expect(await own.json()).toMatchObject({ full_name: "acme/tools" });

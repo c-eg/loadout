@@ -9,17 +9,21 @@ export function previewDiscoveredSkills(
   manifest: LibraryManifest
 ): SourcePreview {
   const { skills, rejectedFolders } = discovery;
+
   if (skills.length === 0) {
     const [only, ...others] = rejectedFolders;
+
     if (!only) {
       throw new Error(
         `There's no SKILL.md file in ${describeSourceLocation(discovery)}.`
       );
     }
+
     if (others.length === 0) {
       throw new Error(only.problem);
     }
   }
+
   return {
     ...discovery,
     skills: skills.map((skill) => ({

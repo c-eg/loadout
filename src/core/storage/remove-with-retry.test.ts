@@ -10,6 +10,7 @@ function fsError(
 ): NodeJS.ErrnoException {
   const error = new Error(message) as NodeJS.ErrnoException;
   error.code = code;
+
   return error;
 }
 
@@ -46,9 +47,11 @@ describe("removeWithTransientLockRetry", () => {
       rmFn: async (target, options) => {
         const code = errorCodes[attempts];
         attempts += 1;
+
         if (code) {
           throw fsError(code);
         }
+
         await removeWithTransientLockRetry(target, options);
       },
     });

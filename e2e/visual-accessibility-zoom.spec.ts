@@ -84,6 +84,7 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
       await expect(field).toBeFocused();
       await expectTargetSize(field);
       await page.keyboard.type("acme/pdf-tools");
+
       for (const name of ["Back", "Skip", "Find Skills"]) {
         await page.keyboard.press("Tab");
         const button = page.getByRole("button", { name, exact: true });
@@ -91,6 +92,7 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
         await expectTargetSize(button);
         await expectContrast(button);
       }
+
       const find = page.getByRole("button", { name: "Find Skills" });
       await expectContrast(find, "border");
 
@@ -100,10 +102,12 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
         .poll(() => page.evaluate(() => innerWidth))
         .toBeLessThanOrEqual(128);
       await expectContentFits(page);
+
       for (const name of ["Skip", "Back"]) {
         await page.keyboard.press("Shift+Tab");
         await expectFocusRing(page.getByRole("button", { name, exact: true }));
       }
+
       await page.keyboard.press("Shift+Tab");
       await expectFocusRing(field);
     }
@@ -129,6 +133,7 @@ test("AI tools stay reachable beside new Skills at high zoom", async () => {
       await expectContentFits(page);
       await page.emulateMedia({ forcedColors: "active" });
       const win = await app.browserWindow(page);
+
       for (const zoom of [2, 5]) {
         await win.evaluate(
           (window, factor) => window.webContents.setZoomFactor(factor),
@@ -169,6 +174,7 @@ test("keeps download progress visible at maximum zoom", async () => {
       await expect(add).toBeEnabled();
       const pending = gate();
       github!.pauseResponsesUntil(pending.waiting);
+
       try {
         await add.press("Enter");
         const bar = page.getByRole("progressbar", {
@@ -180,6 +186,7 @@ test("keeps download progress visible at maximum zoom", async () => {
       } finally {
         pending.release();
       }
+
       await expect(libraryRow(page, "pdf-tools")).toBeVisible();
     }
   );
@@ -259,6 +266,7 @@ test("Add Skills, Settings and setting up GitHub CLI reflow at 200% through 500%
             el.clientWidth -
             parseFloat(style.paddingLeft) -
             parseFloat(style.paddingRight);
+
           return width / parseFloat(style.fontSize);
         });
       await openSettings(page);
@@ -268,6 +276,7 @@ test("Add Skills, Settings and setting up GitHub CLI reflow at 200% through 500%
       await page.getByRole("button", { name: "Connect GitHub CLI" }).click();
       const steps = page.getByRole("region", { name: "GitHub" });
       await expect(steps).toContainText("isn’t signed in to github.com");
+
       for (const factor of [2, 3, 4, 5]) {
         await win.evaluate(
           (window, zoom) => window.webContents.setZoomFactor(zoom),
@@ -281,6 +290,7 @@ test("Add Skills, Settings and setting up GitHub CLI reflow at 200% through 500%
         await openSettings(page);
         await expectContentFits(page);
         expect.soft(await valueRoom()).toBeGreaterThanOrEqual(needed - 0.2);
+
         for (const name of ["Copy command", "Try again"]) {
           const button = steps.getByRole("button", { name });
           await button.focus();
@@ -314,6 +324,7 @@ test("long searches wrap and clear by keyboard at 200% in forced colours", async
       await expectTargetSize(search);
       await expectContentFits(page);
       const clear = page.getByRole("button", { name: "Clear search" });
+
       for (const control of [
         clear.first(),
         page.getByRole("button", { name: "Add Skills" }),
@@ -324,6 +335,7 @@ test("long searches wrap and clear by keyboard at 200% in forced colours", async
         await expectFocusRing(control);
         await expectTargetSize(control);
       }
+
       await expectContrast(clear.last());
       await page.keyboard.press("Enter");
       await expect(search).toBeFocused();
@@ -372,6 +384,7 @@ test("update preferences wrap and keep keyboard focus in forced colours at 200% 
       await expectContrast(install.locator("+ span"), "fill");
       const zoom = page.getByRole("group", { name: "Zoom" });
       await page.getByRole("radio", { name: "Light" }).press("Tab");
+
       for (const name of ["Zoom out", "Zoom in", "Reset zoom"]) {
         const button = zoom.getByRole("button", { name });
         await expectTargetSize(button);

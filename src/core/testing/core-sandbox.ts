@@ -79,11 +79,13 @@ export async function previewOnlySkill(
 ): Promise<SkillPreview> {
   const { skills } = await engine.previewSource(sourceInput);
   const [skill, ...otherSkills] = skills;
+
   if (!skill || otherSkills.length > 0) {
     throw new Error(
       `Expected exactly one Skill in ${sourceInput}, but found ${skills.length}.`
     );
   }
+
   return skill;
 }
 
@@ -92,6 +94,7 @@ export function disconnectGitHub(sandbox: CoreSandbox) {
   let offline = true;
   sandbox.account.request = (url, init) =>
     offline ? Promise.reject(new Error("Offline")) : request(url, init);
+
   return () => {
     offline = false;
     sandbox.account.request = request;
@@ -139,8 +142,10 @@ export async function publishChangedFolder(
   const paths: string[] = [];
   sandbox.account.request = async (url, init) => {
     paths.push(new URL(url).pathname);
+
     return respond(await request(url, init), paths.length);
   };
+
   return paths;
 }
 
@@ -156,12 +161,15 @@ export function delayBranchResponse(sandbox: CoreSandbox) {
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
+
     if (url.includes("/branches/")) {
       signal();
       await waiting;
     }
+
     return response;
   };
+
   return { started, release };
 }
 
@@ -191,6 +199,7 @@ export function useCoreSandbox(): CoreSandbox {
         "The fake GitHub server is only available during a test."
       );
     }
+
     return github;
   };
 
@@ -264,6 +273,7 @@ export function useCoreSandbox(): CoreSandbox {
       await renameWithTransientLockRetry(configFolder, movedFolder, {
         overwrite: "forbid",
       });
+
       return {
         movedFolder,
         async restore() {
@@ -277,8 +287,11 @@ export function useCoreSandbox(): CoreSandbox {
       const [conflict] = await sandbox
         .launchEngine()
         .findPlacementConflicts([skillName], [targetId]);
-      if (conflict?.kind !== "unmanaged-skill")
+
+      if (conflict?.kind !== "unmanaged-skill") {
         throw new Error(`Nothing to replace at ${skillName}.`);
+      }
+
       return conflict.version;
     },
     async modifiedVersionIn(targetId, skillName) {
@@ -286,14 +299,18 @@ export function useCoreSandbox(): CoreSandbox {
       const copy = skills
         .find(({ name }) => name === skillName)
         ?.activeTargets.find(({ id }) => id === targetId);
-      if (!copy?.version)
+
+      if (!copy?.version) {
         throw new Error(
           `No Modified copy version available for ${skillName} in ${targetId}.`
         );
+      }
+
       return copy.version;
     },
     async enableTargets(...targetIds) {
       const engine = sandbox.launchEngine();
+
       for (const targetId of targetIds) {
         await sandbox.installAiTool(targetId);
         await engine.setTargetEnabled(targetId, true);
@@ -304,9 +321,11 @@ export function useCoreSandbox(): CoreSandbox {
       const engine = sandbox.launchEngine();
       const { source } = await previewOnlySkill(engine, repository);
       const [installed] = await engine.installSkills([{ source, targetIds }]);
+
       if (!installed) {
         throw new Error(`Installing ${repository} returned no Skill.`);
       }
+
       return installed;
     },
     async modifyBothCopies(skillName) {
@@ -316,6 +335,7 @@ export function useCoreSandbox(): CoreSandbox {
       const claude = await sandbox.seedTargetFolder("claude-code", skillName, {
         local: "also mine",
       });
+
       return { cursor, claude };
     },
     skillsFolderOf(targetId) {
@@ -326,13 +346,16 @@ export function useCoreSandbox(): CoreSandbox {
     },
     async seedTargetFolder(targetId, folderName, files) {
       const folder = join(sandbox.skillsFolderOf(targetId), folderName);
+
       for (const [relativePath, content] of Object.entries(files)) {
         const filePath = join(folder, ...relativePath.split("/"));
         await mkdir(dirname(filePath), { recursive: true });
         await writeFile(filePath, content, "utf8");
       }
+
       return folder;
     },
   };
+
   return sandbox;
 }

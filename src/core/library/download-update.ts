@@ -25,9 +25,12 @@ export async function downloadUpdate(
   await check?.(skill.source);
   const source = { ...skill.source, commitSha, treeSha };
   const download = await downloadSkill(adapter, source, onFileDownloaded);
-  if (download.name !== skillName)
+
+  if (download.name !== skillName) {
     throw new SourceUnavailableError(
       `The Source now declares ${download.name} instead of ${skillName}. Check its location.`
     );
+  }
+
   return { ...download, request, source };
 }

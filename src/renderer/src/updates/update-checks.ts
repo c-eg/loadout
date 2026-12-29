@@ -84,6 +84,7 @@ export function useUpdateChecks(library: Library) {
   });
   useWaitAnnouncement(wait, library.skills, () => {
     const check = updateCheck.value;
+
     return (
       notice.hasInterruption() ||
       (check.kind === "finished" && check.result.kind === "error")
@@ -93,9 +94,14 @@ export function useUpdateChecks(library: Library) {
   async function refreshWait() {
     const check = updateCheck.value;
     const interruption = await readWait();
-    if (!interruption || check !== updateCheck.value || checking.value) return;
+
+    if (!interruption || check !== updateCheck.value || checking.value) {
+      return;
+    }
+
     notice.recall(interruption);
   }
+
   const onFocus = () => void refreshWait();
   onMounted(() => {
     window.addEventListener("focus", onFocus);
@@ -109,16 +115,24 @@ export function useUpdateChecks(library: Library) {
   });
 
   async function checkForUpdates() {
-    if (!canCheck()) return;
+    if (!canCheck()) {
+      return;
+    }
+
     notice.endStartup();
     updateCheck.value = { kind: "checking", showProgress: false };
     progressTimer = window.setTimeout(() => {
       updateCheck.value = { kind: "checking", showProgress: true };
     }, 200);
+
     try {
       const result = await bridge.checkForUpdates();
-      if (result.kind === "background") finishBackground();
-      else finishManual("library", result);
+
+      if (result.kind === "background") {
+        finishBackground();
+      } else {
+        finishManual("library", result);
+      }
     } catch (error) {
       finishManual("library", { kind: "error", message: messageOf(error) });
     } finally {
@@ -158,23 +172,36 @@ export function useUpdateChecks(library: Library) {
     // cannot undo changes already made by the manual check behind a dialog.
     notice.endStartup();
     const pending = updateCheck.value;
-    if (pending.kind === "checking") return;
+
+    if (pending.kind === "checking") {
+      return;
+    }
+
     const deferred =
       pending.kind === "finished" &&
       pending.manual &&
       pending.result.kind !== "skipped"
         ? pending
         : undefined;
+
     if (
       deferred &&
       (event.kind === "background" ||
         (event.kind === "manual" && event.result.kind === "skipped"))
     ) {
       afterCheck("silent");
+
       return;
     }
-    if (event.kind === "background") return finishBackground();
-    if (event.kind === "manual") return finishManual("tray", event.result);
+
+    if (event.kind === "background") {
+      return finishBackground();
+    }
+
+    if (event.kind === "manual") {
+      return finishManual("tray", event.result);
+    }
+
     afterCheck("silent", event.kind === "error" ? event.state : undefined);
     const result =
       event.kind === "error"
@@ -192,22 +219,34 @@ export function useUpdateChecks(library: Library) {
     interruption?: UpdateCheckInterruption
   ) {
     const applied = check.manual ? check.manualApplied : 0;
-    if (result.kind !== "skipped") library.scheduledError();
+
+    if (result.kind !== "skipped") {
+      library.scheduledError();
+    }
+
     switch (result.kind) {
       case "background":
         return;
       case "skipped":
-        if (check.manual === "tray") notice.showSkipped(result, overview);
+        if (check.manual === "tray") {
+          notice.showSkipped(result, overview);
+        }
+
         return;
       case "completed":
-        if (check.manual) notice.showResult(overview, { ...result, applied });
-        else notice.settleScheduled(overview, result);
+        if (check.manual) {
+          notice.showResult(overview, { ...result, applied });
+        } else {
+          notice.settleScheduled(overview, result);
+        }
+
         return;
       case "error":
-        if (interruption) notice.showInterruption(interruption, applied);
-        else if (check.manual)
+        if (interruption) {
+          notice.showInterruption(interruption, applied);
+        } else if (check.manual) {
           notice.showFailure(result.message, applied, true);
-        else {
+        } else {
           notice.settleScheduledFailure();
           library.scheduledError(result.message);
         }
@@ -217,13 +256,18 @@ export function useUpdateChecks(library: Library) {
   // Never interrupt a local change or a confirmation dialog when a check finishes.
   watchEffect(async (onCleanup) => {
     const check = updateCheck.value;
-    if (check.kind !== "finished" || !library.idle()) return;
+
+    if (check.kind !== "finished" || !library.idle()) {
+      return;
+    }
+
     // A local change or a newer result invalidates this read. Resume when idle.
     let stale = false;
     onCleanup(() => {
       stale = true;
     });
     const { result } = check;
+
     try {
       const [overview, interruption] = await Promise.all([
         library.readOverview(),
@@ -231,19 +275,30 @@ export function useUpdateChecks(library: Library) {
           ? (result.state?.interruption ?? latestInterruption())
           : undefined,
       ]);
-      if (stale || !overview.apply()) return;
+
+      if (stale || !overview.apply()) {
+        return;
+      }
+
       report(check, overview, interruption);
     } catch (error) {
-      if (stale) return;
+      if (stale) {
+        return;
+      }
+
       const message = `Loadout couldn't refresh your Library: ${messageOf(error)}`;
-      if (check.manual)
+
+      if (check.manual) {
         notice.showFailure(
           message,
           check.manualApplied,
           result.kind === "error"
         );
-      else library.scheduledError(message);
+      } else {
+        library.scheduledError(message);
+      }
     }
+
     updateCheck.value = { kind: "idle" };
   });
 

@@ -59,13 +59,20 @@ export function useCheckNotice({
   // by following a warning action) also ends any outstanding recovery attempt.
   let notice: Notice | undefined = { kind: "startup" };
   let owner: Toast | undefined;
+
   function currentNotice() {
     return owner === getToast(checkToastId) ? notice : undefined;
   }
+
   function currentInterruption() {
     const current = currentNotice();
-    if (current?.kind !== "failure" || !current.interruption) return undefined;
+
+    if (current?.kind !== "failure" || !current.interruption) {
+      return undefined;
+    }
+
     const { applied, interruption } = current;
+
     return { applied, interruption };
   }
 
@@ -80,6 +87,7 @@ export function useCheckNotice({
       notify({ id: checkToastId, ...toast });
       owner = getToast(checkToastId);
     }
+
     notice = next;
   }
 
@@ -100,9 +108,12 @@ export function useCheckNotice({
           run: openUpdates,
         }
       : undefined;
+
     // Waiting is all that would help without an account.
-    if (waiting?.github?.anonymous)
+    if (waiting?.github?.anonymous) {
       return { action: inSettings, secondaryAction: affected };
+    }
+
     return {
       action: {
         label: "Try again",
@@ -153,13 +164,17 @@ export function useCheckNotice({
       result,
       refreshing ? previous.affected : undefined
     );
+
     // Resolving the last warning or applying the last available update
     // retires the notice. A refresh cannot create a fresh success message.
     if (previous && !unavailable && (previous.affected.length || !available)) {
       dismiss(checkToastId);
+
       return;
     }
+
     const messages = outcomeMessages({ applied, available, unavailable });
+
     if (messages.length) {
       publish(
         {
@@ -174,6 +189,7 @@ export function useCheckNotice({
           : undefined,
         refreshing
       );
+
       return;
     }
 
@@ -194,30 +210,44 @@ export function useCheckNotice({
     ],
     () => {
       const current = currentInterruption();
-      if (current && !checking.value && wait.value.kind !== "pending")
+
+      if (current && !checking.value && wait.value.kind !== "pending") {
         showInterruption(current.interruption, current.applied, true);
+      }
     }
   );
 
   watch(librarySkills, (skills) => {
     const current = currentNotice();
+
     if (current?.kind === "result") {
-      if (skills) showResult({ skills }, current.result, current);
-      else if (owner?.action) publish({ ...owner, action: undefined }, current);
+      if (skills) {
+        showResult({ skills }, current.result, current);
+      } else if (owner?.action) {
+        publish({ ...owner, action: undefined }, current);
+      }
+
       return;
     }
+
     const interrupted = currentInterruption();
-    if (!skills || !interrupted || checking.value) return;
+
+    if (!skills || !interrupted || checking.value) {
+      return;
+    }
+
     const { interruption, applied } = interrupted;
     // Drop obsolete actions immediately. Only the engine knows how the
     // changed revisions count towards coverage across interrupted batches.
     showInterruption(interruption, applied, true);
     const { skills: snapshot } = interruption;
+
     if (
       skills.length !== snapshot.length ||
       matchingSkills(skills, snapshot).length !== skills.length
-    )
+    ) {
       refreshWait();
+    }
   });
 
   return {
@@ -227,7 +257,9 @@ export function useCheckNotice({
 
     // Something else has happened since Loadout opened.
     endStartup() {
-      if (notice?.kind === "startup") notice = undefined;
+      if (notice?.kind === "startup") {
+        notice = undefined;
+      }
     },
     clear() {
       notice = undefined;
@@ -239,12 +271,14 @@ export function useCheckNotice({
     recall(interruption: UpdateCheckInterruption) {
       // A deadline may have changed the action while this read was in flight.
       const previous = currentNotice();
-      if (previous?.kind === "failure" && previous.interruption)
+
+      if (previous?.kind === "failure" && previous.interruption) {
         showInterruption(interruption, previous.applied, true);
-      else if (interruption.manual && previous?.kind === "startup")
+      } else if (interruption.manual && previous?.kind === "startup") {
         showInterruption(interruption, 0);
-      else if (interruption.manual && previous?.kind === "failure")
+      } else if (interruption.manual && previous?.kind === "failure") {
         showInterruption(interruption, previous.applied);
+      }
     },
 
     showSkipped({ reason }: SkippedUpdateCheck, { skills }: Checked) {
@@ -272,13 +306,16 @@ export function useCheckNotice({
     // for it, so it has nothing new to say.
     settleScheduled(overview: Checked, result: CompletedUpdateCheck) {
       const previous = currentNotice();
-      if (previous?.kind === "result" && previous.affected.length)
+
+      if (previous?.kind === "result" && previous.affected.length) {
         showResult(
           overview,
           { ...result, applied: previous.result.applied },
           previous
         );
-      else dismiss(checkToastId);
+      } else {
+        dismiss(checkToastId);
+      }
     },
     settleScheduledFailure() {
       dismiss(checkToastId, "error");

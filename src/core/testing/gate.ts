@@ -4,5 +4,6 @@ export function gate() {
   const waiting = new Promise<void>((resolve) => {
     release = resolve;
   });
+
   return { waiting, release };
 }
