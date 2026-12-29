@@ -75,8 +75,8 @@ A **Skill** found in a **Target**'s **Skills Folder** that the **Library** does 
 _Avoid_: Untracked skill, external skill, orphan skill, local skill
 
 **Own Version**:
-An **Unmanaged Skill** whose name is the one a **Skill** in the **Library**, or being added to it, would use in the same **Target**. Both can't be there, so Loadout leaves it alone until the user chooses to replace it. Loadout's interface says the **AI Tool** has **its own version**.
-_Avoid_: Conflict, duplicate, existing copy
+An **Unmanaged Skill** whose name is the one a **Skill** in the **Library**, or being added to it, would use in the same **Target**. Both can't be there, so Loadout leaves it alone until the user chooses to replace it. Loadout's interface says the **AI Tool** has **its own version**, or **its own** followed by the **Skill**'s name.
+_Avoid_: Duplicate, existing copy
 
 ### AI Tools and Targets
 
