@@ -136,6 +136,9 @@ export function openGitHubAllowance({
       };
     },
     async observe(observation, login, scope?: SourceOperation) {
+      // Return before waiting, or a sibling's rate limit can be reported in
+      // place of the download that failed first.
+      if (observation.resource === "raw" && !observation.limited) return;
       await loaded;
       // Attribute late responses to the account that actually sent the request.
       const key = login?.toLowerCase() ?? "";
