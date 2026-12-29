@@ -19,7 +19,7 @@
   content: "";
   display: block;
   height: var(--toast-room, 0px);
-  /* It can overlap what an empty Library shows. */
+  /* This space can overlap what an empty Library shows. */
   pointer-events: none;
 }
 

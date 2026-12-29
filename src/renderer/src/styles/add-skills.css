@@ -250,7 +250,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  /* Its button ends where the column does. */
+  /* The foot's button ends where the column does. */
   padding: 12px
     max(var(--page-gutter), 100% - var(--view-start) - var(--column-width)) 12px
     var(--view-start);
@@ -264,7 +264,7 @@
   bottom: var(--toast-room, 0px);
 }
 
-/* It grows as its text wraps, so the page measures it. */
+/* The foot grows as its text wraps, so the page measures it. */
 .app-content:has(.add-foot) {
   --install-room: var(--foot-height, 72px);
 }

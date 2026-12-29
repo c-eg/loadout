@@ -17,7 +17,8 @@ export async function readLibraryCopy(
       { cause: error }
     );
   });
-  // These are the files that get copied, so check these, not only the folder.
+  // The files just read are the ones that get copied, so check them, not only
+  // the folder.
   const { executeBits } = skill;
   const asPlaced =
     hashSkillFiles(files) === skill.contentHash &&

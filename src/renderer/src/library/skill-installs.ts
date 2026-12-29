@@ -190,7 +190,7 @@ export function useSkillInstalls(
     if (canSeeLibrary() && job.visible.has(current.name)) return;
     const total = skills.reduce((sum, skill) => sum + skill.files.length, 0);
     return {
-      // Its rail shows how far along it is.
+      // The top bar's rail shows how far along the install is.
       label: "Adding " + (skills.length === 1 ? current.name : "Skills"),
       total,
       files: job.stage.downloadedFiles,

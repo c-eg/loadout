@@ -40,7 +40,8 @@
   font-weight: 600;
 }
 
-/* Both take the same room, so nothing moves when an update starts. */
+/* The progress and what it replaces take the same room, so nothing moves when an
+   update starts. */
 .update-progress {
   display: inline-grid;
   align-items: center;

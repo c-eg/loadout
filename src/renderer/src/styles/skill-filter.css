@@ -14,7 +14,8 @@
   transform: rotate(90deg);
 }
 
-/* It narrows what is on screen, so it is marked like the place the user is in. */
+/* A filter narrows what is on screen, so its button is marked like the place the
+   user is in. */
 .filter-button:not([data-choice="all"]) {
   border-color: var(--accent);
   background: var(--accent-soft);

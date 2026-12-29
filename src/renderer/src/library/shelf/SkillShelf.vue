@@ -64,7 +64,8 @@ const asking = computed(
     !countOn(skills.value, target) &&
     !library.isPickedByHand(target)
 );
-// Its list stays, even if the user goes on to turn off the last one.
+// Once a Skill is on, the AI tool keeps its list, even if the user goes on to
+// turn off the last one.
 watch(
   [() => target, skills],
   ([shown, some]) => shown && countOn(some, shown) && library.pickByHand(shown),

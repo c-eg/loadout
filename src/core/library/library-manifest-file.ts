@@ -10,7 +10,8 @@ export interface SkillPlacement extends PlacedFiles {
   treeSha?: string;
 }
 
-// Its files are the Library's own copy.
+// A Skill the Library has on record. Its PlacedFiles describe the Library's own
+// copy, not the ones in Targets.
 export interface ManagedSkill extends PlacedFiles {
   name: string;
   description: string;

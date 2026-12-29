@@ -12,7 +12,8 @@ const { target, skills, busy } = defineProps<{
   busy: boolean;
 }>();
 const emit = defineEmits<{
-  // Those the AI tool has its own version of need an answer each, afterwards.
+  // The Skills in asking are those the AI tool has its own version of. They
+  // need an answer each, afterwards.
   turnOn: [skillNames: string[], asking: string[]];
   pick: [];
 }>();
