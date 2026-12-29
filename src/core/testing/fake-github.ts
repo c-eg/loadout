@@ -173,29 +173,12 @@ function sendNotFound(response: ServerResponse) {
   });
 }
 
-// Without `elsewhere`, a repository that isn't published here doesn't exist.
-export async function startFakeGitHub(
-  elsewhere?: (
-    area: "api" | "raw",
-    path: string,
-    request: RequestInit
-  ) => Promise<Response>
-): Promise<FakeGitHub> {
-  const branchRequests: FakeGitHub["branchRequests"] = [];
-  const apiRequests: string[] = [];
+// What has been published, and the branches, commits and trees it is found by.
+function createFakeRepositories() {
   const repositories = new Map<string, StoredRepository>();
   const commits = new Map<string, StoredCommit>();
   const trees = new Map<string, StoredTree>();
   let commitCount = 0;
-  let rateLimited = false;
-  let retryAfter: number | undefined;
-  let paused: { resume: Promise<void>; treeSha?: string } | undefined;
-  const logins = new Map([["gho_fixture", "octocat"]]);
-  const ssoHeaders = new Map<string, string>();
-
-  function findRepository(owner: string, repo: string) {
-    return repositories.get(`${owner}/${repo}`.toLowerCase());
-  }
 
   function storeTree(files: Map<string, StoredFile>, truncated: boolean) {
     const treeSha = treeShaFor(files);
@@ -204,265 +187,28 @@ export async function startFakeGitHub(
     return treeSha;
   }
 
-  function sendBranch(
-    response: ServerResponse,
-    repository: StoredRepository,
-    branch: string,
-    ifNoneMatch?: string
-  ) {
-    const commitSha = repository.branches.get(branch);
-    const commit = commitSha ? commits.get(commitSha) : undefined;
-
-    if (!commitSha || !commit) {
-      sendJson(response, 404, { message: "Branch not found", status: "404" });
-
-      return;
-    }
-
-    const etag = `W/"${commitSha}"`;
-    response.setHeader("etag", etag);
-    const status = ifNoneMatch === etag ? 304 : 200;
-    branchRequests.push({ ifNoneMatch, status });
-
-    if (status === 304) {
-      response.writeHead(304).end();
-
-      return;
-    }
-
-    sendJson(response, 200, {
-      name: branch,
-      commit: { sha: commitSha, commit: { tree: { sha: commit.treeSha } } },
-    });
-  }
-
-  function serveApi(
-    segments: string[],
-    query: URLSearchParams,
-    request: IncomingMessage,
-    response: ServerResponse
-  ) {
-    apiRequests.push(`/${segments.join("/")}`);
-    const { authorization } = request.headers;
-    const login = logins.get(authorization?.replace("Bearer ", "") ?? "");
-
-    if (authorization && !login) {
-      sendJson(response, 401, { message: "Bad credentials" });
-
-      return;
-    }
-
-    if (login && segments.join("/") === "user") {
-      sendJson(response, 200, { login });
-
-      return;
-    }
-
-    if (rateLimited) {
-      if (retryAfter !== undefined) {
-        response.setHeader("Retry-After", retryAfter);
-      }
-
-      response.writeHead(403, {
-        "content-type": "application/json",
-        "x-ratelimit-remaining": "0",
-      });
-      response.end(JSON.stringify({ message: "API rate limit exceeded" }));
-
-      return;
-    }
-
-    const [resource, owner = "", repo = "", ...rest] = segments;
-    const repository =
-      resource === "repos" ? findRepository(owner, repo) : undefined;
-
-    if (!repository || (repository.private && !login)) {
-      sendNotFound(response);
-
-      return;
-    }
-
-    const sso = login && ssoHeaders.get(owner.toLowerCase());
-
-    if (sso) {
-      response.setHeader("X-GitHub-SSO", sso);
-      sendJson(response, 403, {
-        message:
-          "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.",
-        status: "403",
-      });
-
-      return;
-    }
-
-    if (rest.length === 0) {
-      sendJson(response, 200, {
-        full_name: repository.fullName,
-        default_branch: repository.defaultBranch,
-        html_url: `https://github.com/${repository.fullName}`,
-        private: repository.private,
-      });
-
-      return;
-    }
-
-    if (rest[0] === "branches" && rest.length >= 2) {
-      sendBranch(
-        response,
-        repository,
-        rest.slice(1).join("/"),
-        request.headers["if-none-match"]
-      );
-
-      return;
-    }
-
-    if (rest[0] === "git" && rest[1] === "trees" && rest.length === 3) {
-      const treeSha = rest[2] ?? "";
-      const tree = trees.get(treeSha);
-
-      if (!tree) {
-        sendNotFound(response);
-
-        return;
-      }
-
-      const recursive = query.has("recursive");
-      sendJson(response, 200, {
-        sha: treeSha,
-        tree: treeEntriesFor(tree.files, recursive),
-        truncated: recursive && tree.truncated,
-      });
-
-      return;
-    }
-
-    if (
-      rest[0] === "git" &&
-      rest[1] === "blobs" &&
-      rest.length === 3 &&
-      request.headers.accept === "application/vnd.github.raw+json"
-    ) {
-      for (const commit of commits.values()) {
-        for (const file of commit.files.values()) {
-          if (gitBlobSha(file.content) === rest[2]) {
-            response.end(file.content);
-
-            return;
-          }
-        }
-      }
-    }
-
-    sendNotFound(response);
-  }
-
-  function serveRaw(segments: string[], response: ServerResponse) {
-    const [owner = "", repo = "", commitSha = "", ...pathSegments] = segments;
-    const file =
-      findRepository(owner, repo)?.private === false &&
-      commits.get(commitSha)?.files.get(pathSegments.join("/"));
-
-    if (!file) {
-      response.writeHead(404, { "content-type": "text/plain" });
-      response.end("404: Not Found");
-
-      return;
-    }
-
-    response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-    response.end(file.content);
-  }
-
-  async function passOn(
-    area: "api" | "raw",
-    path: string,
-    { headers }: IncomingMessage,
-    response: ServerResponse
-  ) {
-    const kept = new Headers();
-
-    for (const [name, value] of Object.entries(headers)) {
-      if (typeof value === "string" && name !== "host") {
-        kept.set(name, value);
-      }
-    }
-
-    try {
-      const answer = await elsewhere!(area, path, { headers: kept });
-      const body = Buffer.from(await answer.arrayBuffer());
-
-      for (const [name, value] of answer.headers) {
-        if (!transferHeaders.has(name)) {
-          response.setHeader(name, value);
-        }
-      }
-
-      response.writeHead(answer.status).end(body);
-    } catch {
-      // As if there were no connection.
-      response.destroy();
-    }
-  }
-
-  async function serve(request: IncomingMessage, response: ServerResponse) {
-    const url = new URL(request.url ?? "/", "http://fake-github");
-
-    if (
-      paused &&
-      (!paused.treeSha || url.pathname.endsWith("/trees/" + paused.treeSha))
-    ) {
-      await paused.resume;
-    }
-
-    const [area, ...segments] = url.pathname
-      .split("/")
-      .filter(Boolean)
-      .map(decodeURIComponent);
-    const [owner = "", repo = ""] =
-      area === "api" ? segments.slice(1) : segments;
-
-    if (
-      elsewhere &&
-      (area === "api" || area === "raw") &&
-      !findRepository(owner, repo)
-    ) {
-      const path = request.url!.slice(area.length + 1);
-      await passOn(area, path, request, response);
-    } else if (area === "api") {
-      serveApi(segments, url.searchParams, request, response);
-    } else if (area === "raw") {
-      serveRaw(segments, response);
-    } else {
-      sendNotFound(response);
-    }
-  }
-
-  const server = createServer(
-    (request, response) => void serve(request, response)
-  );
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
-  const origin = `http://127.0.0.1:${port}`;
-  let closed = false;
-
   return {
-    branchRequests,
-    apiRequests,
-    origin,
-    apiBaseUrl: `${origin}/api`,
-    rawBaseUrl: `${origin}/raw`,
+    find(owner: string, repo: string) {
+      return repositories.get(`${owner}/${repo}`.toLowerCase());
+    },
+    findCommit: (sha: string) => commits.get(sha),
+    findTree: (sha: string) => trees.get(sha),
+    findBlob(sha: string) {
+      return [...commits.values()]
+        .flatMap(({ files }) => [...files.values()])
+        .find(({ content }) => gitBlobSha(content) === sha);
+    },
 
     publish(
-      fullName,
+      fullName: string,
       {
         files,
         defaultBranch,
         branch,
         truncated = false,
         private: isPrivate = false,
-      }
-    ) {
+      }: FakeRepository
+    ): FakeCommit {
       const storedFiles = new Map(
         Object.entries(files).map(([path, file]) => [path, toStoredFile(file)])
       );
@@ -508,6 +254,290 @@ export async function startFakeGitHub(
         },
       };
     },
+  };
+}
+
+// Answers for one repository, once it is clear the request may read it.
+function createRepositoryApi(
+  repositories: ReturnType<typeof createFakeRepositories>,
+  branchRequests: FakeGitHub["branchRequests"]
+) {
+  function sendBranch(
+    response: ServerResponse,
+    repository: StoredRepository,
+    branch: string,
+    ifNoneMatch?: string
+  ) {
+    const commitSha = repository.branches.get(branch);
+    const commit = commitSha ? repositories.findCommit(commitSha) : undefined;
+
+    if (!commitSha || !commit) {
+      sendJson(response, 404, { message: "Branch not found", status: "404" });
+
+      return;
+    }
+
+    const etag = `W/"${commitSha}"`;
+    response.setHeader("etag", etag);
+    const status = ifNoneMatch === etag ? 304 : 200;
+    branchRequests.push({ ifNoneMatch, status });
+
+    if (status === 304) {
+      response.writeHead(304).end();
+
+      return;
+    }
+
+    sendJson(response, 200, {
+      name: branch,
+      commit: { sha: commitSha, commit: { tree: { sha: commit.treeSha } } },
+    });
+  }
+
+  function sendTree(
+    response: ServerResponse,
+    treeSha: string,
+    recursive: boolean
+  ) {
+    const tree = repositories.findTree(treeSha);
+
+    if (!tree) {
+      sendNotFound(response);
+
+      return;
+    }
+
+    sendJson(response, 200, {
+      sha: treeSha,
+      tree: treeEntriesFor(tree.files, recursive),
+      truncated: recursive && tree.truncated,
+    });
+  }
+
+  function sendBlob(response: ServerResponse, sha: string) {
+    const file = repositories.findBlob(sha);
+
+    if (file) {
+      response.end(file.content);
+    } else {
+      sendNotFound(response);
+    }
+  }
+
+  return function serveRepository({
+    repository,
+    path,
+    query,
+    headers,
+    response,
+  }: {
+    repository: StoredRepository;
+    // What comes after the repository's name.
+    path: string[];
+    query: URLSearchParams;
+    headers: IncomingMessage["headers"];
+    response: ServerResponse;
+  }) {
+    const [area, kind, sha = ""] = path;
+    const isGitObject = area === "git" && path.length === 3;
+
+    if (path.length === 0) {
+      sendJson(response, 200, {
+        full_name: repository.fullName,
+        default_branch: repository.defaultBranch,
+        html_url: `https://github.com/${repository.fullName}`,
+        private: repository.private,
+      });
+    } else if (area === "branches" && path.length >= 2) {
+      const branch = path.slice(1).join("/");
+      sendBranch(response, repository, branch, headers["if-none-match"]);
+    } else if (isGitObject && kind === "trees") {
+      sendTree(response, sha, query.has("recursive"));
+    } else if (
+      isGitObject &&
+      kind === "blobs" &&
+      headers.accept === "application/vnd.github.raw+json"
+    ) {
+      sendBlob(response, sha);
+    } else {
+      sendNotFound(response);
+    }
+  };
+}
+
+async function passOn(
+  ask: (request: RequestInit) => Promise<Response>,
+  { headers }: IncomingMessage,
+  response: ServerResponse
+) {
+  const kept = new Headers();
+
+  for (const [name, value] of Object.entries(headers)) {
+    if (typeof value === "string" && name !== "host") {
+      kept.set(name, value);
+    }
+  }
+
+  try {
+    const answer = await ask({ headers: kept });
+    const body = Buffer.from(await answer.arrayBuffer());
+
+    for (const [name, value] of answer.headers) {
+      if (!transferHeaders.has(name)) {
+        response.setHeader(name, value);
+      }
+    }
+
+    response.writeHead(answer.status).end(body);
+  } catch {
+    // As if there were no connection.
+    response.destroy();
+  }
+}
+
+// Without `elsewhere`, a repository that isn't published here doesn't exist.
+export async function startFakeGitHub(
+  elsewhere?: (
+    area: "api" | "raw",
+    path: string,
+    request: RequestInit
+  ) => Promise<Response>
+): Promise<FakeGitHub> {
+  const branchRequests: FakeGitHub["branchRequests"] = [];
+  const apiRequests: string[] = [];
+  const repositories = createFakeRepositories();
+  const serveRepository = createRepositoryApi(repositories, branchRequests);
+  let rateLimited = false;
+  let retryAfter: number | undefined;
+  let paused: { resume: Promise<void>; treeSha?: string } | undefined;
+  const logins = new Map([["gho_fixture", "octocat"]]);
+  const ssoHeaders = new Map<string, string>();
+
+  function serveApi(
+    segments: string[],
+    query: URLSearchParams,
+    { headers }: IncomingMessage,
+    response: ServerResponse
+  ) {
+    apiRequests.push(`/${segments.join("/")}`);
+    const { authorization } = headers;
+    const login = logins.get(authorization?.replace("Bearer ", "") ?? "");
+
+    if (authorization && !login) {
+      sendJson(response, 401, { message: "Bad credentials" });
+
+      return;
+    }
+
+    if (login && segments.join("/") === "user") {
+      sendJson(response, 200, { login });
+
+      return;
+    }
+
+    if (rateLimited) {
+      if (retryAfter !== undefined) {
+        response.setHeader("Retry-After", retryAfter);
+      }
+
+      response.setHeader("x-ratelimit-remaining", "0");
+      sendJson(response, 403, { message: "API rate limit exceeded" });
+
+      return;
+    }
+
+    const [resource, owner = "", repo = "", ...path] = segments;
+    const repository =
+      resource === "repos" ? repositories.find(owner, repo) : undefined;
+
+    if (!repository || (repository.private && !login)) {
+      sendNotFound(response);
+
+      return;
+    }
+
+    const sso = login && ssoHeaders.get(owner.toLowerCase());
+
+    if (sso) {
+      response.setHeader("X-GitHub-SSO", sso);
+      sendJson(response, 403, {
+        message:
+          "Resource protected by organization SAML enforcement. You must grant your OAuth token access to this organization.",
+        status: "403",
+      });
+
+      return;
+    }
+
+    serveRepository({ repository, path, query, headers, response });
+  }
+
+  function serveRaw(segments: string[], response: ServerResponse) {
+    const [owner = "", repo = "", commitSha = "", ...pathSegments] = segments;
+    const file =
+      repositories.find(owner, repo)?.private === false &&
+      repositories.findCommit(commitSha)?.files.get(pathSegments.join("/"));
+
+    if (!file) {
+      response.writeHead(404, { "content-type": "text/plain" });
+      response.end("404: Not Found");
+
+      return;
+    }
+
+    response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+    response.end(file.content);
+  }
+
+  async function serve(request: IncomingMessage, response: ServerResponse) {
+    const requested = request.url ?? "/";
+    const url = new URL(requested, "http://fake-github");
+
+    if (
+      paused &&
+      (!paused.treeSha || url.pathname.endsWith("/trees/" + paused.treeSha))
+    ) {
+      await paused.resume;
+    }
+
+    const [area, ...segments] = url.pathname
+      .split("/")
+      .filter(Boolean)
+      .map(decodeURIComponent);
+    const [owner = "", repo = ""] =
+      area === "api" ? segments.slice(1) : segments;
+
+    if (
+      elsewhere &&
+      (area === "api" || area === "raw") &&
+      !repositories.find(owner, repo)
+    ) {
+      const path = requested.slice(area.length + 1);
+      await passOn((init) => elsewhere(area, path, init), request, response);
+    } else if (area === "api") {
+      serveApi(segments, url.searchParams, request, response);
+    } else if (area === "raw") {
+      serveRaw(segments, response);
+    } else {
+      sendNotFound(response);
+    }
+  }
+
+  const server = createServer(
+    (request, response) => void serve(request, response)
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  const origin = `http://127.0.0.1:${port}`;
+  let closed = false;
+
+  return {
+    branchRequests,
+    apiRequests,
+    origin,
+    apiBaseUrl: `${origin}/api`,
+    rawBaseUrl: `${origin}/raw`,
+    publish: repositories.publish,
 
     pauseResponsesUntil(resume, treeSha) {
       paused = { resume, treeSha };

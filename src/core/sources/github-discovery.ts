@@ -7,16 +7,14 @@ import {
   unsafeSkillFilePathMessage,
 } from "../skills/skill-file-paths";
 import { inspectSkill, type InspectedSkill } from "../skills/skill-inspector";
+import { GitHubConnectionError } from "./connected-account";
 import { downloadInBatches } from "./download-batches";
 import {
   joinPath,
   type GitHubRepositories,
   type RepositoryJson,
 } from "./github-repositories";
-import {
-  GitHubConnectionChanged,
-  GitHubConnectionError,
-} from "./github-session";
+import { GitHubConnectionChanged } from "./github-session";
 import {
   parseGitHubSourceLink,
   type GitHubSourceLink,

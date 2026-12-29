@@ -13,7 +13,8 @@ import {
 import { useToasts, type Toast } from "../toasts";
 import { describeInterruption } from "./check-messages";
 import { currentOutcomes, matchingSkills } from "./check-outcomes";
-import type { CheckWait, CheckWaiting } from "./update-check-wait";
+import { recoveryActions, type RecoveryOptions } from "./recovery-actions";
+import type { CheckWait } from "./update-check-wait";
 
 const checkToastId = "skill-update-check";
 
@@ -38,29 +39,23 @@ function resultKind(unavailable: number, available: number): Toast["kind"] {
 
 export type Checked = Pick<LibraryOverview, "skills" | "upToDate">;
 
-interface CheckNoticeOptions {
+interface CheckNoticeOptions extends RecoveryOptions {
   skills(): LibrarySkill[] | undefined;
   wait: Readonly<Ref<CheckWait>>;
   checking: Readonly<Ref<boolean>>;
-  canCheck(): boolean;
-  checkForUpdates(): void;
   refreshWait(): void;
-  setUpGitHub(): void;
-  openUpdates(): void;
 }
 
 // The one notification about update checks. It stays true while the Library and
 // the wait for the next check change around it.
-export function useCheckNotice({
-  skills: librarySkills,
-  wait,
-  checking,
-  canCheck,
-  checkForUpdates,
-  refreshWait,
-  setUpGitHub,
-  openUpdates,
-}: CheckNoticeOptions) {
+export function useCheckNotice(options: CheckNoticeOptions) {
+  const {
+    skills: librarySkills,
+    wait,
+    checking,
+    refreshWait,
+    openUpdates,
+  } = options;
   const { notify, dismiss, getToast } = useToasts();
 
   // Only the notification we published can be revised. Dismissing it (including
@@ -99,40 +94,6 @@ export function useCheckNotice({
     notice = next;
   }
 
-  function recoveryActions(
-    { reason }: UpdateCheckInterruption,
-    unavailable: number,
-    waiting?: CheckWaiting
-  ): Pick<Toast, "action" | "secondaryAction"> {
-    const inSettings = {
-      label: "Set up in Settings",
-      dismissOnRun: false,
-      run: setUpGitHub,
-    };
-    const affected = unavailable
-      ? {
-          label: "Open Updates",
-          dismissOnRun: false,
-          run: openUpdates,
-        }
-      : undefined;
-
-    // Waiting is all that would help without an account.
-    if (waiting?.github?.anonymous) {
-      return { action: inSettings, secondaryAction: affected };
-    }
-
-    return {
-      action: {
-        label: "Try again",
-        dismissOnRun: false,
-        disabled: () => !canCheck(),
-        run: checkForUpdates,
-      },
-      secondaryAction: reason === "connection" ? inSettings : affected,
-    };
-  }
-
   function showInterruption(
     interruption: UpdateCheckInterruption,
     applied: number,
@@ -151,7 +112,7 @@ export function useCheckNotice({
           { applied: applied + interruption.applied, available, unavailable },
           waiting
         ),
-        ...recoveryActions(interruption, unavailable, waiting),
+        ...recoveryActions(options, interruption, unavailable, waiting),
       },
       { kind: "failure", interruption, applied },
       revising
@@ -330,3 +291,5 @@ export function useCheckNotice({
     },
   };
 }
+
+export type CheckNotice = ReturnType<typeof useCheckNotice>;
