@@ -1,7 +1,7 @@
 import {
   GitHubRateLimitError,
   type GitHubRequestAllowance,
-} from "../library/github-allowance-file";
+} from "./github-allowance";
 import { readGitHubObservation } from "./github-rate-limit";
 import {
   apiHeaders,

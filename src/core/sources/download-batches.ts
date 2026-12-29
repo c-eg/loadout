@@ -1,4 +1,4 @@
-import { GitHubRateLimitError } from "../library/github-allowance-file";
+import { GitHubRateLimitError } from "./github-allowance";
 import { SourceUnavailableError } from "./source-adapter";
 
 const maxConcurrentDownloads = 6;

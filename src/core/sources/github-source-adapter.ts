@@ -1,13 +1,13 @@
 import { describeSourceLocation } from "../../shared/source-location";
 import type { GitHubConnection } from "../api";
-import type {
-  CreateSourceAdapter,
-  GitHubRequestAllowance,
-} from "../library/github-allowance-file";
 import type { SavedGitHubLogin } from "../library/github-connection-file";
 import { skillEntryPoint } from "../skills/folder-contents";
 import { assertSafeSkillFilePath } from "../skills/skill-file-paths";
 import { downloadInBatches } from "./download-batches";
+import type {
+  CreateSourceAdapter,
+  GitHubRequestAllowance,
+} from "./github-allowance";
 import type { GitHubCli } from "./github-cli";
 import { createGitHubClient } from "./github-client";
 import { createSkillDiscovery } from "./github-discovery";

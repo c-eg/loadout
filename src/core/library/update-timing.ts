@@ -3,7 +3,7 @@ import type {
   UpdateCheckProgress,
   UpdateSettings,
 } from "../api";
-import type { GitHubAllowance } from "./github-allowance-file";
+import type { GitHubAllowance } from "../sources/github-allowance";
 import type { CheckedSkill, LastCheck } from "./update-history-file";
 
 const retryDelayMs = 15 * 60_000;
