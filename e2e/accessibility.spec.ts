@@ -170,11 +170,11 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("listitem", { name: /^notes/ })
         .getByRole("button")
         .click();
-      const outside = page.getByRole("article", { name: "notes" });
-      await expect(outside).toBeVisible();
+      const unmanaged = page.getByRole("article", { name: "notes" });
+      await expect(unmanaged).toBeVisible();
       await scan(page, "A Skill added outside Loadout");
       await scanConfirmation(
-        outside.getByRole("button", { name: /^Delete… notes/ }),
+        unmanaged.getByRole("button", { name: /^Delete… notes/ }),
         "Delete notes from Claude Code?"
       );
 

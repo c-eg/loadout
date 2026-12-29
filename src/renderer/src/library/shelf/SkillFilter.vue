@@ -1,5 +1,5 @@
 <script lang="ts">
-export type SkillFilterChoice = "all" | "on" | "off" | "modified" | "outside";
+export type SkillFilterChoice = "all" | "on" | "off" | "modified" | "unmanaged";
 
 export interface SkillFilterOption {
   value: SkillFilterChoice;

@@ -270,11 +270,11 @@ describe("Skills added outside Loadout", () => {
       "team-skill/SKILL.md": "synced from claude.ai",
     });
     const user = openLibrary();
-    const outside = within(
+    const unmanaged = within(
       await screen.findByRole("region", { name: "Added outside Loadout" })
     );
-    expect(outside.getAllByRole("listitem")).toHaveLength(1);
-    const row = outside.getByRole("listitem", {
+    expect(unmanaged.getAllByRole("listitem")).toHaveLength(1);
+    const row = unmanaged.getByRole("listitem", {
       name: "notes, added outside Loadout",
     });
     expect(row).toHaveTextContent("Take notes.");

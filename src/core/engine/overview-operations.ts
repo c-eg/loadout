@@ -40,7 +40,7 @@ export function createOverviewOperations({
     getLibraryOverview() {
       return turns.look(async (snapshot, enabledTargets, outdated) => {
         const { manifest, settings } = snapshot;
-        const [skills, targets, outside, leftovers] = await Promise.all([
+        const [skills, targets, unmanaged, leftovers] = await Promise.all([
           describer.describeSkills(manifest.listSkills(), enabledTargets),
           describeTargets(snapshot),
           scanUnmanagedSkills(enabledTargets, manifest),
@@ -52,7 +52,7 @@ export function createOverviewOperations({
         return {
           skills,
           targets,
-          ...outside,
+          ...unmanaged,
           ...(upToDate && { upToDate }),
           ...(outdated && { outdated }),
           ...(settings.damaged && { targetSettingsDamaged: true }),

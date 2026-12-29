@@ -7,14 +7,14 @@ import type { ShelfSkills } from "./shelf-skills";
 // the user to stop typing.
 export function useResultCount(
   visible: () => boolean,
-  { query, filter, listed, incoming, outside }: ShelfSkills
+  { query, filter, listed, incoming, unmanaged }: ShelfSkills
 ) {
   const announce = useAnnouncement();
   let timer: number | undefined;
 
   function describeResults() {
     const count =
-      listed.value.length + incoming.value.length + outside.value.length;
+      listed.value.length + incoming.value.length + unmanaged.value.length;
     if (!count) return "No matching Skills.";
     return `${countLabel(count, "Skill")} shown.`;
   }

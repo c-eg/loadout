@@ -47,7 +47,7 @@ const search = useTemplateRef("search");
 
 const shelf = useShelfSkills(() => target);
 const { query, filter, filters, narrowed, shownSkills } = shelf;
-const { listed, incoming, outside } = shelf;
+const { listed, incoming, unmanaged } = shelf;
 const bulk = useBulkSwitch(() => target, shelf);
 const { everything } = bulk;
 const { sections, isExpanded, toggleSection } = useShelfSections(
@@ -234,14 +234,14 @@ defineExpose({
       </SkillBand>
 
       <SkillBand
-        v-if="outside.length"
+        v-if="unmanaged.length"
         label="Added outside Loadout"
-        :tally="countLabel(outside.length, 'Skill')"
+        :tally="countLabel(unmanaged.length, 'Skill')"
         :expanded="isExpanded('unmanaged')"
         @toggle="toggleSection('unmanaged')"
       >
         <li
-          v-for="{ name, description, targetNames } in outside"
+          v-for="{ name, description, targetNames } in unmanaged"
           :key="name"
           class="skill-row"
           :aria-label="`${name}, added outside Loadout`"
@@ -258,7 +258,7 @@ defineExpose({
       </SkillBand>
 
       <NoMatches
-        v-if="!sections.length && !outside.length && query.trim()"
+        v-if="!sections.length && !unmanaged.length && query.trim()"
         :query="query.trim()"
         :hidden="matchHidden"
         @clear="clearSearch"
@@ -266,7 +266,7 @@ defineExpose({
       />
       <EmptyLibrary
         v-else-if="!skills.length && !incoming.length"
-        :alone="!outside.length"
+        :alone="!unmanaged.length"
         @add="emit('add')"
       />
     </template>
