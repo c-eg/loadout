@@ -98,8 +98,8 @@ export type InstallProgress =
   | { kind: "placing" };
 
 /**
- * How far updateSkills has got. Counts one Skill's files at a time. How many a
- * Skill has is only known once the first arrives.
+ * Counts one Skill's files at a time. How many a Skill has is only known once
+ * the first arrives.
  */
 export type UpdateProgress =
   | {
@@ -113,10 +113,7 @@ export type UpdateProgress =
 export type TargetCopyState = "synced" | "modified" | "missing";
 
 export interface ActiveTarget extends TargetReference {
-  /**
-   * Whether the copy is still as Loadout placed it. Loadout only looks inside
-   * enabled Targets.
-   */
+  /** Loadout only looks inside enabled Targets. */
   copy: TargetCopyState | "not-checked";
   /**
    * What the user would agree to lose. Only for a Modified copy, and absent if
@@ -203,8 +200,7 @@ export interface CheckReport {
 
 export interface UpdateCheckInterruption extends UpdateCheckOutcomes {
   /**
-   * What stopped the check. "connection" means Loadout couldn't use the GitHub
-   * CLI connection any more.
+   * "connection" means Loadout couldn't use the GitHub CLI connection any more.
    */
   reason:
     "network" | "github" | "reserve" | "oversized" | "connection" | "failed";
@@ -281,9 +277,9 @@ export interface SkillUpdateRequest {
 }
 
 /**
- * What updateSkills did. The Skills are updated together, with their copies, or
- * not at all. "undecided" means some have edits the user hasn't decided about,
- * so none were.
+ * The Skills are updated together, with their copies, or not at all.
+ * "undecided" means some have edits the user hasn't decided about, so none
+ * were.
  */
 export type SkillUpdateOutcome =
   | { kind: "undecided" }
@@ -367,8 +363,9 @@ export interface TurnOffSkillsRequest {
 }
 
 /**
- * What turnOnSkills did. The user decides about any Skill whose folder is
- * already taken in the Target. The rest are turned on together or not at all.
+ * The user decides about any Skill whose folder is already taken in the Target.
+ * The rest are turned on together or not at all. Any that were on already are
+ * in neither list.
  */
 export interface TurnedOnSkills {
   turnedOn: string[];
@@ -455,9 +452,8 @@ export interface SkillTargetChange extends TargetCopyReference {
 }
 
 /**
- * What setSkillActiveInTarget did. Anything but "changed" left the files in the
- * way alone. The user has to choose what happens to them before the change can
- * go ahead.
+ * Anything but "changed" left the files in the way alone. The user has to
+ * choose what happens to them before the change can go ahead.
  */
 export type SkillTargetOutcome =
   | { kind: "changed"; skill: LibrarySkill }
@@ -465,8 +461,8 @@ export type SkillTargetOutcome =
   | { kind: "unmanaged-skill"; version: FolderVersion };
 
 /**
- * What restoreTargetCopy did. The user can undo their changes, or delete the
- * copy, before Loadout gets to it. Then there is nothing left to replace.
+ * The user can undo their changes, or delete the copy, before Loadout gets to
+ * it. Then there is nothing left to replace.
  */
 export type TargetCopyRestoreOutcome =
   | { kind: "changed"; skill: LibrarySkill; replaced: boolean }
@@ -479,8 +475,8 @@ export interface SkillTargetsChange {
 }
 
 /**
- * What setSkillActiveInTargets did. Copies are placed together or not at all.
- * Whatever needs its own answer is left alone.
+ * Copies are placed together or not at all. Whatever is "blocked" or needs its
+ * own answer is left alone.
  */
 export interface SkillTargetsOutcome {
   changed: BuiltInTargetId[];
@@ -491,10 +487,7 @@ export interface SkillTargetsOutcome {
 }
 
 export interface CoreEngine extends GitHubConnection {
-  /**
-   * Opens a page in the user's browser. Refuses any that isn't on GitHub or the
-   * GitHub CLI site.
-   */
+  /** Refuses any page that isn't on GitHub or the GitHub CLI site. */
   openGitHubPage(url: string): Promise<void>;
   /**
    * Records how a check went, and says which reminders the user hasn't had yet,
@@ -512,22 +505,14 @@ export interface CoreEngine extends GitHubConnection {
    */
   prepareToQuit(): Promise<void>;
   /**
-   * Lists every Built-in Target, including undetected ones. Tries to bring
-   * outdated copies in enabled Targets up to date first, like
+   * Tries to bring outdated copies in enabled Targets up to date first, like
    * getLibraryOverview.
    */
   listTargets(): Promise<Target[]>;
-  /**
-   * Opens a Target's Skills Folder in the file manager. Refuses if the AI tool
-   * is no longer detected or the folder doesn't exist yet.
-   */
   openTargetSkillsFolder(targetId: BuiltInTargetId): Promise<void>;
   /**
-   * Saves whether Loadout manages Skills for an AI tool, and returns the Target
-   * as it is now. Enabling brings outdated copies there up to date, except any
-   * its drive can't store, and is undone if that fails. If another Target's
-   * Skills Folder overlaps Loadout's data folder, the Target is enabled but its
-   * copies have to wait. Disabling leaves the copies where they are. Refuses
+   * Enabling also brings outdated copies there up to date where it can, and is
+   * undone if that fails. Disabling leaves the copies where they are. Refuses
    * for a Paused Target, or to enable one that isn't detected.
    */
   setTargetEnabled(
@@ -543,22 +528,16 @@ export interface CoreEngine extends GitHubConnection {
   removeManagedSkillsFromTarget(
     request: TargetCleanupRequest
   ): Promise<TargetCleanup>;
-  /**
-   * Turns on Skills in one Target. Any that were on already are in neither list
-   * of the outcome.
-   */
   turnOnSkills(request: TurnOnSkillsRequest): Promise<TurnedOnSkills>;
   /**
-   * Turns off Skills in one Target. Those with Modified copies stay on, so the
-   * user doesn't lose their edits.
+   * Skills with Modified copies stay on, so the user doesn't lose their edits.
    */
   turnOffSkills(
     request: TurnOffSkillsRequest
   ): Promise<Pick<TargetCleanup, "keptModifiedCopies">>;
   /**
-   * Finds the Skills in a Source without adding any to the Library. Takes a
-   * GitHub repository link or its owner/repo shorthand, or a link to a folder
-   * or SKILL.md on the default branch.
+   * Takes a GitHub repository link or its owner/repo shorthand, or a link to a
+   * folder or SKILL.md on the default branch.
    */
   previewSource(sourceInput: string): Promise<SourcePreview>;
   /**
@@ -576,7 +555,6 @@ export interface CoreEngine extends GitHubConnection {
   setWindowSettings(settings: WindowSettings): Promise<void>;
   getUpdateSettings(): Promise<UpdateSettings>;
   setUpdateSettings(settings: UpdateSettings): Promise<void>;
-  /** Says whether a check is running or has to wait, without starting one. */
   getUpdateCheckState(): Promise<UpdateCheckState>;
   /**
    * Checks the Managed Skills for new versions, or joins a check under way.
@@ -586,17 +564,13 @@ export interface CoreEngine extends GitHubConnection {
    */
   checkForUpdates(): Promise<UpdateCheckResult>;
   /**
-   * Does what checkForUpdates does, but only if a check is due. The frequency
-   * the user chose decides that, but one is due sooner after a scheduled check
-   * that didn't finish.
+   * The frequency the user chose decides when a check is due, but one is due
+   * sooner after a scheduled check that didn't finish.
    */
   checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
-  /** Opens the Skill's folder on GitHub in the user's browser. */
   openSkillSource(skillName: string): Promise<void>;
   /**
-   * Opens GitHub's comparison of the installed version with an available
-   * update. Refuses any version other than the one currently offered for this
-   * Skill.
+   * Refuses any version other than the one currently offered for this Skill.
    */
   openSkillChanges(skillName: string, commitSha: string): Promise<void>;
   /**
@@ -613,19 +587,11 @@ export interface CoreEngine extends GitHubConnection {
    * agree. Tries to bring outdated copies in enabled Targets up to date first.
    */
   getLibraryOverview(): Promise<LibraryOverview>;
-  /** Lists the Managed Skills as getLibraryOverview does, without the rest. */
   listLibrarySkills(): Promise<LibrarySkill[]>;
-  /**
-   * Turns a Skill on or off in one Target, unless that needs the user's answer
-   * first. Throws if a "blocked" obstacle is in the way.
-   */
+  /** Throws if a "blocked" obstacle is in the way. */
   setSkillActiveInTarget(
     change: SkillTargetChange
   ): Promise<SkillTargetOutcome>;
-  /**
-   * Turns a Skill on or off in several Targets, leaving any alone that have a
-   * "blocked" obstacle or need the user's answer.
-   */
   setSkillActiveInTargets(
     change: SkillTargetsChange
   ): Promise<SkillTargetsOutcome>;
@@ -638,10 +604,6 @@ export interface CoreEngine extends GitHubConnection {
     skillName: string,
     expectedTargetIds?: BuiltInTargetId[]
   ): Promise<LibraryRemoval>;
-  /**
-   * Replaces a Modified copy with the Library's, once the user has agreed to
-   * lose their edits. A copy deleted since stays off.
-   */
   restoreTargetCopy(
     restore: TargetCopyRestore
   ): Promise<TargetCopyRestoreOutcome>;
@@ -651,23 +613,14 @@ export interface CoreEngine extends GitHubConnection {
    */
   stopManagingTargetCopy(copy: TargetCopyReference): Promise<LibrarySkill>;
   /**
-   * Finds what is in the way of new copies of these Skills, so the user can
-   * decide about it first. The Skills don't have to be in the Library yet.
-   * Leaves out Targets that aren't enabled.
+   * The Skills don't have to be in the Library yet. Leaves out Targets that
+   * aren't enabled.
    */
   findPlacementConflicts(
     skillNames: string[],
     targetIds: BuiltInTargetId[]
   ): Promise<PlacementConflict[]>;
-  /**
-   * Opens the Skill's folder in the file manager. Refuses if it no longer holds
-   * an Unmanaged Skill.
-   */
   openUnmanagedSkillFolder(skill: UnmanagedSkillReference): Promise<void>;
-  /**
-   * Deletes an Unmanaged Skill if it is still the version the user agreed to
-   * lose. Otherwise returns the version there now, to ask about.
-   */
   removeUnmanagedSkill(
     removal: UnmanagedSkillRemoval
   ): Promise<UnmanagedSkillRemovalOutcome>;

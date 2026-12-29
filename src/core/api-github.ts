@@ -1,9 +1,9 @@
 // The part of the API about GitHub and the Sources there. Import it from api.ts.
 
 /**
- * Whether Loadout has a GitHub account to use. "unavailable" means this launch
- * uses other GitHub endpoints, which must never get a token. "needs-attention"
- * means Loadout is still connected to the account, but can't use it.
+ * "unavailable" means this launch uses other GitHub endpoints, which must never
+ * get a token. "needs-attention" means Loadout is still connected to the
+ * account, but can't use it.
  */
 export type GitHubStatus =
   | { kind: "unavailable" }
@@ -26,10 +26,7 @@ export type GitHubCliSetup =
   | { kind: "signed-out" };
 
 export interface GitHubConnection {
-  /**
-   * Says what Loadout last knew about the connection, without asking GitHub or
-   * GitHub CLI.
-   */
+  /** What Loadout last knew, without asking GitHub or GitHub CLI. */
   getGitHubStatus(): Promise<GitHubStatus>;
   /**
    * Connects to whichever account is active in GitHub CLI. Returns what the
@@ -37,17 +34,13 @@ export interface GitHubConnection {
    * connection as it is.
    */
   connectGitHub(): Promise<GitHubStatus | GitHubCliSetup>;
-  /**
-   * Looks at GitHub CLI and the connected account again, to find out whether
-   * Loadout can use them now.
-   */
+  /** Looks at GitHub CLI and the connected account again. */
   retryGitHub(): Promise<GitHubStatus>;
-  /** Forgets the connected account. Leaves GitHub CLI signed in. */
+  /** Leaves GitHub CLI signed in. */
   disconnectGitHub(): Promise<GitHubStatus>;
   /**
-   * Calls the listener whenever the status changes, even if the user did
-   * nothing. A request can find out that Loadout can't use the account, or that
-   * it can again. Returns a way to stop listening.
+   * A request can find out that Loadout can't use the account, or that it can
+   * again. Returns a way to stop listening.
    */
   onGitHubStatusChange(listener: (status: GitHubStatus) => void): () => void;
 }

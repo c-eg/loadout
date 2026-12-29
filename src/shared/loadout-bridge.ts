@@ -35,7 +35,6 @@ export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
 export const gitHubStatusChanged = "loadout:github-status-changed";
 export const progressChannel = (id: string) => `loadout:progress:${id}`;
-/** The methods that report how far along they are to whoever called them. */
 export const methodsWithProgress = ["installSkills", "updateSkills"] as const;
 export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
 
@@ -119,23 +118,13 @@ export interface LoadoutOperations extends Omit<
   | "onGitHubStatusChange"
 > {
   /**
-   * Does what CoreEngine's checkForUpdates does, but returns a failure as a
-   * value. "background" leaves telling the user to the main process, because
-   * the window was out of sight or closing.
+   * "background" leaves telling the user to the main process, because the
+   * window was out of sight or closing.
    */
   checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
-  /**
-   * Does what CoreEngine's previewSource does, but returns the errors the user
-   * can act on as values, because only the message of a thrown one crosses the
-   * bridge.
-   */
   previewSource(
     source: string
   ): Promise<SourcePreview | MissingPublicRepository | SsoRequired>;
-  /**
-   * Does what CoreEngine's installSkills does, but returns SsoRequired as a
-   * value, because only the message of a thrown error crosses the bridge.
-   */
   installSkills(
     ...install: Parameters<CoreEngine["installSkills"]>
   ): Promise<LibrarySkill[] | SsoRequired>;
@@ -146,22 +135,10 @@ export interface LoadoutOperations extends Omit<
 
 export interface LoadoutBridge extends LoadoutOperations {
   readonly platform: DesktopPlatform;
-  /** The window's zoom, where 1 is 100%. */
   getZoomFactor(): number;
-  /**
-   * Calls the listener when the tray or a notification leads somewhere in the
-   * window. Returns a way to stop listening.
-   */
   onNavigate(listener: (destination: Destination) => void): () => void;
-  /**
-   * Calls the listener when a check finishes that the renderer didn't ask for,
-   * such as a scheduled one. Returns a way to stop listening.
-   */
+  /** Only for checks the renderer didn't ask for, such as scheduled ones. */
   onCheckFinished(listener: (result: CheckEvent) => void): () => void;
-  /**
-   * Calls the listener whenever the status changes, even if the user did
-   * nothing. Returns a way to stop listening.
-   */
   onGitHubStatusChange(listener: (status: GitHubStatus) => void): () => void;
 }
 

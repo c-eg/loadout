@@ -31,18 +31,8 @@ export interface SourceAdapter {
    * Who the Source sees asking, or an empty string for nobody in particular.
    */
   account(): Promise<string>;
-  /** The page that compares the installed version with another one. */
   compareUrl?(source: SkillSource, commitSha: string): string;
-  /**
-   * Finds the Skills a link leads to, and the folders with a SKILL.md that
-   * Loadout can't install.
-   */
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
-  /**
-   * Downloads a Skill's files exactly as they were at the given revision, so
-   * the user gets what they reviewed. Each time a file arrives,
-   * onFileDownloaded gets the number of files the Skill has in all.
-   */
   fetchPreviewedRevision(
     source: SkillSource,
     onFileDownloaded?: (totalFiles: number) => void
