@@ -63,7 +63,11 @@ it("stops at an exhausted 403 and honours the later reset across restart", async
       },
     });
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
   now = 89_999;
   const reopened = launch();
@@ -123,7 +127,11 @@ it("backs off repeated secondary limits across restart without treating a permis
       }
     );
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
   now = 59_999;
   const engine = launch();

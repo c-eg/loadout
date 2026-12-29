@@ -59,7 +59,10 @@ describe("AI tools in Settings", () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     const { user, tools } = await openAiTools();
-    const row = (name: string) => within(tools.getByRole("listitem", { name }));
+
+    function row(name: string) {
+      return within(tools.getByRole("listitem", { name }));
+    }
 
     for (const name of ["Cursor", "OpenAI Codex", "Claude Code"]) {
       expect(tools.getByRole("listitem", { name })).toHaveTextContent(

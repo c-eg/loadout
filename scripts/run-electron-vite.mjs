@@ -59,7 +59,7 @@ const child = spawn(
   }
 );
 
-child.on("exit", async (code, signal) => {
+async function finish(code, signal) {
   await testData?.close().catch((error) => {
     console.error(`Couldn't delete the test data: ${error.message}`);
   });
@@ -72,4 +72,6 @@ child.on("exit", async (code, signal) => {
   }
 
   process.exit(code ?? 1);
-});
+}
+
+child.on("exit", (code, signal) => void finish(code, signal));

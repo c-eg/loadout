@@ -39,11 +39,18 @@ import {
 
 const fixture = useElectronFixture();
 const { launchLoadout, launchNarrowWindowWithSkillSource } = fixture;
-const claudeFolder = () => join(fixture.homeDir, ".claude");
-const movedClaudeFolder = () => join(fixture.homeDir, ".claude-moved");
 
-const opencodeSkillsFolder = () =>
-  join(fixture.homeDir, ".config", "opencode", "skills");
+function claudeFolder() {
+  return join(fixture.homeDir, ".claude");
+}
+
+function movedClaudeFolder() {
+  return join(fixture.homeDir, ".claude-moved");
+}
+
+function opencodeSkillsFolder() {
+  return join(fixture.homeDir, ".config", "opencode", "skills");
+}
 
 // Each way Claude Code becomes unavailable while its saved enabled choice stays
 // on, and where its copy of pdf-tools sits in the meantime.

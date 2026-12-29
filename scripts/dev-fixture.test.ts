@@ -17,11 +17,26 @@ import {
 import { copyDevFixture, openDevFixture } from "./dev-fixture";
 
 let temp = "";
-const checkout = () => join(temp, "checkout");
-const fixture = () => join(checkout(), ".loadout-dev");
-const library = () => join(fixture(), "Loadout Development", "library");
-const realSkills = () => join(temp, "home", ".claude", "skills");
-const copies = () => join(temp, "copies");
+
+function checkout() {
+  return join(temp, "checkout");
+}
+
+function fixture() {
+  return join(checkout(), ".loadout-dev");
+}
+
+function library() {
+  return join(fixture(), "Loadout Development", "library");
+}
+
+function realSkills() {
+  return join(temp, "home", ".claude", "skills");
+}
+
+function copies() {
+  return join(temp, "copies");
+}
 
 async function seed(folder: string) {
   await mkdir(folder, { recursive: true });

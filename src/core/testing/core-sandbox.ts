@@ -184,16 +184,28 @@ export function useCoreSandbox(): CoreSandbox {
       openedFolders.push(folder);
     },
   };
-  const homeDir = () => join(rootDir, "home");
-  const dataDir = () => join(rootDir, "data");
-  const localHost = (): HostEnvironment => ({
-    platform: process.platform,
-    homeDir: homeDir(),
-    env: {},
-  });
-  const aiToolConfigFolder = (targetId: SandboxTargetId) =>
-    join(homeDir(), toolFolders[targetId].config);
-  const runningGitHub = (): FakeGitHub => {
+
+  function homeDir() {
+    return join(rootDir, "home");
+  }
+
+  function dataDir() {
+    return join(rootDir, "data");
+  }
+
+  function localHost(): HostEnvironment {
+    return {
+      platform: process.platform,
+      homeDir: homeDir(),
+      env: {},
+    };
+  }
+
+  function aiToolConfigFolder(targetId: SandboxTargetId) {
+    return join(homeDir(), toolFolders[targetId].config);
+  }
+
+  function runningGitHub(): FakeGitHub {
     if (!github) {
       throw new Error(
         "The fake GitHub server is only available during a test."
@@ -201,7 +213,7 @@ export function useCoreSandbox(): CoreSandbox {
     }
 
     return github;
-  };
+  }
 
   beforeEach(async () => {
     rootDir = await mkdtemp(join(tmpdir(), "loadout-test-"));

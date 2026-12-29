@@ -264,8 +264,8 @@ test("folders read as part of the sentence that explains a paused AI tool", asyn
 
     return [element.getBoundingClientRect(), rest.getBoundingClientRect()];
   });
-  expect(start!.left).toBeCloseTo(end!.right, 0);
-  expect(start!.top).toBeLessThan(end!.bottom);
+  expect(start.left).toBeCloseTo(end.right, 0);
+  expect(start.top).toBeLessThan(end.bottom);
 });
 
 // Claude Code is on, with its own Skills under these names.

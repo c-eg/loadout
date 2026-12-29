@@ -177,7 +177,7 @@ export async function launchCaptureSession(options = {}) {
   let gh;
   let closed = false;
 
-  const close = async () => {
+  async function close() {
     if (closed) {
       return;
     }
@@ -190,7 +190,7 @@ export async function launchCaptureSession(options = {}) {
       await github?.close();
       await sandbox.remove();
     }
-  };
+  }
 
   try {
     if (githubConnection) {

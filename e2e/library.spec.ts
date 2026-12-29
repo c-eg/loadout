@@ -220,8 +220,11 @@ test("highlights and opens a repository from anywhere on its row", async () => {
   await page.getByRole("switch", { name: "alpha in Claude Code" }).click();
   const name = page.getByRole("button", { name: "acme/tools", exact: true });
   const band = page.locator(".band", { has: name });
-  const background = () =>
-    band.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  function background() {
+    return band.evaluate((el) => getComputedStyle(el).backgroundColor);
+  }
+
   const tally = band.getByText("1 of 2 on");
   await expect(tally).toBeVisible();
   await page.mouse.move(0, 0);

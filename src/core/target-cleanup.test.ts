@@ -45,7 +45,9 @@ interface UnavailableTarget {
   refusal: string | RegExp;
 }
 
-const claudeCopy = () => sandbox.skillFolderIn("claude-code", "pdf-tools");
+function claudeCopy() {
+  return sandbox.skillFolderIn("claude-code", "pdf-tools");
+}
 
 const unavailableClaudeCode = {
   disabled: {
@@ -312,12 +314,14 @@ describe("disabling a Target and cleaning up its Managed Skills", () => {
     ]);
     await sandbox.installSkill("acme/slides", slidesFiles, ["claude-code"]);
     const engine = sandbox.launchEngine();
-    const cleanUp = (...expectedSkills: string[]) =>
-      engine.removeManagedSkillsFromTarget({
+
+    function cleanUp(...expectedSkills: string[]) {
+      return engine.removeManagedSkillsFromTarget({
         targetId: "claude-code",
         disableTarget: true,
         expectedSkills,
       });
+    }
 
     await expect(cleanUp("pdf-tools")).rejects.toThrow(
       "The Skills in Claude Code changed"

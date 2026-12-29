@@ -73,11 +73,14 @@ describe("a token that GitHub CLI replaces", () => {
       return readToken(login);
     };
     const engine = sandbox.launchEngine();
-    const previewBoth = () =>
-      Promise.all([
+
+    function previewBoth() {
+      return Promise.all([
         engine.previewSource("acme/private"),
         engine.previewSource("acme/slides"),
       ]);
+    }
+
     await previewBoth();
     expect(cli.calls).toEqual([...connecting, "octocat"]);
     rotateToken();
@@ -148,7 +151,7 @@ describe("a token that GitHub CLI replaces", () => {
 });
 
 describe("a connection that stops working", () => {
-  const problems: [string, GitHubCliAnswer, RegExp][] = [
+  const problems: Array<[string, GitHubCliAnswer, RegExp]> = [
     ["GitHub CLI is gone", { kind: "missing" }, /can't find GitHub CLI/],
     [
       "GitHub CLI is too old",

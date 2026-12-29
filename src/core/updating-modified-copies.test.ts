@@ -209,7 +209,7 @@ describe("updating a Skill with Modified copies", () => {
           return file;
         }
 
-        const lookUp = file.stat.bind(file) as typeof file.stat;
+        const lookUp = file.stat.bind<typeof file.stat>(file);
         let looks = 0;
         // The second look is right after reading it.
         file.stat = (async (options: { bigint: false }) => {

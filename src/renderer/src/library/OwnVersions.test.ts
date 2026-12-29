@@ -127,11 +127,14 @@ describe("when the AI tool already has its own version of a Skill", () => {
         "beta",
         unmanagedFiles
       );
-      const seedAnother = () =>
-        sandbox.seedTargetFolder("cursor", "beta", {
+
+      function seedAnother() {
+        return sandbox.seedTargetFolder("cursor", "beta", {
           ...unmanagedFiles,
           "later.md": "another one",
         });
+      }
+
       const engine = sandbox.launchEngine();
       const { user, click } = await turnOnEverything({
         ...engine,

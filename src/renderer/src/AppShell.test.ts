@@ -298,10 +298,13 @@ describe("switching screens", () => {
   it("keeps a question through a change made on another screen, unless that settles it", async () => {
     await sandbox.installAiTool("claude-code");
     const { user, show } = await receiveConfirmationWhileAway();
-    const settings = async (name: string) =>
-      user.click(
+
+    async function settings(name: string) {
+      return user.click(
         screen.getByRole("switch", { name: `Manage Skills for ${name}` })
       );
+    }
+
     await settings("Claude Code");
     await waitForSwitch("Manage Skills for Claude Code", "on");
     await show("Library");

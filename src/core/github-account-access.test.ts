@@ -330,8 +330,9 @@ describe("what a GitHub CLI connection changes", () => {
 
   it("checks only the Managed Skill's own tree for updates in a private repository", async () => {
     const repository = "acme/private";
-    const publish = (description: string, unrelated: string) =>
-      sandbox.github.publish(repository, {
+
+    function publish(description: string, unrelated: string) {
+      return sandbox.github.publish(repository, {
         private: true,
         files: {
           "tools/SKILL.md": pdfToolsFiles["SKILL.md"],
@@ -339,6 +340,8 @@ describe("what a GitHub CLI connection changes", () => {
           "README.md": unrelated,
         },
       });
+    }
+
     publish("original", "v1");
     vi.useFakeTimers({ toFake: ["Date"] });
     const engine = await connect();

@@ -56,7 +56,10 @@ it("blocks a Library-only install while a real Skills Folder points into the dev
   const engine = launchDevelopment();
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
-  const install = () => engine.installSkills([{ source, targetIds: [] }]);
+
+  function install() {
+    return engine.installSkills([{ source, targetIds: [] }]);
+  }
 
   await expect(install()).rejects.toThrow(/overlaps.*data folder/);
   expect(await filesIn(real)).toEqual({});
@@ -119,8 +122,13 @@ it("pauses a sandbox Target linked into a real Skills Folder until the link is r
   await mkdir(parent, { recursive: true });
   const link = join(parent, "skills");
   await linkFolder(real, link);
-  const cursor = async () =>
-    (await engine.listTargets()).find((target) => target.id === "cursor");
+
+  async function cursor() {
+    return (await engine.listTargets()).find(
+      (target) => target.id === "cursor"
+    );
+  }
+
   expect(await cursor()).toMatchObject({
     enabled: false,
     pause: { kind: "sandbox-folder-clash" },
@@ -142,8 +150,11 @@ it("does not follow a link replacing the sandbox root even when it leads to an e
   await linkFolder(outside, root);
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const { source } = await previewOnlySkill(engine, "acme/pdf-tools");
-  const install = () =>
-    engine.installSkills([{ source, targetIds: ["cursor"] }]);
+
+  function install() {
+    return engine.installSkills([{ source, targetIds: ["cursor"] }]);
+  }
+
   await expect(install()).rejects.toThrow(/outside the development sandbox/);
   expect(await filesIn(outside)).toEqual({});
   await removePath(root);

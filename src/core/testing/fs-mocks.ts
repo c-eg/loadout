@@ -11,7 +11,7 @@ const mocked = [
   "stat",
   "unlink",
   "writeFile",
-] as const satisfies (keyof FileSystem)[];
+] as const satisfies Array<keyof FileSystem>;
 
 // For `vi.mock`, which has to be in the test file itself. Everything still does
 // the real thing until a test says otherwise.

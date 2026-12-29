@@ -50,9 +50,9 @@ export const test = base.extend<{ github: FakeGitHub }>({
         changeZoom: nativeOnly,
         copyGitHubLoginCommand: nativeOnly,
       };
-      const names = Object.keys(
-        loadoutBridgeChannels
-      ) as (keyof LoadoutOperations)[];
+      const names = Object.keys(loadoutBridgeChannels) as Array<
+        keyof LoadoutOperations
+      >;
 
       for (const name of names) {
         await page.exposeFunction("loadout_" + name, methods[name]);

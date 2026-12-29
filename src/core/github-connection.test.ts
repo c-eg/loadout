@@ -14,7 +14,9 @@ const { installPdfTools, connect, publishPrivate } = connectSteps(sandbox);
 const connected = { kind: "connected", login: "octocat" };
 const disconnected = { kind: "disconnected" };
 
-const savedConnection = () => join(sandbox.dataDir, "github-connection.json");
+function savedConnection() {
+  return join(sandbox.dataDir, "github-connection.json");
+}
 
 async function savedFiles() {
   return JSON.stringify(await filesIn(sandbox.dataDir));

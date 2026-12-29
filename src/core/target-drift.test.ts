@@ -163,12 +163,14 @@ describe("replacing a Modified copy with the Library copy", () => {
     const engine = sandbox.launchEngine();
 
     const version = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
-    const restore = (agreedVersion?: string) =>
-      engine.restoreTargetCopy({
+
+    function restore(agreedVersion?: string) {
+      return engine.restoreTargetCopy({
         skillName: "pdf-tools",
         targetId: "claude-code",
         agreedVersion,
       });
+    }
 
     expect(await restore()).toEqual({ kind: "modified-copy", version });
     expect(await filesIn(modified)).toEqual({

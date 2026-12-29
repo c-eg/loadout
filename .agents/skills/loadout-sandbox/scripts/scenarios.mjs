@@ -53,7 +53,7 @@ export function scenario([kind, ...args]) {
     return value;
   }
 
-  const min = kind === "mixed" ? 3 : kind === "review" ? 2 : 1;
+  const min = { mixed: 3, review: 2 }[kind] ?? 1;
   const count =
     kind === "fresh" ? 0 : number("count", defaults[kind], min, 500);
   const codex = kind === "matching" ? count : number("codex", 0, 0, count);
@@ -220,12 +220,9 @@ export async function verify(page, plan, revision) {
   for (const skill of skills) {
     assert.equal(skill.source.repository, repository);
     const index = names.indexOf(skill.name);
-    const copy =
-      kind === "mixed"
-        ? (["synced", "modified", "missing"][index] ?? "synced")
-        : kind === "updates"
-          ? "synced"
-          : undefined;
+    const mixedCopies = ["synced", "modified", "missing"];
+    const copies = { mixed: mixedCopies[index] ?? "synced", updates: "synced" };
+    const copy = copies[kind];
     assert.deepEqual(
       skill.activeTargets.map((t) => [t.id, t.copy]),
       copy ? [[claude, copy]] : [],

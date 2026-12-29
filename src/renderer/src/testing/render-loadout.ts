@@ -28,14 +28,17 @@ function copyArguments(bridge: Partial<LoadoutOperations>) {
         return [];
       }
 
-      const copied = async (...args: unknown[]) =>
-        operation(
-          ...args.map((arg) =>
-            typeof arg === "function" ? arg : structuredClone(arg)
-          )
-        );
-
-      return [[name, copied]];
+      return [
+        [
+          name,
+          async (...args: unknown[]) =>
+            operation(
+              ...args.map((arg) =>
+                typeof arg === "function" ? arg : structuredClone(arg)
+              )
+            ),
+        ],
+      ];
     })
   );
 }
@@ -50,19 +53,23 @@ export function renderLoadout(
   bridge: CoreEngine & Partial<LoadoutBridge>
 ): RenderedLoadout {
   const activations = new Set<(destination: Destination) => void>();
-  const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
+
+  function onNavigate(listener: (destination: Destination) => void) {
     activations.add(listener);
 
     return () => activations.delete(listener);
-  };
+  }
+
   const listeners = new Set<(result: CheckEvent) => void>();
-  const onCheckFinished: LoadoutBridge["onCheckFinished"] = (listener) => {
+
+  function onCheckFinished(listener: (result: CheckEvent) => void) {
     listeners.add(listener);
 
     return () => {
       listeners.delete(listener);
     };
-  };
+  }
+
   const toasts = createToasts();
   const app = render(App, {
     global: {

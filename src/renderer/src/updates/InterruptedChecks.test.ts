@@ -66,12 +66,12 @@ describe("a check GitHub or the network interrupts", () => {
               /GitHub limits.*try again at/i,
               /rate limit.*connect GitHub CLI in Settings for a higher limit/i,
             ];
-      expect(await screen.findByRole("alert")).toHaveTextContent(checkReason!);
+      expect(await screen.findByRole("alert")).toHaveTextContent(checkReason);
       await openTool(user, "All Skills");
       await findSkills(user, repository);
       expect(
         await within(screen.getByRole("main")).findByRole("alert")
-      ).toHaveTextContent(addReason!);
+      ).toHaveTextContent(addReason);
     }
   );
 

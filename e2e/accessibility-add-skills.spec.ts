@@ -236,8 +236,11 @@ for (const theme of ["light", "dark"] as const) {
         env: environmentWithFakeGitHub(sandbox, github),
         preloads: ["-r", join(import.meta.dirname, "hold-install.cjs")],
       });
-      const resume = () =>
-        app.evaluate((electron) => electron.app.emit("resume-install"));
+
+      function resume() {
+        return app.evaluate((electron) => electron.app.emit("resume-install"));
+      }
+
       const page = await app.firstWindow();
       await page.evaluate(
         (choice) => window.loadout.setAppearance(choice),

@@ -92,7 +92,11 @@ test("@smoke sets up a first AI tool and Skill by keyboard, adding only on confi
   await fixture.sandbox.installClaudeCode();
   fixture.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const page = await (await launchLoadout()).firstWindow();
-  const press = (key: string) => page.keyboard.press(key);
+
+  function press(key: string) {
+    return page.keyboard.press(key);
+  }
+
   const claude = page.getByRole("checkbox", { name: "Claude Code" });
   await expect(claude).toBeVisible();
   await expect(claude).not.toBeChecked();
@@ -286,7 +290,11 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
   await expect(libraryRow(first, "pdf-tools")).toContainText("Claude Code");
   const placed = join(fixture.homeDir, ".claude", "skills", "pdf-tools");
   expect((await lstat(placed)).isDirectory()).toBe(true);
-  const placedSkill = () => readFile(join(placed, "SKILL.md"), "utf8");
+
+  function placedSkill() {
+    return readFile(join(placed, "SKILL.md"), "utf8");
+  }
+
   expect(await placedSkill()).toBe(content);
   await firstRun.close();
 
@@ -301,7 +309,8 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
   ).toBeChecked();
   // The scheduled check on launch covered the original revision.
   await finishCooldown(secondRun);
-  const revise = (description: string) => {
+
+  function revise(description: string) {
     const revision = skillMarkdown(
       `name: pdf-tools\ndescription: ${description}`
     );
@@ -310,7 +319,8 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
     });
 
     return revision;
-  };
+  }
+
   const updated = revise("Updated PDF instructions.");
   await checkForUpdates(second);
   await second.getByRole("button", { name: "Update pdf-tools" }).click();

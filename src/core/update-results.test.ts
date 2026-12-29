@@ -23,9 +23,15 @@ const minute = 60_000;
 it("only calls the Library up to date while a check covers every Skill in it", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   let now = 0;
-  const launch = () => sandbox.launchEngine(undefined, () => now);
-  const upToDate = async (engine = launch()) =>
-    !!(await engine.getLibraryOverview()).upToDate;
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
+  async function upToDate(engine = launch()) {
+    return !!(await engine.getLibraryOverview()).upToDate;
+  }
+
   expect(await upToDate()).toBe(false);
   const engine = launch();
   await engine.checkForUpdates();
@@ -121,15 +127,21 @@ it.each([
       return request(url, init);
     };
     let now = 0;
-    const launch = () => sandbox.launchEngine(undefined, () => now);
+
+    function launch() {
+      return sandbox.launchEngine(undefined, () => now);
+    }
+
     const engine = launch();
     const { source } = await previewOnlySkill(engine, repository);
     const history = join(sandbox.dataDir, "update-history.json");
-    const addAgain = async () => {
+
+    async function addAgain() {
       await engine.removeSkillFromLibrary("pdf-tools");
       sandbox.github.publish(repository, { files: revised });
       await engine.installSkills([{ source, targetIds: [] }]);
-    };
+    }
+
     const check = engine.checkForUpdates().then(
       () => "finished",
       () => "interrupted"

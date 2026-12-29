@@ -34,10 +34,12 @@ test("file names stay readable and script labels line up at any width", async ({
     const at = `${width} pixels wide`;
     const { spilling, narrowest, labels } = await files.evaluate((list) => {
       const box = list.getBoundingClientRect();
-      const boxes = (selector: string) =>
-        [...list.querySelectorAll(selector)].map((el) =>
+
+      function boxes(selector: string) {
+        return [...list.querySelectorAll(selector)].map((el) =>
           el.getBoundingClientRect()
         );
+      }
 
       return {
         spilling: boxes("li, code, span").filter(
@@ -66,8 +68,10 @@ test("a Skill with 12 files shows all of them, and a long list scrolls by keyboa
     ...folders.map((folder) => `${folder}/notes.md`),
     `scripts/${longName}`,
   ]);
-  const hidden = () =>
-    files.evaluate((list) => list.scrollHeight - list.clientHeight);
+
+  function hidden() {
+    return files.evaluate((list) => list.scrollHeight - list.clientHeight);
+  }
 
   for (const width of [960, 901, 640, 320]) {
     await page.setViewportSize({ width, height: 700 });

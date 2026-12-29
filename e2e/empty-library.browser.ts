@@ -8,11 +8,17 @@ import {
 } from "./loadout-ui";
 import { test } from "./renderer-fixture";
 
-const emptyTitle = (page: Page) =>
-  page.getByRole("heading", { name: "Your Library is empty" });
-const addButton = (page: Page) =>
-  page.getByRole("main").getByRole("button", { name: "Add Skills" });
-const picture = (page: Page) => page.locator(".empty-picture");
+function emptyTitle(page: Page) {
+  return page.getByRole("heading", { name: "Your Library is empty" });
+}
+
+function addButton(page: Page) {
+  return page.getByRole("main").getByRole("button", { name: "Add Skills" });
+}
+
+function picture(page: Page) {
+  return page.locator(".empty-picture");
+}
 
 test("an empty Library fits its page at any size", async ({ page }) => {
   await expect(emptyTitle(page)).toBeVisible();
@@ -96,14 +102,18 @@ test("an empty Library only makes room for notifications that would cover it", a
   page,
 }) => {
   // Text is wider on some platforms, so real ones differ in height.
-  const pretendNotifications = (height: number) =>
-    page
+  function pretendNotifications(height: number) {
+    return page
       .getByRole("main")
       .evaluate(
         (el, room) => el.style.setProperty("--toast-room", `${room}px`),
         height
       );
-  const top = async () => (await addButton(page).boundingBox())!.y;
+  }
+
+  async function top() {
+    return (await addButton(page).boundingBox())!.y;
+  }
 
   await page.setViewportSize({ width: 667, height: 333 });
   const below = await top();

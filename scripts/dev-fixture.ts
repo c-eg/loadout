@@ -57,7 +57,7 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
   // Replay commits in order, so installed revisions still resolve.
   const repositories = JSON.parse(
     await readFile(join(folder, "repositories.json"), "utf8")
-  ) as { repository: string; files: Record<string, FakeFile> }[];
+  ) as Array<{ repository: string; files: Record<string, FakeFile> }>;
   const copy = await copyDevFixture(folder);
   const github = await startFakeGitHub((area, path, request) =>
     fetch(realGitHub[area] + path, request)

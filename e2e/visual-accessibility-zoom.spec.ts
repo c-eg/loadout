@@ -257,10 +257,11 @@ test("Add Skills, Settings and setting up GitHub CLI reflow at 200% through 500%
       const frequency = page.getByRole("combobox", {
         name: "Check for new versions",
       });
+
       // Native selects can clip their value without reporting scroll overflow.
       // Text and arrow both follow the font size, so compare room for it.
-      const valueRoom = () =>
-        frequency.evaluate((el) => {
+      function valueRoom() {
+        return frequency.evaluate((el) => {
           const style = getComputedStyle(el);
           const width =
             el.clientWidth -
@@ -269,6 +270,8 @@ test("Add Skills, Settings and setting up GitHub CLI reflow at 200% through 500%
 
           return width / parseFloat(style.fontSize);
         });
+      }
+
       await openSettings(page);
       await frequency.selectOption({ label: "Every 6 hours" });
       await expect(frequency).toHaveValue("6h");

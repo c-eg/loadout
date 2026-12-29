@@ -17,9 +17,11 @@ import {
 import { showUpdates, tab } from "./loadout-queries";
 import { renderLoadout, type RenderedLoadout } from "./render-loadout";
 
-export const revisedFiles = (name: string) => ({
-  "SKILL.md": skillMarkdown(`name: ${name}\ndescription: Revised ${name}.`),
-});
+export function revisedFiles(name: string) {
+  return {
+    "SKILL.md": skillMarkdown(`name: ${name}\ndescription: Revised ${name}.`),
+  };
+}
 
 // Coming back to the window reads the Library again.
 export function watchReads(engine: CoreEngine) {

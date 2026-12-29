@@ -21,7 +21,7 @@ export async function withAllowance(
 function createFakeGitHubCli() {
   const cli = {
     // Which account each call was for. The active one has no name.
-    calls: [] as (string | undefined)[],
+    calls: [] as Array<string | undefined>,
     active: "octocat",
     tokens: new Map([["octocat", "gho_fixture"]]),
     // What it answers in place of a token.
@@ -51,7 +51,7 @@ export function createFakeGitHubAccount({
   apiBaseUrl,
   rawBaseUrl,
 }: FakeGitHub) {
-  const request: GitHubFetch = async (url, init) => {
+  async function request(...[url, init]: Parameters<GitHubFetch>) {
     const authorized = new Headers(init.headers).has("authorization");
 
     if (authorized && init.redirect !== "error") {
@@ -69,7 +69,7 @@ export function createFakeGitHubAccount({
     }
 
     throw new Error("Unexpected request");
-  };
+  }
 
   return { cli: createFakeGitHubCli(), request };
 }

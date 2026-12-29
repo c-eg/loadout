@@ -19,8 +19,9 @@ import {
 
 export async function checkPackagedApp(executablePath: string) {
   const sandbox = await createElectronSandbox();
-  const launch = () =>
-    sandbox.launch({
+
+  function launch() {
+    return sandbox.launch({
       executablePath,
       switches: ["--force-device-scale-factor=1"],
       env: {
@@ -34,6 +35,7 @@ export async function checkPackagedApp(executablePath: string) {
         LOADOUT_REAL_TARGETS: "0",
       },
     });
+  }
 
   try {
     const skillsFolder = await sandbox.installClaudeCode();

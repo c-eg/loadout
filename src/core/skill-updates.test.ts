@@ -37,12 +37,18 @@ interface TargetLifecycle {
   copyWhileUnavailable(): string;
 }
 
-const cursorConfigFolder = () => join(sandbox.homeDir, ".cursor");
+function cursorConfigFolder() {
+  return join(sandbox.homeDir, ".cursor");
+}
 
-const opencodeSkillsFolder = () =>
-  join(sandbox.homeDir, ".config", "opencode", "skills");
+function opencodeSkillsFolder() {
+  return join(sandbox.homeDir, ".config", "opencode", "skills");
+}
 
-const cursorCopy = () => sandbox.skillFolderIn("cursor", "pdf-tools");
+function cursorCopy() {
+  return sandbox.skillFolderIn("cursor", "pdf-tools");
+}
+
 let hiddenCursor: HiddenAiTool | undefined;
 
 const lifecycles = {

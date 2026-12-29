@@ -228,13 +228,14 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     });
     const engine = sandbox.launchEngine();
 
-    const turnOn = (agreedVersion?: string) =>
-      engine.setSkillActiveInTarget({
+    function turnOn(agreedVersion?: string) {
+      return engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "cursor",
         active: true,
         agreedVersion,
       });
+    }
 
     expect(await turnOn()).toEqual({
       kind: "unmanaged-skill",

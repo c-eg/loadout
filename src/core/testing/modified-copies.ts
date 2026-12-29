@@ -42,8 +42,13 @@ export const lateSaves = [
 
 /** Sets up pdf-tools copies and simulates saves during deletion. */
 export function modifiedCopies(sandbox: CoreSandbox) {
-  const claudeFolder = () => sandbox.skillFolderIn("claude-code", "pdf-tools");
-  const libraryFolder = () => join(sandbox.dataDir, "library", "pdf-tools");
+  function claudeFolder() {
+    return sandbox.skillFolderIn("claude-code", "pdf-tools");
+  }
+
+  function libraryFolder() {
+    return join(sandbox.dataDir, "library", "pdf-tools");
+  }
 
   async function installCopies({
     modifiedIn = [],

@@ -225,8 +225,9 @@ test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
   await openSettings(page);
   const native = await app.browserWindow(page);
   const zoom = page.getByRole("group", { name: "Zoom" });
-  const turnWheel = (ticks: number, modifiers: "control"[]) =>
-    native.evaluate(
+
+  function turnWheel(ticks: number, modifiers: Array<"control">) {
+    return native.evaluate(
       (win, [wheelTicksY, held]) =>
         win.webContents.sendInputEvent({
           type: "mouseWheel",
@@ -239,6 +240,7 @@ test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
         }),
       [ticks, modifiers] as const
     );
+  }
 
   for (const [ticks, percentage] of [
     [1, "110%"],
@@ -252,8 +254,10 @@ test("Ctrl and the mouse wheel zoom the page in shortcut steps", async () => {
   }
 
   // Without Ctrl the wheel only scrolls.
-  const scrollTop = () =>
-    page.getByRole("main").evaluate((region) => region.scrollTop);
+  function scrollTop() {
+    return page.getByRole("main").evaluate((region) => region.scrollTop);
+  }
+
   const before = await scrollTop();
   await turnWheel(-1, []);
   await expect.poll(scrollTop).toBeGreaterThan(before);
@@ -323,8 +327,8 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
   await expect(menuButton).toBeHidden();
 
   // Zoom In from the View menu, as its shortcut would, up to Chromium's 500%.
-  const zoomIn = (times: number) =>
-    app.evaluate(({ BrowserWindow, Menu }, clicks) => {
+  function zoomIn(times: number) {
+    return app.evaluate(({ BrowserWindow, Menu }, clicks) => {
       const zoomInItem = Menu.getApplicationMenu()
         ?.items.flatMap((item) => item.submenu?.items ?? [])
         .find((item) => item.label === "Zoom In");
@@ -336,6 +340,7 @@ test("swaps the tabs for a menu that stays usable up to the highest zoom", async
 
       return Math.round(mainWindow.webContents.getZoomFactor() * 100);
     }, times);
+  }
 
   // Each click zooms half a level: 158%, which is narrow enough even beside
   // macOS's traffic lights, then 249%, then the 500% limit.

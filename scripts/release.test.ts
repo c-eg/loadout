@@ -75,7 +75,11 @@ it.each([windows, linux])(
   async (file) => {
     const plan = { sha, includeLinux: true };
     await addDownload(file === windows ? linux : windows);
-    const draft = () => draftRelease(plan, downloads, gh);
+
+    function draft() {
+      return draftRelease(plan, downloads, gh);
+    }
+
     const path = join(downloads, file);
     await expect(draft()).rejects.toThrow(file);
     await writeFile(path, "abc");

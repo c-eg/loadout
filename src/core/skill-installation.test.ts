@@ -12,8 +12,9 @@ import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
-const skillsFolderOf = (targetId: SandboxTargetId) =>
-  sandbox.skillsFolderOf(targetId);
+function skillsFolderOf(targetId: SandboxTargetId) {
+  return sandbox.skillsFolderOf(targetId);
+}
 
 async function launchEngineWithEnabledTargets(...targetIds: SandboxTargetId[]) {
   await sandbox.enableTargets(...targetIds);

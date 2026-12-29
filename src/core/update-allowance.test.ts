@@ -35,7 +35,11 @@ it("saves each new reset learned while previewing and installing a Skill during 
       headers: { "X-RateLimit-Remaining": "5" },
     });
   };
-  const launch = () => sandbox.launchEngine(undefined, () => 0);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => 0);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/GitHub limits/);
 
   const branch = delayBranchResponse(sandbox);
@@ -86,7 +90,11 @@ it("retains the latest GitHub wait after a scheduled check and applying a known 
       ? withAllowance(response, 0, reset)
       : response;
   };
-  const launch = () => sandbox.launchEngine(undefined, () => 0);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => 0);
+  }
+
   expect(await launch().checkForUpdatesIfDue()).toMatchObject({ available: 1 });
   expect(await launch().getUpdateCheckState()).toMatchObject({
     reason: "github",
@@ -128,7 +136,10 @@ it("reports an install failure before a sibling finishes and saves both GitHub w
       headers: { "Retry-After": "90" },
     });
   };
-  const launch = () => sandbox.launchEngine(undefined, () => 0);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => 0);
+  }
 
   try {
     await expect(
@@ -162,7 +173,11 @@ it("retries an unwritable allowance on the next operation even when it makes no 
   const cache = join(sandbox.dataDir, "github-allowance.json");
   await mkdir(cache, { recursive: true });
   sandbox.github.simulateRateLimit(90);
-  const launch = () => sandbox.launchEngine(undefined, () => 0);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => 0);
+  }
+
   const engine = launch();
   await expect(engine.previewSource("acme/alpha")).rejects.toThrow(
     /rate limit/
@@ -428,7 +443,11 @@ it("defers ten branches at 14 requests and starts at 15 on explicit retry", asyn
 
     return withAllowance(response, remaining, now === 0 ? 900 : 4500);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.previewSource("acme/tool-0");
   const before = sandbox.github.branchRequests.length;

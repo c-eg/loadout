@@ -23,8 +23,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   test.skip(process.platform !== "win32");
   const env = { ...isolatedEnvironment(), LOADOUT_HEADLESS: "0" };
   const preload = ["-r", join(import.meta.dirname, "windows-desktop.cjs")];
-  const start = (switches: string[] = []) =>
-    launchLoadout(env, switches, preload);
+
+  function start(switches: string[] = []) {
+    return launchLoadout(env, switches, preload);
+  }
+
   fixture.github.publish("acme/tools", { files: pdfToolsFiles });
   await fixture.sandbox.installClaudeCode();
   const first = await start();
@@ -50,7 +53,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   const app = await start(["--loadout-sign-in"]);
   const restored = await app.firstWindow();
   const win = await app.browserWindow(restored);
-  const visible = () => win.evaluate((window) => window.isVisible());
+
+  function visible() {
+    return win.evaluate((window) => window.isVisible());
+  }
+
   const copy = join(
     fixture.homeDir,
     ".claude",
@@ -64,8 +71,9 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   expect(await readFile(copy, "utf8")).toBe(revisedPdfToolsFiles["SKILL.md"]);
   expect(await visible()).toBe(false);
   const exe = await app.evaluate(() => process.execPath);
-  const relaunch = (...args: string[]) =>
-    runHidden(
+
+  function relaunch(...args: string[]) {
+    return runHidden(
       exe,
       [
         ...preload,
@@ -76,6 +84,8 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
       10000,
       env
     );
+  }
+
   await relaunch();
   await expect.poll(visible).toBe(true);
   await openSettings(restored);
@@ -106,11 +116,14 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
     const now = Date.now() + 61_000;
     Date.now = () => now;
   });
-  const selectTrayItem = (label: string) =>
-    app.evaluate(
+
+  function selectTrayItem(label: string) {
+    return app.evaluate(
       ({ app: desktop }, item) => desktop.emit("test-tray-menu", item),
       label
     );
+  }
+
   await selectTrayItem("Check for Skill Updates");
   await expect
     .poll(() =>

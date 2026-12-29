@@ -36,8 +36,9 @@ export async function openTool(user: UserEvent, name: string) {
 
 /** Omit the user to open Updates without advancing fake timers. */
 export async function showUpdates(user?: UserEvent) {
-  const click = (button: HTMLElement) =>
-    user ? user.click(button) : fireEvent.click(button);
+  function click(button: HTMLElement) {
+    return user ? user.click(button) : fireEvent.click(button);
+  }
 
   if (tab("Library").getAttribute("aria-current") !== "page") {
     await click(tab("Library"));

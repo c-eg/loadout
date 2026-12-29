@@ -25,12 +25,14 @@ beforeEach(() => sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []));
 
 it("saves independent Windows switches with the keyboard and keeps focus", async () => {
   const user = userEvent.setup();
-  const open = async () => {
+
+  async function open() {
     renderLoadout({ ...sandbox.launchEngine(), platform: "win32" });
     await user.click(tab("Settings"));
 
     return within(await screen.findByRole("region", { name: "Windows" }));
-  };
+  }
+
   const windows = await open();
   const names = [
     "Start Loadout with Windows",
@@ -147,12 +149,14 @@ it("offers System, Light and Dark in Settings and restores the last selection", 
   const appearance = within(screen.getByRole("region", { name: "Appearance" }));
   const theme = await appearance.findByRole("radiogroup", { name: "Theme" });
   expect(appearance.getByRole("group", { name: "Zoom" })).toBeVisible();
-  const select = async (name: string) => {
+
+  async function select(name: string) {
     const option = await screen.findByRole("radio", { name });
     await waitFor(() => expect(option).not.toHaveAttribute("aria-disabled"));
     await user.click(option);
     expect(option).toBeChecked();
-  };
+  }
+
   expect(within(theme).getByRole("radio", { name: "System" })).toBeChecked();
   await select("Light");
   await user.click(tab("Library"));
@@ -265,15 +269,17 @@ it("loads every preference again when Settings is shown after a failed read", as
   const user = userEvent.setup();
   const engine = sandbox.launchEngine();
   let reachable = false;
-  const unlessReachable =
-    <T>(read: () => Promise<T>) =>
-    async () => {
+
+  function unlessReachable<T>(read: () => Promise<T>) {
+    return async () => {
       if (!reachable) {
         throw new Error("Disk busy.");
       }
 
       return read();
     };
+  }
+
   renderLoadout({
     ...engine,
     platform: "win32",

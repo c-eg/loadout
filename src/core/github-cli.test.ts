@@ -22,7 +22,10 @@ const { access: reallyAccess } =
   await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 
 let temp = "";
-const onPath = () => join(temp, "path");
+
+function onPath() {
+  return join(temp, "path");
+}
 
 function hostWith(env: HostEnvironment["env"]): HostEnvironment {
   const inherited = Object.entries(process.env).filter(
@@ -43,11 +46,15 @@ function cliOnPath(env: HostEnvironment["env"] = {}) {
   return createGitHubCli(hostWith({ PATH: onPath(), ...env }));
 }
 
-const installed = () =>
-  process.platform === "win32"
+function installed() {
+  return process.platform === "win32"
     ? join(temp, "Program Files", "GitHub CLI")
     : join(temp, "home", ".local", "bin");
-const programFiles = () => ({ ProgramFiles: join(temp, "Program Files") });
+}
+
+function programFiles() {
+  return { ProgramFiles: join(temp, "Program Files") };
+}
 
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), "loadout-gh-"));

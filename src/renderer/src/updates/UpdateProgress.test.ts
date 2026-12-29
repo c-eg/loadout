@@ -31,8 +31,9 @@ function holdUpdate(engine: CoreEngine) {
   };
 }
 
-const bar = (name: string) =>
-  screen.queryByRole("progressbar", { name: `Updating ${name}` });
+function bar(name: string) {
+  return screen.queryByRole("progressbar", { name: `Updating ${name}` });
+}
 
 describe("an update under way", () => {
   it("shows how far along each Skill is", async () => {

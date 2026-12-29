@@ -24,7 +24,7 @@ export interface FakeCommit {
 }
 
 export interface FakeGitHub {
-  readonly branchRequests: { ifNoneMatch?: string; status: number }[];
+  readonly branchRequests: Array<{ ifNoneMatch?: string; status: number }>;
   // The path of every API request, such as /repos/acme/tools.
   readonly apiRequests: string[];
   // Where both of the others start.
@@ -74,7 +74,7 @@ interface TreeEntry {
   size?: number;
 }
 
-function sha1(...parts: (string | Buffer)[]): string {
+function sha1(...parts: Array<string | Buffer>): string {
   const hash = createHash("sha1");
 
   for (const part of parts) {
@@ -93,9 +93,12 @@ function toStoredFile(file: FakeFile): StoredFile {
     return { content: Buffer.from(file, "utf8"), mode: "100644" };
   }
 
-  const mode = file.symlink ? "120000" : file.executable ? "100755" : "100644";
+  const fileMode = file.executable ? "100755" : "100644";
 
-  return { content: Buffer.from(file.content, "utf8"), mode };
+  return {
+    content: Buffer.from(file.content, "utf8"),
+    mode: file.symlink ? "120000" : fileMode,
+  };
 }
 
 function parentDirectories(path: string): string[] {
@@ -190,8 +193,9 @@ export async function startFakeGitHub(
   const logins = new Map([["gho_fixture", "octocat"]]);
   const ssoHeaders = new Map<string, string>();
 
-  const findRepository = (owner: string, repo: string) =>
-    repositories.get(`${owner}/${repo}`.toLowerCase());
+  function findRepository(owner: string, repo: string) {
+    return repositories.get(`${owner}/${repo}`.toLowerCase());
+  }
 
   function storeTree(files: Map<string, StoredFile>, truncated: boolean) {
     const treeSha = treeShaFor(files);
@@ -401,41 +405,42 @@ export async function startFakeGitHub(
     }
   }
 
-  const server = createServer(
-    async (request: IncomingMessage, response: ServerResponse) => {
-      const url = new URL(request.url ?? "/", "http://fake-github");
+  async function serve(request: IncomingMessage, response: ServerResponse) {
+    const url = new URL(request.url ?? "/", "http://fake-github");
 
-      if (
-        paused &&
-        (!paused.treeSha || url.pathname.endsWith("/trees/" + paused.treeSha))
-      ) {
-        await paused.resume;
-      }
-
-      const [area, ...segments] = url.pathname
-        .split("/")
-        .filter(Boolean)
-        .map(decodeURIComponent);
-      const [owner = "", repo = ""] =
-        area === "api" ? segments.slice(1) : segments;
-
-      if (
-        elsewhere &&
-        (area === "api" || area === "raw") &&
-        !findRepository(owner, repo)
-      ) {
-        const path = request.url!.slice(area.length + 1);
-        await passOn(area, path, request, response);
-      } else if (area === "api") {
-        serveApi(segments, url.searchParams, request, response);
-      } else if (area === "raw") {
-        serveRaw(segments, response);
-      } else {
-        sendNotFound(response);
-      }
+    if (
+      paused &&
+      (!paused.treeSha || url.pathname.endsWith("/trees/" + paused.treeSha))
+    ) {
+      await paused.resume;
     }
-  );
 
+    const [area, ...segments] = url.pathname
+      .split("/")
+      .filter(Boolean)
+      .map(decodeURIComponent);
+    const [owner = "", repo = ""] =
+      area === "api" ? segments.slice(1) : segments;
+
+    if (
+      elsewhere &&
+      (area === "api" || area === "raw") &&
+      !findRepository(owner, repo)
+    ) {
+      const path = request.url!.slice(area.length + 1);
+      await passOn(area, path, request, response);
+    } else if (area === "api") {
+      serveApi(segments, url.searchParams, request, response);
+    } else if (area === "raw") {
+      serveRaw(segments, response);
+    } else {
+      sendNotFound(response);
+    }
+  }
+
+  const server = createServer(
+    (request, response) => void serve(request, response)
+  );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   const origin = `http://127.0.0.1:${port}`;

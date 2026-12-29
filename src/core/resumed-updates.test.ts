@@ -5,7 +5,10 @@ import { namedSkillFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
-async function installChangedSkills(names: string[], targets: "cursor"[] = []) {
+async function installChangedSkills(
+  names: string[],
+  targets: Array<"cursor"> = []
+) {
   for (const name of names) {
     await sandbox.installSkill("acme/" + name, namedSkillFiles(name), targets);
     sandbox.github.publish("acme/" + name, {
@@ -101,7 +104,11 @@ it("honours a manual Update and disabling automatic updates while a retry is wai
 
     return request(url, init);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.setUpdateSettings({
     frequency: "manual",
@@ -152,7 +159,11 @@ it("makes progress when automatic downloads alone exceed a fresh window", async 
 
     return withAllowance(response, --remaining, now / 1000 + 900, 11);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.setUpdateSettings({
     frequency: "manual",
@@ -207,7 +218,11 @@ it("finishes pending automatic updates without repeating an applied Skill or ove
 
     return request(url, init);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.setUpdateSettings({
     frequency: "manual",
@@ -268,7 +283,11 @@ it("checks 55 of 56 branches and retries only the last after restart and an inde
       now / 1000 + 3600
     );
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(paths).toHaveLength(55);
   const restarted = launch();

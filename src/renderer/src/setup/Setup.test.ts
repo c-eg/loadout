@@ -192,8 +192,11 @@ it("offers every AI tool at once when it finds more than five", async () => {
   await vi.waitFor(() => expect(every).toBePartiallyChecked());
   await user.click(every);
   await vi.waitFor(() => expect(every).toBeChecked());
-  const managed = async () =>
-    (await engine.listTargets()).filter(({ enabled }) => enabled).length;
+
+  async function managed() {
+    return (await engine.listTargets()).filter(({ enabled }) => enabled).length;
+  }
+
   expect(await managed()).toBe(6);
   await user.click(every);
   await vi.waitFor(() => expect(every).not.toBeChecked());

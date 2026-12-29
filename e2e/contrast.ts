@@ -50,8 +50,13 @@ export async function expectContrast(
 
     return { outside: surface, inside: fill, ink: luminance() };
   }, part);
-  const contrast = (background: number) =>
-    (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05);
+
+  function contrast(background: number) {
+    return (
+      (Math.max(ink, background) + 0.05) / (Math.min(ink, background) + 0.05)
+    );
+  }
+
   const ratio =
     part === "border"
       ? Math.min(contrast(inside), contrast(outside))

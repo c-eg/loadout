@@ -35,14 +35,17 @@ describe("discovering every Skill in a multi-skill Source", () => {
 
     const preview = await sandbox.launchEngine().previewSource("acme/skills");
 
-    const sourceOf = (path: string) => ({
-      repository: "acme/skills",
-      url: "https://github.com/acme/skills",
-      path,
-      branch: "main",
-      commitSha: commit.commitSha,
-      treeSha: commit.treeShaOf(path),
-    });
+    function sourceOf(path: string) {
+      return {
+        repository: "acme/skills",
+        url: "https://github.com/acme/skills",
+        path,
+        branch: "main",
+        commitSha: commit.commitSha,
+        treeSha: commit.treeShaOf(path),
+      };
+    }
+
     expect(preview).toEqual({
       repository: "acme/skills",
       url: "https://github.com/acme/skills",

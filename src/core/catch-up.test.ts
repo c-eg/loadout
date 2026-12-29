@@ -24,9 +24,18 @@ afterEach(() => {
 
 const sandbox = useCoreSandbox();
 const names = ["alpha", "beta"];
-const before = (name: string) => namedSkillFiles(name);
-const after = (name: string) => ({ ...before(name), "new.md": "new" });
-const manifest = () => join(sandbox.dataDir, "library.json");
+
+function before(name: string) {
+  return namedSkillFiles(name);
+}
+
+function after(name: string) {
+  return { ...before(name), "new.md": "new" };
+}
+
+function manifest() {
+  return join(sandbox.dataDir, "library.json");
+}
 
 function realFs() {
   return vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");

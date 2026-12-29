@@ -32,7 +32,9 @@ afterEach(resetFsMocks);
 const sandbox = useCoreSandbox();
 const { claudeFolder, libraryFolder, installCopies } = modifiedCopies(sandbox);
 
-const script = () => join(claudeFolder(), "scripts", "fill.sh");
+function script() {
+  return join(claudeFolder(), "scripts", "fill.sh");
+}
 
 const withScript = {
   ...pdfToolsFiles,

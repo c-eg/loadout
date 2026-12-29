@@ -106,8 +106,9 @@ export async function draftRelease(
   ]);
 }
 
-const githubCLI: GitHub = async (args) =>
-  (await runHidden("gh", args, 5 * 60_000)).stdout.trim();
+async function githubCLI(args: string[]) {
+  return (await runHidden("gh", args, 5 * 60_000)).stdout.trim();
+}
 
 if (import.meta.main) {
   const { GITHUB_SHA: sha, INCLUDE_LINUX } = process.env;
