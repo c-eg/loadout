@@ -10,7 +10,8 @@
     "src/renderer/src/**/*.vue",
     "src/shared/**/*.ts",
     "src/core/api.ts",
-    "src/core/api-github.ts"
+    "src/core/api-github.ts",
+    "src/core/api-updates.ts"
   ],
   "exclude": ["src/renderer/src/**/*.test.ts", "src/renderer/src/testing/**"]
 }
