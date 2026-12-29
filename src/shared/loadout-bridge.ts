@@ -119,23 +119,22 @@ export interface LoadoutOperations extends Omit<
   | "onGitHubStatusChange"
 > {
   /**
-   * Checks the Managed Skills for new versions, or joins a check under way.
-   * Returns a failure as a value. "background" means the main process has told
-   * the user the result, because the window was out of sight.
+   * Does what CoreEngine's checkForUpdates does, but returns a failure as a
+   * value. "background" means the main process has told the user the result,
+   * because the window was out of sight.
    */
   checkForUpdates(): Promise<CheckOutcome | BackgroundCheck>;
   /**
-   * Finds the Skills in a Source without adding any to the Library. Returns the
-   * errors the user can act on as values, because only the message of a thrown
-   * one crosses the bridge.
+   * Does what CoreEngine's previewSource does, but returns the errors the user
+   * can act on as values, because only the message of a thrown one crosses the
+   * bridge.
    */
   previewSource(
     source: string
   ): Promise<SourcePreview | MissingPublicRepository | SsoRequired>;
   /**
-   * Adds Skills to the Library and their Targets together or not at all.
-   * Returns SsoRequired as a value, because only the message of a thrown error
-   * crosses the bridge.
+   * Does what CoreEngine's installSkills does, but returns SsoRequired as a
+   * value, because only the message of a thrown error crosses the bridge.
    */
   installSkills(
     ...install: Parameters<CoreEngine["installSkills"]>

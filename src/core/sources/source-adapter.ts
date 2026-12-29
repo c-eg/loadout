@@ -40,8 +40,8 @@ export interface SourceAdapter {
   discoverSkills(sourceInput: string): Promise<SourceDiscovery>;
   /**
    * Downloads a Skill's files exactly as they were at the given revision, so
-   * the user gets what they reviewed. onFileDownloaded gets the total each time
-   * a file arrives.
+   * the user gets what they reviewed. Each time a file arrives,
+   * onFileDownloaded gets the number of files the Skill has in all.
    */
   fetchPreviewedRevision(
     source: SkillSource,

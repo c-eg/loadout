@@ -43,7 +43,7 @@ export type PendingChoice = (
       kind: "turn-off-skills";
       target: Target;
       skillNames: string[];
-      // The Skills to turn off, and any whose modified copies stay.
+      /** The Skills to turn off, and any whose Modified copies stay. */
       among: string[];
     }
   // The Skills that were on there.

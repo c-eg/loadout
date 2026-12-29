@@ -79,9 +79,10 @@ export interface SourcePreview extends LinkedSource {
 }
 
 /**
- * Tells what the user was asked about from anything newer. The user agrees to
- * lose a folder as it was then and, if a Library copy takes its place, to get
- * the version the Library had then. A change to either needs a new answer.
+ * Identifies what the user was asked about, to tell it from anything newer. The
+ * user agrees to lose a folder as it was then and, if a Library copy takes its
+ * place, to get the version the Library had then. A change to either needs a
+ * new answer.
  */
 export type FolderVersion = string;
 
@@ -275,9 +276,9 @@ export interface SkillUpdateRequest {
 }
 
 /**
- * The Skills are updated together, with their copies, or not at all.
- * "undecided" means some have edits the user hasn't decided about, so none
- * were.
+ * What updateSkills did. The Skills are updated together, with their copies, or
+ * not at all. "undecided" means some have edits the user hasn't decided about,
+ * so none were.
  */
 export type SkillUpdateOutcome =
   | { kind: "undecided" }
@@ -492,15 +493,16 @@ export interface CoreEngine extends GitHubConnection {
   /**
    * Records how a check went, and says which reminders the user hasn't had yet,
    * even across restarts. thirdFailure is only true for the third scheduled
-   * check in a row to fail.
+   * check in a row to fail. newlyAvailable counts versions not announced
+   * before, and is 0 unless the report is shown.
    */
   recordCheckAlerts(
     report: CheckReport
   ): Promise<{ thirdFailure: boolean; newlyAvailable: number }>;
   /**
-   * Finishes the changes under way, so that closing Loadout doesn't cut them
-   * short. No update starts after this, and unrelated Source checks aren't
-   * waited for.
+   * Waits for updates and Library changes under way, so that closing Loadout
+   * doesn't cut them short. No update starts after this. Installs still
+   * downloading and unrelated Source checks aren't waited for.
    */
   prepareToQuit(): Promise<void>;
   /**
@@ -515,9 +517,10 @@ export interface CoreEngine extends GitHubConnection {
   openTargetSkillsFolder(targetId: BuiltInTargetId): Promise<void>;
   /**
    * Saves whether Loadout manages Skills for an AI tool, and returns the Target
-   * as it is now. Enabling brings outdated copies there up to date, and is
-   * undone if that fails. Disabling leaves the copies where they are. Refuses
-   * for a Paused Target, or to enable one that isn't detected.
+   * as it is now. Enabling brings outdated copies there up to date, except any
+   * its drive can't store, and is undone if that fails. Disabling leaves the
+   * copies where they are. Refuses for a Paused Target, or to enable one that
+   * isn't detected.
    */
   setTargetEnabled(
     targetId: string,
@@ -525,8 +528,9 @@ export interface CoreEngine extends GitHubConnection {
     options?: SetTargetEnabledOptions
   ): Promise<Target>;
   /**
-   * Turns off every Managed Skill in a Target. Modified copies stay there and
-   * on record, so they are still protected if the Target is enabled again.
+   * Turns off the Managed Skills in a Target, except those with Modified
+   * copies. Those stay on record, so they are still protected if the Target is
+   * enabled again.
    */
   removeManagedSkillsFromTarget(
     request: TargetCleanupRequest
@@ -573,8 +577,9 @@ export interface CoreEngine extends GitHubConnection {
    */
   checkForUpdates(): Promise<UpdateCheckResult>;
   /**
-   * Does what checkForUpdates does, but only if the frequency the user chose
-   * says a check is due.
+   * Does what checkForUpdates does, but only if a check is due. The frequency
+   * the user chose decides that, but one is due sooner after a scheduled check
+   * that didn't finish.
    */
   checkForUpdatesIfDue(): Promise<UpdateCheckResult>;
   /** Opens the Skill's folder on GitHub in the user's browser. */

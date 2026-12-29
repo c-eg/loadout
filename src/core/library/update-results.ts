@@ -85,8 +85,8 @@ export function createUpdateResults(checked: Map<string, CheckedRevision>) {
         const { name, source, installation } = skill;
         const previous = byName.get(name);
         if (!previous || previous.installation !== installation) continue;
-        // Installing the version found by hand completes the Skill without
-        // counting as an automatic update.
+        // If the user installed the pending version themselves, that completes
+        // the Skill without counting as an automatic update.
         if (wasInstalledSince(previous, skill))
           progress.set(name, { name, source, installation, kind: "unchanged" });
         else if (stillHolds(previous, skill)) progress.set(name, previous);
