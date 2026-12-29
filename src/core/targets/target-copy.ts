@@ -22,10 +22,8 @@ import { checkCopyFolder, isSkillFolder } from "../skills/skill-folder";
 import { findEntry } from "../storage/find-entry";
 import { isToolOwnedFolder } from "./built-in-target-presets";
 
-// The one folder a Skill can have in a Target: what is there now, and whether
-// Loadout may put a copy there or take it away. Files the user would lose need
-// their answer first. It covers those files as they were when Loadout asked, and
-// is checked again on the very folder that is replaced or deleted.
+// A Skill can have one folder in a Target. Before replacing or deleting files,
+// Loadout checks the folder against the version the user agreed to lose.
 
 export type CopyStatus =
   | { state: "synced" }
@@ -119,8 +117,10 @@ export async function askAboutModifiedCopy(
   };
 }
 
-// How to replace a copy Loadout placed. Undefined if it holds edits the user
-// hasn't agreed to lose.
+/**
+ * Throws if Loadout cannot verify a Modified copy. Otherwise returns
+ * undefined if the user hasn't approved replacing that version.
+ */
 export function planReplacing(
   skill: ManagedSkill,
   target: Target,
@@ -161,12 +161,11 @@ export function removeCopy(
   );
 }
 
-// Finds what is in the way of a new copy of a Skill. Only an Unmanaged Skill
-// can be replaced, and only if the user chooses to. That includes a folder link
-// to a Skill, because replacing it leaves the linked files alone. Any other
-// link is in the way like an ordinary folder. Asks the filesystem about the
-// exact placement path, because case sensitivity can vary by volume even on the
-// same computer.
+/**
+ * Checks the destination on disk because case sensitivity varies by volume.
+ * Only an Unmanaged Skill can be replaced with the user's approval. Replacing
+ * a folder link to a Skill leaves the linked files alone.
+ */
 export async function findConflict(
   target: Target,
   skillName: string,
@@ -216,8 +215,10 @@ export async function planNewCopy(
     : { conflict };
 }
 
-// Nobody is asked while Skills install, so this refuses unless the folder is
-// just as the user reviewed it, even if what they agreed to replace is gone.
+/**
+ * Fails installation if the folder differs from what the user reviewed,
+ * even if the folder they agreed to replace has disappeared.
+ */
 export async function requireNewCopy(
   target: Target,
   skillName: string,

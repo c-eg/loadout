@@ -38,7 +38,7 @@ const impossibleNameCodes = new Set([
 const executableFileMode = 0o777;
 const regularFileMode = 0o666;
 
-// Writes a Skill into a new folder, and returns how it looks once it is there.
+/** Returns the files as written, after checking for names that collided on disk. */
 export async function writeSkillFiles(
   folder: string,
   skillName: string,
@@ -60,8 +60,7 @@ export async function writeSkillFiles(
   }
   const written = await readContents(folder);
   const placed = placedFilesIn(written);
-  // Two names can be one to this drive, such as Docs and docs. The copy would
-  // look Modified from the start.
+  // A collision such as Docs and docs would make a fresh copy look Modified.
   if (placed.contentHash !== hashSkillFiles(files))
     throw new UnstorableSkillError(
       skillName,

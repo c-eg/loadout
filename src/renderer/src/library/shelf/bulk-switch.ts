@@ -5,8 +5,10 @@ import { copyIn, isOn } from "../skill-targets";
 import type { ShelfSkills } from "./shelf-skills";
 import { repositoryKey } from "./skill-sections";
 
-// The buttons for many Skills act on what the list shows, so a filter or a
-// search narrows them too. Looking at what's on, there's only turning it off.
+/**
+ * Limits bulk changes to the filtered list. The On filter only offers to
+ * turn Skills off.
+ */
 export function useBulkSwitch(
   shownTarget: () => Target | undefined,
   { filter, searching, listed }: ShelfSkills

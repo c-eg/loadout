@@ -56,8 +56,7 @@ export function useUpdateChanges({
     return { question };
   }
 
-  // Updates all of them, or none while some have modified copies the user
-  // hasn't decided about.
+  // One undecided Modified copy holds up the entire batch.
   async function installUpdates(
     skills: UpdatableSkill[],
     answer?: ModifiedCopiesAnswer

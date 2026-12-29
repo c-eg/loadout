@@ -6,8 +6,7 @@ import type {
 import { reviseChoice, type PendingChoice } from "../pending-choice";
 import type { LibraryState } from "./library-state";
 
-// Asked on the screen where the change started, once the user is there. What
-// went wrong stays there too, until they do something else on that screen.
+/** Keeps questions and errors on the screen where the change started. */
 export function createScreenQuestions({
   state,
   activity,

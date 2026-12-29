@@ -49,7 +49,10 @@ async function rollBackAll(
   }
 }
 
-// Writes every copy and puts them on record, or puts everything back.
+/**
+ * Writes and verifies the copies before recording them. If any step fails,
+ * attempts to roll back every written copy and reports any recovery failures.
+ */
 export async function writeCopies<Recorded>(
   plannedCopies: PlannedCopy[],
   record: (written: WrittenCopy[]) => Promise<Recorded>
@@ -67,7 +70,7 @@ export async function writeCopies<Recorded>(
       );
       written.push({ ...copy, placement });
     }
-    // Writing the rest took time.
+    // Earlier copies may have changed while the remaining copies were written.
     for (const { placement } of written) await placement.verifyAgain?.();
     return { written, recorded: await record(written) };
   } catch (error) {

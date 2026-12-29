@@ -30,7 +30,7 @@ function focusHeading() {
 defineExpose({ focusHeading, focusJump: () => jump.value?.focus() });
 
 const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
-// With an ellipsis, it asks about modified copies first.
+// The ellipsis signals that the user must review Modified copies first.
 const updateLabel = (skill: LibrarySkill) =>
   isModified(skill) ? "Update…" : "Update";
 const unavailable = computed(() =>

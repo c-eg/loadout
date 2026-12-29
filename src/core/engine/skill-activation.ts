@@ -30,7 +30,7 @@ export async function isOnIn(
   );
 }
 
-// Places every copy together, so a failure turns none of them on.
+/** Groups the copies into one change and leaves conflicts for the user. */
 export async function turnOn(
   turn: LibraryTurn,
   activations: Activation[]

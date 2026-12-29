@@ -39,8 +39,7 @@ export const lateSaves = [
   "a file saved by a program that had it open",
 ] as const;
 
-// Copies of pdf-tools with the user's own edits, and saves that arrive while
-// Loadout deletes them.
+/** Sets up pdf-tools copies and simulates saves during deletion. */
 export function modifiedCopies(sandbox: CoreSandbox) {
   const claudeFolder = () => sandbox.skillFolderIn("claude-code", "pdf-tools");
   const libraryFolder = () => join(sandbox.dataDir, "library", "pdf-tools");

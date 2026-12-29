@@ -30,7 +30,6 @@ export type PendingChoice = (
       version: FolderVersion;
     }
   | { kind: "resolve-modified"; skill: LibrarySkill; copies: ActiveTarget[] }
-  // Each modified Skill says what the user would lose by updating it.
   | { kind: "update-modified"; skill: UpdatableSkill }
   | { kind: "update-all"; skills: UpdatableSkill[] }
   | { kind: "remove-from-library"; skill: LibrarySkill }
@@ -48,11 +47,11 @@ export type PendingChoice = (
     }
   | { kind: "stop-managing"; target: Target; skillNames: string[] }
 ) & {
-  // Asked again, because their last answer was about files that have changed.
+  /** The user needs to review a change to the files or the proposed update. */
   again?: boolean;
 };
 
-// Nothing to ask about unless some are modified.
+/** Asks before updating any Skill in a batch with Modified copies. */
 export function askAboutUpdating(
   skills: UpdatableSkill[],
   again?: boolean
@@ -63,9 +62,10 @@ export function askAboutUpdating(
     : { kind: "update-modified", skill: skills[0]!, again };
 }
 
-// The same question while things change around it, or nothing once it no longer
-// applies. It keeps the versions of the files the user was asked about, so an
-// answer never covers edits made since.
+/**
+ * Updates a pending question after a refresh, dropping it if it no longer
+ * applies. Answers about copies remain tied to the versions shown.
+ */
 export function reviseChoice(
   choice: PendingChoice,
   overview: LibraryOverview

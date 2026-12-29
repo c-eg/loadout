@@ -33,8 +33,7 @@ function settledIn(
   return targets.map((target) => ({ target, skillNames: [name] }));
 }
 
-// Changes to one Skill. The change says when it needs a choice, so nothing can
-// alter the files between a check and the change itself.
+/** Asks for confirmation when the core detects a copy the user might lose. */
 export function useSkillChanges({
   library,
   runChange,

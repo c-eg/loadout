@@ -7,7 +7,6 @@ import { isModified, modifiedIn, namesOf } from "../skill-targets";
 import type { UpdatableSkill } from "../skill-status";
 
 const { skills } = defineProps<{
-  // Some of them are modified.
   skills: UpdatableSkill[];
   again?: boolean;
 }>();

@@ -3,8 +3,10 @@ import { useAnnouncement } from "../../announcements";
 import { countLabel } from "../../count-label";
 import type { ShelfSkills } from "./shelf-skills";
 
-// Tells a screen reader how many Skills a search or a filter leaves. Waits for
-// the user to stop typing.
+/**
+ * Announces the result count immediately for filters and after typing stops
+ * for searches.
+ */
 export function useResultCount(
   visible: () => boolean,
   { query, filter, listed, incoming, unmanaged }: ShelfSkills

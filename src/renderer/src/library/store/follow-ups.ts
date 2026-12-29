@@ -40,10 +40,10 @@ const nothing: FollowUps = {
   pickedByHand: false,
 };
 
-// What Loadout last said about turning on Skills there, with any Undo.
+/** The latest activation notice for this AI tool can include an Undo action. */
 export const turnedOnToast = ({ id }: HasTargetId) => `turned-on:${id}`;
 
-// What is left to decide or take back in each AI tool after turning on Skills.
+/** Tracks pending choices and undoable changes separately for each AI tool. */
 export function useFollowUps({ unmanagedSkills }: LibraryState) {
   const { dismiss } = useToasts();
   const byTarget = shallowRef<Partial<Record<Target["id"], FollowUps>>>({});

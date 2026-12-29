@@ -53,7 +53,7 @@ async function planCatchUp(
   return { skill, files, copies: [{ target, mode }] };
 }
 
-// Brings the copies in an AI tool up to date after Loadout wasn't managing it.
+/** Catches up outdated copies when Loadout resumes managing an AI tool. */
 export function createCatchUp(warn: (message: string) => void) {
   // Copies that couldn't catch up at the last look, by Target and Skill.
   const stuck = new Set<string>();

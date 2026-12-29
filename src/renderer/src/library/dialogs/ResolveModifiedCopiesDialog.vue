@@ -16,7 +16,6 @@ const { skill, copies } = defineProps<{
   skill: LibrarySkill;
   // Several. One alone has a simpler question.
   copies: ActiveTarget[];
-  // The user's last answer was about files that have changed.
   again?: boolean;
 }>();
 const library = useLibrary();

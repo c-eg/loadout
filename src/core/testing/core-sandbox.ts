@@ -48,9 +48,9 @@ export interface CoreSandbox {
   launchEngineWithOpenCodeClash(targetId: SandboxTargetId): CoreEngine;
   installAiTool(targetId: SandboxTargetId): Promise<void>;
   hideAiTool(targetId: SandboxTargetId): Promise<HiddenAiTool>;
-  // What the user would be agreeing to replace.
+  /** The version of an Unmanaged Skill the user would agree to replace. */
   versionOf(targetId: SandboxTargetId, skillName: string): Promise<string>;
-  // The same for a copy modified outside Loadout.
+  /** The version of a Modified copy the user would agree to replace. */
   modifiedVersionIn(
     targetId: SandboxTargetId,
     skillName: string

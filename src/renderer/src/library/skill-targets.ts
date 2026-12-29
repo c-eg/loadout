@@ -52,8 +52,7 @@ export function targetsWith(
   return targets.filter((target) => copyIn(skill, target) === copy);
 }
 
-// Loadout only knows about modified copies in the AI tools it manages. Each says
-// what the user would lose there.
+/** Only copies in AI tools that Loadout checks can be marked Modified. */
 export function modifiedIn(skill: LibrarySkill) {
   return skill.activeTargets.filter(({ copy }) => copy === "modified");
 }
@@ -62,7 +61,7 @@ export function isModified(skill: LibrarySkill) {
   return modifiedIn(skill).length > 0;
 }
 
-// Whether Loadout couldn't look at what an AI tool has under that name just now.
+/** Whether Loadout was unable to check this Skill or the entire AI tool. */
 export function isUnseen(
   { unseen = [] }: LibraryOverview,
   skillName: string,
@@ -91,7 +90,7 @@ export function mayHaveOwnVersion(
   );
 }
 
-// Another Skill of the same name that the AI tool already has.
+/** Uses the destination name when the folder has a different spelling on disk. */
 export function ownVersionIn(
   unmanagedSkills: UnmanagedSkill[],
   skillName: string,
@@ -149,7 +148,7 @@ function shortly(targets: TargetReference[]) {
   return targets.length > 2 ? `${targets.length} tools` : namesOf(targets);
 }
 
-// One short phrase at most. Anything that needs the user replaces the rest.
+/** Prioritises Modified copies over the list of AI tools using the Skill. */
 export function statusEverywhere(
   skill: LibrarySkill,
   targets: Target[]

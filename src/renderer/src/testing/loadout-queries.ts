@@ -21,7 +21,7 @@ export function tab(name: "Library" | "Settings" | "Menu") {
   );
 }
 
-// The side list, where each name is followed by how many Skills it has.
+/** Matches the name before the Skill count in the side list. */
 export async function findSideItem(name: string) {
   const side = await screen.findByRole("navigation", {
     name: "Skills by AI tool",
@@ -33,7 +33,7 @@ export async function openTool(user: UserEvent, name: string) {
   await user.click(await findSideItem(name));
 }
 
-// Updates is a page of the Library. Without a user, it leaves timers alone.
+/** Omit the user to open Updates without advancing fake timers. */
 export async function showUpdates(user?: UserEvent) {
   const click = (button: HTMLElement) =>
     user ? user.click(button) : fireEvent.click(button);

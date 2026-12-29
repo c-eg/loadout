@@ -22,8 +22,7 @@ function forCopies(answer: Answer) {
   return answer === "keep" ? "keep" : "replace";
 }
 
-// Goes ahead with what a question held up. The question says which version of
-// the files the user saw, so an answer never covers anything newer.
+/** Applies the answer to the pending change on the current screen. */
 export function createAnswers(
   { questionHere }: ScreenQuestions,
   changes: SkillChanges & UpdateChanges & BulkChanges & TargetChanges
