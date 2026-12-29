@@ -1,5 +1,6 @@
 ## Repo references
 
+- **Writing or changing code**: read `CODING_STANDARDS.md` first, for what lint can't check. Before you finish, run `pnpm check`, fix every error and any warning your change caused.
 - **`SKILL.md` format, frontmatter validation, or provider extensions**: read `docs/research/skill-format-and-deviations.md`.
 - **Target config directories, tool-owned folders, precedence or `.agents/skills`**: read only `## 1.` of `docs/research/provider-paths-and-symlinks.md`.
 - **OS symlinks/junctions or filesystem differences**: read only `## 2.` of `docs/research/provider-paths-and-symlinks.md`.

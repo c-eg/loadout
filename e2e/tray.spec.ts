@@ -23,8 +23,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   test.skip(process.platform !== "win32");
   const env = { ...isolatedEnvironment(), LOADOUT_HEADLESS: "0" };
   const preload = ["-r", join(import.meta.dirname, "windows-desktop.cjs")];
-  const start = (switches: string[] = []) =>
-    launchLoadout(env, switches, preload);
+
+  function start(switches: string[] = []) {
+    return launchLoadout(env, switches, preload);
+  }
+
   fixture.github.publish("acme/tools", { files: pdfToolsFiles });
   await fixture.sandbox.installClaudeCode();
   const first = await start();
@@ -37,7 +40,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
     "Minimise to tray",
     "Close to tray",
   ];
-  for (const name of switches) await setSwitch(page, name, true);
+
+  for (const name of switches) {
+    await setSwitch(page, name, true);
+  }
+
   await chooseUpdates(page, "Install it");
   await first.close();
 
@@ -46,7 +53,11 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   const app = await start(["--loadout-sign-in"]);
   const restored = await app.firstWindow();
   const win = await app.browserWindow(restored);
-  const visible = () => win.evaluate((window) => window.isVisible());
+
+  function visible() {
+    return win.evaluate((window) => window.isVisible());
+  }
+
   const copy = join(
     fixture.homeDir,
     ".claude",
@@ -60,8 +71,9 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   expect(await readFile(copy, "utf8")).toBe(revisedPdfToolsFiles["SKILL.md"]);
   expect(await visible()).toBe(false);
   const exe = await app.evaluate(() => process.execPath);
-  const relaunch = (...args: string[]) =>
-    runHidden(
+
+  function relaunch(...args: string[]) {
+    return runHidden(
       exe,
       [
         ...preload,
@@ -72,11 +84,16 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
       10000,
       env
     );
+  }
+
   await relaunch();
   await expect.poll(visible).toBe(true);
   await openSettings(restored);
-  for (const name of switches)
+
+  for (const name of switches) {
     await expect(restored.getByRole("switch", { name })).toBeChecked();
+  }
+
   await win.evaluate((window) => window.close());
   await expect.poll(visible).toBe(false);
   await relaunch();
@@ -99,11 +116,14 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
     const now = Date.now() + 61_000;
     Date.now = () => now;
   });
-  const selectTrayItem = (label: string) =>
-    app.evaluate(
+
+  function selectTrayItem(label: string) {
+    return app.evaluate(
       ({ app: desktop }, item) => desktop.emit("test-tray-menu", item),
       label
     );
+  }
+
   await selectTrayItem("Check for Skill Updates");
   await expect
     .poll(() =>
@@ -121,6 +141,7 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
     restored.getByRole("button", { name: "Update pdf-tools" })
   ).toBeVisible();
   await expect(restored.getByText("1 update available.")).toHaveCount(0);
+
   for (const [name, heading] of [
     ["Settings", "Settings"],
     ["Library", "All Skills"],
@@ -134,11 +155,13 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
       restored.getByRole("heading", { level: 1, name: heading })
     ).toBeFocused();
   }
+
   expect(app.windows()).toHaveLength(1);
   await selectTrayItem("Settings");
   await waitForFontsAndFrame(restored);
   const position = await main.evaluate((region) => {
     region.scrollTo(0, region.scrollHeight);
+
     return region.scrollTop;
   });
   expect(position).toBeGreaterThan(0);

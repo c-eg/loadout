@@ -23,9 +23,15 @@ app.on("browser-window-created", (_event, window) => {
   window.setFocusable(false);
   window.setSkipTaskbar(true);
   moveOffDisplays();
-  for (const change of displayChanges) screen.on(change, moveOffDisplays);
+
+  for (const change of displayChanges) {
+    screen.on(change, moveOffDisplays);
+  }
+
   window.once("closed", () => {
-    for (const change of displayChanges) screen.off(change, moveOffDisplays);
+    for (const change of displayChanges) {
+      screen.off(change, moveOffDisplays);
+    }
   });
   window.show = () => window.showInactive();
 });

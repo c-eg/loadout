@@ -51,6 +51,7 @@ describe("what a GitHub CLI connection changes", () => {
     const reset = Math.floor(Date.now() / 1000) + 900;
     sandbox.account.request = async (url, init) => {
       const response = await request(url, init);
+
       return url.includes("/repos/")
         ? withAllowance(response, 5, reset)
         : response;
@@ -82,10 +83,20 @@ describe("what a GitHub CLI connection changes", () => {
     let blobs = 0;
     let remaining = 9;
     sandbox.account.request = async (url, init) => {
-      if (url.includes("/git/blobs/")) blobs++;
+      if (url.includes("/git/blobs/")) {
+        blobs++;
+      }
+
       const response = await request(url, init);
-      if (!url.includes("/repos/")) return response;
-      if (response.status === 304) return response;
+
+      if (!url.includes("/repos/")) {
+        return response;
+      }
+
+      if (response.status === 304) {
+        return response;
+      }
+
       return withAllowance(
         response,
         --remaining,
@@ -120,7 +131,8 @@ describe("what a GitHub CLI connection changes", () => {
     sandbox.account.request = async (url, init) => {
       if (url.includes("/branches/")) {
         attempts++;
-        if (new Headers(init.headers).has("Authorization"))
+
+        if (new Headers(init.headers).has("Authorization")) {
           return new Response(null, {
             status: 429,
             headers: {
@@ -129,8 +141,11 @@ describe("what a GitHub CLI connection changes", () => {
               "X-RateLimit-Reset": "200",
             },
           });
+        }
+
         const response = await request(url, init);
-        if (response.status === 304)
+
+        if (response.status === 304) {
           return new Response(null, {
             status: 304,
             headers: {
@@ -139,8 +154,11 @@ describe("what a GitHub CLI connection changes", () => {
               "X-RateLimit-Reset": "900",
             },
           });
+        }
+
         return response;
       }
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine();
@@ -277,8 +295,12 @@ describe("what a GitHub CLI connection changes", () => {
     const { request } = sandbox.account;
     let active = 0;
     sandbox.account.request = async (url, init) => {
-      if (active >= 100) return new Response(null, { status: 429 });
+      if (active >= 100) {
+        return new Response(null, { status: 429 });
+      }
+
       active++;
+
       try {
         return await request(url, init);
       } finally {
@@ -299,6 +321,7 @@ describe("what a GitHub CLI connection changes", () => {
           301
         );
       }
+
       return request(url, init);
     };
     const preview = await sandbox.launchEngine().previewSource("acme/original");
@@ -307,8 +330,9 @@ describe("what a GitHub CLI connection changes", () => {
 
   it("checks only the Managed Skill's own tree for updates in a private repository", async () => {
     const repository = "acme/private";
-    const publish = (description: string, unrelated: string) =>
-      sandbox.github.publish(repository, {
+
+    function publish(description: string, unrelated: string) {
+      return sandbox.github.publish(repository, {
         private: true,
         files: {
           "tools/SKILL.md": pdfToolsFiles["SKILL.md"],
@@ -316,6 +340,8 @@ describe("what a GitHub CLI connection changes", () => {
           "README.md": unrelated,
         },
       });
+    }
+
     publish("original", "v1");
     vi.useFakeTimers({ toFake: ["Date"] });
     const engine = await connect();

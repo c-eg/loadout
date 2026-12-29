@@ -33,6 +33,7 @@ async function save(name: string, data: string | Buffer) {
   const path = join(sandbox.dataDir, name);
   await mkdir(sandbox.dataDir, { recursive: true });
   await writeFile(path, data);
+
   return path;
 }
 
@@ -101,8 +102,10 @@ it("never writes over a damaged Library, whatever the user tries to change", asy
     () => engine.updateSkills([{ skillName: "pdf-tools", commitSha }]),
     () => engine.removeSkillFromLibrary("pdf-tools"),
     () => engine.setTargetEnabled("cursor", false),
-  ])
+  ]) {
     await expect(change()).rejects.toThrow("library.json is damaged");
+  }
+
   expect([
     await filesIn(sandbox.dataDir),
     await filesIn(sandbox.homeDir),

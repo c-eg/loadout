@@ -51,24 +51,32 @@ test("@smoke guards close, reload and quit during a Skill install", async () => 
   await page.getByRole("checkbox", { name: "pdf-tools" }).check();
   const pending = gate();
   fixture.github.pauseResponsesUntil(pending.waiting);
+
   try {
     await page.getByRole("button", { name: "Add 1 Skill" }).click();
     const progress = page.getByRole("progressbar", {
       name: "Files downloaded for pdf-tools",
     });
     await expect(progress).toBeVisible();
+
     for (const action of ["close", "reload", "quit"]) {
       const prompt = await app.evaluate(
         ({ app: electronApp, BrowserWindow, dialog }, request) =>
           new Promise((resolve) => {
             const win = BrowserWindow.getAllWindows()[0]!;
-            dialog.showMessageBoxSync = ((...args: unknown[]) => {
+            dialog.showMessageBoxSync = (...args: unknown[]) => {
               resolve(args[1]);
+
               return 0;
-            }) as typeof dialog.showMessageBoxSync;
-            if (request === "reload") win.webContents.reload();
-            else if (request === "quit") electronApp.quit();
-            else win.close();
+            };
+
+            if (request === "reload") {
+              win.webContents.reload();
+            } else if (request === "quit") {
+              electronApp.quit();
+            } else {
+              win.close();
+            }
           }),
         action
       );
@@ -82,6 +90,7 @@ test("@smoke guards close, reload and quit during a Skill install", async () => 
   } finally {
     pending.release();
   }
+
   await expect(libraryRow(page, "pdf-tools")).toBeVisible();
 });
 
@@ -169,13 +178,18 @@ test("@smoke keeps a GitHub CLI connection across restarts without ever saving i
   delete env.LOADOUT_GITHUB_API_URL;
   delete env.LOADOUT_GITHUB_RAW_URL;
   env.LOADOUT_FIXTURE_GITHUB = fixture.github.origin;
-  const launch = () =>
-    launchPackagedProfile(env, [
+
+  function launch() {
+    return launchPackagedProfile(env, [
       "-r",
       join(import.meta.dirname, "../scripts/github-fixture.cjs"),
     ]);
-  const calls = async () =>
-    (await gh.calls()).map(({ args }) => args.join(" "));
+  }
+
+  async function calls() {
+    return (await gh.calls()).map(({ args }) => args.join(" "));
+  }
+
   const profile = join(fixture.sandbox.root, "Loadout Desktop");
   fixture.github.publish("acme/pdf-tools", {
     files: pdfToolsFiles,

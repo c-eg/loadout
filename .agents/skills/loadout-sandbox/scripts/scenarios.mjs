@@ -28,19 +28,32 @@ export function scenario([kind, ...args]) {
     "Choose " + Object.keys(defaults).join(", ")
   );
   const options = {};
-  if (kind !== "fresh") options.count = { type: "string" };
-  if (kind === "library") options.codex = { type: "string" };
-  if (kind === "updates") options.pending = { type: "string" };
+
+  if (kind !== "fresh") {
+    options.count = { type: "string" };
+  }
+
+  if (kind === "library") {
+    options.codex = { type: "string" };
+  }
+
+  if (kind === "updates") {
+    options.pending = { type: "string" };
+  }
+
   const { values } = parseArgs({ args, options });
+
   function number(key, fallback, min, max) {
     const value = Number(values[key] ?? fallback);
     assert(
       Number.isInteger(value) && value >= min && value <= max,
       `--${key} must be an integer from ${min} to ${max}`
     );
+
     return value;
   }
-  const min = kind === "mixed" ? 3 : kind === "review" ? 2 : 1;
+
+  const min = { mixed: 3, review: 2 }[kind] ?? 1;
   const count =
     kind === "fresh" ? 0 : number("count", defaults[kind], min, 500);
   const codex = kind === "matching" ? count : number("codex", 0, 0, count);
@@ -57,13 +70,23 @@ export function scenario([kind, ...args]) {
     (_, index) => prefix + "-" + String(index + 1).padStart(3, "0")
   );
   const tools = count ? [claude] : [];
-  if (codex) tools.push("codex");
-  const unmanaged = [];
-  if (kind === "matching" || kind === "review") {
-    for (const name of names) unmanaged.push({ id: claude, name });
+
+  if (codex) {
+    tools.push("codex");
   }
-  for (const name of names.slice(0, codex))
+
+  const unmanaged = [];
+
+  if (kind === "matching" || kind === "review") {
+    for (const name of names) {
+      unmanaged.push({ id: claude, name });
+    }
+  }
+
+  for (const name of names.slice(0, codex)) {
     unmanaged.push({ id: "codex", name });
+  }
+
   return { kind, repository, names, tools, unmanaged, pending };
 }
 
@@ -75,16 +98,23 @@ export function publish(
   revised = false
 ) {
   const files = collectionFiles(names.length ? names : ["pdf-tools", "slides"]);
+
   if (revised) {
-    for (const name of names.slice(0, pending))
+    for (const name of names.slice(0, pending)) {
       files[name + "/SKILL.md"] += "\nRevision two.\n";
+    }
   }
+
   return github.publish(repository, { files }).commitSha;
 }
 
 export async function seed(page, github, plan, folders) {
   const { kind, names, unmanaged, pending } = plan;
-  if (kind === "fresh") return;
+
+  if (kind === "fresh") {
+    return;
+  }
+
   for (const { id, name } of unmanaged) {
     const folder = join(folders[id], name);
     await mkdir(folder, { recursive: true });
@@ -93,20 +123,30 @@ export async function seed(page, github, plan, folders) {
       namedSkillFiles(name)["SKILL.md"] + "\nLocal notes.\n"
     );
   }
+
   await page.evaluate(
     async ({ kind: mode, repository, tools, names: selected }) => {
       const api = window.loadout;
       const place = mode === "mixed" || mode === "updates";
-      if (place) await api.setTargetEnabled("claude-code", true);
-      if (mode === "updates")
+
+      if (place) {
+        await api.setTargetEnabled("claude-code", true);
+      }
+
+      if (mode === "updates") {
         await api.setUpdateSettings({
           frequency: "manual",
           autoApplyUpdates: false,
         });
+      }
+
       if (mode !== "review") {
         const preview = await api.previewSource(repository);
-        if (preview.skills?.length !== selected.length)
+
+        if (preview.skills?.length !== selected.length) {
           throw new Error("Unexpected source preview");
+        }
+
         await api.installSkills(
           preview.skills.map(({ source }) => ({
             source,
@@ -114,11 +154,17 @@ export async function seed(page, github, plan, folders) {
           }))
         );
       }
+
       // Enabling after installation leaves Library Skills inactive in the tool.
-      if (!place) for (const id of tools) await api.setTargetEnabled(id, true);
+      if (!place) {
+        for (const id of tools) {
+          await api.setTargetEnabled(id, true);
+        }
+      }
     },
     plan
   );
+
   if (kind === "mixed") {
     await appendFile(
       join(folders[claude], names[1], "SKILL.md"),
@@ -129,6 +175,7 @@ export async function seed(page, github, plan, folders) {
       maxRetries: 10,
     });
   }
+
   if (pending) {
     publish(github, plan, true);
     const result = await page.evaluate(() => window.loadout.checkForUpdates());
@@ -169,15 +216,13 @@ export async function verify(page, plan, revision) {
   );
   const expected = kind === "review" ? [] : names;
   assert.deepEqual(skills.map((s) => s.name).toSorted(), expected);
+
   for (const skill of skills) {
     assert.equal(skill.source.repository, repository);
     const index = names.indexOf(skill.name);
-    const copy =
-      kind === "mixed"
-        ? (["synced", "modified", "missing"][index] ?? "synced")
-        : kind === "updates"
-          ? "synced"
-          : undefined;
+    const mixedCopies = ["synced", "modified", "missing"];
+    const copies = { mixed: mixedCopies[index] ?? "synced", updates: "synced" };
+    const copy = copies[kind];
     assert.deepEqual(
       skill.activeTargets.map((t) => [t.id, t.copy]),
       copy ? [[claude, copy]] : [],
@@ -188,10 +233,20 @@ export async function verify(page, plan, revision) {
       index < pending ? "available" : undefined,
       skill.name
     );
-    if (index < pending) assert.equal(skill.update.commitSha, revision);
+
+    if (index < pending) {
+      assert.equal(skill.update.commitSha, revision);
+    }
   }
-  if (skills.length) await libraryRow(page, names[0]).waitFor();
-  if (kind === "review") await showReview(page, plan);
+
+  if (skills.length) {
+    await libraryRow(page, names[0]).waitFor();
+  }
+
+  if (kind === "review") {
+    await showReview(page, plan);
+  }
+
   console.log("Verified in hidden Electron", {
     kind,
     tools,
@@ -202,6 +257,7 @@ export async function verify(page, plan, revision) {
       .flatMap((s) => s.activeTargets.map((t) => t.copy))
       .reduce((counts, state) => {
         counts[state] = (counts[state] ?? 0) + 1;
+
         return counts;
       }, {}),
     ...(kind === "review" && { replacementChoices: names.length }),

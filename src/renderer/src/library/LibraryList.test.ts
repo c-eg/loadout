@@ -49,6 +49,7 @@ function jumpMenu() {
 
 function openLibrary(engine = sandbox.launchEngine()) {
   renderLoadout(engine);
+
   return userEvent.setup();
 }
 
@@ -304,6 +305,7 @@ describe("searching", () => {
     const search = await screen.findByRole("searchbox", {
       name: "Search your Skills",
     });
+
     for (const query of ["PDF-T", "Merge", "ACME/doc"]) {
       await user.type(search, query);
       expect(shownSkills()).toEqual(["pdf-tools"]);
@@ -413,10 +415,12 @@ describe("searching", () => {
       ...engine,
       async getLibraryOverview() {
         const overview = await engine.getLibraryOverview();
+
         if (hold) {
           captured.release();
           await response.waiting;
         }
+
         return overview;
       },
     });

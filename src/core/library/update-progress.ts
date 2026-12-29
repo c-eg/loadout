@@ -27,9 +27,19 @@ export function outcomes(
   let unavailable = 0;
   const attempts = skills.map(({ name, source }) => {
     const entry = progress.get(name);
-    if (entry?.kind === "available" || entry?.kind === "pending") available++;
-    if (entry?.kind === "applied") applied++;
-    if (entry?.kind === "unavailable") unavailable++;
+
+    if (entry?.kind === "available" || entry?.kind === "pending") {
+      available++;
+    }
+
+    if (entry?.kind === "applied") {
+      applied++;
+    }
+
+    if (entry?.kind === "unavailable") {
+      unavailable++;
+    }
+
     return {
       name,
       source,
@@ -40,6 +50,7 @@ export function outcomes(
         entry?.kind === "unavailable" ? entry.reason : undefined,
     };
   });
+
   return {
     checked: progress.size - unavailable,
     available,
@@ -59,9 +70,14 @@ export function reachedAny({
 export function newestRevisions(progress: CheckProgress): CheckedSkill[] {
   return [...progress.values()].flatMap((entry) => {
     const { name, source, installation } = entry;
-    if (entry.kind === "unavailable") return [];
+
+    if (entry.kind === "unavailable") {
+      return [];
+    }
+
     // An update nobody has applied yet is newer than what is installed.
     const { commitSha, treeSha } = "commitSha" in entry ? entry : source;
+
     return [{ name, installation, source: { ...source, commitSha, treeSha } }];
   });
 }

@@ -100,9 +100,11 @@ describe("capture temp folders", () => {
       const drive = [..."ZYXWVUTSRQPONMLKJIHGFED"].find(
         (letter) => !existsSync(`${letter}:\\`)
       );
+
       if (drive === undefined) {
         return;
       }
+
       for (const root of [`${drive}:\\lt`, `${drive}:\\`]) {
         await expect(createTempFolder("capture-", root)).rejects.toMatchObject({
           code: "ENOENT",

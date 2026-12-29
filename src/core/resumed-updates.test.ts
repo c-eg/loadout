@@ -5,7 +5,10 @@ import { namedSkillFiles } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
-async function installChangedSkills(names: string[], targets: "cursor"[] = []) {
+async function installChangedSkills(
+  names: string[],
+  targets: Array<"cursor"> = []
+) {
   for (const name of names) {
     await sandbox.installSkill("acme/" + name, namedSkillFiles(name), targets);
     sandbox.github.publish("acme/" + name, {
@@ -27,7 +30,10 @@ it.each(["withdrawn", "superseded"])(
     });
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
-      if (url.includes("raw.githubusercontent.com")) throw new Error("Offline");
+      if (url.includes("raw.githubusercontent.com")) {
+        throw new Error("Offline");
+      }
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine(undefined, () => 0);
@@ -58,8 +64,10 @@ it.each(["withdrawn", "superseded"])(
 );
 
 it("preserves completed Skills when GitHub returns 503 during a later tree lookup", async () => {
-  for (const name of ["alpha", "beta"])
+  for (const name of ["alpha", "beta"]) {
     await sandbox.installSkill("acme/" + name, namedSkillFiles(name), []);
+  }
+
   sandbox.github.publish("acme/beta", {
     files: { ...namedSkillFiles("beta"), guide: "new" },
   });
@@ -90,11 +98,17 @@ it("honours a manual Update and disabling automatic updates while a retry is wai
   const { request } = sandbox.account;
   let offline = true;
   sandbox.account.request = async (url, init) => {
-    if (offline && url.includes("raw.githubusercontent.com"))
+    if (offline && url.includes("raw.githubusercontent.com")) {
       throw new Error("Offline");
+    }
+
     return request(url, init);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.setUpdateSettings({
     frequency: "manual",
@@ -103,8 +117,11 @@ it("honours a manual Update and disabling automatic updates while a retry is wai
   await expect(engine.checkForUpdates()).rejects.toThrow(/internet connection/);
   offline = false;
   const update = (await engine.listLibrarySkills())[0]?.update;
-  if (update?.kind !== "available")
+
+  if (update?.kind !== "available") {
     throw new Error("Expected an update for alpha");
+  }
+
   await engine.updateSkills([
     { skillName: "alpha", commitSha: update.commitSha },
   ]);
@@ -131,11 +148,22 @@ it("makes progress when automatic downloads alone exceed a fresh window", async 
   const branches: string[] = [];
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
-    if (!url.includes("/repos/")) return response;
-    if (url.includes("/branches/")) branches.push(new URL(url).pathname);
+
+    if (!url.includes("/repos/")) {
+      return response;
+    }
+
+    if (url.includes("/branches/")) {
+      branches.push(new URL(url).pathname);
+    }
+
     return withAllowance(response, --remaining, now / 1000 + 900, 11);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.setUpdateSettings({
     frequency: "manual",
@@ -174,15 +202,27 @@ it("finishes pending automatic updates without repeating an applied Skill or ove
   let now = 0;
   const branches: string[] = [];
   sandbox.account.request = async (url, init) => {
-    if (url.includes("/branches/")) branches.push(new URL(url).pathname);
-    if (!now && url.startsWith("https://raw.githubusercontent.com/acme/beta/"))
+    if (url.includes("/branches/")) {
+      branches.push(new URL(url).pathname);
+    }
+
+    if (
+      !now &&
+      url.startsWith("https://raw.githubusercontent.com/acme/beta/")
+    ) {
       return new Response(null, {
         status: 429,
         headers: { "Retry-After": "60" },
       });
+    }
+
     return request(url, init);
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   const engine = launch();
   await engine.setUpdateSettings({
     frequency: "manual",
@@ -212,13 +252,18 @@ it("finishes pending automatic updates without repeating an applied Skill or ove
 it("checks 55 of 56 branches and retries only the last after restart and an independent scheduled failure", async () => {
   const seed = sandbox.launchEngine();
   const installs = [];
+
   for (let i = 0; i < 56; i++) {
     const name = "tool-" + String(i).padStart(2, "0");
     const repository = "acme/" + name;
     sandbox.github.publish(repository, { files: namedSkillFiles(name) });
     const { skills } = await seed.previewSource(repository);
-    for (const { source } of skills) installs.push({ source, targetIds: [] });
+
+    for (const { source } of skills) {
+      installs.push({ source, targetIds: [] });
+    }
   }
+
   await seed.installSkills(installs);
   let now = 0;
   let remaining = 60;
@@ -226,15 +271,23 @@ it("checks 55 of 56 branches and retries only the last after restart and an inde
   let offline = false;
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
-    if (offline) throw new Error("Offline");
+    if (offline) {
+      throw new Error("Offline");
+    }
+
     paths.push(new URL(url).pathname);
+
     return withAllowance(
       await request(url, init),
       --remaining,
       now / 1000 + 3600
     );
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/GitHub limits/);
   expect(paths).toHaveLength(55);
   const restarted = launch();

@@ -14,7 +14,12 @@ export async function downloadSkill(
     files.map((file) => file.path),
     files.find((file) => file.path === skillEntryPoint)?.content
   );
-  if (!inspection.valid) throw new SourceUnavailableError(inspection.problem);
+
+  if (!inspection.valid) {
+    throw new SourceUnavailableError(inspection.problem);
+  }
+
   const { name, description } = inspection.skill;
+
   return { files, name, description, contentHash: hashSkillFiles(files) };
 }

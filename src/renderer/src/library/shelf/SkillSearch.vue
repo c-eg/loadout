@@ -8,10 +8,12 @@ const field = useTemplateRef("field");
 function focus() {
   field.value?.focus();
 }
+
 function clear() {
   query.value = "";
   focus();
 }
+
 defineExpose({ focus });
 </script>
 

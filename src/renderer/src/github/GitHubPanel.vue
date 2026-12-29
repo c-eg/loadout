@@ -21,7 +21,10 @@ const setup = computed(() => status.value && describeSetup(status.value));
 const problem = computed(() =>
   "problem" in state.value ? state.value.problem : undefined
 );
-const is = (kind: typeof state.value.kind) => state.value.kind === kind;
+
+function is(kind: typeof state.value.kind) {
+  return state.value.kind === kind;
+}
 
 // The button the user pressed can go away.
 watch(state, () =>

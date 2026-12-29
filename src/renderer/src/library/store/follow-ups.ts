@@ -41,14 +41,19 @@ const nothing: FollowUps = {
 };
 
 /** The latest activation notice for this AI tool can include an Undo action. */
-export const turnedOnToast = ({ id }: HasTargetId) => `turned-on:${id}`;
+export function turnedOnToast({ id }: HasTargetId) {
+  return `turned-on:${id}`;
+}
 
 /** Tracks pending choices and undoable changes separately for each AI tool. */
 export function useFollowUps({ unmanagedSkills }: LibraryState) {
   const { dismiss } = useToasts();
   const byTarget = shallowRef<Partial<Record<Target["id"], FollowUps>>>({});
 
-  const followUpsIn = ({ id }: HasTargetId) => byTarget.value[id] ?? nothing;
+  function followUpsIn({ id }: HasTargetId) {
+    return byTarget.value[id] ?? nothing;
+  }
+
   function update(target: HasTargetId, change: Partial<FollowUps>) {
     byTarget.value = {
       ...byTarget.value,
@@ -56,10 +61,11 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
     };
   }
 
-  const ownVersionsBesides = (target: HasTargetId, skillNames: string[]) =>
-    followUpsIn(target).ownVersions.filter(
+  function ownVersionsBesides(target: HasTargetId, skillNames: string[]) {
+    return followUpsIn(target).ownVersions.filter(
       ({ skillName }) => !skillNames.includes(skillName)
     );
+  }
 
   function settleSkills(target: HasTargetId, skillNames: string[]) {
     update(target, {
@@ -76,11 +82,18 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
       for (const change of settled) {
         const { target } = change;
         const couldUndo = followUpsIn(target).undoable.length > 0;
-        if (change.undoable) update(target, { undoable: change.undoable });
-        else settleSkills(target, change.skillNames);
+
+        if (change.undoable) {
+          update(target, { undoable: change.undoable });
+        } else {
+          settleSkills(target, change.skillNames);
+        }
+
         const canUndo = followUpsIn(target).undoable.length > 0;
-        if (change.undoable || (couldUndo && !canUndo))
+
+        if (change.undoable || (couldUndo && !canUndo)) {
           dismiss(turnedOnToast(target));
+        }
       }
     },
     undoableIn: (target: HasTargetId) => followUpsIn(target).undoable,
@@ -95,7 +108,7 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
     },
     // What has been settled doesn't come back later.
     dropSettled(overview: LibraryOverview) {
-      for (const [id, { ownVersions }] of Object.entries(byTarget.value))
+      for (const [id, { ownVersions }] of Object.entries(byTarget.value)) {
         update(
           { id: id as Target["id"] },
           {
@@ -104,6 +117,7 @@ export function useFollowUps({ unmanagedSkills }: LibraryState) {
             ),
           }
         );
+      }
     },
 
     isPickedByHand: (target: HasTargetId) => followUpsIn(target).pickedByHand,

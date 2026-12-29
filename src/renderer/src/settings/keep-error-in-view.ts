@@ -6,7 +6,11 @@ export async function keepErrorInView(
   control: Element | null
 ) {
   await nextTick();
-  if (!control || document.activeElement !== control) return;
+
+  if (!control || document.activeElement !== control) {
+    return;
+  }
+
   error.value?.scrollIntoView?.({ block: "nearest" });
   control.scrollIntoView?.({ block: "nearest" });
 }

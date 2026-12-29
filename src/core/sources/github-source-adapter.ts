@@ -54,6 +54,7 @@ export function configureGitHub({
 }: GitHubSourceAdapterOptions = {}): OpenGitHub {
   // Endpoint overrides are for anonymous development fixtures only.
   const overridden = apiBaseUrl || rawBaseUrl;
+
   return (saved) => {
     const session = createGitHubSession(
       overridden ? undefined : cli,
@@ -61,33 +62,38 @@ export function configureGitHub({
       request
     );
     const branchCache = createBranchCache();
+
     return {
       connection: session.connection,
       createSourceAdapter: (allowance, mode) =>
-        createGitHubSourceAdapter(
-          { apiBaseUrl, rawBaseUrl, request },
+        createGitHubSourceAdapter({
+          apiBaseUrl,
+          rawBaseUrl,
+          request,
           session,
           allowance,
           mode,
-          branchCache
-        ),
+          branchCache,
+        }),
     };
   };
 }
 
-function createGitHubSourceAdapter(
-  {
-    apiBaseUrl = defaultApiBaseUrl,
-    rawBaseUrl = defaultRawBaseUrl,
-    request,
-  }: Pick<GitHubSourceAdapterOptions, "apiBaseUrl" | "rawBaseUrl"> & {
-    request: GitHubFetch;
-  },
-  session: GitHubSession,
-  allowance: GitHubRequestAllowance,
-  mode: "check" | "manual",
-  branchCache: BranchCache
-): SourceAdapter {
+function createGitHubSourceAdapter({
+  apiBaseUrl = defaultApiBaseUrl,
+  rawBaseUrl = defaultRawBaseUrl,
+  request,
+  session,
+  allowance,
+  mode,
+  branchCache,
+}: Pick<GitHubSourceAdapterOptions, "apiBaseUrl" | "rawBaseUrl"> & {
+  request: GitHubFetch;
+  session: GitHubSession;
+  allowance: GitHubRequestAllowance;
+  mode: "check" | "manual";
+  branchCache: BranchCache;
+}): SourceAdapter {
   const access = session.openAccess();
   const { canConnect } = session;
   const client = createGitHubClient({
@@ -98,13 +104,13 @@ function createGitHubSourceAdapter(
     allowance,
     mode,
   });
-  const repositories = createGitHubRepositories(
+  const repositories = createGitHubRepositories({
     client,
     access,
     canConnect,
-    branchCache,
-    rawBaseUrl
-  );
+    cacheFor: branchCache,
+    rawBaseUrl,
+  });
 
   return {
     async account() {
@@ -117,28 +123,36 @@ function createGitHubSourceAdapter(
       if (source.path !== "") {
         assertSafeSkillFilePath(source.path);
       }
+
       const { tree, truncated } = await repositories.getWholeTree(
         source.repository,
         source.treeSha
       );
+
       if (truncated) {
         throw new Error(
           `There are too many files in ${describeSourceLocation(source)} for Loadout to fetch as a single Skill.`
         );
       }
+
       const blobs = tree.filter((entry) => entry.type === "blob");
+      let report = onFileDownloaded;
+
       for (const entry of blobs) {
         if (isSymlink(entry)) {
           throw new Error(symlinkMessage(entry.path));
         }
+
         assertSafeSkillFilePath(entry.path);
       }
+
       try {
         return await downloadInBatches(
           blobs,
           async (entry) => {
             const content = await repositories.downloadFile(source, entry);
-            onFileDownloaded?.(blobs.length);
+            report?.(blobs.length);
+
             return {
               path: entry.path,
               content,
@@ -149,7 +163,7 @@ function createGitHubSourceAdapter(
         );
       } finally {
         // Other files in a failed batch can still finish after we reject.
-        onFileDownloaded = undefined;
+        report = undefined;
       }
     },
 
@@ -159,21 +173,31 @@ function createGitHubSourceAdapter(
 
     createUpdateCheck() {
       const branches = new Map<string, Promise<BranchSnapshot>>();
+
       return async ({ repository, branch, path, treeSha, commitSha }) => {
         const key = `${repository}/${branch}`;
         const pending =
           branches.get(key) ?? repositories.getBranch(repository, branch);
         branches.set(key, pending);
         const { commit, trees } = await pending;
-        if (commit.sha === commitSha) return;
+
+        if (commit.sha === commitSha) {
+          return;
+        }
+
         const latest = await repositories.findFolderTreeSha(
           repository,
           commit.commit.tree.sha,
           path,
           trees
         );
-        if (latest === treeSha) return;
+
+        if (latest === treeSha) {
+          return;
+        }
+
         const entries = await repositories.listTree(repository, latest, trees);
+
         if (
           !entries.some(
             (entry) => entry.type === "blob" && entry.path === skillEntryPoint
@@ -183,6 +207,7 @@ function createGitHubSourceAdapter(
             `No SKILL.md remains in ${joinPath(repository, path)}. Check whether the Skill moved.`
           );
         }
+
         return {
           kind: "available",
           treeSha: latest,

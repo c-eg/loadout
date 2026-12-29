@@ -15,10 +15,14 @@ export function openAppearanceFile(path: string) {
       const saved = await readJsonFileIfIntact(path, appearanceSchema, {
         appearance: "system",
       });
+
       return saved.appearance;
     },
     async save(appearance: Appearance) {
-      if (!isAppearance(appearance)) throw new Error("Invalid appearance.");
+      if (!isAppearance(appearance)) {
+        throw new Error("Invalid appearance.");
+      }
+
       await writeJsonFileAtomically(path, { appearance });
     },
   };

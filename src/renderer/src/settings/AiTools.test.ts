@@ -30,9 +30,12 @@ describe("AI tools in Settings", () => {
       ".gemini/antigravity",
       ".codeium/windsurf",
       ".config/opencode",
-    ])
+    ]) {
       await mkdir(join(sandbox.homeDir, folder), { recursive: true });
+    }
+
     const { tools } = await openAiTools();
+
     for (const [name, logo] of Object.entries({
       "Claude Code": claudeLogo,
       "OpenAI Codex": openaiLogo,
@@ -47,6 +50,7 @@ describe("AI tools in Settings", () => {
       expect(within(row).getByText(name)).toBeVisible();
       expect(within(row).getByAltText("")).toHaveAttribute("src", logo);
     }
+
     expect(tools.queryByText("Not installed")).toBeNull();
   });
 
@@ -55,11 +59,17 @@ describe("AI tools in Settings", () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     const { user, tools } = await openAiTools();
-    const row = (name: string) => within(tools.getByRole("listitem", { name }));
-    for (const name of ["Cursor", "OpenAI Codex", "Claude Code"])
+
+    function row(name: string) {
+      return within(tools.getByRole("listitem", { name }));
+    }
+
+    for (const name of ["Cursor", "OpenAI Codex", "Claude Code"]) {
       expect(tools.getByRole("listitem", { name })).toHaveTextContent(
         new RegExp(`^${name}\\s*Open folder$`)
       );
+    }
+
     expect(tools.getByText("2 of 3 on")).toBeVisible();
     expect(row("Gemini CLI").getByText("Not installed")).toBeVisible();
 
@@ -89,6 +99,7 @@ describe("AI tools in Settings", () => {
       "OpenCode",
     ]);
     expect(within(rows[1]!).getByRole("switch")).toBeVisible();
+
     for (const row of rows.slice(2)) {
       expect(row).toHaveTextContent("Not installed");
       expect(within(row).queryByRole("switch")).toBeNull();
@@ -155,6 +166,7 @@ describe("AI tools in Settings", () => {
       ...engine,
       async setTargetEnabled(...args) {
         await pending.waiting;
+
         return engine.setTargetEnabled(...args);
       },
     });
@@ -176,7 +188,10 @@ describe("AI tools in Settings", () => {
     const { user } = await openAiTools({
       ...engine,
       async getLibraryOverview() {
-        if (readable) return engine.getLibraryOverview();
+        if (readable) {
+          return engine.getLibraryOverview();
+        }
+
         readable = true;
         throw new Error("Disk busy.");
       },
@@ -215,6 +230,7 @@ describe("paused AI tools", () => {
     );
     const claude = tools.getByRole("listitem", { name: "Claude Code" });
     const openCode = tools.getByRole("listitem", { name: "OpenCode" });
+
     for (const [row, names] of [
       [claude, "Claude Code and OpenCode"],
       [openCode, "OpenCode and Claude Code"],
@@ -225,6 +241,7 @@ describe("paused AI tools", () => {
       );
       expect(within(row).queryByRole("switch")).toBeNull();
     }
+
     unmount();
     await openAiTools();
     expect(screen.queryByText("Paused")).toBeNull();

@@ -28,19 +28,23 @@ test("Add Skills stays beside the search box in any AI tool", async ({
           ...skill,
           activeTargets,
         }));
+
         return { ...overview, targets, skills };
       },
     });
     window.dispatchEvent(new Event("focus"));
     const { targets } = await window.loadout.getLibraryOverview();
+
     return targets.map(({ name }) => name);
   });
   // Fonts on other systems can be wider.
   await page.addStyleTag({ content: "h1 { letter-spacing: 2px }" });
   const add = page.getByRole("button", { name: "Add Skills" });
   const search = page.locator(".search-field");
+
   for (const width of [960, 761, 521]) {
     await page.setViewportSize({ width, height: 700 });
+
     for (const name of names) {
       await openTool(page, name);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);

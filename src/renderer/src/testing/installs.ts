@@ -35,13 +35,17 @@ export async function add(
         "checkbox"
       )
   );
-  for (const name of tools)
+
+  for (const name of tools) {
     await user.click(screen.getByRole("checkbox", { name }));
+  }
+
   await user.click(await findAddButton());
 }
 
 export function openLoadout(engine: CoreEngine) {
   renderLoadout(engine);
+
   return userEvent.setup();
 }
 

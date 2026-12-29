@@ -32,15 +32,22 @@ async function rollBackAll(
     written.map(({ placement }) => placement.rollBack())
   );
   const failures: string[] = [];
-  for (const [index, result] of results.entries()) {
-    if (result.status === "fulfilled") continue;
-    const { folder, displacedFolder } = written[index]!.placement;
+
+  for (const [index, { placement }] of written.entries()) {
+    const result = results[index];
+
+    if (result?.status !== "rejected") {
+      continue;
+    }
+
+    const { folder, displacedFolder } = placement;
     const original =
       displacedFolder && (await findEntry(displacedFolder))
         ? ` Original preserved at ${displacedFolder}.`
         : "";
     failures.push(`${folder} (${messageOf(result.reason)})${original}`);
   }
+
   if (failures.length > 0) {
     throw new IncompleteRecoveryError(
       `${messageOf(error)} Recovery incomplete for ${failures.join(", ")}`,
@@ -58,20 +65,25 @@ export async function writeCopies<Recorded>(
   record: (written: WrittenCopy[]) => Promise<Recorded>
 ): Promise<{ written: WrittenCopy[]; recorded: Recorded }> {
   const written: WrittenCopy[] = [];
+
   try {
     for (const copy of plannedCopies) {
       const { parentFolder, skillName, files, mode, targetId } = copy;
-      const placement = await placeSkillFolder(
+      const placement = await placeSkillFolder({
         parentFolder,
         skillName,
         files,
         mode,
-        !targetId
-      );
+        isLibraryCopy: !targetId,
+      });
       written.push({ ...copy, placement });
     }
+
     // Earlier copies may have changed while the remaining copies were written.
-    for (const { placement } of written) await placement.verifyAgain?.();
+    for (const { placement } of written) {
+      await placement.verifyAgain?.();
+    }
+
     return { written, recorded: await record(written) };
   } catch (error) {
     await rollBackAll(written, error);

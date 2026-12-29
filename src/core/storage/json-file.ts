@@ -33,20 +33,24 @@ export async function readJsonFile<T>(
   fallback: NoInfer<T>
 ): Promise<T> {
   let bytes: Buffer;
+
   try {
     bytes = await readFile(path);
   } catch (error) {
     if (isMissingFileError(error)) {
       return fallback;
     }
+
     throw error;
   }
+
   try {
     // Replacing invalid UTF-8 here would corrupt the next save.
     const text = new TextDecoder("utf-8", {
       fatal: true,
       ignoreBOM: true,
     }).decode(bytes);
+
     return schema.parse(JSON.parse(text));
   } catch (error) {
     throw new DamagedFileError(path, error);
@@ -65,7 +69,10 @@ export async function readJsonFileIfIntact<T>(
   try {
     return await readJsonFile(path, schema, fallback);
   } catch (error) {
-    if (error instanceof DamagedFileError) return fallback;
+    if (error instanceof DamagedFileError) {
+      return fallback;
+    }
+
     throw error;
   }
 }
@@ -77,6 +84,7 @@ export async function writeJsonFileAtomically(
 ): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const stagingPath = `${path}.${randomUUID()}.tmp`;
+
   try {
     await writeFile(stagingPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
     await renameWithTransientLockRetry(stagingPath, path, {

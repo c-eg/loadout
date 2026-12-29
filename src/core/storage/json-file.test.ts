@@ -19,6 +19,7 @@ import { removeWithTransientLockRetry } from "./remove-with-retry";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs/promises")>();
+
   return {
     ...fs,
     link: vi.fn<typeof fs.link>(fs.link),
@@ -32,6 +33,7 @@ function fsError(
 ): NodeJS.ErrnoException {
   const error = new Error(message) as NodeJS.ErrnoException;
   error.code = code;
+
   return error;
 }
 
@@ -46,6 +48,7 @@ describe("atomic storage rename and JSON writes", () => {
     return Promise.all(
       (await readdir(tempDir)).map(async (name) => {
         const { mode, ino, size } = await lstat(join(tempDir, name));
+
         return { name, mode, ino, size };
       })
     );
@@ -79,9 +82,11 @@ describe("atomic storage rename and JSON writes", () => {
         renameFn: async (from, to) => {
           const code = errorCodes[attempts];
           attempts += 1;
+
           if (code) {
             throw fsError(code);
           }
+
           await renameWithTransientLockRetry(from, to, {
             overwrite: "replace",
           });
@@ -164,9 +169,11 @@ describe("atomic storage rename and JSON writes", () => {
           },
           rmFn: async (target, options) => {
             rmAttempts += 1;
+
             if (rmAttempts === 1) {
               throw fsError("EBUSY", "staging file locked");
             }
+
             await removeWithTransientLockRetry(target, options);
           },
         }
@@ -219,9 +226,11 @@ describe("atomic storage rename and JSON writes", () => {
       delayFn: async () => {},
       renameFn: async (from, to) => {
         attempts += 1;
+
         if (attempts === 1) {
           throw fsError("EPERM", "antivirus scan lock");
         }
+
         await renameWithTransientLockRetry(from, to, { overwrite: "forbid" });
       },
     });
@@ -254,10 +263,13 @@ describe("atomic storage rename and JSON writes", () => {
       await mkdir(folder);
       await linkFolder(folder, shortcut);
       const before = await describeAll();
-      for (const from of [file, folder, shortcut])
+
+      for (const from of [file, folder, shortcut]) {
         await expect(moveBack(from, taken)).rejects.toMatchObject({
           code: "EEXIST",
         });
+      }
+
       expect(await describeAll()).toEqual(before);
     }
   );

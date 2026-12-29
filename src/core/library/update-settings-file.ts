@@ -24,7 +24,11 @@ export function openUpdateSettingsFile(path: string) {
     },
     async setUpdateSettings(settings: UpdateSettings) {
       const choice = updateSettingsSchema.safeParse(settings);
-      if (!choice.success) throw new Error("Invalid update settings.");
+
+      if (!choice.success) {
+        throw new Error("Invalid update settings.");
+      }
+
       await writeJsonFileAtomically(path, choice.data);
     },
   };

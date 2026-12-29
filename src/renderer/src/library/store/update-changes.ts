@@ -21,11 +21,16 @@ function updateRequest(
   answer?: ModifiedCopiesAnswer
 ): SkillUpdateRequest {
   const request = { skillName: skill.name, commitSha: skill.update.commitSha };
-  if (!answer || !isModified(skill)) return request;
+
+  if (!answer || !isModified(skill)) {
+    return request;
+  }
+
   const copies = modifiedIn(skill).map(({ id, version }) => ({
     targetId: id,
     version,
   }));
+
   return { ...request, modifiedCopies: { answer, copies } };
 }
 
@@ -51,8 +56,11 @@ export function useUpdateChanges({
         .filter(({ name }) => skillNames.includes(name))
         .filter(hasAvailableUpdate)
     );
-    if (!question)
+
+    if (!question) {
       throw new Error("The files changed at the same time. Try again.");
+    }
+
     return { question };
   }
 
@@ -61,11 +69,16 @@ export function useUpdateChanges({
     skills: UpdatableSkill[],
     answer?: ModifiedCopiesAnswer
   ) {
-    if (library.busy.value) return;
+    if (library.busy.value) {
+      return;
+    }
+
     const skillNames = skills.map(({ name }) => name);
-    const showProgress = (progress: UpdateProgress) => {
+
+    function showProgress(progress: UpdateProgress) {
       updating.value = { skillNames, progress };
-    };
+    }
+
     showProgress({ kind: "downloading", skillIndex: 0, downloadedFiles: 0 });
     await runChange(
       async () => {
@@ -74,9 +87,13 @@ export function useUpdateChanges({
             skills.map((skill) => updateRequest(skill, answer)),
             showProgress
           );
-          if (outcome.kind === "undecided")
+
+          if (outcome.kind === "undecided") {
             return await askAboutModifiedCopies(skillNames);
+          }
+
           completed(describeUpdated(skillNames, outcome.keptModifiedCopies));
+
           return {
             settled: skills.flatMap((skill) =>
               modifiedIn(skill).map((target) => ({
@@ -97,17 +114,28 @@ export function useUpdateChanges({
 
   // Undefined unless it is being updated.
   function updateProgressOf({ name }: LibrarySkill) {
-    if (!updating.value) return undefined;
+    if (!updating.value) {
+      return undefined;
+    }
+
     const { skillNames, progress } = updating.value;
     const index = skillNames.indexOf(name);
+
     return index < 0 ? undefined : skillProgress(index, progress);
   }
 
   function updateSkills(skills: UpdatableSkill[]) {
-    if (library.busy.value || checks.checking.value || !skills.length) return;
+    if (library.busy.value || checks.checking.value || !skills.length) {
+      return;
+    }
+
     const question = askAboutUpdating(skills);
-    if (question) questions.ask(question);
-    else void installUpdates(skills);
+
+    if (question) {
+      questions.ask(question);
+    } else {
+      void installUpdates(skills);
+    }
   }
 
   return { installUpdates, updateSkills, updateProgressOf };

@@ -78,11 +78,14 @@ export function openGitHubAllowance({
   const entries: Allowances = new Map();
   const inFlight = new Map<string, number>();
   const loaded = saved.read().then((found) => {
-    for (const [key, entry] of found) entries.set(key, entry);
+    for (const [key, entry] of found) {
+      entries.set(key, entry);
+    }
   });
 
   async function currentKey() {
     const status = await connection.getGitHubStatus();
+
     return "login" in status ? status.login.toLowerCase() : "";
   }
 
@@ -90,13 +93,18 @@ export function openGitHubAllowance({
   // the end of a check, discovery or download, including interrupted work.
   let dirty = false;
   let writing = Promise.resolve();
+
   function flush() {
-    if (!dirty) return writing;
+    if (!dirty) {
+      return writing;
+    }
+
     dirty = false;
     writing = saved.save(entries).catch(() => {
       // An unwritable cache must not fail Add Skill or Update. Try again later.
       dirty = true;
     });
+
     return writing;
   }
 
@@ -104,6 +112,7 @@ export function openGitHubAllowance({
     await loaded;
     const key = await currentKey();
     const entry = unexpired(entries.get(key), now());
+
     return {
       ...entry,
       key,
@@ -115,7 +124,10 @@ export function openGitHubAllowance({
   function requireBudget(key: string, entry: Allowance, cost: number) {
     const pending = inFlight.get(key) ?? 0;
     const end = blockedUntil(entry, cost + pending);
-    if (end) throw new GitHubReserveError(key, end);
+
+    if (end) {
+      throw new GitHubReserveError(key, end);
+    }
   }
 
   const requests = {
@@ -123,25 +135,38 @@ export function openGitHubAllowance({
       const key = login?.toLowerCase() ?? "";
       const time = now();
       const pending = inFlight.get(key) ?? 0;
+
       if (mode === "check") {
         const entry = unexpired(entries.get(key), time);
-        if (entry.retryAt && entry.retryAt > time)
+
+        if (entry.retryAt && entry.retryAt > time) {
           throw new GitHubRateLimitError(entry.retryAt);
+        }
+
         requireBudget(key, entry, 1);
       }
+
       // Count parallel downloads before dispatch. Only GitHub can tell us
       // whether a conditional request actually used the allowance.
       inFlight.set(key, pending + 1);
+
       return () => {
         const left = (inFlight.get(key) ?? 1) - 1;
-        if (left) inFlight.set(key, left);
-        else inFlight.delete(key);
+
+        if (left) {
+          inFlight.set(key, left);
+        } else {
+          inFlight.delete(key);
+        }
       };
     },
     async observe(observation, login, scope?: SourceOperation) {
       // Return before waiting, or a sibling's rate limit can be reported in
       // place of the download that failed first.
-      if (observation.resource === "raw" && !observation.limited) return;
+      if (observation.resource === "raw" && !observation.limited) {
+        return;
+      }
+
       await loaded;
       // Attribute late responses to the account that actually sent the request.
       const key = login?.toLowerCase() ?? "";
@@ -149,12 +174,21 @@ export function openGitHubAllowance({
         time: now(),
         connected: !!key,
       });
-      if (!next) return;
+
+      if (!next) {
+        return;
+      }
+
       entries.set(key, next);
       dirty = true;
+
       // A manual batch can fail before sibling requests report their limits.
-      if (scope?.finished) await flush();
-      else if (scope) scope.changed = true;
+      if (scope?.finished) {
+        await flush();
+      } else if (scope) {
+        scope.changed = true;
+      }
+
       return observation.limited ? next.retryAt : undefined;
     },
   } satisfies GitHubRequestAllowance;
@@ -175,6 +209,7 @@ export function openGitHubAllowance({
         },
         mode
       );
+
       try {
         return await operation(adapter);
       } finally {
@@ -183,17 +218,20 @@ export function openGitHubAllowance({
           scope.changed = false;
           await flush();
         } while (scope.changed);
+
         scope.finished = true;
       }
     },
     preflight(entry: Awaited<ReturnType<typeof current>>, branches: number) {
-      if (branches && !needsBatches(branches, entry.key, entry.limit))
+      if (branches && !needsBatches(branches, entry.key, entry.limit)) {
         requireBudget(entry.key, entry, branches);
+      }
     },
     defer({ key }: GitHubReserveError, branches: number) {
       const entry = entries.get(key);
       entries.set(key, { ...entry, deferred: true });
       dirty = true;
+
       return needsBatches(branches, key, entry?.limit)
         ? "oversized"
         : "reserve";
@@ -203,10 +241,15 @@ export function openGitHubAllowance({
       // the same check. Only a completed check breaks the failure streak.
       const key = await currentKey();
       const previous = entries.get(key);
-      if (!previous?.backoffMs || (previous.retryAt ?? 0) > now()) return;
+
+      if (!previous?.backoffMs || (previous.retryAt ?? 0) > now()) {
+        return;
+      }
+
       entries.set(key, { ...previous, backoffMs: undefined });
       dirty = true;
     },
   };
 }
+
 export type GitHubAllowance = ReturnType<typeof openGitHubAllowance>;

@@ -1,6 +1,6 @@
 import type { CoreEngine, LibraryOverview, Target } from "../api";
 import type { LibraryManifest } from "../library/library-manifest-file";
-import { describeTargets } from "../targets/target-snapshot";
+import { describeTargets, referTo } from "../targets/target-snapshot";
 import { findUnmanagedSkills } from "../targets/unmanaged-skills";
 import type { EngineContext } from "./engine-context";
 
@@ -12,19 +12,23 @@ async function scanUnmanagedSkills(
   const found = await Promise.all(
     targets.map(async (target) => {
       const targetId = target.id;
+
       try {
         const { skills, unseen: names } = await findUnmanagedSkills(
           target,
           manifest
         );
         unseen.push(...names.map((skillName) => ({ targetId, skillName })));
+
         return skills;
       } catch {
         unseen.push({ targetId });
+
         return [];
       }
     })
   );
+
   return { unmanagedSkills: found.flat(), ...(unseen.length && { unseen }) };
 }
 
@@ -49,6 +53,7 @@ export function createOverviewOperations({
         const upToDate = (await libraryUpdates).isUpToDate(
           manifest.listSkills()
         );
+
         return {
           skills,
           targets,
@@ -58,9 +63,9 @@ export function createOverviewOperations({
           ...(settings.damaged && { targetSettingsDamaged: true }),
           ...(turns.warnings.length && { warnings: [...turns.warnings] }),
           ...(leftovers.length && {
-            leftovers: leftovers.map(({ targetId: id, ...leftover }) => ({
+            leftovers: leftovers.map(({ targetId, ...leftover }) => ({
               ...leftover,
-              target: { id, name: targets.find((t) => t.id === id)!.name },
+              target: referTo(targetId),
             })),
           }),
         };

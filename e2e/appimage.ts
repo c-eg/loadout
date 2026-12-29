@@ -74,11 +74,15 @@ test("the downloaded AppImage starts fresh and leaves earlier copies Unmanaged",
 
 test("replacing, removing and reinstalling the AppImage preserves the Library and Target copies", async () => {
   const executablePath = join(sandbox.homeDir, "Loadout.AppImage");
-  const launch = () => sandbox.launch({ executablePath, env: sandbox.env });
-  const install = async (image: string) => {
+
+  function launch() {
+    return sandbox.launch({ executablePath, env: sandbox.env });
+  }
+
+  async function install(image: string) {
     await copyFile(image, executablePath);
     await chmod(executablePath, 0o755);
-  };
+  }
 
   const original = await filesIn(earlier);
   const profile = join(sandbox.root, "Loadout Desktop");

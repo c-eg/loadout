@@ -21,6 +21,7 @@ async function openFiles(repository: string, name: string) {
   const user = await find(repository);
   const skill = within(await screen.findByRole("listitem", { name }));
   await user.click(skill.getByRole("button", { name: /files? in / }));
+
   return skill.getByRole("list", { name: "Files" });
 }
 
@@ -32,9 +33,13 @@ function outline(list: HTMLElement, indent = ""): string[] {
     .flatMap((item) => {
       const inside = within(item).queryAllByRole("list")[0];
       const name = item.querySelector("code")!.textContent;
-      if (inside)
+
+      if (inside) {
         return [`${indent}${name}/`, ...outline(inside, indent + "  ")];
+      }
+
       const label = within(item).queryByText("Script") ? " (Script)" : "";
+
       return [indent + name + label];
     });
 }

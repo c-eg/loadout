@@ -1,12 +1,56 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "unicorn", "oxc", "import", "vue", "vitest"],
+  "jsPlugins": ["@stylistic/eslint-plugin", "./scripts/lint-plugin.ts"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
   },
   "rules": {
     "import/no-unassigned-import": "off",
+    "curly": "error",
+    "@stylistic/lines-between-class-members": [
+      "error",
+      {
+        "enforce": [
+          { "blankLine": "always", "prev": "*", "next": "method" },
+          { "blankLine": "always", "prev": "method", "next": "*" }
+        ]
+      }
+    ],
+    "@stylistic/padding-line-between-statements": [
+      "error",
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": ["if", "for", "while", "do", "switch", "try", "return"]
+      },
+      {
+        "blankLine": "always",
+        "prev": ["if", "for", "while", "do", "switch", "try"],
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": [
+          "function",
+          {
+            "selector": "[type=/^Export(Named|Default)Declaration$/][declaration.type='FunctionDeclaration']"
+          }
+        ]
+      },
+      {
+        "blankLine": "always",
+        "prev": [
+          "function",
+          {
+            "selector": "[type=/^Export(Named|Default)Declaration$/][declaration.type='FunctionDeclaration']"
+          }
+        ],
+        "next": "*"
+      }
+    ],
     "no-restricted-imports": [
       "error",
       {
@@ -17,7 +61,73 @@
           }
         ]
       }
-    ]
+    ],
+    "func-style": ["error", "declaration"],
+    "loadout/no-asserted-function": "error",
+    "max-params": ["error", 4],
+    "loadout/max-file-length": [
+      "error",
+      {
+        "max": 1000
+      }
+    ],
+    "loadout/file-length": [
+      "warn",
+      {
+        "max": 500
+      }
+    ],
+    "max-lines-per-function": [
+      "error",
+      {
+        "max": 200,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "complexity": [
+      "warn",
+      {
+        "max": 20
+      }
+    ],
+    "no-param-reassign": "error",
+    "no-nested-ternary": "error",
+    "loadout/no-ternary-condition": "error",
+    "eqeqeq": "error",
+    "no-var": "error",
+    "prefer-const": "error",
+    "import/no-cycle": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": [
+      "error",
+      {
+        "ts-expect-error": "allow-with-description",
+        "ts-ignore": "allow-with-description",
+        "ts-nocheck": "allow-with-description"
+      }
+    ],
+    "typescript/no-non-null-assertion": "error",
+    "typescript/array-type": [
+      "error",
+      {
+        "default": "array-simple"
+      }
+    ],
+    "typescript/consistent-type-definitions": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/no-misused-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/unbound-method": "off",
+    "typescript/no-unsafe-type-assertion": "off",
+    "typescript/consistent-return": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-unsafe-class-instance-assignment": "off",
+    "typescript/no-unnecessary-boolean-literal-compare": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/no-unnecessary-type-parameters": "off"
   },
   "ignorePatterns": [
     "out/**",
@@ -26,6 +136,36 @@
     "test-results/**"
   ],
   "overrides": [
+    {
+      "files": ["**/*.test.ts", "e2e/**", "src/**/testing/**"],
+      "rules": {
+        "typescript/no-non-null-assertion": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.test.ts",
+        "e2e/*.spec.ts",
+        "e2e/*.browser.ts",
+        "e2e/appimage.ts",
+        "e2e/packaged.ts",
+        "e2e/windows-installer.ts"
+      ],
+      "rules": {
+        "max-lines-per-function": "off"
+      }
+    },
+    {
+      "files": ["**/*.vue"],
+      "rules": {
+        "loadout/script-length": [
+          "warn",
+          {
+            "max": 150
+          }
+        ]
+      }
+    },
     {
       "files": ["scripts/**"],
       "rules": {
@@ -192,5 +332,8 @@
         ]
       }
     }
-  ]
+  ],
+  "options": {
+    "typeAware": true
+  }
 }

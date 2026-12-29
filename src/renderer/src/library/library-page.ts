@@ -26,10 +26,15 @@ export function useLibraryPage(
   watch(
     state,
     ({ view }) => {
-      if (view !== "loaded" || page.value.kind !== "opening") return;
-      if (!skills.value.length && !enabledTargets.value.length)
+      if (view !== "loaded" || page.value.kind !== "opening") {
+        return;
+      }
+
+      if (!skills.value.length && !enabledTargets.value.length) {
         page.value = { kind: "setup" };
-      else page.value = { kind: page.value.updates ? "updates" : "list" };
+      } else {
+        page.value = { kind: page.value.updates ? "updates" : "list" };
+      }
     },
     { immediate: true }
   );
@@ -46,33 +51,55 @@ export function useLibraryPage(
   );
   const skill = computed(() => {
     const { value } = page;
+
     return value.kind === "skill"
       ? skills.value.find(({ name }) => name === value.name)
       : undefined;
   });
   const unmanaged = computed(() => {
     const { value } = page;
+
     return value.kind === "unmanaged"
       ? unmanagedSkills.value.filter(({ name }) => name === value.name)
       : [];
   });
   const title = computed(() => {
     const { value } = page;
-    if (value.kind === "setup") return "Set up Loadout";
-    if (value.kind === "adding") return "Add Skills";
-    if (value.kind === "updates") return "Updates";
-    if (value.kind === "skill" || value.kind === "unmanaged") return value.name;
+
+    if (value.kind === "setup") {
+      return "Set up Loadout";
+    }
+
+    if (value.kind === "adding") {
+      return "Add Skills";
+    }
+
+    if (value.kind === "updates") {
+      return "Updates";
+    }
+
+    if (value.kind === "skill" || value.kind === "unmanaged") {
+      return value.name;
+    }
+
     return target.value?.name ?? "Library";
   });
 
   // Leaving the list for a page remembers where the user was in it.
   let listPosition = 0;
+
   async function go(next: LibraryPage, top = 0) {
-    if (page.value.kind === "list") listPosition = scroller()?.scrollTop ?? 0;
+    if (page.value.kind === "list") {
+      listPosition = scroller()?.scrollTop ?? 0;
+    }
+
     page.value = next;
     await nextTick();
     const main = scroller();
-    if (visible() && main) main.scrollTop = top;
+
+    if (visible() && main) {
+      main.scrollTop = top;
+    }
   }
 
   return {

@@ -23,6 +23,7 @@ export function skillPageSteps(sandbox: CoreSandbox) {
     const user = userEvent.setup();
     renderLoadout(engine);
     const page = await openSkill(user, "pdf-tools");
+
     return { user, page, within: within(page) };
   }
 
@@ -30,10 +31,14 @@ export function skillPageSteps(sandbox: CoreSandbox) {
   async function openNotes(engine: CoreEngine = sandbox.launchEngine()) {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
-    for (const id of ["claude-code", "cursor"] as const)
+
+    for (const id of ["claude-code", "cursor"] as const) {
       await sandbox.seedTargetFolder(id, "notes", slidesFiles);
+    }
+
     const user = userEvent.setup();
     renderLoadout(engine);
+
     return { user, page: await openSkill(user, "notes") };
   }
 

@@ -6,14 +6,17 @@ function splitTopLevel(input: string, delimiter: string): string[] {
 
   for (let index = 0; index < input.length; index += 1) {
     const ch = input[index] ?? "";
+
     if (quote !== null) {
       current += ch;
+
       if (ch === "\\") {
         index += 1;
         current += input[index] ?? "";
       } else if (ch === quote) {
         quote = null;
       }
+
       continue;
     }
 
@@ -46,30 +49,38 @@ function splitTopLevel(input: string, delimiter: string): string[] {
   }
 
   parts.push(current);
+
   return parts;
 }
 
 function unwrapQuotes(value: string): string | undefined {
   const trimmed = value.trim();
+
   if (trimmed.length < 2) {
     return undefined;
   }
+
   const first = trimmed[0];
   const last = trimmed.at(-1);
+
   if ((first !== "'" && first !== '"') || first !== last) {
     return undefined;
   }
+
   const inner = trimmed.slice(1, -1);
+
   // Ensure there is no unescaped closing quote earlier in the expression.
   for (let index = 0; index < inner.length; index += 1) {
     if (inner[index] === "\\") {
       index += 1;
       continue;
     }
+
     if (inner[index] === first) {
       return undefined;
     }
   }
+
   return inner;
 }
 
@@ -90,12 +101,14 @@ function findTopLevelTernary(
 
   for (let index = 0; index < expression.length; index += 1) {
     const ch = expression[index] ?? "";
+
     if (quote !== null) {
       if (ch === "\\") {
         index += 1;
       } else if (ch === quote) {
         quote = null;
       }
+
       continue;
     }
 
@@ -135,6 +148,7 @@ function findTopLevelTernary(
           whenFalse: expression.slice(index + 1),
         };
       }
+
       nestedTernaries -= 1;
     }
   }
@@ -144,18 +158,21 @@ function findTopLevelTernary(
 
 function extractClassesFromBinding(expression: string): string[] {
   const trimmed = expression.trim();
+
   if (trimmed === "") {
     return [];
   }
 
   if (trimmed.startsWith("(") && trimmed.endsWith(")")) {
     const inner = trimmed.slice(1, -1);
+
     if (splitTopLevel(inner, ",").length === 1) {
       return extractClassesFromBinding(inner);
     }
   }
 
   const literal = unwrapQuotes(trimmed);
+
   if (literal !== undefined) {
     return splitClassTokens(literal);
   }
@@ -168,24 +185,30 @@ function extractClassesFromBinding(expression: string): string[] {
 
   if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
     const classes: string[] = [];
+
     for (const entry of splitTopLevel(trimmed.slice(1, -1), ",")) {
       const part = entry.trim();
+
       if (part === "" || part.startsWith("...") || part.startsWith("[")) {
         continue;
       }
+
       const colonParts = splitTopLevel(part, ":");
       const rawKey = colonParts[0]?.trim() ?? "";
       const quotedKey = unwrapQuotes(rawKey);
+
       if (quotedKey !== undefined) {
         classes.push(...splitClassTokens(quotedKey));
       } else if (/^[a-zA-Z_-][a-zA-Z0-9_-]*$/.test(rawKey)) {
         classes.push(rawKey);
       }
     }
+
     return classes;
   }
 
   const ternary = findTopLevelTernary(trimmed);
+
   if (ternary) {
     return [
       ...extractClassesFromBinding(ternary.whenTrue),
@@ -194,6 +217,7 @@ function extractClassesFromBinding(expression: string): string[] {
   }
 
   const andParts = splitTopLevel(trimmed, "&&");
+
   if (andParts.length > 1) {
     return extractClassesFromBinding(andParts.at(-1) ?? "");
   }
@@ -205,6 +229,7 @@ function extractClassesFromBinding(expression: string): string[] {
 export function extractVueTemplateClasses(vueSource: string): string[] {
   const openMatch = /<template\b[^>]*>/i.exec(vueSource);
   const closeIndex = vueSource.lastIndexOf("</template>");
+
   if (!openMatch || closeIndex === -1) {
     return [];
   }
@@ -232,6 +257,7 @@ export function extractVueTemplateClasses(vueSource: string): string[] {
     }
 
     index += 1;
+
     while (index < template.length && !/[\s/>]/.test(template[index] ?? "")) {
       index += 1;
     }
@@ -241,23 +267,28 @@ export function extractVueTemplateClasses(vueSource: string): string[] {
       while (index < template.length && /\s/.test(template[index] ?? "")) {
         index += 1;
       }
+
       const ch = template[index] ?? "";
+
       if (ch === ">") {
         index += 1;
         break;
       }
+
       if (ch === "/" && template[index + 1] === ">") {
         index += 2;
         break;
       }
 
       const nameStart = index;
+
       while (
         index < template.length &&
         !/[\s=/>]/.test(template[index] ?? "")
       ) {
         index += 1;
       }
+
       const attrName = template.slice(nameStart, index);
 
       while (index < template.length && /\s/.test(template[index] ?? "")) {
@@ -267,6 +298,7 @@ export function extractVueTemplateClasses(vueSource: string): string[] {
       if (template[index] !== "=") {
         continue;
       }
+
       index += 1;
 
       while (index < template.length && /\s/.test(template[index] ?? "")) {
@@ -275,24 +307,30 @@ export function extractVueTemplateClasses(vueSource: string): string[] {
 
       let attrValue = "";
       const quote = template[index];
+
       if (quote === '"' || quote === "'") {
         index += 1;
         const valueStart = index;
+
         while (index < template.length && template[index] !== quote) {
           index += 1;
         }
+
         attrValue = template.slice(valueStart, index);
+
         if (template[index] === quote) {
           index += 1;
         }
       } else {
         const valueStart = index;
+
         while (
           index < template.length &&
           !/[\s>]/.test(template[index] ?? "")
         ) {
           index += 1;
         }
+
         attrValue = template.slice(valueStart, index);
       }
 

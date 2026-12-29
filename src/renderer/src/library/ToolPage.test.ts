@@ -142,10 +142,12 @@ describe("asking which Skills an AI tool should get", () => {
     await findFilter("On 3");
     await click("acme/tools");
     const alpha = screen.getByRole("switch", { name: "alpha in Cursor" });
+
     for (const state of ["off", "on"] as const) {
       await user.click(alpha);
       await waitForSwitch("alpha in Cursor", state);
     }
+
     await click(undoInCursor);
     await findFilter("On 1");
     expect(await skillsInCursor()).toEqual(["alpha"]);
@@ -227,14 +229,19 @@ it.each(["on", "off"])(
     await installUnevenly();
     const engine = sandbox.launchEngine();
     let failing = false;
+
     function unlessFailing<Request, Result>(
       change: (request: Request) => Promise<Result>
     ) {
       return async (request: Request) => {
-        if (failing) throw new Error("the disk is full");
+        if (failing) {
+          throw new Error("the disk is full");
+        }
+
         return change(request);
       };
     }
+
     const { user, click } = await openCursor({
       ...engine,
       turnOnSkills: unlessFailing(engine.turnOnSkills),
@@ -243,11 +250,14 @@ it.each(["on", "off"])(
     await click("Turn on all from acme/tools");
     await chooseFilter(user, state === "on" ? "Off 1" : "On 3");
     failing = true;
-    if (state === "on") await click("Turn on from studio/slides");
-    else {
+
+    if (state === "on") {
+      await click("Turn on from studio/slides");
+    } else {
       await click("Turn off all… from acme/tools");
       await agreeToTurnOff(user, "2 Skills", "Cursor");
     }
+
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "the disk is full"
     );
@@ -344,10 +354,13 @@ async function agreeToTurnOff(
 describe("turning off many Skills in one AI tool", () => {
   it("counts only the ones it will turn off, which leaves out edited copies", async () => {
     await sandbox.enableTargets("cursor");
-    for (const name of ["slides", "notes", "forms"])
+
+    for (const name of ["slides", "notes", "forms"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), [
         "cursor",
       ]);
+    }
+
     await sandbox.seedTargetFolder("cursor", "notes", { "local.md": "mine" });
     await sandbox.seedTargetFolder("cursor", "own", unmanagedFiles);
     const { user, click } = await openCursor();
@@ -449,6 +462,7 @@ it("ignores a switch while another change is saving", async () => {
     ...engine,
     async setSkillActiveInTarget(change) {
       await pending.waiting;
+
       return engine.setSkillActiveInTarget(change);
     },
   });

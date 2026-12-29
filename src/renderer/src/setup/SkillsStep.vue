@@ -14,7 +14,9 @@ const field = useTemplateRef("field");
 onMounted(() => field.value?.focus());
 
 function find() {
-  if (repository.value.trim()) emit("find", repository.value);
+  if (repository.value.trim()) {
+    emit("find", repository.value);
+  }
 }
 </script>
 

@@ -19,9 +19,11 @@ function holdUpdate(engine: CoreEngine) {
     async updateSkills(requests, onProgress) {
       report = onProgress;
       await pending.waiting;
+
       return engine.updateSkills(requests);
     },
   };
+
   return {
     engine: held,
     report: (progress: UpdateProgress) => report?.(progress),
@@ -29,8 +31,9 @@ function holdUpdate(engine: CoreEngine) {
   };
 }
 
-const bar = (name: string) =>
-  screen.queryByRole("progressbar", { name: `Updating ${name}` });
+function bar(name: string) {
+  return screen.queryByRole("progressbar", { name: `Updating ${name}` });
+}
 
 describe("an update under way", () => {
   it("shows how far along each Skill is", async () => {
@@ -42,10 +45,14 @@ describe("an update under way", () => {
       async updateSkills(requests) {
         const outcome = await engine.updateSkills(requests);
         updated = true;
+
         return outcome;
       },
       async getLibraryOverview() {
-        if (updated) await reading.waiting;
+        if (updated) {
+          await reading.waiting;
+        }
+
         return engine.getLibraryOverview();
       },
     });
@@ -77,10 +84,12 @@ describe("an update under way", () => {
     held.release();
     // The new versions are in place, but not on screen until it reads them.
     await expectToast("Updated 2 Skills.");
+
     for (const name of ["alpha", "beta"]) {
       expect(bar(name)).toHaveAttribute("value", "1");
       expect(bar(name)).toHaveAttribute("max", "1");
     }
+
     reading.release();
     await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
   });

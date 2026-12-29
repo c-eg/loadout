@@ -12,12 +12,24 @@ export function skillProgress(
   index: number,
   progress: UpdateProgress
 ): SkillProgress {
-  if (progress.kind === "placing")
+  if (progress.kind === "placing") {
     return { label: "Saving…", bar: { value: 1, max: 1 } };
+  }
+
   const { skillIndex, downloadedFiles, totalFiles } = progress;
-  if (index < skillIndex) return { label: "Downloaded" };
-  if (index > skillIndex) return { label: "Waiting" };
-  if (!totalFiles) return { label: "Starting…", bar: {} };
+
+  if (index < skillIndex) {
+    return { label: "Downloaded" };
+  }
+
+  if (index > skillIndex) {
+    return { label: "Waiting" };
+  }
+
+  if (!totalFiles) {
+    return { label: "Starting…", bar: {} };
+  }
+
   return {
     label: `${Math.floor((downloadedFiles * 100) / totalFiles)}%`,
     bar: { value: downloadedFiles, max: totalFiles },

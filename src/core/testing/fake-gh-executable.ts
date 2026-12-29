@@ -113,12 +113,15 @@ async function buildShim(): Promise<string> {
   const cache = resolve(import.meta.dirname, "../../../node_modules/.cache");
   const hash = createHash("sha1").update(shim).digest("hex").slice(0, 12);
   const built = join(cache, `loadout-fake-gh-${hash}.exe`);
+
   try {
     await access(built);
+
     return built;
   } catch {
     // Not built yet.
   }
+
   await mkdir(cache, { recursive: true });
   const staging = join(cache, `loadout-fake-gh-${randomUUID()}`);
   await writeFile(`${staging}.cs`, shim);
@@ -132,12 +135,13 @@ async function buildShim(): Promise<string> {
   );
   // Another test can have built the same one meanwhile.
   await link(`${staging}.exe`, built).catch(() => access(built));
-  for (const extra of [".cs", ".exe"])
+
+  for (const extra of [".cs", ".exe"]) {
     await unlink(staging + extra).catch(() => {});
+  }
+
   return built;
 }
-
-export type FakeGh = Awaited<ReturnType<typeof installFakeGh>>;
 
 // Puts a program named gh in a folder. What it answers can change at any time.
 export async function installFakeGh(
@@ -146,14 +150,17 @@ export async function installFakeGh(
 ) {
   await mkdir(folder, { recursive: true });
   let state = { ...signedIn, ...initial };
+
   async function set(next: Partial<FakeGhState>) {
     state = { ...state, ...next };
     await writeFile(join(folder, "state.json"), JSON.stringify(state));
   }
+
   await set({});
   await writeFile(join(folder, "calls.jsonl"), "");
   const program = join(folder, "fake-gh.cjs");
   await writeFile(program, script);
+
   if (process.platform === "win32") {
     await writeFile(join(folder, "node.txt"), process.execPath);
     await copyFile(await buildShim(), join(folder, "gh.exe"));
@@ -165,11 +172,13 @@ export async function installFakeGh(
     );
     await chmod(launcher, 0o755);
   }
+
   return {
     folder,
     set,
     async calls(): Promise<FakeGhCall[]> {
       const lines = await readFile(join(folder, "calls.jsonl"), "utf8");
+
       return lines
         .split("\n")
         .filter(Boolean)

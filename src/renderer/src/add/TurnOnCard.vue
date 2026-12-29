@@ -15,7 +15,11 @@ const { receiving } = session.plan;
 const headingId = useId();
 
 const sharing = computed(() => describeSharing(receiving.value, targets.value));
-const sharingId = ({ id }: Target) => `${headingId}-${id}-shared`;
+
+function sharingId({ id }: Target) {
+  return `${headingId}-${id}-shared`;
+}
+
 function describedBy(target: Target) {
   return sharing.value.some(({ lender }) => lender.id === target.id)
     ? sharingId(target)

@@ -14,7 +14,7 @@ import { useToasts } from "../toasts";
 import { useLoadoutBridge } from "../loadout-bridge";
 
 // Everything Add Skills needs to pick up where the user left off.
-export interface AddDraft {
+interface AddDraft {
   repository: string;
   preview: SourcePreview;
   // The chosen Skills, each with the folder to take it from.
@@ -45,14 +45,18 @@ export interface PendingSkill {
   index: number;
   offset: number;
 }
-export function installFailure(skills: SkillPreview[], reason: string) {
+
+function installFailure(skills: SkillPreview[], reason: string) {
   const names = joinNames(skills.map((skill) => skill.name));
+
   return "Loadout couldn't add " + names + ": " + reason;
 }
+
 export function savingLabel({ targets, requests }: InstallBatch) {
   const saving = targets.filter((target) =>
     requests.some((request) => request.targetIds.includes(target.id))
   );
+
   return (
     "Saving to " +
     joinNames(["Library", ...saving.map(({ name }) => name)]) +
@@ -80,15 +84,21 @@ export function useSkillInstalls(
 ) {
   const bridge = useLoadoutBridge();
   const { notify, dismiss } = useToasts();
-  const toastId = (job: InstallJob) => "install:" + job.batch.skills[0]!.name;
+
+  function toastId(job: InstallJob) {
+    return `install:${job.batch.skills[0]?.name}`;
+  }
+
   // Keep IPC inputs plain. Only changes of stage need to be reactive.
   const jobs = shallowReactive<InstallJob[]>([]);
   const rows = computed(() =>
     jobs.flatMap((job) => {
       let offset = 0;
+
       return job.batch.skills.map((skill, index) => {
         const row = { job, skill, index, offset };
         offset += skill.files.length;
+
         return row;
       });
     })
@@ -97,7 +107,10 @@ export function useSkillInstalls(
   watch(
     () => !!active.value,
     (busy, _, onCleanup) => {
-      if (!busy) return;
+      if (!busy) {
+        return;
+      }
+
       window.addEventListener("beforeunload", preventUnload);
       onCleanup(() =>
         window.removeEventListener("beforeunload", preventUnload)
@@ -107,40 +120,66 @@ export function useSkillInstalls(
   );
   useAnnouncement(() => {
     const job = active.value;
-    if (!job) return;
+
+    if (!job) {
+      return;
+    }
+
     const {
       stage,
       batch: { skills },
     } = job;
-    if (stage.kind === "placing") return savingLabel(job.batch);
+
+    if (stage.kind === "placing") {
+      return savingLabel(job.batch);
+    }
+
     if (stage.kind === "downloading") {
+      const current = skills[stage.skillIndex];
       const position =
         skills.length > 1
           ? " (" + (stage.skillIndex + 1) + " of " + skills.length + ")"
           : "";
-      return "Downloading " + skills[stage.skillIndex]!.name + position;
+
+      return current && "Downloading " + current.name + position;
     }
   });
+
   function acknowledge(job: InstallJob) {
     dismiss(toastId(job));
   }
+
   function remove(job: InstallJob) {
     const index = jobs.indexOf(job);
-    if (index < 0) return;
+
+    if (index < 0) {
+      return;
+    }
+
     acknowledge(job);
     jobs.splice(index, 1);
   }
+
   function fail(job: InstallJob, reason: string, ssoUrl?: string) {
     const message = installFailure(job.batch.skills, reason);
-    const notified =
-      !canSeeLibrary() || !job.visible.has(job.batch.skills[0]!.name);
+    const [first] = job.batch.skills;
+    const notified = !canSeeLibrary() || !first || !job.visible.has(first.name);
     job.stage = { kind: "failed", message, notified, ssoUrl };
-    if (notified) notify({ id: toastId(job), kind: "error", message });
+
+    if (notified) {
+      notify({ id: toastId(job), kind: "error", message });
+    }
   }
+
   async function drain() {
     const job = active.value;
-    if (!job || job.stage.kind !== "queued") return;
+
+    if (!job || job.stage.kind !== "queued") {
+      return;
+    }
+
     job.stage = { kind: "preparing" };
+
     try {
       const installed = await bridge.installSkills(
         job.batch.requests,
@@ -148,8 +187,10 @@ export function useSkillInstalls(
           job.stage = progress;
         }
       );
-      if ("kind" in installed) fail(job, installed.message, installed.ssoUrl);
-      else {
+
+      if ("kind" in installed) {
+        fail(job, installed.message, installed.ssoUrl);
+      } else {
         job.stage = { kind: "refreshing" };
         await added(installed);
         remove(job);
@@ -157,14 +198,19 @@ export function useSkillInstalls(
     } catch (error) {
       fail(job, messageOf(error));
     }
+
     void drain();
   }
+
   function enqueue(
     batch: InstallBatch,
     // The failed one the user went back to for this.
     review?: InstallJob
   ) {
-    if (review && isRetry(batch, review)) remove(review);
+    if (review && isRetry(batch, review)) {
+      remove(review);
+    }
+
     jobs.push(
       shallowReactive<InstallJob>({
         batch,
@@ -174,21 +220,39 @@ export function useSkillInstalls(
     );
     void drain();
   }
+
   const backgroundProgress = computed(() => {
     const job = active.value;
-    if (!job) return;
-    if (job.stage.kind !== "downloading") {
-      if (canSeeLibrary() && job.visible.size) return;
-      if (job.stage.kind === "placing")
-        return { label: savingLabel(job.batch) };
-      if (job.stage.kind === "refreshing")
-        return { label: "Updating Library…" };
+
+    if (!job) {
       return;
     }
+
+    if (job.stage.kind !== "downloading") {
+      if (canSeeLibrary() && job.visible.size) {
+        return;
+      }
+
+      if (job.stage.kind === "placing") {
+        return { label: savingLabel(job.batch) };
+      }
+
+      if (job.stage.kind === "refreshing") {
+        return { label: "Updating Library…" };
+      }
+
+      return;
+    }
+
     const { skills } = job.batch;
-    const current = skills[job.stage.skillIndex]!;
-    if (canSeeLibrary() && job.visible.has(current.name)) return;
+    const current = skills[job.stage.skillIndex];
+
+    if (!current || (canSeeLibrary() && job.visible.has(current.name))) {
+      return;
+    }
+
     const total = skills.reduce((sum, skill) => sum + skill.files.length, 0);
+
     return {
       // The top bar's rail shows how far along the install is.
       label: "Adding " + (skills.length === 1 ? current.name : "Skills"),
@@ -196,5 +260,6 @@ export function useSkillInstalls(
       files: job.stage.downloadedFiles,
     };
   });
+
   return { rows, enqueue, remove, acknowledge, backgroundProgress };
 }

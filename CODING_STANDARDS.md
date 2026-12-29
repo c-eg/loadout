@@ -2,7 +2,13 @@
 
 Design judgement calls for this repo (linting and formatting are enforced by tooling).
 
+- **Comments**: Write a comment only for a reason or fact that the name, the types and nearby comments leave out.
 - **Documentation comments**: Describe an exported type, function, field or method with `/** ... */`, so editors show it on hover. Say what it does, then why. Leave out what the name, types or another comment already say, and write no comment if they say it all. Name the subject instead of opening with "It" or "Those". Comments inside function bodies and about a whole file stay as `//`. Convert older `//` descriptions when you change the code they describe.
+- **Parameters**: Prefer one object over several parameters, so each value is named where the function is called.
+- **Vue files**: Keep the template and its wiring in the `.vue` file. Put logic in small named modules beside it, and wording in plain functions.
+- **Splitting files and functions**: Split by what each part is for. A length warning is a prompt to look for a part with a purpose of its own.
+- **Buttons**: Draw every action as a button. The page's main action is `primary-button`, the rest are `secondary-button` or `icon-button`. Underlined text is for links that open the browser.
+- **Self-explanatory screens**: When a control seems to need a sentence explaining it, change the control or its label. Status labels, one-off results and what each answer in a question does are still worth saying.
 - **State modeling**: Model async and UI states as discriminated unions so invalid flag combinations are unrepresentable.
 - **Kept-mounted views** — Review how data stays current across focus changes, changes on other screens and failed loads. Check what happens when a refresh overlaps another read or a user action. Late results must preserve newer data and the user's current choices, and failed loads need a working retry path.
 - **Dialog dismissal** — Trace Escape, Cancel and close through each caller of a shared dialog. Check that cancelling the flow discards queued destructive choices and returns focus to a meaningful control that still exists.

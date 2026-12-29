@@ -6,7 +6,11 @@ export async function findEntry(
 ): Promise<"file" | "folder" | "link" | undefined> {
   try {
     const entry = await lstat(path);
-    if (entry.isSymbolicLink()) return "link";
+
+    if (entry.isSymbolicLink()) {
+      return "link";
+    }
+
     return entry.isDirectory() ? "folder" : "file";
   } catch {
     return undefined;

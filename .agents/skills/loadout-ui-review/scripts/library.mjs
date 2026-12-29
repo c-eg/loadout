@@ -25,6 +25,7 @@ for (const options of [
     const pending = gate();
     github.pauseResponsesUntil(pending.waiting);
     let before;
+
     try {
       await ui.openUpdates(page);
       await page.getByRole("button", { name: "Check now" }).press("Enter");
@@ -42,6 +43,7 @@ for (const options of [
     } finally {
       pending.release();
     }
+
     const toast = page.getByRole("region", { name: "Notifications" });
     await expect(toast).toContainText("1 update available.");
     await expect(search).toHaveValue("pdf");

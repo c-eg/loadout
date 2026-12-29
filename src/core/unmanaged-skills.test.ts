@@ -110,7 +110,11 @@ async function deleteUnmanagedSkill(
   skill: UnmanagedSkillReference
 ) {
   const asked = await engine.removeUnmanagedSkill(skill);
-  if (asked.kind !== "unmanaged-skill") throw new Error("Deleted unasked.");
+
+  if (asked.kind !== "unmanaged-skill") {
+    throw new Error("Deleted unasked.");
+  }
+
   expect(
     await engine.removeUnmanagedSkill({
       ...skill,
@@ -258,12 +262,15 @@ describe("acting on an Unmanaged Skill", () => {
       expect(unmanagedSkills).toMatchObject([
         { name: "My-Notes", placementName: "my-notes" },
       ]);
-      for (const name of ["PDF-Tools", "Synced"])
+
+      for (const name of ["PDF-Tools", "Synced"]) {
         await expect(
           engine.removeUnmanagedSkill({ targetId: "claude-code", name })
         ).rejects.toThrow(
           `Claude Code has no Skill named ${name} from outside Loadout.`
         );
+      }
+
       expect((await readdir(skillsFolder)).toSorted()).toEqual([
         "My-Notes",
         "PDF-Tools",
@@ -279,10 +286,13 @@ describe("acting on an Unmanaged Skill", () => {
       await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
         "claude-code",
       ]);
-      for (const name of ["PDF-Tools", "Synced"])
+
+      for (const name of ["PDF-Tools", "Synced"]) {
         await sandbox.seedTargetFolder("claude-code", name, {
           "SKILL.md": "my own version",
         });
+      }
+
       const engine = sandbox.launchEngine();
 
       expect((await engine.getLibraryOverview()).unmanagedSkills).toMatchObject(

@@ -23,7 +23,10 @@ const listed = computed(() => [
 
 function toggle(target: Target, event: Event) {
   const enabled = requestedState(event, target.enabled);
-  if (!busy.value) library.setTargetEnabled(target, enabled);
+
+  if (!busy.value) {
+    library.setTargetEnabled(target, enabled);
+  }
 }
 </script>
 

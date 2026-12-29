@@ -59,6 +59,7 @@ export function toolPageSteps(sandbox: CoreSandbox) {
     const user = userEvent.setup();
     const rendered = renderLoadout(engine);
     await openTool(user, "Cursor");
+
     return {
       user,
       ...rendered,
@@ -72,6 +73,7 @@ export function toolPageSteps(sandbox: CoreSandbox) {
     const page = await openCursor(engine);
     await page.choose(/^Every Skill/);
     await page.click("Continue");
+
     return page;
   }
 

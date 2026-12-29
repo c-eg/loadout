@@ -29,9 +29,14 @@ export function aiToolsSteps(sandbox: CoreSandbox) {
       level: 1,
       name: /^(All Skills|Which AI tools should Loadout manage\?)$/,
     });
-    if (start.textContent !== "All Skills") await skipSetup(user);
+
+    if (start.textContent !== "All Skills") {
+      await skipSetup(user);
+    }
+
     await user.click(tab("Settings"));
     const tools = within(screen.getByRole("region", { name: "AI tools" }));
+
     return { user, tools, ...rendered };
   }
 

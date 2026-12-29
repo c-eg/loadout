@@ -13,6 +13,7 @@ async function github(args: string[]) {
     ["api", "--hostname", "github.com", ...args],
     60_000
   );
+
   return stdout.trim();
 }
 
@@ -24,6 +25,7 @@ export async function uploadScreenshots(
   report: (name: string, url: string) => void
 ) {
   const signature = Buffer.from("89504e470d0a1a0a", "hex");
+
   for (const file of files) {
     if (
       !/\.png$/i.test(file) ||
@@ -32,7 +34,9 @@ export async function uploadScreenshots(
       throw new Error(`Expected a PNG screenshot: ${file}`);
     }
   }
+
   const repositoryId = await api(["repos/c-eg/loadout", "--jq", ".id"]);
+
   for (const file of files) {
     const name = basename(file);
     const params = new URLSearchParams({
@@ -53,11 +57,13 @@ export async function uploadScreenshots(
       "--jq",
       ".url",
     ]);
+
     if (
       !/^https:\/\/github\.com\/user-attachments\/assets\/[\da-f-]+$/i.test(url)
     ) {
       throw new Error(`GitHub did not return an attachment URL for ${name}.`);
     }
+
     report(name, url);
   }
 }
@@ -67,9 +73,13 @@ if (
   pathToFileURL(resolve(process.argv[1])).href === import.meta.url
 ) {
   const files = process.argv.slice(2);
+
   if (files.length === 0 || files.includes("--help")) {
     console.log(usage);
-    if (files.length === 0) process.exitCode = 1;
+
+    if (files.length === 0) {
+      process.exitCode = 1;
+    }
   } else {
     try {
       await uploadScreenshots(files, github, (name, url) =>

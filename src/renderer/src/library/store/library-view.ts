@@ -27,11 +27,15 @@ interface LibraryViewOptions {
 export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   const bridge = useLoadoutBridge();
   const state = shallowRef<LibraryView>({ view: "loading" });
-  const read = () => bridge.getLibraryOverview();
+
+  function read() {
+    return bridge.getLibraryOverview();
+  }
 
   // Every change makes a new state, so this tells whether there has been one.
   function watchForChange() {
     const before = state.value;
+
     return () => state.value !== before;
   }
 
@@ -44,8 +48,9 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   }
 
   function setActivity(activity: Activity) {
-    if (state.value.view === "loaded")
+    if (state.value.view === "loaded") {
       state.value = { ...state.value, activity };
+    }
   }
 
   // Reads again if something newer has arrived by then, such as Skills that were
@@ -53,8 +58,11 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   async function readLatest(): Promise<LibraryOverview> {
     const hasChanged = watchForChange();
     const next = await read().catch((error: unknown) => {
-      if (!hasChanged()) throw error;
+      if (!hasChanged()) {
+        throw error;
+      }
     });
+
     return next && !hasChanged() ? next : readLatest();
   }
 
@@ -63,17 +71,28 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   let disposed = false;
 
   async function refreshOnceIdle() {
-    if (refreshing) return;
+    if (refreshing) {
+      return;
+    }
+
     refreshing = true;
+
     try {
       while (refreshPending && mayRefresh()) {
         refreshPending = false;
         const hasChanged = watchForChange();
         // Keep the last good read. Retry only on another request.
         const next = await read().catch(() => undefined);
-        if (!next || disposed) continue;
-        if (mayRefresh() && !hasChanged()) show(next);
-        else refreshPending = true;
+
+        if (!next || disposed) {
+          continue;
+        }
+
+        if (mayRefresh() && !hasChanged()) {
+          show(next);
+        } else {
+          refreshPending = true;
+        }
       }
     } finally {
       refreshing = false;
@@ -81,7 +100,10 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   }
 
   function refresh() {
-    if (disposed) return;
+    if (disposed) {
+      return;
+    }
+
     refreshPending = true;
     void refreshOnceIdle();
   }
@@ -89,6 +111,7 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   async function load() {
     // This read covers any refresh asked for before it.
     refreshPending = false;
+
     try {
       show(await readLatest());
     } catch (error) {
@@ -102,19 +125,30 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
   // Load again at once, so another request can't start a second retry that
   // lands after the user has moved on.
   function retry() {
-    if (state.value.view !== "failed") return false;
+    if (state.value.view !== "failed") {
+      return false;
+    }
+
     state.value = { view: "loading" };
     void load();
+
     return true;
   }
 
   // Shows them until it is safe to read everything again.
   function fillIn(added: LibrarySkill[]) {
-    if (state.value.view !== "loaded") return;
+    if (state.value.view !== "loaded") {
+      return;
+    }
+
     const { overview } = state.value;
     const known = new Set(overview.skills.map(({ name }) => name));
     const missing = added.filter(({ name }) => !known.has(name));
-    if (!missing.length) return;
+
+    if (!missing.length) {
+      return;
+    }
+
     const skills = [...overview.skills, ...missing];
     state.value = {
       ...state.value,
@@ -124,8 +158,11 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
 
   // The window regained focus, so files may have changed outside Loadout.
   function onFocus() {
-    if (!retry()) refresh();
+    if (!retry()) {
+      refresh();
+    }
   }
+
   onMounted(() => {
     window.addEventListener("focus", onFocus);
     watch(
@@ -151,6 +188,7 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
       const next = await readLatest();
       const { value } = state;
       show(next, value.view === "loaded" ? value.activity : undefined);
+
       return next;
     },
 
@@ -159,7 +197,11 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
     async addSkills(added: LibrarySkill[]) {
       const hasChanged = watchForChange();
       const next = await read().catch(() => undefined);
-      if (next && !hasChanged() && mayRefresh()) return show(next);
+
+      if (next && !hasChanged() && mayRefresh()) {
+        return show(next);
+      }
+
       fillIn(added);
       refresh();
     },
@@ -169,11 +211,18 @@ export function useLibraryView({ mayRefresh, onShown }: LibraryViewOptions) {
     async readForCheck() {
       const hasChanged = watchForChange();
       const next = await read();
+
       return {
         ...next,
         apply() {
-          if (hasChanged()) return false;
-          if (state.value.view === "loaded") show(next);
+          if (hasChanged()) {
+            return false;
+          }
+
+          if (state.value.view === "loaded") {
+            show(next);
+          }
+
           return true;
         },
       };

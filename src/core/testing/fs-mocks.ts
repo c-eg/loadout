@@ -11,7 +11,7 @@ const mocked = [
   "stat",
   "unlink",
   "writeFile",
-] as const satisfies (keyof FileSystem)[];
+] as const satisfies Array<keyof FileSystem>;
 
 // For `vi.mock`, which has to be in the test file itself. Everything still does
 // the real thing until a test says otherwise.
@@ -22,10 +22,14 @@ export function mockFs(fs: FileSystem): FileSystem {
       vi.fn<() => unknown>(fs[name] as () => unknown),
     ])
   );
+
   return { ...fs, ...mocks };
 }
 
 export async function resetFsMocks() {
   const fs = await import("node:fs/promises");
-  for (const name of mocked) vi.mocked(fs[name]).mockReset();
+
+  for (const name of mocked) {
+    vi.mocked(fs[name]).mockReset();
+  }
 }

@@ -33,7 +33,10 @@ export function describeSetup(
         install: false,
         signIn: true,
       };
-    default:
+    case "connected":
+    case "disconnected":
+    case "needs-attention":
+    case "unavailable":
       return undefined;
   }
 }
@@ -46,7 +49,11 @@ export function titleOf(status: GitHubStatus | GitHubCliSetup | undefined) {
       return `Connected to GitHub CLI as @${status.login}`;
     case "needs-attention":
       return `@${status.login} needs attention`;
-    default:
-      return (status && describeSetup(status)?.title) ?? "Not connected";
+    case "missing":
+    case "outdated":
+    case "signed-out":
+    case "disconnected":
+    case "unavailable":
+      return describeSetup(status)?.title ?? "Not connected";
   }
 }

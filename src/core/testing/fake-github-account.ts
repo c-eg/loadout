@@ -13,6 +13,7 @@ export async function withAllowance(
   headers.set("X-RateLimit-Remaining", String(remaining));
   headers.set("X-RateLimit-Reset", String(reset));
   const body = response.body ? await response.arrayBuffer() : null;
+
   return new Response(body, { status: response.status, headers });
 }
 
@@ -20,19 +21,28 @@ export async function withAllowance(
 function createFakeGitHubCli() {
   const cli = {
     // Which account each call was for. The active one has no name.
-    calls: [] as (string | undefined)[],
+    calls: [] as Array<string | undefined>,
     active: "octocat",
     tokens: new Map([["octocat", "gho_fixture"]]),
     // What it answers in place of a token.
     problem: undefined as GitHubCliAnswer | undefined,
     async readToken(login?: string): Promise<GitHubCliAnswer> {
       cli.calls.push(login);
-      if (cli.problem) return cli.problem;
+
+      if (cli.problem) {
+        return cli.problem;
+      }
+
       const token = cli.tokens.get(login ?? cli.active);
-      if (token) return { kind: "token", token };
+
+      if (token) {
+        return { kind: "token", token };
+      }
+
       return { kind: login ? "account-missing" : "signed-out" };
     },
   } satisfies GitHubCli & Record<string, unknown>;
+
   return cli;
 }
 
@@ -41,16 +51,25 @@ export function createFakeGitHubAccount({
   apiBaseUrl,
   rawBaseUrl,
 }: FakeGitHub) {
-  const request: GitHubFetch = async (url, init) => {
+  async function request(...[url, init]: Parameters<GitHubFetch>) {
     const authorized = new Headers(init.headers).has("authorization");
-    if (authorized && init.redirect !== "error")
+
+    if (authorized && init.redirect !== "error") {
       throw new Error("Unexpected redirect policy");
+    }
+
     const { origin, pathname, search } = new URL(url);
-    if (origin === "https://api.github.com")
+
+    if (origin === "https://api.github.com") {
       return fetch(apiBaseUrl + pathname + search, init);
-    if (origin === "https://raw.githubusercontent.com" && !authorized)
+    }
+
+    if (origin === "https://raw.githubusercontent.com" && !authorized) {
       return fetch(rawBaseUrl + pathname, init);
+    }
+
     throw new Error("Unexpected request");
-  };
+  }
+
   return { cli: createFakeGitHubCli(), request };
 }

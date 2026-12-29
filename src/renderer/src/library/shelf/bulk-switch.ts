@@ -18,7 +18,11 @@ export function useBulkSwitch(
 
   function changeable(skills: LibrarySkill[]) {
     const target = shownTarget();
-    if (!target) return [];
+
+    if (!target) {
+      return [];
+    }
+
     // Modified copies stay, and those with their own version need an answer
     // each.
     return skills.filter((skill) =>
@@ -30,18 +34,25 @@ export function useBulkSwitch(
 
   function change(skills: LibrarySkill[]) {
     const target = shownTarget();
-    if (!target || library.busy.value) return;
+
+    if (!target || library.busy.value) {
+      return;
+    }
+
     const among = skills.map(({ name }) => name);
     const skillNames = changeable(skills).map(({ name }) => name);
-    if (turningOff.value)
+
+    if (turningOff.value) {
       return library.ask({
         kind: "turn-off-skills",
         target,
         skillNames,
         among,
       });
+    }
+
     const asking = among.filter((name) => library.hasOwnVersion(name, target));
-    library.turnOnSkills(target, skillNames, { asking });
+    void library.turnOnSkills(target, skillNames, { asking });
   }
 
   // The filter and each repository already say how many are on.
@@ -50,16 +61,27 @@ export function useBulkSwitch(
   // Nothing if there is no button to show.
   function labelFor(shown: LibrarySkill[]) {
     const ready = changeable(shown).length;
+
     // One Skill has its switch to turn it off.
-    if (turningOff.value) return ready > 1 ? `Turn off ${which.value}…` : "";
-    if (!ready) return "";
+    if (turningOff.value) {
+      return ready > 1 ? `Turn off ${which.value}…` : "";
+    }
+
+    if (!ready) {
+      return "";
+    }
+
     return shown.length === 1 ? "Turn on" : `Turn on ${which.value}`;
   }
 
   // Several repositories have something to change, so offer them together.
   const everything = computed(() => {
     const ready = changeable(listed.value);
-    if (new Set(ready.map(repositoryKey)).size < 2) return undefined;
+
+    if (new Set(ready.map(repositoryKey)).size < 2) {
+      return undefined;
+    }
+
     return {
       label: turningOff.value
         ? `Turn off ${which.value} Skills…`

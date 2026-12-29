@@ -33,6 +33,7 @@ function testWindow() {
     isDestroyed: () => false,
   });
   const window = Object.assign(new EventEmitter(), { webContents });
+
   return { window: window as unknown as BrowserWindow, send };
 }
 
@@ -257,8 +258,10 @@ it("summarises an interrupted automatic download and keeps the tray check manual
   });
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
-    if (url.startsWith("https://raw.githubusercontent.com/acme/slides/"))
+    if (url.startsWith("https://raw.githubusercontent.com/acme/slides/")) {
       throw new Error("offline");
+    }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine();
@@ -297,12 +300,14 @@ it("notifies once per pending revision and Skill, keeping automatic installs sil
     background: () => true,
     notify: (body) => alerts.push(body),
   });
+
   async function daily() {
     now += 86_400_000;
     send.mockClear();
     powerMonitor.emit("resume");
     await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
   }
+
   await daily();
   window.emit("closed");
   const reopened = testWindow();
@@ -358,31 +363,43 @@ it("alerts on failure three, ignoring skips and manual failures, until a schedul
       checkForUpdates: async () => (step === 6 ? success : fail()),
       async checkForUpdatesIfDue() {
         step++;
-        if (step === 3) return notDue;
-        if (step === 6) return success;
+
+        if (step === 3) {
+          return notDue;
+        }
+
+        if (step === 6) {
+          return success;
+        }
+
         return fail();
       },
     },
     { background: () => true, notify: (body) => alerts.push(body) }
   );
   let manual;
+
   for (const expected of [0, 0, 0, 1, 1, 1, 1, 1, 2]) {
     send.mockClear();
     powerMonitor.emit("resume");
+
     if (step === 6) {
       await checks.checkFromTray();
       alerts.pop();
     }
+
     await setImmediate();
     await vi.waitFor(() =>
       expect(send).toHaveBeenCalledTimes(step === 3 ? 0 : 1)
     );
     expect(alerts).toHaveLength(expected);
+
     if (step === 2) {
       await checks.checkFromTray();
       manual = alerts.pop();
     }
   }
+
   expect(manual).toContain("offline");
   window.emit("closed");
 });

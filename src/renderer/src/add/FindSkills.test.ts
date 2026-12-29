@@ -30,8 +30,14 @@ describe("finding Skills in a repository", () => {
     ["offline", "acme/tools", /check your internet connection/i],
     ["rate limit", "acme/tools", /rate limit.*wait a while/i],
   ] as const)("explains %s", async (failure, repository, reason) => {
-    if (failure === "offline") await sandbox.github.close();
-    if (failure === "rate limit") sandbox.github.simulateRateLimit();
+    if (failure === "offline") {
+      await sandbox.github.close();
+    }
+
+    if (failure === "rate limit") {
+      sandbox.github.simulateRateLimit();
+    }
+
     await find(repository);
     expect(await screen.findByRole("alert")).toHaveTextContent(reason);
     expect(screen.queryByRole("button", { name: /set up/i })).toBeNull();
@@ -97,6 +103,7 @@ describe("finding Skills in a repository", () => {
     const pending = gate();
     const previewSource = vi.fn<typeof engine.previewSource>(async (source) => {
       await pending.waiting;
+
       return engine.previewSource(source);
     });
     renderLoadout({ ...engine, previewSource });
@@ -130,7 +137,10 @@ describe("finding Skills in a repository", () => {
     const user = await find("acme/skills", {
       ...engine,
       async previewSource(source) {
-        if (hold) await slow.waiting;
+        if (hold) {
+          await slow.waiting;
+        }
+
         return engine.previewSource(source);
       },
     });

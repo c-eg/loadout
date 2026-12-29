@@ -21,7 +21,7 @@ const rows = {
     help: "Right-click the tray icon to exit.",
   },
 } satisfies Record<keyof WindowSettings, { label: string; help?: string }>;
-const keys = Object.keys(rows) as (keyof WindowSettings)[];
+const keys = Object.keys(rows) as Array<keyof WindowSettings>;
 const { state, save } = useSavedPreference<WindowSettings>(
   () => visible,
   useTemplateRef("saveError"),
@@ -29,11 +29,13 @@ const { state, save } = useSavedPreference<WindowSettings>(
     read: () => bridge.getWindowSettings(),
     write: (settings) => bridge.setWindowSettings(settings),
     saved(settings, previous) {
-      for (const key of keys)
-        if (settings[key] !== previous[key])
+      for (const key of keys) {
+        if (settings[key] !== previous[key]) {
           announce(
             `${rows[key].label} ${settings[key] ? "enabled" : "disabled"}.`
           );
+        }
+      }
     },
     describeLoadFailure: (message) => message,
     describeSaveFailure: (message, settings, previous) =>

@@ -60,7 +60,11 @@ describe("loading", () => {
       "Loading theme…",
       "Checking GitHub…",
     ]);
-    for (const response of held) response.answer();
+
+    for (const response of held) {
+      response.answer();
+    }
+
     await vi.waitFor(() => expect(region.textContent).toBe(""));
     expect(screen.getByRole("radio", { name: "System" })).toBeChecked();
   });
@@ -117,7 +121,11 @@ describe("refreshing in the background", () => {
       ...engine,
       getLibraryOverview: () => {
         reads += 1;
-        if (reads === 1) return Promise.reject(new Error("Disk busy."));
+
+        if (reads === 1) {
+          return Promise.reject(new Error("Disk busy."));
+        }
+
         return hold(() => engine.getLibraryOverview());
       },
     });
@@ -165,6 +173,7 @@ describe("refreshing in the background", () => {
       // Each read sees the folders as they were when it was asked for.
       getLibraryOverview: () => {
         const read = (clash ? clashing : engine).getLibraryOverview();
+
         return holding ? hold(() => read) : read;
       },
     });
@@ -174,10 +183,12 @@ describe("refreshing in the background", () => {
     clash = true;
     await fireEvent.focus(window);
     holding = false;
+
     for (const { answer, answered } of held.splice(0)) {
       answer();
       await answered;
     }
+
     await vi.waitFor(() =>
       expect(tab("Settings")).toHaveAccessibleDescription(
         "An AI tool is paused"

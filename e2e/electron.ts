@@ -18,6 +18,7 @@ export async function createElectronSandbox() {
   const homeDir = join(root, "home");
   await mkdir(homeDir);
   const apps: ElectronApplication[] = [];
+
   return {
     homeDir,
     root,
@@ -25,6 +26,7 @@ export async function createElectronSandbox() {
     async installClaudeCode() {
       const config = join(homeDir, ".claude");
       await mkdir(config);
+
       return join(config, "skills");
     },
     async installCursor() {
@@ -58,6 +60,7 @@ export async function createElectronSandbox() {
         env,
       });
       apps.push(app);
+
       return app;
     },
     async close() {
@@ -84,6 +87,7 @@ export async function expectBrand(app: ElectronApplication, window: Page) {
       const base = application.isPackaged
         ? application.getAppPath() + "/out/main"
         : application.getAppPath();
+
       return nativeImage.createFromPath(base + "/" + icon).getSize();
     },
     windowIconFileName
@@ -104,6 +108,7 @@ export async function expectNativeControls(
 ) {
   const nativeWindow = await app.browserWindow(window);
   const tabs = window.getByRole("navigation", { name: "Main" });
+
   if (process.platform === "darwin") {
     expect(
       await nativeWindow.evaluate((win) => win.getWindowButtonPosition())
@@ -121,6 +126,7 @@ export async function expectNativeControls(
         };
       };
       const area = overlay.getTitlebarAreaRect();
+
       return { visible: overlay.visible, height: area.height, end: area.right };
     });
     expect(controls).toMatchObject({ visible: true, height: 32 });

@@ -3,10 +3,12 @@
 export function createShutdown() {
   let closing = false;
   const running = new Set<Promise<unknown>>();
+
   return {
     isClosing: () => closing,
     async track<T>(work: Promise<T>): Promise<T> {
       running.add(work);
+
       try {
         return await work;
       } finally {

@@ -1,10 +1,8 @@
 import { EventEmitter } from "node:events";
 import {
   nativeTheme,
-  type BaseWindow,
   type BrowserWindow,
   type BrowserWindowConstructorOptions,
-  type KeyboardEvent,
   type MenuItemConstructorOptions,
   type Point,
   type TitleBarOverlay,
@@ -34,12 +32,14 @@ vi.mock("electron", () => ({
       async insertCSS(css: string) {
         const key = `css-${this.insertedCss.size}-${Math.random()}`;
         this.insertedCss.set(key, css);
+
         return key;
       },
       async removeInsertedCSS(key: string) {
         this.insertedCss.delete(key);
       },
     });
+
     constructor(options: BrowserWindowConstructorOptions) {
       super();
       this.options = options;
@@ -47,27 +47,35 @@ vi.mock("electron", () => ({
       this.overlay = options.titleBarOverlay;
       this.buttonPosition = options.trafficLightPosition;
     }
+
     getBackgroundColor() {
       return this.background;
     }
+
     setBackgroundColor(color: string) {
       this.background = color;
     }
+
     setTitleBarOverlay(options: TitleBarOverlay) {
       this.overlay = { ...(this.overlay as TitleBarOverlay), ...options };
     }
+
     titleBarOverlay() {
       return this.overlay;
     }
+
     getWindowButtonPosition() {
       return this.buttonPosition;
     }
+
     setWindowButtonPosition(position: Point) {
       this.buttonPosition = position;
     }
+
     setMenuBarVisibility(visible: boolean) {
       this.menuBarVisible = visible;
     }
+
     isMenuBarVisible() {
       return this.menuBarVisible;
     }
@@ -108,12 +116,12 @@ function chooseMenuItem(
   const item = menuItems(template).find(
     (candidate) => candidate.label === label
   );
-  if (!item?.click) throw new Error(`The menu has no ${label} item.`);
-  item.click(
-    item as never,
-    window as unknown as BaseWindow,
-    {} as KeyboardEvent
-  );
+
+  if (!item?.click) {
+    throw new Error(`The menu has no ${label} item.`);
+  }
+
+  item.click(item as never, window, {});
 }
 
 describe("Loadout window chrome", () => {
@@ -180,6 +188,7 @@ describe("Loadout window chrome", () => {
       const labels = ["Zoom In", ...Array(5).fill("Zoom Out"), "Actual Size"];
       const seen = labels.map((label) => {
         chooseMenuItem(menu, label, window);
+
         return controls(window);
       });
       expect(seen).toEqual(sizes);
@@ -205,7 +214,11 @@ describe("Loadout window chrome", () => {
     "tells the $platform top bar how much room the window controls need as the page zooms",
     async ({ platform, atLoad, zoomedOut }) => {
       const window = openWindow(platform);
-      const insertedCss = () => [...window.webContents.insertedCss.values()];
+
+      function insertedCss() {
+        return [...window.webContents.insertedCss.values()];
+      }
+
       window.webContents.emit("did-finish-load");
       await vi.waitFor(() => expect(insertedCss()).toEqual([atLoad]));
       const menu = applicationMenuTemplate(platform);

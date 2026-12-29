@@ -13,18 +13,28 @@ export async function expectFocusRing(control: Locator) {
     const bounds = el.getBoundingClientRect();
     const ring =
       parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
-    if (!el.matches(":focus-visible") || ring <= 0) return false;
+
+    if (!el.matches(":focus-visible") || ring <= 0) {
+      return false;
+    }
+
     for (let node = el.parentElement; node; node = node.parentElement) {
-      if (getComputedStyle(node).overflow === "visible") continue;
+      if (getComputedStyle(node).overflow === "visible") {
+        continue;
+      }
+
       const clip = node.getBoundingClientRect();
+
       if (
         bounds.left - ring < clip.left ||
         bounds.top - ring < clip.top ||
         bounds.right + ring > clip.right ||
         bounds.bottom + ring > clip.bottom
-      )
+      ) {
         return false;
+      }
     }
+
     return true;
   });
   expect(visible).toBe(true);

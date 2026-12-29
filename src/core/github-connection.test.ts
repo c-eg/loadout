@@ -14,7 +14,9 @@ const { installPdfTools, connect, publishPrivate } = connectSteps(sandbox);
 const connected = { kind: "connected", login: "octocat" };
 const disconnected = { kind: "disconnected" };
 
-const savedConnection = () => join(sandbox.dataDir, "github-connection.json");
+function savedConnection() {
+  return join(sandbox.dataDir, "github-connection.json");
+}
 
 async function savedFiles() {
   return JSON.stringify(await filesIn(sandbox.dataDir));
@@ -35,8 +37,10 @@ describe("without a GitHub CLI connection", () => {
     expect(await engine.retryGitHub()).toEqual(disconnected);
     expect(sandbox.account.cli.calls).toEqual([]);
     expect(request).toHaveBeenCalled();
-    for (const [, init] of request.mock.calls)
+
+    for (const [, init] of request.mock.calls) {
       expect(new Headers(init.headers).has("authorization")).toBe(false);
+    }
   });
 
   it.each([
@@ -69,10 +73,20 @@ describe("without a GitHub CLI connection", () => {
     ["GitHub names no account", /couldn't confirm/],
   ])("stays disconnected and can try again when %s", async (what, reason) => {
     const { cli, request } = sandbox.account;
-    if (what === "GitHub CLI fails") cli.problem = { kind: "failed" };
+
+    if (what === "GitHub CLI fails") {
+      cli.problem = { kind: "failed" };
+    }
+
     sandbox.account.request = async (url, init) => {
-      if (!url.endsWith("/user")) return request(url, init);
-      if (what === "GitHub can't be reached") throw new Error("gho_fixture");
+      if (!url.endsWith("/user")) {
+        return request(url, init);
+      }
+
+      if (what === "GitHub can't be reached") {
+        throw new Error("gho_fixture");
+      }
+
       return Response.json({ login: "--not a login" });
     };
     const engine = sandbox.launchEngine();
@@ -185,6 +199,7 @@ describe("connecting to GitHub CLI", () => {
     sandbox.account.request = async (url, init) => {
       asked.release();
       await held.waiting;
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine();
@@ -263,7 +278,9 @@ it.each(["apiBaseUrl", "rawBaseUrl"] as const)(
       canConnect: false,
     });
     expect(cli.calls).toHaveLength(before);
-    for (const [, init] of sent.mock.calls)
+
+    for (const [, init] of sent.mock.calls) {
       expect(new Headers(init.headers).has("authorization")).toBe(false);
+    }
   }
 );

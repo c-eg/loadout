@@ -112,6 +112,7 @@ test("fits every page from the smallest window up to 500% zoom", async () => {
   });
   const native = await app.browserWindow(window);
   await native.evaluate((win) => win.setSize(640, 480));
+
   for (const zoom of [1, 2, 3, 5]) {
     await setPageZoom(app, window, zoom);
     await expect
@@ -155,6 +156,7 @@ test("shows several Skills at once, even in the smallest window", async () => {
   const main = page.getByRole("main");
   const rows = main.locator("[data-skill]");
   const win = await app.browserWindow(page);
+
   for (const [width, height, zoom, complete] of [
     [960, 700, 1, 5],
     [640, 480, 1.25, 3],
@@ -173,6 +175,7 @@ test("shows several Skills at once, even in the smallest window", async () => {
       (elements, viewport) =>
         elements.filter((el) => {
           const row = el.getBoundingClientRect();
+
           return (
             row.top >= viewport.y && row.bottom <= viewport.y + viewport.height
           );
@@ -217,8 +220,11 @@ test("highlights and opens a repository from anywhere on its row", async () => {
   await page.getByRole("switch", { name: "alpha in Claude Code" }).click();
   const name = page.getByRole("button", { name: "acme/tools", exact: true });
   const band = page.locator(".band", { has: name });
-  const background = () =>
-    band.evaluate((el) => getComputedStyle(el).backgroundColor);
+
+  function background() {
+    return band.evaluate((el) => getComputedStyle(el).backgroundColor);
+  }
+
   const tally = band.getByText("1 of 2 on");
   await expect(tally).toBeVisible();
   await page.mouse.move(0, 0);

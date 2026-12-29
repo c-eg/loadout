@@ -125,6 +125,17 @@ const updateHistorySchema = z.object({
 
 type UpdateHistoryJson = z.infer<typeof updateHistorySchema>;
 
+// Older histories only say so through the cooldown it left.
+function readFinishedAt(saved: UpdateHistoryJson, cooldownUntil?: number) {
+  if (saved.finishedAt !== undefined) {
+    return saved.finishedAt;
+  }
+
+  const unfinished = saved.retry === true || cooldownUntil === undefined;
+
+  return unfinished ? undefined : saved.lastCheckedAt;
+}
+
 /** Falls back to a fresh check if the saved history is unreadable. */
 export function openUpdateHistoryFile(path: string) {
   return {
@@ -135,6 +146,7 @@ export function openUpdateHistoryFile(path: string) {
           updateHistorySchema,
           undefined
         );
+
         if (saved) {
           const { lastCheckedAt: at, newest, interruption } = saved;
           // Keep revisions from older histories or a damaged deadline.
@@ -142,17 +154,13 @@ export function openUpdateHistoryFile(path: string) {
             saved.cooldownUntil === cooldownAfter(at)
               ? saved.cooldownUntil
               : undefined;
-          // Older histories only say so through the cooldown it left.
-          const finishedAt =
-            saved.finishedAt ??
-            (saved.retry === true || cooldownUntil === undefined
-              ? undefined
-              : at);
+          const finishedAt = readFinishedAt(saved, cooldownUntil);
           const known = { at, finishedAt, newest, interruption };
           const lastCheck: LastCheck =
             saved.retry === true
               ? { ...known, outcome: "retry" }
               : { ...known, outcome: "completed", cooldownUntil };
+
           return {
             lastCheck,
             checked: new Map(saved.revisions),
@@ -161,6 +169,7 @@ export function openUpdateHistoryFile(path: string) {
       } catch {
         // Fall back to a fresh check.
       }
+
       return {
         lastCheck: undefined,
         checked: new Map<string, CheckedRevision>(),

@@ -28,7 +28,11 @@ export function resolveBuiltInTargets(
 ): ResolvedBuiltInTarget[] {
   return builtInTargetPresets.map((preset) => {
     const paths = preset.resolvePaths(host);
-    if (!host.sandboxTargetsDir) return { preset, paths };
+
+    if (!host.sandboxTargetsDir) {
+      return { preset, paths };
+    }
+
     // Detect the AI Tool as usual, but reserve its real folder for overlap checks.
     return {
       preset,
@@ -52,15 +56,18 @@ export function resolveTargetById(
   const entry = resolvedTargets.find(
     (candidate) => candidate.preset.id === targetId
   );
+
   if (!entry) {
     throw new Error(`Unknown AI tool: ${targetId}`);
   }
+
   return entry;
 }
 
 async function targetMarkerExists(path: string): Promise<boolean> {
   try {
     await stat(path);
+
     return true;
   } catch {
     return false;
@@ -73,6 +80,7 @@ export async function isDetected({
   const results = await Promise.all(
     paths.detectionPaths.map(targetMarkerExists)
   );
+
   return results.includes(true);
 }
 
@@ -84,11 +92,14 @@ export function findDataFolderClash({
   );
 }
 
-function referTo(targetId: BuiltInTargetId): TargetReference {
-  const { id, name } = builtInTargetPresets.find(
-    (preset) => preset.id === targetId
-  )!;
-  return { id, name };
+export function referTo(targetId: BuiltInTargetId): TargetReference {
+  const preset = builtInTargetPresets.find(({ id }) => id === targetId);
+
+  if (!preset) {
+    throw new Error(`Unknown AI tool: ${targetId}`);
+  }
+
+  return { id: preset.id, name: preset.name };
 }
 
 export async function describeTarget(
@@ -107,9 +118,11 @@ export async function describeTarget(
       : {}),
   };
   const pause = clashes.get(preset.id);
+
   if (pause) {
     return { ...base, enabled: false, pause };
   }
+
   return {
     ...base,
     enabled: detected && settings.isTargetEnabled(preset.id),
@@ -136,11 +149,14 @@ export async function requireEnabledTarget(
     resolveTargetById(snapshot.resolvedTargets, targetId),
     snapshot
   );
+
   if (target.pause) {
     throw new Error(target.pause.explanation);
   }
+
   if (!target.enabled) {
     throw new Error(`Loadout isn't managing Skills for ${target.name}.`);
   }
+
   return target;
 }

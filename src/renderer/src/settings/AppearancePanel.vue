@@ -29,7 +29,10 @@ const { state, save } = useSavedPreference<Appearance>(
 );
 // A radio group shows the new choice at once.
 const selected = computed(() => {
-  if (state.value.kind === "saving") return state.value.next;
+  if (state.value.kind === "saving") {
+    return state.value.next;
+  }
+
   return "value" in state.value ? state.value.value : undefined;
 });
 </script>

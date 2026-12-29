@@ -19,10 +19,17 @@ export function checkIsDue(
   lastCheck: LastCheck | undefined,
   now: number
 ): boolean {
-  if (frequency === "manual") return false;
-  if (!lastCheck) return true;
+  if (frequency === "manual") {
+    return false;
+  }
+
+  if (!lastCheck) {
+    return true;
+  }
+
   const interval =
     lastCheck.outcome === "retry" ? retryDelayMs : intervalMs[frequency];
+
   return now - lastCheck.at >= interval;
 }
 
@@ -41,6 +48,7 @@ export function findWait(
   const retryAt = Math.max(limitedUntil ?? 0, reserveUntil ?? 0);
   const cooldown =
     lastCheck?.outcome === "completed" ? lastCheck.cooldownUntil : undefined;
+
   if (
     retryAt >
     Math.max(
@@ -48,7 +56,7 @@ export function findWait(
       cooldown ?? 0,
       interruption?.reason === "network" ? interruption.retryAt : 0
     )
-  )
+  ) {
     return {
       kind: "waiting",
       reason: retryAt === limitedUntil ? "github" : "reserve",
@@ -56,24 +64,30 @@ export function findWait(
       anonymous,
       interruption,
     };
+  }
+
   if (
     interruption?.reason === "network" &&
     interruption.retryAt > now &&
     (cooldown === undefined || interruption.retryAt > cooldown)
-  )
+  ) {
     return {
       kind: "waiting",
       reason: interruption.reason,
       retryAt: interruption.retryAt,
       interruption,
     };
-  if (cooldown !== undefined && cooldown > now)
+  }
+
+  if (cooldown !== undefined && cooldown > now) {
     return {
       kind: "waiting",
       reason: "cooldown",
       retryAt: cooldown,
       interruption,
     };
+  }
+
   return { kind: "idle", interruption };
 }
 
@@ -99,5 +113,6 @@ export function afterUnfinished(
   const schedule = due
     ? { at, finishedAt: lastCheck?.finishedAt, outcome: "retry" as const }
     : (lastCheck ?? { at, outcome: "completed" as const });
+
   return { ...schedule, newest: undefined, interruption };
 }

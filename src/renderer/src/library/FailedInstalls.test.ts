@@ -87,7 +87,10 @@ describe("when Skills can't be added", () => {
     const user = openLoadout({
       ...engine,
       async installSkills(requests, onProgress) {
-        if (failing) throw new Error("Folder unavailable");
+        if (failing) {
+          throw new Error("Folder unavailable");
+        }
+
         return engine.installSkills(requests, onProgress);
       },
     });
@@ -133,7 +136,10 @@ describe("when Skills can't be added", () => {
     const user = openLoadout({
       ...engine,
       async installSkills(requests, onProgress) {
-        if (failing) throw new Error("Folder unavailable");
+        if (failing) {
+          throw new Error("Folder unavailable");
+        }
+
         return engine.installSkills(requests, onProgress);
       },
     });
@@ -188,9 +194,12 @@ describe("when Skills can't be added", () => {
     const user = openLoadout({
       ...engine,
       async installSkills(requests, onProgress) {
-        if (interfere)
+        if (interfere) {
           await sandbox.seedTargetFolder("cursor", "pdf-tools", own);
+        }
+
         interfere = false;
+
         return engine.installSkills(requests, onProgress);
       },
     });
@@ -224,8 +233,10 @@ describe("when Skills can't be added", () => {
     const user = openLoadout({
       ...engine,
       async installSkills(requests) {
-        if (requests[0]!.source.repository !== "acme/slides")
+        if (requests[0]!.source.repository !== "acme/slides") {
           return engine.installSkills(requests);
+        }
+
         await first.waiting;
         throw new Error("Unavailable");
       },

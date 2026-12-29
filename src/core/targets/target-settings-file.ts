@@ -63,7 +63,10 @@ export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
           await readJsonFile(filePath, targetSettingsSchema, emptySettingsJson)
         );
       } catch (error) {
-        if (!(error instanceof DamagedFileError)) throw error;
+        if (!(error instanceof DamagedFileError)) {
+          throw error;
+        }
+
         return { ...toTargetSettings(emptySettingsJson), damaged: true };
       }
     },
@@ -79,6 +82,7 @@ export function openTargetSettingsFile(filePath: string): TargetSettingsFile {
           enabled
         );
         await writeJsonFileAtomically(filePath, updated);
+
         return toTargetSettings(updated);
       });
     },

@@ -1,0 +1,24 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    ".agents/skills/loadout-sandbox/scripts/guard.cjs",
+    ".agents/skills/loadout-sandbox/scripts/sandbox.mjs",
+    ".agents/skills/loadout-ui-review/scripts/library.mjs",
+    ".agents/skills/loadout-ui-review/scripts/verify.mjs",
+    "e2e/appimage.ts",
+    "e2e/hold-install.cjs",
+    "e2e/legacy-capture-main.cjs",
+    "e2e/packaged-profile.cjs",
+    "e2e/windows-desktop.cjs",
+    "e2e/windows-shell.mjs",
+    "scripts/capture-profile.cjs",
+    "scripts/capture-screenshots.mjs",
+    "scripts/dev-sandbox.mjs",
+    "scripts/github-fixture.cjs",
+    "scripts/native-window-fixture.cjs"
+  ],
+  "ignoreExportsUsedInFile": {
+    "interface": true,
+    "type": true
+  }
+}

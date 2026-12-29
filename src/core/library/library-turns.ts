@@ -27,7 +27,7 @@ import { writeCopies } from "./write-copies";
 import { planCopies, recordChange, type SkillChange } from "./skill-change";
 
 // Files something saved to a copy, or held on to, just as Loadout deleted it.
-export interface Leftover {
+interface Leftover {
   skillName: string;
   targetId: BuiltInTargetId;
   folder: string;
@@ -102,9 +102,11 @@ export function createLibraryTurns({
   const takeTurn = createSerialQueue();
   const leftovers: Leftover[] = [];
   const warnings: string[] = [];
+
   function warn(message: string) {
     warnings.push(message);
   }
+
   const catchUp = createCatchUp(warn);
 
   async function readSnapshot(): Promise<TargetSnapshot> {
@@ -114,6 +116,7 @@ export function createLibraryTurns({
       manifestFile.read(),
       detectSkillsFolderClashes(resolvedTargets, host, dataDir),
     ]);
+
     return { resolvedTargets, settings, manifest, clashes };
   }
 
@@ -127,19 +130,20 @@ export function createLibraryTurns({
           changes.map((change) => recordChange(change, copies))
         )
     );
+
     for (const { skillName, targetId, placement } of written) {
       const { displacedFolder, finish } = placement;
       const finished = await finish().catch((error: unknown) => {
         warn(messageOf(error));
+
         return false;
       });
-      if (!finished)
-        leftovers.push({
-          skillName,
-          targetId: targetId!,
-          folder: displacedFolder!,
-        });
+
+      if (!finished && targetId && displacedFolder) {
+        leftovers.push({ skillName, targetId, folder: displacedFolder });
+      }
     }
+
     return recorded;
   }
 
@@ -149,6 +153,7 @@ export function createLibraryTurns({
       async requireTarget(targetId) {
         const target = await requireEnabledTarget(targetId, turn);
         await catchUp(turn, target);
+
         return target;
       },
       async place(changes) {
@@ -163,6 +168,7 @@ export function createLibraryTurns({
         turn.manifest = await manifestFile.removeSkill(skillName);
       },
     };
+
     return turn;
   }
 
@@ -173,6 +179,7 @@ export function createLibraryTurns({
     warn,
     async findLeftovers() {
       const found = [];
+
       for (const leftover of leftovers) {
         const { folder } = leftover;
         const isGone = await lstat(folder).then(
@@ -184,8 +191,12 @@ export function createLibraryTurns({
         const isEmpty =
           (await findEntry(folder)) === "folder" &&
           (await readdir(folder).catch(() => [folder])).length === 0;
-        if (!isGone && !isEmpty) found.push(leftover);
+
+        if (!isGone && !isEmpty) {
+          found.push(leftover);
+        }
       }
+
       return found;
     },
     // Targets also become available again without a choice in Loadout, such as
@@ -195,9 +206,13 @@ export function createLibraryTurns({
         const turn = openTurn(await readSnapshot());
         const enabledTargets = await listEnabledTargets(turn);
         let outdated = false;
+
         for (const target of enabledTargets) {
-          if (await catchUp(turn, target)) outdated = true;
+          if (await catchUp(turn, target)) {
+            outdated = true;
+          }
         }
+
         return work(turn, enabledTargets, outdated);
       });
     },
@@ -205,19 +220,27 @@ export function createLibraryTurns({
       return takeTurn(async () => {
         const turn = openTurn(await readSnapshot());
         const clash = findDataFolderClash(turn);
-        if (clash) throw new Error(clash.explanation);
+
+        if (clash) {
+          throw new Error(clash.explanation);
+        }
+
         return work(turn);
       });
     },
     withTargets(work) {
       return takeTurn(async () => {
         const turn = openTurn(await readSnapshot());
+
         return work(turn, (target) => catchUpTogether(turn, target));
       });
     },
     saveIfWritable(save) {
       return takeTurn(async () => {
-        if (findDataFolderClash(await readSnapshot())) return;
+        if (findDataFolderClash(await readSnapshot())) {
+          return;
+        }
+
         await save();
       });
     },

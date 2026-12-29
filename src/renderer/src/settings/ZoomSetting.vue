@@ -16,10 +16,12 @@ const changeError = useTemplateRef("changeError");
 function zoomFactor() {
   return Number(bridge.getZoomFactor().toFixed(4));
 }
+
 const factor = ref(zoomFactor());
 const percentage = computed(() => {
   const percent = factor.value * 100;
   const nearMinimum = percent > 25 && percent < 25.5;
+
   return `${percent.toFixed(nearMinimum ? 1 : 0)}%`;
 });
 watch(percentage, (value) => announce(`Zoom ${value}.`));
@@ -33,24 +35,32 @@ const disabled = computed(() => ({
 }));
 
 async function change(action: ZoomAction) {
-  if (disabled.value[action]) return;
+  if (disabled.value[action]) {
+    return;
+  }
+
   const previous = factor.value;
   const focused = document.activeElement;
   state.value = { kind: "changing" };
+
   try {
     await bridge.changeZoom(action);
     state.value = { kind: "ready" };
   } catch (cause) {
     if (factor.value !== previous) {
       state.value = { kind: "ready" };
+
       return;
     }
+
     state.value = {
       kind: "failed",
       error: `Couldn't change zoom: ${messageOf(cause)}`,
     };
-    if (controls.value?.contains(focused))
+
+    if (controls.value?.contains(focused)) {
       await keepErrorInView(changeError, focused);
+    }
   }
 }
 
@@ -58,14 +68,24 @@ async function change(action: ZoomAction) {
 // doesn't contribute to the percentage.
 function refresh() {
   const next = zoomFactor();
-  if (next === factor.value) return;
+
+  if (next === factor.value) {
+    return;
+  }
+
   factor.value = next;
-  if (state.value.kind === "failed") state.value = { kind: "ready" };
+
+  if (state.value.kind === "failed") {
+    state.value = { kind: "ready" };
+  }
+
   const focused = document.activeElement;
+
   if (focused && controls.value?.contains(focused)) {
     focused.scrollIntoView?.({ block: "nearest" });
   }
 }
+
 window.addEventListener("resize", refresh);
 onBeforeUnmount(() => window.removeEventListener("resize", refresh));
 </script>

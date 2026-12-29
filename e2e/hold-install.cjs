@@ -9,7 +9,11 @@ app.on("web-contents-created", (_event, contents) => {
   ipc.handle = (channel, operation) => {
     handle(channel, async (...args) => {
       const result = operation(...args);
-      if (channel === "loadout:install-skills") installed = true;
+
+      if (channel === "loadout:install-skills") {
+        installed = true;
+      }
+
       if (
         channel === "loadout:find-placement-conflicts" ||
         channel === "loadout:install-skills" ||
@@ -17,6 +21,7 @@ app.on("web-contents-created", (_event, contents) => {
       ) {
         await new Promise((resolve) => app.once("resume-install", resolve));
       }
+
       return result;
     });
   };

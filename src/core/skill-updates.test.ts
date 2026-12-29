@@ -37,12 +37,18 @@ interface TargetLifecycle {
   copyWhileUnavailable(): string;
 }
 
-const cursorConfigFolder = () => join(sandbox.homeDir, ".cursor");
+function cursorConfigFolder() {
+  return join(sandbox.homeDir, ".cursor");
+}
 
-const opencodeSkillsFolder = () =>
-  join(sandbox.homeDir, ".config", "opencode", "skills");
+function opencodeSkillsFolder() {
+  return join(sandbox.homeDir, ".config", "opencode", "skills");
+}
 
-const cursorCopy = () => sandbox.skillFolderIn("cursor", "pdf-tools");
+function cursorCopy() {
+  return sandbox.skillFolderIn("cursor", "pdf-tools");
+}
+
 let hiddenCursor: HiddenAiTool | undefined;
 
 const lifecycles = {
@@ -105,11 +111,13 @@ async function updateWhileCursorIsUnavailable(lifecycle: TargetLifecycle) {
     () => false
   );
   expect(cursorDetected).toBe(copy === cursorCopy());
+
   return { engine, copy };
 }
 
 async function checkCursorCopy(engine: CoreEngine) {
   const [skill] = await engine.listLibrarySkills();
+
   return skill?.activeTargets.find(({ id }) => id === "cursor")?.copy;
 }
 
@@ -322,8 +330,11 @@ describe("applying updates", () => {
             : { "SKILL.md": files["other/SKILL.md"] },
       });
       await engine.checkForUpdates();
-      if (problem === "private")
+
+      if (problem === "private") {
         sandbox.github.publish(repository, { private: true, files: revised });
+      }
+
       await expect(
         engine.updateSkills([{ skillName: "pdf-tools", commitSha }])
       ).rejects.toThrow(problem === "private" ? /access/ : /now declares/);
@@ -385,8 +396,10 @@ describe("applying updates", () => {
     expect(await filesIn(cursor)).toEqual(revised);
   });
   it("reports how many of each Skill's files have arrived before saving them", async () => {
-    for (const name of ["alpha", "beta"])
+    for (const name of ["alpha", "beta"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
+    }
+
     const engine = sandbox.launchEngine();
     const requests = ["alpha", "beta"].map((name) => ({
       skillName: name,

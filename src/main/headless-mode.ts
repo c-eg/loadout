@@ -15,6 +15,7 @@ const automatedShellEnvVars = [
 
 function isTruthyEnv(value: string | undefined): boolean {
   const normalized = value?.trim().toLowerCase();
+
   return (
     normalized !== undefined &&
     normalized !== "" &&
@@ -24,9 +25,7 @@ function isTruthyEnv(value: string | undefined): boolean {
 }
 
 export function isPlaywrightElectron(
-  globalObject: Readonly<Record<string, unknown>> = globalThis as Readonly<
-    Record<string, unknown>
-  >
+  globalObject: Readonly<Record<string, unknown>> = globalThis
 ): boolean {
   return typeof globalObject[playwrightHookKey] === "function";
 }
@@ -35,15 +34,20 @@ export function isHeadlessLaunch(context: HeadlessLaunchContext): boolean {
   if (context.isPackaged) {
     return false;
   }
+
   const setting = context.env.LOADOUT_HEADLESS?.trim().toLowerCase();
+
   if (setting === "1" || setting === "true") {
     return true;
   }
+
   if (setting === "0" || setting === "false") {
     return false;
   }
+
   if (context.isPlaywright) {
     return true;
   }
+
   return automatedShellEnvVars.some((name) => isTruthyEnv(context.env[name]));
 }

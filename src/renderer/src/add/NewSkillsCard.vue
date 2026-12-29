@@ -21,8 +21,11 @@ const headingId = useId();
 const title = computed(() => {
   // The user has typed another repository since, so say which one these are in.
   const inRepository = elsewhere.value ? ` in ${preview.repository}` : "";
-  if (fresh.value.length)
+
+  if (fresh.value.length) {
     return countLabel(fresh.value.length, "new Skill") + inRepository;
+  }
+
   return (
     (preview.skills.length ? "No new Skills" : "No Skills found") + inRepository
   );
@@ -30,12 +33,17 @@ const title = computed(() => {
 
 // A press that began before another folder turned up isn't about that one.
 let pressedOn = "";
+
 function shownFolders() {
   return JSON.stringify(replaceable.value.map(folderKey));
 }
+
 function answerAll(answer: KeepOrReplaceAnswer, { detail }: MouseEvent) {
   const byKeyboard = detail === 0;
-  if (byKeyboard || pressedOn === shownFolders()) folders.answerAll(answer);
+
+  if (byKeyboard || pressedOn === shownFolders()) {
+    folders.answerAll(answer);
+  }
 }
 </script>
 

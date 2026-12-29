@@ -15,10 +15,16 @@ it("reports a rate limit even when a sibling automatic download fails first", as
   const { request } = sandbox.account;
   let files = 0;
   sandbox.account.request = async (url, init) => {
-    if (!url.startsWith("https://raw.githubusercontent.com/"))
+    if (!url.startsWith("https://raw.githubusercontent.com/")) {
       return request(url, init);
-    if (++files === 1) return new Response(null, { status: 404 });
+    }
+
+    if (++files === 1) {
+      return new Response(null, { status: 404 });
+    }
+
     await request(url, init);
+
     return new Response(null, {
       status: 429,
       headers: { "Retry-After": "90" },
@@ -44,7 +50,10 @@ it("stops at an exhausted 403 and honours the later reset across restart", async
   let attempts = 0;
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
-    if (++attempts > 1) return request(url, init);
+    if (++attempts > 1) {
+      return request(url, init);
+    }
+
     return new Response(null, {
       status: 403,
       headers: {
@@ -54,7 +63,11 @@ it("stops at an exhausted 403 and honours the later reset across restart", async
       },
     });
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
   now = 89_999;
   const reopened = launch();
@@ -87,12 +100,15 @@ it("backs off repeated secondary limits across restart without treating a permis
   let attempts = 0;
   sandbox.account.request = async () => {
     attempts++;
-    if (attempts === 1)
+
+    if (attempts === 1) {
       return Response.json(
         { message: "You have exceeded a secondary rate limit." },
         { status: 403 }
       );
-    if (attempts === 2)
+    }
+
+    if (attempts === 2) {
       return new Response(null, {
         status: 429,
         headers: {
@@ -101,6 +117,8 @@ it("backs off repeated secondary limits across restart without treating a permis
           "X-RateLimit-Reset": "800",
         },
       });
+    }
+
     return Response.json(
       { message: "Resource not accessible by integration" },
       {
@@ -109,7 +127,11 @@ it("backs off repeated secondary limits across restart without treating a permis
       }
     );
   };
-  const launch = () => sandbox.launchEngine(undefined, () => now);
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
   await expect(launch().checkForUpdates()).rejects.toThrow(/rate limit/);
   now = 59_999;
   const engine = launch();
@@ -152,13 +174,17 @@ it.each([
       attempts++;
       const response = await request(url, init);
       const headers = new Headers(response.headers);
+
       if (url.includes("/branches/")) {
         // Another client can spend the reserve between the branch and tree reads.
         headers.set("x-ratelimit-remaining", "6");
         headers.set("x-ratelimit-reset", "900");
+
         return new Response(await response.arrayBuffer(), { headers });
       }
+
       headers.set("x-ratelimit-remaining", "0");
+
       return new Response(await response.arrayBuffer(), { status, headers });
     };
     const engine = sandbox.launchEngine(undefined, () => 0);
@@ -183,7 +209,11 @@ it("increases backoff when consecutive checks are limited after a successful bra
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     attempts++;
-    if (url.includes("/git/trees/")) return new Response(null, { status: 429 });
+
+    if (url.includes("/git/trees/")) {
+      return new Response(null, { status: 429 });
+    }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine(undefined, () => now);
@@ -205,10 +235,15 @@ it("guards automatic revalidation after the last request but permits applying th
   sandbox.account.request = async (url, init) => {
     attempts++;
     const response = await request(url, init);
-    if (!url.includes("/git/trees/")) return response;
+
+    if (!url.includes("/git/trees/")) {
+      return response;
+    }
+
     const headers = new Headers(response.headers);
     headers.set("x-ratelimit-remaining", "0");
     headers.set("x-ratelimit-reset", "600");
+
     return new Response(await response.arrayBuffer(), { headers });
   };
   const engine = sandbox.launchEngine(undefined, () => 0);
@@ -241,8 +276,10 @@ it("waits ten seconds after a manual network interruption and only retries expli
   sandbox.account.request = (url, init) => {
     if (url.startsWith("https://raw.githubusercontent.com/")) {
       now = 5000;
+
       return Promise.reject(new Error("Offline"));
     }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine(undefined, () => now);

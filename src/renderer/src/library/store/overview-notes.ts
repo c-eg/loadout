@@ -51,14 +51,25 @@ export function useOverviewNotes() {
   const said = new Set<string>();
 
   function clear(id: string) {
-    if (said.delete(id)) dismiss(id);
+    if (said.delete(id)) {
+      dismiss(id);
+    }
   }
 
   function mention(overview: LibraryOverview) {
     const notes = notesAbout(overview);
-    for (const old of said) if (!notes.some(({ id }) => id === old)) clear(old);
+
+    for (const old of said) {
+      if (!notes.some(({ id }) => id === old)) {
+        clear(old);
+      }
+    }
+
     for (const note of notes) {
-      if (said.has(note.id)) continue;
+      if (said.has(note.id)) {
+        continue;
+      }
+
       said.add(note.id);
       notify(note);
     }

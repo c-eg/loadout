@@ -12,8 +12,10 @@ type CheckedSkills = CompletedUpdateCheck["skills"];
 // automatic changes, but only advertise updates and failures that remain.
 export function matchingSkills(skills: LibrarySkill[], checked: CheckedSkills) {
   const sources = new Map(checked.map(({ name, source }) => [name, source]));
+
   return skills.filter(({ name, source }) => {
     const previous = sources.get(name);
+
     return previous && sameRevision(previous, source);
   });
 }
@@ -32,6 +34,7 @@ export function currentOutcomes(
   const affected = matchingSkills(current, failed).filter(
     ({ update }) => update?.kind === "unavailable"
   );
+
   return {
     affected,
     available: Math.min(

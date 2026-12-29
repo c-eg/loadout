@@ -39,11 +39,18 @@ import {
 
 const fixture = useElectronFixture();
 const { launchLoadout, launchNarrowWindowWithSkillSource } = fixture;
-const claudeFolder = () => join(fixture.homeDir, ".claude");
-const movedClaudeFolder = () => join(fixture.homeDir, ".claude-moved");
 
-const opencodeSkillsFolder = () =>
-  join(fixture.homeDir, ".config", "opencode", "skills");
+function claudeFolder() {
+  return join(fixture.homeDir, ".claude");
+}
+
+function movedClaudeFolder() {
+  return join(fixture.homeDir, ".claude-moved");
+}
+
+function opencodeSkillsFolder() {
+  return join(fixture.homeDir, ".config", "opencode", "skills");
+}
 
 // Each way Claude Code becomes unavailable while its saved enabled choice stays
 // on, and where its copy of pdf-tools sits in the meantime.
@@ -133,6 +140,7 @@ async function openNarrowSettingsWithSkill() {
   const dialog = page.getByRole("alertdialog", {
     name: "Stop managing Claude Code?",
   });
+
   return {
     app,
     page,
@@ -187,11 +195,13 @@ test("keeps the choices about an AI tool's Skills reachable by keyboard at high 
   const { app, page, trigger, dialog, cancel, leave, remove } =
     await openNarrowSettingsWithSkill();
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
+
   for (const zoom of [2, 5]) {
     await setPageZoom(app, page, zoom);
     await expect.poll(() => page.evaluate(() => devicePixelRatio)).toBe(zoom);
     await trigger.press("Space");
     await expect(cancel).toBeFocused();
+
     for (const choice of [leave, remove, cancel]) {
       await page.keyboard.press("Tab");
       await expect(choice).toBeFocused();
@@ -201,6 +211,7 @@ test("keeps the choices about an AI tool's Skills reachable by keyboard at high 
       expect(box.height).toBeGreaterThanOrEqual(24);
       await choice.click({ trial: true });
     }
+
     await expectFits(page, `Stop managing at ${zoom * 100}%`);
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
@@ -213,8 +224,11 @@ test("@smoke deletes unchanged copies when it stops managing an AI tool, then le
   const skillsFolder = join(fixture.homeDir, ".claude", "skills");
   await seedUnmanagedNotes(skillsFolder);
   await fixture.sandbox.installCursor();
-  for (const name of ["pdf-tools", "slides"])
+
+  for (const name of ["pdf-tools", "slides"]) {
     fixture.github.publish(`acme/${name}`, { files: namedSkillFiles(name) });
+  }
+
   const window = await (await launchLoadout()).firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
   await setTargetEnabled(window, "Cursor", true);

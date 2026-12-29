@@ -10,17 +10,22 @@ import { removePath } from "./testing/folder-files";
 
 vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
+
   return { ...actual, spawn: vi.fn<typeof actual.spawn>(actual.spawn) };
 });
 vi.mock("node:fs/promises", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs/promises")>();
+
   return { ...actual, access: vi.fn<typeof actual.access>(actual.access) };
 });
 const { access: reallyAccess } =
   await vi.importActual<typeof import("node:fs/promises")>("node:fs/promises");
 
 let temp = "";
-const onPath = () => join(temp, "path");
+
+function onPath() {
+  return join(temp, "path");
+}
 
 function hostWith(env: HostEnvironment["env"]): HostEnvironment {
   const inherited = Object.entries(process.env).filter(
@@ -29,6 +34,7 @@ function hostWith(env: HostEnvironment["env"]): HostEnvironment {
         name
       )
   );
+
   return {
     platform: process.platform,
     homeDir: join(temp, "home"),
@@ -40,11 +46,15 @@ function cliOnPath(env: HostEnvironment["env"] = {}) {
   return createGitHubCli(hostWith({ PATH: onPath(), ...env }));
 }
 
-const installed = () =>
-  process.platform === "win32"
+function installed() {
+  return process.platform === "win32"
     ? join(temp, "Program Files", "GitHub CLI")
     : join(temp, "home", ".local", "bin");
-const programFiles = () => ({ ProgramFiles: join(temp, "Program Files") });
+}
+
+function programFiles() {
+  return { ProgramFiles: join(temp, "Program Files") };
+}
 
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), "loadout-gh-"));
@@ -53,8 +63,11 @@ beforeEach(async () => {
   // one that is really on this computer, which would hand over a real token.
   vi.mocked(access).mockImplementation(async (path, mode) => {
     const file = String(path);
-    if (/^gh(\.exe)?$/.test(basename(file)) && !file.startsWith(temp))
+
+    if (/^gh(\.exe)?$/.test(basename(file)) && !file.startsWith(temp)) {
       throw new Error("Not one of the test's own.");
+    }
+
     return reallyAccess(path, mode);
   });
 });
@@ -117,6 +130,7 @@ describe("reading a token from GitHub CLI", () => {
     await installFakeGh(onPath());
     await cliOnPath().readToken();
     expect(spawn).toHaveBeenCalledTimes(2);
+
     for (const [file, , options] of vi.mocked(spawn).mock.calls) {
       expect(file).toBe(
         join(onPath(), process.platform === "win32" ? "gh.exe" : "gh")

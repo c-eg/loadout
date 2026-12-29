@@ -37,6 +37,7 @@ const { find } = addSkillsSteps(sandbox);
 
 async function toolsWith(skillName: string) {
   const skills = await sandbox.launchEngine().listLibrarySkills();
+
   return skills
     .find(({ name }) => name === skillName)
     ?.activeTargets.map(({ id }) => id)
@@ -148,8 +149,11 @@ describe("choosing what to add", () => {
     await user.click(skills);
     const tools = checkbox("Select all AI tools");
     await user.click(tools);
-    for (const name of ["Claude Code", "Cursor", "OpenAI Codex"])
+
+    for (const name of ["Claude Code", "Cursor", "OpenAI Codex"]) {
       expect(checkbox(name)).toBeChecked();
+    }
+
     await user.click(checkbox("Cursor"));
     expect(tools).toBePartiallyChecked();
     expect(
@@ -235,7 +239,10 @@ describe("choosing what to add", () => {
     const { navigate } = renderLoadout({
       ...engine,
       async findPlacementConflicts(...args) {
-        if (pressed) await pending.waiting;
+        if (pressed) {
+          await pending.waiting;
+        }
+
         return engine.findPlacementConflicts(...args);
       },
     });
@@ -270,6 +277,7 @@ describe("choosing what to add", () => {
       files: { "SKILL.md": releaseNotesSkill },
     });
     const engine = sandbox.launchEngine();
+
     for (const link of [
       "https://github.com/acme/skills/tree/main/skills/pdf-tools",
       "someone-else/release-notes",
@@ -279,6 +287,7 @@ describe("choosing what to add", () => {
         skills.map(({ source }) => ({ source, targetIds: [] }))
       );
     }
+
     await find("acme/skills");
     await screen.findByRole("heading", { name: "1 new Skill" });
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);

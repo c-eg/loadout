@@ -31,11 +31,13 @@ export function isolatedElectronEnvironment(
   homeDir: string
 ): Record<string, string> {
   const env: Record<string, string> = {};
+
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && !strippedEnvVars.has(key.toUpperCase())) {
       env[key] = value;
     }
   }
+
   return {
     ...env,
     HOME: homeDir,
@@ -57,5 +59,6 @@ export function withFakeGhIn(
   const name =
     Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
   const path = [folder, env[name]].filter(Boolean).join(delimiter);
+
   return { ...env, [name]: path, LOADOUT_FIXTURE_GH: folder };
 }

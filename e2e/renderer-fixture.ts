@@ -23,6 +23,7 @@ export const test = base.extend<{ github: FakeGitHub }>({
   // oxlint-disable-next-line no-empty-pattern
   github: async ({}, use) => {
     const github = await startFakeGitHub();
+
     try {
       await use(github);
     } finally {
@@ -31,6 +32,7 @@ export const test = base.extend<{ github: FakeGitHub }>({
   },
   page: async ({ page, github }, use) => {
     const temp = await createTempFolder("loadout-renderer-");
+
     try {
       const homeDir = join(temp.path, "home");
       await mkdir(homeDir);
@@ -48,12 +50,14 @@ export const test = base.extend<{ github: FakeGitHub }>({
         changeZoom: nativeOnly,
         copyGitHubLoginCommand: nativeOnly,
       };
-      const names = Object.keys(
-        loadoutBridgeChannels
-      ) as (keyof LoadoutOperations)[];
+      const names = Object.keys(loadoutBridgeChannels) as Array<
+        keyof LoadoutOperations
+      >;
+
       for (const name of names) {
         await page.exposeFunction("loadout_" + name, methods[name]);
       }
+
       await page.addInitScript(
         ({ keys, platform }) => {
           const operations = Object.fromEntries(
@@ -75,11 +79,14 @@ export const test = base.extend<{ github: FakeGitHub }>({
       // Serve only the build output, without a listening server.
       await page.route("**/*", (route) => {
         const { origin, pathname } = new URL(route.request().url());
+
         if (
           origin !== "http://loadout.test" ||
           !/^\/(index\.html|assets\/[\w.-]+)$/.test(pathname)
-        )
+        ) {
           return route.abort();
+        }
+
         return route.fulfill({ path: join("out/renderer", pathname) });
       });
       await page.goto("http://loadout.test/index.html");

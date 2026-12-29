@@ -16,6 +16,7 @@ export function collectionFiles(names: string[]) {
     names.map((name) => [name + "/SKILL.md", namedSkillFiles(name)["SKILL.md"]])
   );
 }
+
 export const pdfToolsSkill = skillMarkdown(
   "name: pdf-tools\ndescription: Fill in and merge PDF forms."
 );

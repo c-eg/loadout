@@ -65,7 +65,7 @@ Source builds use an isolated development profile and sandboxed Skills Folders b
 
 ```sh
 pnpm dev           # run with hot reload
-pnpm check         # lint, format check, type-check, and Vitest tests
+pnpm check         # lint, unused code, format, type and Vitest checks
 pnpm build         # build main, preload, and renderer into out/
 pnpm test:e2e      # run Electron Playwright tests
 pnpm package:dir   # build an unpackaged desktop app under dist/

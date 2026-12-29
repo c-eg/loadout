@@ -10,15 +10,18 @@ import { dirname, join, resolve } from "node:path";
 async function makeFolder(folder: string) {
   try {
     await mkdir(folder);
+
     return true;
   } catch (error) {
     const existing = await stat(folder).then(
       (stats) => stats.isDirectory(),
       () => false
     );
+
     if (existing) {
       return false;
     }
+
     throw error;
   }
 }
@@ -31,16 +34,20 @@ async function makeFolder(folder: string) {
  */
 async function createRoot(root: string): Promise<string[]> {
   const parent = dirname(root);
+
   if (parent === root) {
     return [];
   }
+
   try {
     return (await makeFolder(root)) ? [root] : [];
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       throw error;
     }
+
     const created = await createRoot(parent);
+
     return (await makeFolder(root)) ? [root, ...created] : created;
   }
 }
@@ -57,6 +64,7 @@ export async function createTempFolder(prefix: string, tempRoot?: string) {
   const root = tempRoot === undefined ? tmpdir() : resolve(tempRoot);
   const createdRoots = tempRoot === undefined ? [] : await createRoot(root);
   const path = await mkdtemp(join(root, prefix));
+
   return {
     path,
     async remove() {
@@ -66,6 +74,7 @@ export async function createTempFolder(prefix: string, tempRoot?: string) {
         maxRetries: 10,
         retryDelay: 100,
       });
+
       for (const folder of createdRoots) {
         try {
           await rmdir(folder);

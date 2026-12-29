@@ -20,7 +20,11 @@ function fileNameOf({ path }: FileDigest): string {
 }
 
 function byPath(a: FileDigest, b: FileDigest): number {
-  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
+  if (a.path === b.path) {
+    return 0;
+  }
+
+  return a.path < b.path ? -1 : 1;
 }
 
 export function hashFileDigests(files: FileDigest[]): string {
@@ -28,9 +32,11 @@ export function hashFileDigests(files: FileDigest[]): string {
   const skillFiles = files.filter(
     (file) => !isOsMetadataFile(fileNameOf(file))
   );
+
   for (const { path, sha256 } of skillFiles.toSorted(byPath)) {
     skillHash.update(`${path}\0${sha256}\n`);
   }
+
   return `${hashAlgorithm}:${skillHash.digest("hex")}`;
 }
 

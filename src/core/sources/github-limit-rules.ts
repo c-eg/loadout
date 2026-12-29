@@ -32,8 +32,9 @@ export function count(value: unknown, max = Number.MAX_SAFE_INTEGER) {
     Number.isSafeInteger(value) &&
     value >= 0 &&
     value <= max
-  )
+  ) {
     return value;
+  }
 }
 
 export function windowEnd(entry: Allowance) {
@@ -44,14 +45,20 @@ export function unexpired(
   entry: Allowance | undefined,
   time: number
 ): Allowance {
-  if (!entry) return {};
+  if (!entry) {
+    return {};
+  }
+
   const end = windowEnd(entry);
-  if (end !== undefined && end <= time)
+
+  if (end !== undefined && end <= time) {
     return {
       limit: entry.limit,
       retryAt: entry.retryAt,
       backoffMs: entry.backoffMs,
     };
+  }
+
   return entry;
 }
 
@@ -61,6 +68,7 @@ function reportedReset({ resetAt }: GitHubObservation) {
 
 function isStale(previous: Allowance, observation: GitHubObservation) {
   const resetAt = reportedReset(observation);
+
   return (
     previous.resetAt !== undefined &&
     resetAt !== undefined &&
@@ -75,7 +83,10 @@ function estimateRemaining(
   { notModified }: GitHubObservation,
   connected: boolean
 ) {
-  if (remaining === undefined || (connected && notModified)) return remaining;
+  if (remaining === undefined || (connected && notModified)) {
+    return remaining;
+  }
+
   return Math.max(0, remaining - 1);
 }
 
@@ -86,10 +97,14 @@ function remainingAfter(
   connected: boolean
 ) {
   const { remaining } = observation;
-  if (remaining === undefined)
+
+  if (remaining === undefined) {
     return estimateRemaining(previous, observation, connected);
+  }
+
   const resetAt = reportedReset(observation);
   const sameWindow = resetAt !== undefined && previous.resetAt === resetAt;
+
   return sameWindow && previous.remaining !== undefined
     ? Math.min(remaining, previous.remaining)
     : remaining;
@@ -102,9 +117,12 @@ export function updateWindow(
   { time, connected }: RequestContext
 ): Allowance {
   // Never charge a raw file to REST.
-  if (observation.resource === "raw" || isStale(previous, observation))
+  if (observation.resource === "raw" || isStale(previous, observation)) {
     return { ...previous };
+  }
+
   const resetAt = reportedReset(observation);
+
   return {
     limit: observation.limit ?? previous.limit,
     remaining: remainingAfter(previous, observation, connected),
@@ -122,9 +140,13 @@ function exhaustedUntil(
   observation: GitHubObservation,
   time: number
 ) {
-  if (observation.remaining !== 0) return 0;
+  if (observation.remaining !== 0) {
+    return 0;
+  }
+
   const known = observation.resource === "rest" ? previous.resetAt : undefined;
   const deadline = reportedReset(observation) ?? known;
+
   return deadline && deadline > time ? deadline : 0;
 }
 
@@ -141,6 +163,7 @@ export function slowDown(
       ? undefined
       : Math.min(maxBackoff, (previous.backoffMs || minute / 2) * 2);
   const fallback = delay || reset ? 0 : (backoffMs ?? minute);
+
   return {
     backoffMs,
     retryAt: Math.max(previous.retryAt ?? 0, reset, time + (delay || fallback)),
@@ -156,6 +179,7 @@ function waitAfterAnswer(
 ) {
   const reset = exhaustedUntil(previous, observation, time);
   const retryAt = Math.max(previous.retryAt ?? 0, reset);
+
   return retryAt > time ? retryAt : undefined;
 }
 
@@ -175,22 +199,32 @@ export function nextAllowance(
 ): Allowance | undefined {
   const { resource, limited } = observation;
   const { time } = context;
-  if (resource === "raw" && !limited) return;
+
+  if (resource === "raw" && !limited) {
+    return;
+  }
+
   const previous = unexpired(last, time);
   const next = updateWindow(previous, observation, context);
+
   if (limited) {
     const { retryAt, backoffMs } = slowDown(previous, observation, time);
     next.retryAt = retryAt;
     next.backoffMs = backoffMs;
   } else {
-    if (reportsNothing(observation) && next.remaining === previous.remaining)
+    if (reportsNothing(observation) && next.remaining === previous.remaining) {
       return;
+    }
+
     next.retryAt = waitAfterAnswer(previous, observation, time);
   }
+
   // Without a reset, learn again when GitHub permits retry or after
   // a minute. Never treat this estimate as a reported window.
-  if (next.remaining !== undefined && !next.resetAt)
+  if (next.remaining !== undefined && !next.resetAt) {
     next.estimateUntil = limited ? next.retryAt : time + minute;
+  }
+
   return next;
 }
 
@@ -200,6 +234,7 @@ export function needsBatches(branches: number, key: string, limit?: number) {
 
 /** Returns the window end if spending `cost` would dip into the reserve. */
 export function blockedUntil(entry: Allowance, cost: number) {
-  if (entry.remaining !== undefined && entry.remaining < cost + reserve)
+  if (entry.remaining !== undefined && entry.remaining < cost + reserve) {
     return windowEnd(entry);
+  }
 }

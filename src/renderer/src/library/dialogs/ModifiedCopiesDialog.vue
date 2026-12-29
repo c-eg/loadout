@@ -15,8 +15,10 @@ const library = useLibrary();
 
 // The same question, whether or not an update follows.
 const question = computed(() => {
-  if (choice.kind === "resolve-modified")
+  if (choice.kind === "resolve-modified") {
     return { copies: choice.copies, version: "the version in your Library" };
+  }
+
   return { copies: modifiedIn(choice.skill), version: "the new version" };
 });
 const targetNames = computed(() => namesOf(question.value.copies));

@@ -26,6 +26,7 @@ function environment(home, github, visible) {
       )
     )
   );
+
   return {
     ...env,
     TEMP: home,
@@ -47,6 +48,7 @@ async function run({ root, lock }, plan, action) {
   const visible = action === "open";
   const github = await startFakeGitHub();
   let app;
+
   try {
     publish(github, plan);
     const revision =
@@ -90,6 +92,7 @@ async function run({ root, lock }, plan, action) {
     );
     const targets = await page.evaluate(() => window.loadout.listTargets());
     const folders = {};
+
     for (const { id, skillsFolder } of targets) {
       assert(
         resolve(skillsFolder).startsWith(home + sep),
@@ -97,7 +100,11 @@ async function run({ root, lock }, plan, action) {
       );
       folders[id] = skillsFolder;
     }
-    if (action === "seed") await seed(page, github, plan, folders);
+
+    if (action === "seed") {
+      await seed(page, github, plan, folders);
+    }
+
     if (action === "verify") {
       assert.deepEqual(
         targets
@@ -116,6 +123,7 @@ async function run({ root, lock }, plan, action) {
       );
       await verify(page, plan, revision);
     }
+
     if (visible) {
       if (plan.kind === "review") {
         const state = await page.evaluate(() =>
@@ -126,12 +134,15 @@ async function run({ root, lock }, plan, action) {
             .filter((s) => s.target.id === "claude-code")
             .map((s) => s.name)
         );
+
         if (
           !state.skills.length &&
           plan.names.every((name) => existing.has(name))
-        )
+        ) {
           await showReview(page, plan);
+        }
       }
+
       console.log("Quit Loadout to stop the local fixture.");
       await app.waitForEvent("close", { timeout: 0 });
       app = undefined;
@@ -154,19 +165,35 @@ async function main([action, ...args]) {
       console.log(command, "clean", key);
       const home = join(root, "home");
       await mkdir(home);
-      if (plan.tools.includes("codex")) await mkdir(join(home, ".codex"));
-      if (plan.tools.length) await mkdir(join(home, ".claude"));
+
+      if (plan.tools.includes("codex")) {
+        await mkdir(join(home, ".codex"));
+      }
+
+      if (plan.tools.length) {
+        await mkdir(join(home, ".claude"));
+      }
+
       await run(session, plan, "seed");
       await run(session, plan, "verify");
     });
-    for (const verb of ["open", "verify"]) console.log(command, verb, id);
+
+    for (const verb of ["open", "verify"]) {
+      console.log(command, verb, id);
+    }
+
     return;
   }
+
   assert(
     ["open", "verify", "clean"].includes(action) && args.length === 1,
     "Use create SCENARIO [options], open ID, verify ID or clean ID"
   );
-  if (action === "clean") return cleanSandbox(args[0]);
+
+  if (action === "clean") {
+    return cleanSandbox(args[0]);
+  }
+
   await useSandbox(args[0], (session) =>
     run(session, scenario(session.args), action)
   );

@@ -42,26 +42,47 @@ async function planUpdate(
   mode: UpdateMode
 ): Promise<UpdatePlan | undefined> {
   const plan: UpdatePlan = { replaced: [], kept: [] };
+
   for (const target of targets) {
-    if (!isPlacedIn(skill, target.id)) continue;
+    if (!isPlacedIn(skill, target.id)) {
+      continue;
+    }
+
     const copy = await lookAtCopy(skill, target);
+
     // A deleted copy stays off.
-    if (copy.state === "missing") continue;
+    if (copy.state === "missing") {
+      continue;
+    }
+
     const agreed = modifiedCopies?.copies.find(
       ({ targetId }) => targetId === target.id
     );
+
     if (copy.state === "modified") {
-      if (mode === "automatic") continue;
-      if (!agreed) return undefined;
+      if (mode === "automatic") {
+        continue;
+      }
+
+      if (!agreed) {
+        return undefined;
+      }
+
       if (modifiedCopies?.answer === "keep") {
         plan.kept.push({ id: target.id, name: target.name });
         continue;
       }
     }
+
     const replacing = planReplacing(skill, target, copy, agreed?.version);
-    if (!replacing) return undefined;
+
+    if (!replacing) {
+      return undefined;
+    }
+
     plan.replaced.push({ target, mode: replacing });
   }
+
   return plan;
 }
 
@@ -112,25 +133,44 @@ export function createUpdateOperations(
       onProgress
     );
     onProgress?.({ kind: "placing" });
+
     return turns.changeLibrary(async (turn) => {
-      if (mode === "automatic" && !(await getUpdateSettings()).autoApplyUpdates)
+      if (
+        mode === "automatic" &&
+        !(await getUpdateSettings()).autoApplyUpdates
+      ) {
         return undefined;
+      }
+
       const targets = await listEnabledTargets(turn);
       const changes: SkillChange[] = [];
       const keptModifiedCopies: TargetReference[] = [];
+
       for (const download of downloads) {
         const { request } = download;
         const skill = turn.manifest.findSkill(request.skillName);
-        if (!skill)
+
+        if (!skill) {
           throw new Error(`${request.skillName} is no longer in the Library.`);
+        }
+
         updates.requireUpdate(skill, request.commitSha);
         const plan = await planUpdate(skill, request, targets, mode);
-        if (!plan) return { kind: "undecided" };
+
+        if (!plan) {
+          return { kind: "undecided" };
+        }
+
         changes.push(updateSkill(skill, download, plan));
         keptModifiedCopies.push(...plan.kept);
       }
+
       await turn.place(changes);
-      for (const { skill } of changes) updates.forget(skill.name);
+
+      for (const { skill } of changes) {
+        updates.forget(skill.name);
+      }
+
       return { kind: "updated", keptModifiedCopies };
     });
   }
@@ -138,7 +178,10 @@ export function createUpdateOperations(
   async function applyUpdates(
     ...update: Parameters<typeof downloadAndPlace>
   ): Promise<Applied> {
-    if (shutdown.isClosing()) return undefined;
+    if (shutdown.isClosing()) {
+      return undefined;
+    }
+
     return shutdown.track(downloadAndPlace(...update));
   }
 
@@ -149,7 +192,10 @@ export function createUpdateOperations(
       return (await applyUpdates(requests, ...rest)) ? requests.length : 0;
     } catch (error) {
       // The check only says that it stopped.
-      if (error instanceof IncompleteRecoveryError) turns.warn(error.message);
+      if (error instanceof IncompleteRecoveryError) {
+        turns.warn(error.message);
+      }
+
       throw error;
     }
   }
@@ -158,9 +204,12 @@ export function createUpdateOperations(
     return turns.look(async ({ manifest }, targets) => {
       for (const request of requests) {
         const skill = manifest.findSkill(request.skillName);
-        if (skill && !(await planUpdate(skill, request, targets, "manual")))
+
+        if (skill && !(await planUpdate(skill, request, targets, "manual"))) {
           return true;
+        }
       }
+
       return false;
     });
   }
@@ -172,10 +221,13 @@ export function createUpdateOperations(
   ): Promise<void> {
     const manifest = await turns.readManifest();
     const skill = manifest.findSkill(error.skillName);
-    const { commitSha } = requests.find(
+    const request = requests.find(
       ({ skillName }) => skillName === error.skillName
-    )!;
-    if (skill) await (await libraryUpdates).reject(skill, commitSha, error);
+    );
+
+    if (skill && request) {
+      await (await libraryUpdates).reject(skill, request.commitSha, error);
+    }
   }
 
   return {
@@ -191,17 +243,26 @@ export function createUpdateOperations(
 
     async updateSkills(requests, onProgress) {
       // Better to ask before a download than after it.
-      if (await isUndecided(requests)) return { kind: "undecided" };
+      if (await isUndecided(requests)) {
+        return { kind: "undecided" };
+      }
+
       try {
         const outcome = await allowance.runSourceOperation(
           "manual",
           (adapter) => applyUpdates(requests, "manual", adapter, onProgress)
         );
-        if (!outcome) throw new Error("Loadout is closing.");
+
+        if (!outcome) {
+          throw new Error("Loadout is closing.");
+        }
+
         return outcome;
       } catch (error) {
-        if (error instanceof UnstorableSkillError)
+        if (error instanceof UnstorableSkillError) {
           await rejectUnstorable(error, requests);
+        }
+
         throw error;
       }
     },
@@ -210,7 +271,11 @@ export function createUpdateOperations(
       const skill = requireSkill(await turns.readManifest(), skillName);
       (await libraryUpdates).requireUpdate(skill, commitSha);
       const compareUrl = allowance.compareUrl?.(skill.source, commitSha);
-      if (!compareUrl) throw new Error("This Source has no comparison page.");
+
+      if (!compareUrl) {
+        throw new Error("This Source has no comparison page.");
+      }
+
       await openExternal(compareUrl);
     },
   };

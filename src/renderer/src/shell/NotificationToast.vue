@@ -35,15 +35,25 @@ watch(
     announcement.value++;
     used.value = false;
     const stop = startTimer(current);
-    if (stop) onCleanup(stop);
+
+    if (stop) {
+      onCleanup(stop);
+    }
   },
   { immediate: true }
 );
 
 function act(action: NonNullable<Toast["action"]>) {
-  if (action.disabled?.()) return;
-  if (action.dismissOnRun === false) used.value = true;
-  else dismiss(toast.id);
+  if (action.disabled?.()) {
+    return;
+  }
+
+  if (action.dismissOnRun === false) {
+    used.value = true;
+  } else {
+    dismiss(toast.id);
+  }
+
   action.run();
 }
 </script>

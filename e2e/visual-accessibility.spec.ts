@@ -26,6 +26,7 @@ async function showUpdate(page: Page, github: FakeGitHub) {
   await installSkill(page, "acme/pdf-tools", "pdf-tools");
   github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   await checkForUpdates(page);
+
   return page.getByRole("button", { name: "Update pdf-tools" });
 }
 
@@ -67,7 +68,11 @@ for (const theme of ["light", "dark"]) {
         const side = page
           .getByRole("navigation", { name: "Skills by AI tool" })
           .getByRole("button");
-        for (const item of await side.all()) await expectContrast(item);
+
+        for (const item of await side.all()) {
+          await expectContrast(item);
+        }
+
         await expectContrast(dot, "fill");
         const search = page.getByRole("searchbox");
         await expectContrast(search.locator(".."), "border");
@@ -97,11 +102,13 @@ for (const theme of ["light", "dark"]) {
         await expectContrast(filter, "border");
         await expectContrast(filter);
         await filter.click();
+
         for (const name of [/^All /, /^Off /]) {
           const choice = page.getByRole("button", { name });
           await expectContrast(choice.locator("span").first());
           await expectContrast(choice.locator("span").last());
         }
+
         await page.getByRole("button", { name: /^Off / }).click();
         await expectContrast(filter, "border");
         await expectContrast(filter);
@@ -114,8 +121,11 @@ for (const theme of ["light", "dark"]) {
         await expectContrast(filter);
         await filter.click();
         const modified = page.getByRole("button", { name: /^Modified 1$/ });
-        for (const part of await modified.locator("span").all())
+
+        for (const part of await modified.locator("span").all()) {
           await expectContrast(part);
+        }
+
         await page.keyboard.press("Escape");
 
         await page.getByRole("button", { name: "Add Skills" }).click();
@@ -135,14 +145,19 @@ for (const theme of ["light", "dark"]) {
           page.getByRole("combobox", { name: "Check for new versions" }),
           "border"
         );
-        for (const choices of await page.getByRole("radiogroup").all())
+
+        for (const choices of await page.getByRole("radiogroup").all()) {
           await expectContrast(choices, "border");
+        }
+
         const switches = page.getByRole("switch");
         await expect(switches).toHaveCount(
           process.platform === "win32" ? 5 : 2
         );
-        for (const control of await switches.all())
+
+        for (const control of await switches.all()) {
           await expectSwitchContrast(control);
+        }
       }
     );
   });
@@ -163,6 +178,7 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
       const dot = page
         .getByRole("navigation", { name: "Skills by AI tool" })
         .locator(".nav-attention-dot");
+
       for (const colorScheme of ["dark", "light"] as const) {
         await page.emulateMedia({ forcedColors: "active", colorScheme });
         await expectContrast(current, "fill");
@@ -171,6 +187,7 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
         await expectContrast(update, "border");
         await expectContrast(dot, "fill");
       }
+
       await openTool(page, "Claude Code");
       await expectContrast(dot, "fill");
       const item = page
@@ -204,8 +221,11 @@ test("High Contrast Mode preserves selections, attention, actions and both switc
       const modified = page.getByRole("button", { name: /^Modified 1$/ });
       await expect(modified).toHaveAttribute("aria-current", "true");
       await expectContrast(modified, "fill");
-      for (const part of await modified.locator("span").all())
+
+      for (const part of await modified.locator("span").all()) {
         await expectContrast(part);
+      }
+
       await page.keyboard.press("Escape");
       await openSettings(page);
       const choice = page

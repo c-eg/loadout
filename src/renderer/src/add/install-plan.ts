@@ -18,26 +18,17 @@ export function useInstallPlan(
   const { enabledTargets } = useLibrary();
 
   // A folder that stays keeps its Skill out of that AI tool.
-  const keptOut = computed(
-    () =>
-      new Map(
-        ticked.value.map((target) => [
-          target,
-          folders.relevant.value
-            .filter(
-              (folder) =>
-                folder.target.id === target.id &&
-                folders.answerOf(folder) !== "replace"
-            )
-            .map(({ skillName }) => skillName),
-        ])
-      )
-  );
+  function countKeptOut(target: TargetReference) {
+    return folders.relevant.value.filter(
+      (folder) =>
+        folder.target.id === target.id && folders.answerOf(folder) !== "replace"
+    ).length;
+  }
+
   const receiving = computed(() =>
     ticked.value.filter(
       (target) =>
-        !picked.value.length ||
-        keptOut.value.get(target)!.length < picked.value.length
+        !picked.value.length || countKeptOut(target) < picked.value.length
     )
   );
   const plan = computed((): Plan => ({
@@ -73,6 +64,7 @@ export function useInstallPlan(
     const kept = here
       .map(({ target }) => target.id)
       .filter((id) => !replacing.some(([replaced]) => replaced === id));
+
     return {
       source,
       targetIds: targets.map(({ id }) => id).filter((id) => !kept.includes(id)),
@@ -87,11 +79,15 @@ export function useInstallPlan(
     label: computed(() => labelAdd(plan.value)),
     // Nothing while something is undecided.
     batch: computed(() => {
-      if (blocked.value) return undefined;
-      const skills = picked.value.map(({ name, folders: options }) =>
-        options.find(({ source }) => source.path === chosen.value.get(name))!
+      if (blocked.value) {
+        return undefined;
+      }
+
+      const skills = picked.value.flatMap(({ name, folders: options }) =>
+        options.filter(({ source }) => source.path === chosen.value.get(name))
       );
       const targets = ticked.value.map(({ id, name }) => ({ id, name }));
+
       return {
         skills,
         targets,

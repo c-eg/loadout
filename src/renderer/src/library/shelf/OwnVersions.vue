@@ -20,15 +20,24 @@ const { target, versions, busy } = defineProps<{
 const emit = defineEmits<{ replace: [versions: OwnVersion[]]; done: [] }>();
 
 const answers = ref(new Map<string, KeepOrReplaceAnswer | undefined>());
-const answerKey = ({ skillName, version, commitSha }: Asked) =>
-  JSON.stringify([skillName, version, commitSha]);
-const answerTo = (asked: Asked) => answers.value.get(answerKey(asked));
+
+function answerKey({ skillName, version, commitSha }: Asked) {
+  return JSON.stringify([skillName, version, commitSha]);
+}
+
+function answerTo(asked: Asked) {
+  return answers.value.get(answerKey(asked));
+}
+
 // A question that comes back later starts without an answer.
 watch(
   () => versions.map(answerKey),
   (open) => {
-    for (const key of answers.value.keys())
-      if (!open.includes(key)) answers.value.delete(key);
+    for (const key of answers.value.keys()) {
+      if (!open.includes(key)) {
+        answers.value.delete(key);
+      }
+    }
   }
 );
 const introId = useId();
@@ -38,13 +47,21 @@ const replacing = computed(() =>
 const decided = computed(() => versions.every(answerTo));
 
 function answerAll(answer: KeepOrReplaceAnswer) {
-  for (const asked of versions) answers.value.set(answerKey(asked), answer);
+  for (const asked of versions) {
+    answers.value.set(answerKey(asked), answer);
+  }
 }
 
 function finish() {
-  if (busy) return;
-  if (replacing.value.length) emit("replace", replacing.value);
-  else emit("done");
+  if (busy) {
+    return;
+  }
+
+  if (replacing.value.length) {
+    emit("replace", replacing.value);
+  } else {
+    emit("done");
+  }
 }
 </script>
 

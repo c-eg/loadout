@@ -23,14 +23,22 @@ function copyArguments(bridge: Partial<LoadoutOperations>) {
     Object.keys(loadoutBridgeChannels).flatMap((name) => {
       const operation = bridge[name as keyof LoadoutOperations] as
         ((...args: unknown[]) => unknown) | undefined;
-      if (!operation) return [];
-      const copied = async (...args: unknown[]) =>
-        operation(
-          ...args.map((arg) =>
-            typeof arg === "function" ? arg : structuredClone(arg)
-          )
-        );
-      return [[name, copied]];
+
+      if (!operation) {
+        return [];
+      }
+
+      return [
+        [
+          name,
+          async (...args: unknown[]) =>
+            operation(
+              ...args.map((arg) =>
+                typeof arg === "function" ? arg : structuredClone(arg)
+              )
+            ),
+        ],
+      ];
     })
   );
 }
@@ -45,17 +53,23 @@ export function renderLoadout(
   bridge: CoreEngine & Partial<LoadoutBridge>
 ): RenderedLoadout {
   const activations = new Set<(destination: Destination) => void>();
-  const onNavigate: LoadoutBridge["onNavigate"] = (listener) => {
+
+  function onNavigate(listener: (destination: Destination) => void) {
     activations.add(listener);
+
     return () => activations.delete(listener);
-  };
+  }
+
   const listeners = new Set<(result: CheckEvent) => void>();
-  const onCheckFinished: LoadoutBridge["onCheckFinished"] = (listener) => {
+
+  function onCheckFinished(listener: (result: CheckEvent) => void) {
     listeners.add(listener);
+
     return () => {
       listeners.delete(listener);
     };
-  };
+  }
+
   const toasts = createToasts();
   const app = render(App, {
     global: {
@@ -78,14 +92,19 @@ export function renderLoadout(
       },
     },
   });
+
   return {
     ...app,
     notify: toasts.notify,
     navigate(destination: Destination) {
-      for (const listener of activations) listener(destination);
+      for (const listener of activations) {
+        listener(destination);
+      }
     },
     finishScheduledCheck(result: CheckEvent) {
-      for (const listener of listeners) listener(result);
+      for (const listener of listeners) {
+        listener(result);
+      }
     },
   };
 }

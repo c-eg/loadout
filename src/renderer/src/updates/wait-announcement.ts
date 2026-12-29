@@ -5,7 +5,10 @@ import type { CheckWait } from "./update-check-wait";
 
 // Another read of the same state mustn't withdraw what was said about it.
 function isSameWait(next: CheckWait, previous: CheckWait) {
-  if (next.kind === "ready") return previous.kind === "ready";
+  if (next.kind === "ready") {
+    return previous.kind === "ready";
+  }
+
   return (
     next.kind === "waiting" &&
     previous.kind === "waiting" &&
@@ -23,19 +26,29 @@ export function useWaitAnnouncement(
   const announce = useAnnouncement();
 
   watch(wait, (next, previous) => {
-    if (isSameWait(next, previous)) return;
-    if (next.kind === "waiting" && next.origin === "manual")
+    if (isSameWait(next, previous)) {
+      return;
+    }
+
+    if (next.kind === "waiting" && next.origin === "manual") {
       return announce(next.announcement);
+    }
+
     const over =
       next.kind === "ready" &&
       previous.kind === "waiting" &&
       previous.origin !== "silent";
-    if (over && skills()?.length && !isExplained())
+
+    if (over && skills()?.length && !isExplained()) {
       return announce("You can check for updates again.");
+    }
+
     announce();
   });
 
   watch(skills, (current) => {
-    if (!current?.length) announce();
+    if (!current?.length) {
+      announce();
+    }
   });
 }

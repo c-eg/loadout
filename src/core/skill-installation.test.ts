@@ -12,11 +12,13 @@ import { pdfToolsFiles, skillMarkdown } from "./testing/skill-fixtures";
 
 const sandbox = useCoreSandbox();
 
-const skillsFolderOf = (targetId: SandboxTargetId) =>
-  sandbox.skillsFolderOf(targetId);
+function skillsFolderOf(targetId: SandboxTargetId) {
+  return sandbox.skillsFolderOf(targetId);
+}
 
 async function launchEngineWithEnabledTargets(...targetIds: SandboxTargetId[]) {
   await sandbox.enableTargets(...targetIds);
+
   return sandbox.launchEngine();
 }
 
@@ -47,6 +49,7 @@ describe("installing a Skill", () => {
     expect(
       await filesIn(join(sandbox.dataDir, "library", "pdf-tools"))
     ).toEqual(pdfToolsFiles);
+
     for (const skillsFolder of [
       skillsFolderOf("claude-code"),
       skillsFolderOf("cursor"),

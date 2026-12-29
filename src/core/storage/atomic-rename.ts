@@ -11,7 +11,7 @@ import {
   type TransientLockRetryOptions,
 } from "./transient-lock-retry";
 
-export type RenameOverwriteMode = "replace" | "forbid";
+type RenameOverwriteMode = "replace" | "forbid";
 
 export interface AtomicRenameOptions {
   overwrite: RenameOverwriteMode;
@@ -24,6 +24,7 @@ export interface AtomicRenameOptions {
 async function defaultPathExists(path: string): Promise<boolean> {
   try {
     await lstat(path);
+
     return true;
   } catch {
     return false;
@@ -33,18 +34,28 @@ async function defaultPathExists(path: string): Promise<boolean> {
 // Gives a file or link a second name, which fails if that name is taken.
 async function nameAgain(from: string, to: string): Promise<boolean> {
   const entry = await lstat(from);
-  if (entry.isFile())
+
+  if (entry.isFile()) {
     return link(from, to).then(
       () => true,
       (error: NodeJS.ErrnoException) => {
-        if (error.code === "EEXIST" || error.code === "ENOENT") throw error;
+        if (error.code === "EEXIST" || error.code === "ENOENT") {
+          throw error;
+        }
+
         // Not every filesystem has hard links. A plain rename moves the same
         // file, so it can stand in for one that is only locked too.
         return false;
       }
     );
-  if (!entry.isSymbolicLink() || process.platform === "win32") return false;
+  }
+
+  if (!entry.isSymbolicLink() || process.platform === "win32") {
+    return false;
+  }
+
   await symlink(await readlink(from), to);
+
   return true;
 }
 
@@ -54,13 +65,17 @@ async function renameWithoutReplacing(
   to: string,
   options: TransientLockRetryOptions
 ): Promise<void> {
-  if (await nameAgain(from, to))
+  if (await nameAgain(from, to)) {
     return retryOnTransientLock(() => unlink(from), options);
+  }
+
   // Nothing here refuses by itself, so look at the last moment.
-  if (await defaultPathExists(to))
+  if (await defaultPathExists(to)) {
     throw Object.assign(new Error(`EEXIST: ${to} already exists.`), {
       code: "EEXIST",
     });
+  }
+
   return rename(from, to);
 }
 

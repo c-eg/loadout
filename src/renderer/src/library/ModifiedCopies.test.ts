@@ -82,19 +82,27 @@ describe("a copy modified outside Loadout", () => {
       getLibraryOverview,
       async restoreTargetCopy(request) {
         await pending.waiting;
+
         return engine.restoreTargetCopy(request);
       },
     });
-    const write = (notes: string) =>
-      sandbox.seedTargetFolder("cursor", "pdf-tools", { "later.md": notes });
-    const askedAgain = () =>
-      vi.waitFor(() =>
+
+    function write(notes: string) {
+      return sandbox.seedTargetFolder("cursor", "pdf-tools", {
+        "later.md": notes,
+      });
+    }
+
+    function askedAgain() {
+      return vi.waitFor(() =>
         expect(
           screen.getByRole("alertdialog", { name: modified })
         ).toHaveAccessibleDescription(
           /^The files have changed since you were asked\. /
         )
       );
+    }
+
     await user.click(page.getByRole("button", { name: resolveCursor }));
     await answer(user, modified, "Replace it");
     await user.click(tab("Settings"));
@@ -153,6 +161,7 @@ describe("a copy modified outside Loadout", () => {
       ...engine,
       async restoreTargetCopy(request) {
         await pending.waiting;
+
         return engine.restoreTargetCopy(request);
       },
     });

@@ -22,14 +22,18 @@ const heading = useTemplateRef("heading");
 const tools = useTemplateRef("tools");
 const toolsHeading = useTemplateRef("toolsHeading");
 const gitHubHeading = useTemplateRef("gitHubHeading");
+
 function focusTools() {
   focusScreenHeading(toolsHeading.value);
 }
+
 // An AI tool can be uninstalled while the user is on its row.
 watch(targets, () => handOffLostFocus(tools.value, focusTools));
+
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
+
 // Try again goes away while the Library is read again.
 watch(
   () => state.value.view,

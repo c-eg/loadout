@@ -94,7 +94,10 @@ it("draws every icon as a Crisp Outline", async () => {
   await openSkill(user, "pdf-tools");
   const icons = [...document.querySelectorAll("svg")];
   expect(icons.length).toBeGreaterThan(10);
-  for (const icon of icons) expect(iconStyle(icon)).toEqual(crispOutline);
+
+  for (const icon of icons) {
+    expect(iconStyle(icon)).toEqual(crispOutline);
+  }
 });
 
 describe("menu for a narrow top bar", () => {
@@ -128,6 +131,7 @@ describe("menu for a narrow top bar", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, []);
     const { user } = openLoadout();
     await findSkillRow("pdf-tools");
+
     for (const name of ["Settings", "Library", "Library"]) {
       await user.click(tab("Menu"));
       const menu = screen.getByRole("list", { name: "Screens" });

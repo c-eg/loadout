@@ -14,6 +14,7 @@ async function openFiles(page: Page, github: FakeGitHub, paths: string[]) {
   });
   await findSkills(page, "acme/pdf-tools");
   await page.getByRole("button", { name: /files in pdf-tools/ }).click();
+
   return page.getByRole("list", { name: "Files" });
 }
 
@@ -25,6 +26,7 @@ test("file names stay readable and script labels line up at any width", async ({
     "run.sh",
     `scripts/build/print/paper/${longName}`,
   ]);
+
   // Either side of each change in layout. 128 CSS pixels is the smallest
   // window at 500% zoom.
   for (const width of [960, 901, 640, 360, 320, 301, 300, 200, 128]) {
@@ -32,10 +34,13 @@ test("file names stay readable and script labels line up at any width", async ({
     const at = `${width} pixels wide`;
     const { spilling, narrowest, labels } = await files.evaluate((list) => {
       const box = list.getBoundingClientRect();
-      const boxes = (selector: string) =>
-        [...list.querySelectorAll(selector)].map((el) =>
+
+      function boxes(selector: string) {
+        return [...list.querySelectorAll(selector)].map((el) =>
           el.getBoundingClientRect()
         );
+      }
+
       return {
         spilling: boxes("li, code, span").filter(
           ({ left, right }) => left < box.left || right > box.right + 0.5
@@ -63,8 +68,11 @@ test("a Skill with 12 files shows all of them, and a long list scrolls by keyboa
     ...folders.map((folder) => `${folder}/notes.md`),
     `scripts/${longName}`,
   ]);
-  const hidden = () =>
-    files.evaluate((list) => list.scrollHeight - list.clientHeight);
+
+  function hidden() {
+    return files.evaluate((list) => list.scrollHeight - list.clientHeight);
+  }
+
   for (const width of [960, 901, 640, 320]) {
     await page.setViewportSize({ width, height: 700 });
     expect(await hidden(), `${width} pixels wide`).toBe(0);
@@ -79,6 +87,7 @@ test("a Skill with 12 files shows all of them, and a long list scrolls by keyboa
   expect(await hidden()).toBeGreaterThan(0);
   await page.keyboard.press("Tab");
   await expectFocusRing(files);
+
   // The last one is 640 × 480 at 500% zoom.
   for (const [width, height] of [
     [960, 700],
@@ -99,6 +108,7 @@ test("a Skill with 12 files shows all of them, and a long list scrolls by keyboa
     // The pinned footer doesn't cover it either.
     const uncovered = await last.evaluate((el) => {
       const { left, bottom } = el.getBoundingClientRect();
+
       return document.elementFromPoint(left + 1, bottom - 1) === el;
     });
     expect(uncovered, `${width} × ${height}`).toBe(true);
@@ -114,6 +124,7 @@ test("High Contrast keeps an outline around each script label", async ({
   const label = files.getByText("Script", { exact: true });
   const { border, text, width } = await label.evaluate((el) => {
     const style = getComputedStyle(el);
+
     return {
       border: style.borderTopColor,
       text: style.color,

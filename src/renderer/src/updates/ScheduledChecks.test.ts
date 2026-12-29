@@ -70,7 +70,10 @@ describe("checks Loadout runs by itself", () => {
     const { finishScheduledCheck } = renderLoadout({
       ...engine,
       async checkForUpdates() {
-        if (offline) throw new Error("Offline.");
+        if (offline) {
+          throw new Error("Offline.");
+        }
+
         return engine.checkForUpdates();
       },
     });
@@ -133,7 +136,10 @@ describe("checks Loadout runs by itself", () => {
     const { finishScheduledCheck } = renderLoadout({
       ...engine,
       async getLibraryOverview() {
-        if (fail) throw new Error("Read failed.");
+        if (fail) {
+          throw new Error("Read failed.");
+        }
+
         return engine.getLibraryOverview();
       },
     });

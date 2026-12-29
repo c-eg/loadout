@@ -19,9 +19,11 @@ function skillNamesIn(preview: SourcePreview): string[] {
 
 function findSkill(preview: SourcePreview, name: string) {
   const skill = preview.skills.find((candidate) => candidate.name === name);
+
   if (!skill) {
     throw new Error(`The preview has no Skill named ${name}.`);
   }
+
   return skill;
 }
 
@@ -33,14 +35,17 @@ describe("discovering every Skill in a multi-skill Source", () => {
 
     const preview = await sandbox.launchEngine().previewSource("acme/skills");
 
-    const sourceOf = (path: string) => ({
-      repository: "acme/skills",
-      url: "https://github.com/acme/skills",
-      path,
-      branch: "main",
-      commitSha: commit.commitSha,
-      treeSha: commit.treeShaOf(path),
-    });
+    function sourceOf(path: string) {
+      return {
+        repository: "acme/skills",
+        url: "https://github.com/acme/skills",
+        path,
+        branch: "main",
+        commitSha: commit.commitSha,
+        treeSha: commit.treeShaOf(path),
+      };
+    }
+
     expect(preview).toEqual({
       repository: "acme/skills",
       url: "https://github.com/acme/skills",
@@ -158,14 +163,21 @@ describe("discovering every Skill in a multi-skill Source", () => {
     const spy = vi
       .spyOn(globalThis, "fetch")
       .mockImplementation(async (input, init) => {
-        if (!String(input).endsWith("/SKILL.md")) return fetch(input, init);
+        if (!String(input).endsWith("/SKILL.md")) {
+          return fetch(input, init);
+        }
+
         peak = Math.max(peak, ++active);
+
         try {
           const response = await fetch(input, init);
+
           if (String(input).endsWith("/folder-3/SKILL.md")) {
             await response.body?.cancel();
+
             return new Response(null, { status: 404 });
           }
+
           return response;
         } finally {
           active--;
@@ -236,9 +248,11 @@ describe("discovering every Skill in a multi-skill Source", () => {
     const chosen = preview.skills.find(
       (skill) => skill.source.path === "legacy/pdf-tools"
     );
+
     if (!chosen) {
       throw new Error("Expected legacy/pdf-tools in preview.");
     }
+
     await engine.installSkills([
       { source: chosen.source, targetIds: ["claude-code"] },
     ]);

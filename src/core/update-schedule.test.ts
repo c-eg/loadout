@@ -194,8 +194,10 @@ it("saves partial progress without changing the six-hour schedule after a manual
   let now = 0;
   const { request } = sandbox.account;
   sandbox.account.request = (url, init) => {
-    if (now === minute && url.includes("acme/second/branches/"))
+    if (now === minute && url.includes("acme/second/branches/")) {
       return Promise.reject(new Error("Offline"));
+    }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine(undefined, () => now);
@@ -254,6 +256,7 @@ it.each(["branch", "file"])(
           })
         );
       }
+
       return request(url, init);
     };
     const engine = sandbox.launchEngine(undefined, () => 0);
@@ -293,7 +296,11 @@ it("keeps the scheduled retry independent when a manual retry also fails", async
   let attempts = 0;
   sandbox.account.request = (url, init) => {
     attempts++;
-    if (now < 15 * minute) return Promise.reject(new Error("Offline"));
+
+    if (now < 15 * minute) {
+      return Promise.reject(new Error("Offline"));
+    }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine(undefined, () => now);
@@ -386,7 +393,10 @@ it("retries a failed check after 15 minutes and resumes Daily after success", as
   let offline = false;
   const { request } = sandbox.account;
   sandbox.account.request = (url, init) => {
-    if (offline) return Promise.reject(new Error("Offline"));
+    if (offline) {
+      return Promise.reject(new Error("Offline"));
+    }
+
     return request(url, init);
   };
   const engine = sandbox.launchEngine(undefined, () => now);

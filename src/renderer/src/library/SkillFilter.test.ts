@@ -44,6 +44,7 @@ async function openChangedLibrary() {
   );
   renderLoadout(sandbox.launchEngine());
   await findSkillRow("pdf-tools");
+
   return { user: userEvent.setup(), unmanagedFolder };
 }
 

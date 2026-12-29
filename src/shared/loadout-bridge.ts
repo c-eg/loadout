@@ -34,12 +34,18 @@ export type Destination = (typeof destinations)[number]["id"];
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";
 export const gitHubStatusChanged = "loadout:github-status-changed";
-export const progressChannel = (id: string) => `loadout:progress:${id}`;
+
+export function progressChannel(id: string) {
+  return `loadout:progress:${id}`;
+}
+
 export const methodsWithProgress = ["installSkills", "updateSkills"] as const;
-export type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
+type ScheduledCheckResult = CompletedUpdateCheck | UpdateCheckFailure;
 
 export type CheckOutcome = UpdateCheckResult | UpdateCheckFailure;
-export type BackgroundCheck = { kind: "background" };
+export interface BackgroundCheck {
+  kind: "background";
+}
 export type CheckEvent =
   | ScheduledCheckResult
   | BackgroundCheck
@@ -58,8 +64,12 @@ export interface SsoRequired {
 }
 
 function ssoRequired(error: unknown): SsoRequired {
-  if (!(error instanceof GitHubSsoError)) throw error;
+  if (!(error instanceof GitHubSsoError)) {
+    throw error;
+  }
+
   const { message, url } = error;
+
   return { kind: "sso-required", message, ssoUrl: url };
 }
 
@@ -75,9 +85,12 @@ export function previewSourceForRenderer(engine: CoreEngine) {
     try {
       return await engine.previewSource(source);
     } catch (error) {
-      if (!(error instanceof PublicRepositoryNotFound))
+      if (!(error instanceof PublicRepositoryNotFound)) {
         return ssoRequired(error);
+      }
+
       const { repository, canConnect } = error;
+
       return { kind: "missing-public-repository", repository, canConnect };
     }
   };
@@ -101,6 +114,7 @@ export async function outcomeOf(
     return await check;
   } catch (error) {
     const state = error instanceof UpdateCheckError ? error.state : undefined;
+
     return { kind: "error", message: messageOf(error), state };
   }
 }

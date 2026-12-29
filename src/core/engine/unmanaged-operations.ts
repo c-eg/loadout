@@ -19,11 +19,13 @@ async function findUnmanagedSkill(
   const target = await requireEnabledTarget(targetId, snapshot);
   const { skills } = await findUnmanagedSkills(target, snapshot.manifest);
   const skill = skills.find((candidate) => candidate.name === name);
+
   if (!skill) {
     throw new Error(
       `${target.name} has no Skill named ${name} from outside Loadout.`
     );
   }
+
   return { target, skill };
 }
 
@@ -45,6 +47,7 @@ export function createUnmanagedOperations({
     removeUnmanagedSkill({ agreedVersion, ...reference }) {
       return turns.withTargets(async (snapshot) => {
         const { target, skill } = await findUnmanagedSkill(reference, snapshot);
+
         return removeUnmanagedSkill(target, skill.name, agreedVersion);
       });
     },

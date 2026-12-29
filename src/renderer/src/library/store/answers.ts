@@ -38,12 +38,12 @@ export function createAnswers(
         copies.map((copy) => ({ copy, answer: forCopies(answer) }))
       ),
     "update-modified": ({ skill }, answer) =>
-      changes.installUpdates([skill], forCopies(answer)),
+      void changes.installUpdates([skill], forCopies(answer)),
     // Keeping modified copies here leaves out the Skills that have them.
     "update-all": ({ skills }, answer) =>
-      answer === "keep"
+      void (answer === "keep"
         ? changes.installUpdates(skills.filter((skill) => !isModified(skill)))
-        : changes.installUpdates(skills, "replace"),
+        : changes.installUpdates(skills, "replace")),
     "remove-from-library": ({ skill }) => changes.removeFromLibrary(skill),
     "delete-unmanaged-skill": ({ skill, version }) =>
       changes.deleteUnmanagedSkill(skill, version),
@@ -57,7 +57,11 @@ export function createAnswers(
 
   return function answer(chosen: Answer) {
     const question = questionHere();
-    if (!question) return;
+
+    if (!question) {
+      return;
+    }
+
     const goAhead = answers[question.kind] as (
       asked: PendingChoice,
       answer: Answer

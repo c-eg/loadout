@@ -320,8 +320,11 @@ describe("detecting built-in Targets whose Skills Folders clash", () => {
     const settingsFile = join(claudeDir, "settings.json");
     await mkdir(claudeDir);
     await writeFile(settingsFile, '{"keep":true}', "utf8");
-    const snapshot = async () =>
-      (await readdir(sandbox.rootDir, { recursive: true })).toSorted();
+
+    async function snapshot() {
+      return (await readdir(sandbox.rootDir, { recursive: true })).toSorted();
+    }
+
     const before = await snapshot();
 
     const engine = sandbox.launchEngineWithEnv({

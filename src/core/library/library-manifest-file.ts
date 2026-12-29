@@ -103,11 +103,13 @@ const emptyManifestJson: LibraryManifestJson = { skills: {} };
 
 function toSkillSourceJson(source: SkillSource): SkillSourceJson {
   const { repository, url, path, branch, commitSha, treeSha } = source;
+
   return { repository, url, path, branch, commitSha, treeSha };
 }
 
 function toSkillSource(json: SkillSourceJson): SkillSource {
   const { repository, url, path = "", branch, commitSha, treeSha } = json;
+
   return { repository, url, path, branch, commitSha, treeSha };
 }
 
@@ -154,6 +156,7 @@ function toManagedSkill(
       ...(placed.treeSha !== undefined && { treeSha: placed.treeSha }),
     })
   );
+
   return {
     name,
     description: json.description,
@@ -173,6 +176,7 @@ function toLibraryManifest(
   const skills = Object.entries(json.skills)
     .map(([name, skill]) => toManagedSkill(name, skill, key))
     .toSorted((a, b) => (a.name < b.name ? -1 : 1));
+
   return {
     listSkills: () => skills,
     findSkill: (name) => skills.find((skill) => skill.name === name),
@@ -187,22 +191,25 @@ export function openLibraryManifestFile(
   const key = scope === "sandbox" ? "sandboxTargets" : "targets";
   const runSerially = createSerialQueue();
 
-  const readManifestJson = () =>
-    readJsonFile(filePath, libraryManifestSchema, emptyManifestJson);
+  function readManifestJson() {
+    return readJsonFile(filePath, libraryManifestSchema, emptyManifestJson);
+  }
 
-  const updateSkills = (
+  function updateSkills(
     update: (
       skills: LibraryManifestJson["skills"]
     ) => LibraryManifestJson["skills"]
-  ) =>
-    runSerially(async () => {
+  ) {
+    return runSerially(async () => {
       const json = await readManifestJson();
       const updated = { ...json, skills: update(json.skills) };
       // Fails before the save if it's going to. After that, nothing goes back.
       const manifest = toLibraryManifest(updated, key);
       await writeJsonFileAtomically(filePath, updated);
+
       return manifest;
     });
+  }
 
   return {
     async read() {
@@ -222,10 +229,13 @@ export function openLibraryManifestFile(
     removePlacement(skillName, targetId) {
       return updateSkills((skills) => {
         const skill = skills[skillName];
+
         if (!skill) {
           return skills;
         }
+
         const { [targetId]: _removed, ...targets } = skill[key] ?? {};
+
         return { ...skills, [skillName]: { ...skill, [key]: targets } };
       });
     },

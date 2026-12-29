@@ -27,8 +27,10 @@ export function requireSkill(
   name: string
 ): ManagedSkill {
   const skill = manifest.findSkill(name);
+
   if (!skill) {
     throw new Error(`There's no Skill named ${name} in your Library.`);
   }
+
   return skill;
 }

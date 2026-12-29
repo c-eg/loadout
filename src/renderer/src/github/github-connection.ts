@@ -27,7 +27,7 @@ const progress = {
 };
 type Change = keyof typeof progress;
 
-export type ConnectionState =
+type ConnectionState =
   | { kind: "loading" }
   | { kind: "load-failed"; problem: string }
   // The problem is with the last thing the user tried.
@@ -54,16 +54,27 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
   const state = shallowRef<ConnectionState>({ kind: "loading" });
 
   let revision = 0;
+
   // Undefined if the user has done something else by the time it answers.
   async function settle(answer: Promise<ConnectionState>) {
     const current = ++revision;
     const next = await answer;
-    if (current !== revision) return undefined;
+
+    if (current !== revision) {
+      return undefined;
+    }
+
     const previous = loginOf(state.value);
     state.value = next;
-    if (next.kind !== "ready" || next.status.kind !== "connected")
+
+    if (next.kind !== "ready" || next.status.kind !== "connected") {
       dismiss(connectedToast);
-    if (loginOf(next) !== previous) accountChanged();
+    }
+
+    if (loginOf(next) !== previous) {
+      accountChanged();
+    }
+
     return next;
   }
 
@@ -75,8 +86,11 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
       )
     );
   }
+
   function retryLoad() {
-    if (state.value.kind === "load-failed") void read();
+    if (state.value.kind === "load-failed") {
+      void read();
+    }
   }
 
   async function change(
@@ -87,7 +101,11 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
     const current = state.value;
     // GitHub CLI can keep a retry waiting for a keychain. The user needn't.
     const free = kind === "disconnecting" && current.kind === "retrying";
-    if (current.kind !== "ready" && !free) return;
+
+    if (current.kind !== "ready" && !free) {
+      return;
+    }
+
     const { status } = current;
     state.value = { kind, status };
     announce(progress[kind]);
@@ -97,22 +115,34 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
         (error) => ({ kind: "ready", status, problem: messageOf(error) })
       )
     );
-    if (!settled) return;
+
+    if (!settled) {
+      return;
+    }
+
     announce();
-    if (settled.kind === "ready" && !settled.problem) finished(settled.status);
+
+    if (settled.kind === "ready" && !settled.problem) {
+      finished(settled.status);
+    }
   }
 
   function report(status: Known) {
     const setup = describeSetup(status);
-    if (setup) announce(`${setup.title}.`);
-    if (status.kind === "connected")
+
+    if (setup) {
+      announce(`${setup.title}.`);
+    }
+
+    if (status.kind === "connected") {
       notify({
         id: connectedToast,
         kind: "success",
         message: `Connected to GitHub CLI as @${status.login}.`,
       });
-    else if (status.kind === "needs-attention")
+    } else if (status.kind === "needs-attention") {
       announce(`@${status.login} still needs attention.`);
+    }
   }
 
   async function copyLoginCommand() {
@@ -131,7 +161,10 @@ function createGitHubConnection({ accountChanged, openSettings }: Shell) {
 
   const stopListening = bridge.onGitHubStatusChange((status) => {
     // Whatever the user is waiting for answers with something newer.
-    if (state.value.kind in progress) return;
+    if (state.value.kind in progress) {
+      return;
+    }
+
     void settle(Promise.resolve({ kind: "ready", status }));
   });
   onMounted(() => {
@@ -170,12 +203,16 @@ const connectionKey: InjectionKey<GitHubConnectionStore> =
 export function provideGitHubConnection(shell: Shell): GitHubConnectionStore {
   const connection = createGitHubConnection(shell);
   provide(connectionKey, connection);
+
   return connection;
 }
 
 export function useGitHubConnection(): GitHubConnectionStore {
   const connection = inject(connectionKey);
-  if (!connection)
+
+  if (!connection) {
     throw new Error("The GitHub CLI connection has not been provided.");
+  }
+
   return connection;
 }

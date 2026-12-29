@@ -16,9 +16,11 @@ const { needsAttention, openSettings } = useGitHubConnection();
 const field = useTemplateRef("field");
 const fieldId = useId();
 const problemId = useId();
+
 function focus() {
   field.value?.focus();
 }
+
 defineExpose({ focus });
 
 const failed = computed(
@@ -30,9 +32,15 @@ const failed = computed(
 
 // Back to what the user has to correct.
 watch(lookup, async () => {
-  if (!failed.value) return;
+  if (!failed.value) {
+    return;
+  }
+
   await nextTick();
-  if (visible && document.activeElement?.closest(".repository-form")) focus();
+
+  if (visible && document.activeElement?.closest(".repository-form")) {
+    focus();
+  }
 });
 </script>
 

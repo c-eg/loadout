@@ -23,13 +23,17 @@ const { screen, focusFallback } = defineProps<{
 }>();
 
 const library = useLibrary();
-for (const { id } of destinations)
+
+for (const { id } of destinations) {
   useDialogFocusRestoration(
     () => library.phaseOn(id),
     () => screen === id,
     () => focusFallback()
   );
+}
+
 const choice = computed(() => library.choiceOn(screen));
+
 function anyModifiedIn(target: Target, skillNames: string[]) {
   return library.skills.value.some(
     (skill) =>

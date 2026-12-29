@@ -14,26 +14,42 @@ window.cancelAnimationFrame = (frame) => stopTimer(frame);
 if (!HTMLDialogElement.prototype.showModal) {
   const returnFocus = new WeakMap<HTMLDialogElement, HTMLElement>();
   HTMLDialogElement.prototype.showModal = function () {
-    if (!this.isConnected) throw new Error("Dialog is not mounted");
-    for (let host = this.parentElement; host; host = host.parentElement) {
-      if (host.style.display === "none")
-        throw new Error("Cannot open a modal on a hidden screen");
+    if (!this.isConnected) {
+      throw new Error("Dialog is not mounted");
     }
-    if (document.activeElement instanceof HTMLElement)
+
+    for (let host = this.parentElement; host; host = host.parentElement) {
+      if (host.style.display === "none") {
+        throw new Error("Cannot open a modal on a hidden screen");
+      }
+    }
+
+    if (document.activeElement instanceof HTMLElement) {
       returnFocus.set(this, document.activeElement);
+    }
+
     this.open = true;
     this.querySelector<HTMLElement>("[autofocus]")?.focus();
   };
   HTMLDialogElement.prototype.close = function () {
     this.open = false;
-    if (this.contains(document.activeElement)) returnFocus.get(this)?.focus();
+
+    if (this.contains(document.activeElement)) {
+      returnFocus.get(this)?.focus();
+    }
+
     returnFocus.delete(this);
   };
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (event.key !== "Escape" || event.defaultPrevented) {
+      return;
+    }
+
     const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
-    if (dialog?.dispatchEvent(new Event("cancel", { cancelable: true })))
+
+    if (dialog?.dispatchEvent(new Event("cancel", { cancelable: true }))) {
       dialog.close();
+    }
   });
 }
 

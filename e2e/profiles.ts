@@ -50,6 +50,7 @@ export async function seedClaudeSkill({
   const { skills } = await engine.previewSource(repository);
   const source = skills[0]!.source;
   await engine.installSkills([{ source, targetIds: ["claude-code"] }]);
+
   return { engine, source };
 }
 
@@ -84,6 +85,7 @@ export async function withFakeGh(
   env: Record<string, string>
 ) {
   const gh = await installFakeGh(join(root, "gh"));
+
   return { gh, env: withFakeGhIn(env, gh.folder) };
 }
 
@@ -92,11 +94,14 @@ export async function connectWithFixture(app: ElectronApplication) {
   await app.evaluate(() => {
     globalThis.fetch = async (url, init) => {
       const token = new Headers(init?.headers).get("authorization");
+
       if (
         url === "https://api.github.com/user" &&
         token === "Bearer gho_fixture"
-      )
+      ) {
         return Response.json({ login: "octocat" });
+      }
+
       throw new Error("Unexpected request");
     };
   });
@@ -132,6 +137,7 @@ export async function expectFreshProfile(
   await expect(
     window.getByRole("switch", { name: "Manage Skills for Claude Code" })
   ).not.toBeChecked();
+
   return window;
 }
 
@@ -188,6 +194,7 @@ export async function seedEarlierProfile(
     CLAUDE_CONFIG_DIR: realConfig,
   };
   delete env.LOADOUT_REAL_TARGETS;
+
   return {
     env,
     oldProfile,

@@ -48,42 +48,56 @@ const views = {
 };
 const settingUp = computed(() => !!views.library.value?.settingUp);
 watchEffect(() => {
-  const screen = screens.find(({ id }) => id === currentScreen.value)!;
+  const label = screens.find(({ id }) => id === currentScreen.value)?.label;
   const title =
-    screen.id === "library"
-      ? (views.library.value?.title ?? screen.label)
-      : screen.label;
+    currentScreen.value === "library"
+      ? (views.library.value?.title ?? label)
+      : label;
   document.title = `${title} — Loadout`;
 });
 
 function focusHome() {
   topBar.value?.focusHome();
 }
+
 function focusMain() {
   views[currentScreen.value].value?.focusHeading();
+
   // There is no heading until the Library opens.
-  if (!content.value?.contains(document.activeElement))
+  if (!content.value?.contains(document.activeElement)) {
     focusScreenHeading(content.value);
+  }
 }
+
 function focusShown(options?: FocusOptions) {
   // Focusing an offscreen heading would undo the restored scroll position.
-  if (options?.preventScroll && content.value?.scrollTop)
+  if (options?.preventScroll && content.value?.scrollTop) {
     return focusScreenHeading(content.value, options);
+  }
+
   focusMain();
 }
 
 // Screens stay mounted so switching keeps what the user was doing.
 const scrollPositions: Partial<Record<ScreenId, number>> = {};
+
 async function show(id: ScreenId) {
   const shown = currentScreen.value;
-  if (id === shown) return;
+
+  if (id === shown) {
+    return;
+  }
+
   scrollPositions[shown] = content.value?.scrollTop ?? 0;
   currentScreen.value = id;
   // Only what couldn't be opened needs another read.
   library.retry();
   connection.retryLoad();
   await nextTick();
-  if (content.value) content.value.scrollTop = scrollPositions[id] ?? 0;
+
+  if (content.value) {
+    content.value.scrollTop = scrollPositions[id] ?? 0;
+  }
 }
 
 async function showAndFocus(id: ScreenId, options?: FocusOptions) {
@@ -100,11 +114,15 @@ async function openUpdates(options?: FocusOptions) {
 }
 
 function chooseTab(id: ScreenId) {
-  if (id === "library" && id === currentScreen.value)
+  if (id === "library" && id === currentScreen.value) {
     void views.library.value?.leavePage();
+  }
   // Setup has no tabs to leave focus on.
-  else if (id === "library" && settingUp.value) void showAndFocus(id);
-  else void show(id);
+  else if (id === "library" && settingUp.value) {
+    void showAndFocus(id);
+  } else {
+    void show(id);
+  }
 }
 
 async function goHome() {
@@ -125,29 +143,44 @@ async function showGitHub() {
 // The tray lists Updates beside Library, so there Library means its list.
 async function follow(destination: Destination) {
   const options = { preventScroll: true };
-  if (destination === "updates") return openUpdates(options);
+
+  if (destination === "updates") {
+    return openUpdates(options);
+  }
+
   const leaving = destination === "library" && library.updatesShown.value;
-  if (leaving) await views.library.value?.showAllSkills();
-  if (leaving || destination !== currentScreen.value)
+
+  if (leaving) {
+    await views.library.value?.showAllSkills();
+  }
+
+  if (leaving || destination !== currentScreen.value) {
     await showAndFocus(destination, options);
+  }
 }
+
 useRequestedDestination(currentScreen, follow);
 
 // Add scroll room below the last control without moving the existing rows.
 function makeRoomForToasts(height: number) {
   content.value?.style.setProperty("--toast-height", `${height}px`);
+
   // A notification can arrive over the control the user is on.
-  if (height)
+  if (height) {
     content.value
       ?.querySelector(":focus-visible")
       ?.scrollIntoView({ block: "nearest" });
+  }
 }
 
 // An explanation above the user's place pushes it down, maybe out of view.
 watch(
   () => library.problemOn(library.currentDestination.value),
   async (problem) => {
-    if (!problem) return;
+    if (!problem) {
+      return;
+    }
+
     await nextTick();
     content.value
       ?.querySelector(":focus")

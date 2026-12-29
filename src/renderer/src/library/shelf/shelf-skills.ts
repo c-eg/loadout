@@ -21,12 +21,14 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
 
   // Uppercasing treats both forms of Greek sigma alike, even mid-query.
   const words = computed(() => query.value.trim().toUpperCase());
-  function matches(...fields: (string | undefined)[]) {
+
+  function matches(...fields: Array<string | undefined>) {
     return (
       !words.value ||
       fields.some((field) => field?.toUpperCase().includes(words.value))
     );
   }
+
   function matching(candidates: LibrarySkill[]) {
     return candidates.filter(({ name, description, source }) =>
       matches(name, description, source.repository)
@@ -42,6 +44,7 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
   );
   const on = computed(() => {
     const target = shownTarget();
+
     return shownSkills.value.filter((skill) =>
       target ? isOn(skill, target) : isInUse(skill)
     );
@@ -51,45 +54,57 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
   );
   const modified = computed(() => {
     const target = shownTarget();
+
     return shownSkills.value.filter((skill) =>
       target ? copyIn(skill, target) === "modified" : isModified(skill)
     );
   });
   const allUnmanaged = computed(() => {
     const target = shownTarget();
+
     return unmanagedSkills.value.filter(
       (skill) => !target || skill.target.id === target.id
     );
   });
   const filtered = computed(() => {
     // None of those are in the Library.
-    if (filter.value === "unmanaged") return [];
+    if (filter.value === "unmanaged") {
+      return [];
+    }
+
     return { all: shownSkills, on, off, modified }[filter.value].value;
   });
   const narrowed = computed(() => filter.value !== "all");
   const listed = computed(() => matching(filtered.value));
   // The last one can leave the list the user is looking at.
   watch([filtered, allUnmanaged], ([managed, unmanaged]) => {
-    if (!(filter.value === "unmanaged" ? unmanaged : managed).length)
+    if (!(filter.value === "unmanaged" ? unmanaged : managed).length) {
       filter.value = "all";
+    }
   });
 
   const incomingHere = computed(() => {
     const target = shownTarget();
+
     return installs.rows.value.filter(
       ({ skill, job, index }) =>
         matches(skill.name, skill.description, skill.source.repository) &&
-        (!target || job.batch.requests[index]!.targetIds.includes(target.id))
+        (!target || job.batch.requests[index]?.targetIds.includes(target.id))
     );
   });
 
   // Several AI tools can have their own Skill of the same name.
   const unmanagedHere = computed(() => {
     const byName = new Map<string, UnmanagedSkill[]>();
+
     for (const skill of allUnmanaged.value) {
-      if (!matches(skill.name, skill.description, skill.target.name)) continue;
+      if (!matches(skill.name, skill.description, skill.target.name)) {
+        continue;
+      }
+
       byName.set(skill.name, [...(byName.get(skill.name) ?? []), skill]);
     }
+
     return [...byName]
       .toSorted(([a], [b]) => (a < b ? -1 : 1))
       .map(([name, found]) => ({
@@ -106,6 +121,7 @@ export function useShelfSkills(shownTarget: () => Target | undefined) {
     const others = words.value
       ? incomingHere.value.length + unmanagedHere.value.length
       : 0;
+
     return [
       {
         value: "all",

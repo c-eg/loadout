@@ -40,12 +40,16 @@ function quietEnvironment(env: HostEnvironment["env"]) {
   const kept = Object.entries(env).filter(
     ([name]) => !replaced.has(name.toUpperCase())
   );
+
   return { ...Object.fromEntries(kept), ...quietVariables };
 }
 
 // Windows ignores letter case in variable names, unlike a copy of them.
 function readVariable({ platform, env }: HostEnvironment, name: string) {
-  if (platform !== "win32") return env[name];
+  if (platform !== "win32") {
+    return env[name];
+  }
+
   return Object.entries(env).find(
     ([key]) => key.toLowerCase() === name.toLowerCase()
   )?.[1];
@@ -55,12 +59,18 @@ function readVariable({ platform, env }: HostEnvironment, name: string) {
 // may not have the PATH that a terminal does.
 function usualFolders(host: HostEnvironment): string[] {
   const { join } = hostPaths(host);
-  const home = (...path: string[]) => join(host.homeDir, ...path);
+
+  function home(...path: string[]) {
+    return join(host.homeDir, ...path);
+  }
+
   if (host.platform === "win32") {
-    const within = (variable: string, ...path: string[]) => {
+    function within(variable: string, ...path: string[]) {
       const folder = readVariable(host, variable);
+
       return folder ? [join(folder, ...path)] : [];
-    };
+    }
+
     return [
       ...within("ProgramFiles", "GitHub CLI"),
       ...within("ProgramW6432", "GitHub CLI"),
@@ -70,9 +80,13 @@ function usualFolders(host: HostEnvironment): string[] {
       home("scoop", "shims"),
     ];
   }
+
   const own = [home(".local", "bin"), home(".nix-profile", "bin")];
-  if (host.platform === "darwin")
+
+  if (host.platform === "darwin") {
     return [...own, "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
+  }
+
   return [
     ...own,
     home(".linuxbrew", "bin"),
@@ -86,6 +100,7 @@ function usualFolders(host: HostEnvironment): string[] {
 async function isProgram(path: string): Promise<boolean> {
   try {
     await access(path, constants.X_OK);
+
     return (await stat(path)).isFile();
   } catch {
     return false;
@@ -104,7 +119,13 @@ async function findPrograms(host: HostEnvironment): Promise<string[]> {
     [...onPath, ...usualFolders(host)].map((folder) => join(folder, name))
   );
   const programs: string[] = [];
-  for (const path of paths) if (await isProgram(path)) programs.push(path);
+
+  for (const path of paths) {
+    if (await isProgram(path)) {
+      programs.push(path);
+    }
+  }
+
   return programs;
 }
 
@@ -146,8 +167,13 @@ async function lookAt(path: string, env: NodeJS.ProcessEnv): Promise<Program> {
   const { code, stdout } = await run(path, ["--version"], env);
   const [, version, major, minor] =
     /^gh version ((\d+)\.(\d+)\.\d+)/m.exec(stdout) ?? [];
-  if (code !== 0 || !version) return { kind: "failed" };
+
+  if (code !== 0 || !version) {
+    return { kind: "failed" };
+  }
+
   const newer = Number(major) - oldestGitHubCli.major;
+
   return newer > 0 || (newer === 0 && Number(minor) >= oldestGitHubCli.minor)
     ? { kind: "ready", path }
     : { kind: "outdated", version };
@@ -160,13 +186,21 @@ async function findSupported(
   env: NodeJS.ProcessEnv
 ): Promise<Program> {
   let unusable: Program | undefined;
+
   for (const path of await findPrograms(host)) {
     const program = await lookAt(path, env).catch((): Program => {
       return { kind: "failed" };
     });
-    if (program.kind === "ready") return program;
-    if (unusable?.kind !== "outdated") unusable = program;
+
+    if (program.kind === "ready") {
+      return program;
+    }
+
+    if (unusable?.kind !== "outdated") {
+      unusable = program;
+    }
   }
+
   return unusable ?? { kind: "missing" };
 }
 
@@ -175,8 +209,13 @@ export function createGitHubCli(host: HostEnvironment): GitHubCli {
     async readToken(login) {
       const env = quietEnvironment(host.env);
       const program = await findSupported(host, env);
-      if (program.kind !== "ready") return program;
+
+      if (program.kind !== "ready") {
+        return program;
+      }
+
       const account = login === undefined ? [] : ["--user", login];
+
       try {
         const { code, stdout, stderr } = await run(
           program.path,
@@ -184,17 +223,22 @@ export function createGitHubCli(host: HostEnvironment): GitHubCli {
           env
         );
         const token = stdout.trim();
+
         // GitHub CLI also warns about tokens that expire, so only its exit code
         // counts. A line break could expose the token in a header error.
-        if (code === 0)
+        if (code === 0) {
           return /^[\x21-\x7e]+$/.test(token)
             ? { kind: "token", token }
             : { kind: "failed" };
-        if (/no oauth token found|has expired/i.test(stderr))
+        }
+
+        if (/no oauth token found|has expired/i.test(stderr)) {
           return { kind: login ? "account-missing" : "signed-out" };
+        }
       } catch {
         // GitHub CLI may have been removed or replaced since the version check.
       }
+
       return { kind: "failed" };
     },
   };

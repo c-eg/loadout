@@ -14,6 +14,7 @@ import { claudeCode } from "./testing/claude-code-target";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -32,6 +33,7 @@ async function updateWhileCursorIsAway() {
   await engine.checkForUpdates();
   await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
   await hiddenCursor.restore();
+
   return {
     engine,
     cursorCopy: sandbox.skillFolderIn("cursor", "pdf-tools"),
@@ -53,10 +55,13 @@ describe("while a copy in another Target can't catch up with the Library", () =>
     "says so if it can't look into $what, instead of calling it empty",
     async ({ inside, unseen }) => {
       await sandbox.enableTargets("claude-code", "cursor");
-      for (const id of ["claude-code", "cursor"] as const)
+
+      for (const id of ["claude-code", "cursor"] as const) {
         await sandbox.seedTargetFolder(id, "notes", {
           "SKILL.md": "my notes Skill",
         });
+      }
+
       const engine = sandbox.launchEngine();
       const fs =
         await vi.importActual<typeof import("node:fs/promises")>(
@@ -81,10 +86,14 @@ describe("while a copy in another Target can't catch up with the Library", () =>
     await sandbox.enableTargets("cursor");
     const { engine, cursorCopy, fs } = await updateWhileCursorIsAway();
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (to === join(sandbox.dataDir, "library.json"))
+      if (to === join(sandbox.dataDir, "library.json")) {
         throw new Error("ENOSPC: no space left on device");
-      if (to === cursorCopy && String(from).endsWith(".loadout-displaced"))
+      }
+
+      if (to === cursorCopy && String(from).endsWith(".loadout-displaced")) {
         throw new Error("EIO: i/o error");
+      }
+
       return fs.rename(from, to);
     });
     // It is still said after this look, which nobody may have waited for.
@@ -110,7 +119,10 @@ describe("while a copy in another Target can't catch up with the Library", () =>
     });
     const { engine, cursorCopy, fs } = await updateWhileCursorIsAway();
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === cursorCopy) throw new Error("EIO: i/o error");
+      if (from === cursorCopy) {
+        throw new Error("EIO: i/o error");
+      }
+
       return fs.rename(from, to);
     });
 
@@ -123,6 +135,7 @@ describe("while a copy in another Target can't catch up with the Library", () =>
       ]);
       expect(await filesIn(cursorCopy)).toEqual(pdfToolsFiles);
     }
+
     await engine.openUnmanagedSkillFolder({
       targetId: "claude-code",
       name: "notes",

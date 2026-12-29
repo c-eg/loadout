@@ -38,8 +38,13 @@ describe("a Skill added outside Loadout", () => {
 
   it("deletes one folder at a time, only after asking", async () => {
     const { user, page } = await openNotes();
-    const remove = (name: string) =>
-      within(page).getByRole("button", { name: `Delete… notes from ${name}` });
+
+    function remove(name: string) {
+      return within(page).getByRole("button", {
+        name: `Delete… notes from ${name}`,
+      });
+    }
+
     const title = "Delete notes from Cursor?";
     const trigger = remove("Cursor");
     await user.click(trigger);

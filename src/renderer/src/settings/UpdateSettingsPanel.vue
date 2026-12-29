@@ -23,16 +23,19 @@ const { state, save } = useSavedPreference<UpdateSettings>(
     read: () => bridge.getUpdateSettings(),
     write: (settings) => bridge.setUpdateSettings(settings),
     saved(settings, previous) {
-      if (settings.frequency !== previous.frequency)
+      if (settings.frequency !== previous.frequency) {
         announceFrequency(
           `Saved. Checks for new versions: ${frequencies[settings.frequency]}.`
         );
-      if (settings.autoApplyUpdates !== previous.autoApplyUpdates)
+      }
+
+      if (settings.autoApplyUpdates !== previous.autoApplyUpdates) {
         announceAutoApply(
           settings.autoApplyUpdates
             ? "Saved. Loadout installs new versions."
             : "Saved. You choose which new versions to install."
         );
+      }
     },
     describeLoadFailure: (message) =>
       `Couldn't load update settings: ${message}`,
@@ -42,7 +45,10 @@ const { state, save } = useSavedPreference<UpdateSettings>(
 );
 // A radio group shows the new choice at once.
 const autoApply = computed(() => {
-  if (state.value.kind === "saving") return state.value.next.autoApplyUpdates;
+  if (state.value.kind === "saving") {
+    return state.value.next.autoApplyUpdates;
+  }
+
   return "value" in state.value && state.value.value.autoApplyUpdates;
 });
 

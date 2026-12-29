@@ -3,11 +3,14 @@ import type { Toast } from "../toasts";
 
 function usePageHidden() {
   const hidden = ref(document.hidden);
+
   function sync() {
     hidden.value = document.hidden;
   }
+
   document.addEventListener("visibilitychange", sync);
   onUnmounted(() => document.removeEventListener("visibilitychange", sync));
+
   return hidden;
 }
 
@@ -21,11 +24,18 @@ export function useToastTimer(
 
   // Returns a way to stop it, for when another message takes its place.
   return function start({ id, kind, action }: Toast) {
-    if (kind === "warning" || kind === "error") return;
+    if (kind === "warning" || kind === "error") {
+      return;
+    }
+
     // An action takes longer to read and reach than a confirmation.
     let remaining = action ? 10_000 : 4000;
+
     return watchEffect((onPause) => {
-      if (isPaused() || pageHidden.value) return;
+      if (isPaused() || pageHidden.value) {
+        return;
+      }
+
       const startedAt = performance.now();
       const timer = window.setTimeout(() => dismiss(id), remaining);
       onPause(() => {

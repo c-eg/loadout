@@ -241,7 +241,7 @@ export interface LibraryOverview {
    * Where Loadout couldn't look just now, so nobody knows whether there are
    * Unmanaged Skills. All of an AI tool's folder, or one in it.
    */
-  unseen?: { targetId: BuiltInTargetId; skillName?: string }[];
+  unseen?: Array<{ targetId: BuiltInTargetId; skillName?: string }>;
   /** Set while every Skill is the newest one the last check found. */
   upToDate?: true;
   leftovers?: LeftoverFiles[];
@@ -319,10 +319,10 @@ export interface SkillTargetsChange {
  */
 export interface SkillTargetsOutcome {
   changed: BuiltInTargetId[];
-  leftAlone: (
+  leftAlone: Array<
     | PlacementConflict
     | { kind: "modified-copy"; skillName: string; target: TargetReference }
-  )[];
+  >;
 }
 
 export interface CoreEngine extends GitHubConnection {

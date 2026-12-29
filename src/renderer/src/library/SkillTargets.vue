@@ -15,10 +15,16 @@ const headingId = useId();
 
 function describeTarget(target: Target) {
   const copy = copyIn(skill, target);
-  if (copy === "modified") return "Modified outside Loadout";
+
+  if (copy === "modified") {
+    return "Modified outside Loadout";
+  }
+
   const own = !copy && library.hasOwnVersion(skill.name, target);
+
   return own ? "Has its own version" : "";
 }
+
 const rows = computed(() =>
   enabledTargets.value.map((target) => ({
     target,
@@ -36,7 +42,10 @@ const sharing = computed(() =>
 
 function toggle(target: Target, event: Event) {
   const active = requestedState(event, isOn(skill, target));
-  if (!busy.value) library.setSkillActive(skill, target, active);
+
+  if (!busy.value) {
+    library.setSkillActive(skill, target, active);
+  }
 }
 
 const offTargets = computed(() =>
@@ -45,9 +54,11 @@ const offTargets = computed(() =>
 const syncedTargets = computed(() =>
   targetsWith(skill, enabledTargets.value, "synced")
 );
+
 function toggleAll(toSwitch: Target[], active: boolean) {
-  if (!busy.value && toSwitch.length)
+  if (!busy.value && toSwitch.length) {
     library.setSkillActiveEverywhere(skill, toSwitch, active);
+  }
 }
 </script>
 

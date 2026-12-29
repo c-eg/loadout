@@ -44,7 +44,10 @@ export function createScreenQuestions({
     idle,
 
     ask(choice: PendingChoice) {
-      if (!idle()) return;
+      if (!idle()) {
+        return;
+      }
+
       setProblem(currentDestination.value);
       setQuestion(currentDestination.value, choice);
     },
@@ -67,13 +70,24 @@ export function createScreenQuestions({
     },
     phaseOn(screen: Destination) {
       const { value } = activity;
-      if (value.kind === "working" && value.screen === screen) return "working";
+
+      if (value.kind === "working" && value.screen === screen) {
+        return "working";
+      }
+
       return questions.value[screen] ? "choosing" : "idle";
     },
     problemOn(screen: Destination) {
-      if (state.value.view === "failed") return state.value.message;
+      if (state.value.view === "failed") {
+        return state.value.message;
+      }
+
       const problem = problems.value[screen];
-      if (problem) return problem;
+
+      if (problem) {
+        return problem;
+      }
+
       return screen === "updates" ? scheduledProblem.value : "";
     },
   };

@@ -23,6 +23,7 @@ import {
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
+
   return mockFs(await importOriginal());
 });
 
@@ -31,7 +32,9 @@ afterEach(resetFsMocks);
 const sandbox = useCoreSandbox();
 const { claudeFolder, libraryFolder, installCopies } = modifiedCopies(sandbox);
 
-const script = () => join(claudeFolder(), "scripts", "fill.sh");
+function script() {
+  return join(claudeFolder(), "scripts", "fill.sh");
+}
 
 const withScript = {
   ...pdfToolsFiles,
@@ -41,6 +44,7 @@ const withScript = {
 async function installScript() {
   await sandbox.enableTargets("claude-code");
   await sandbox.installSkill(repository, withScript, ["claude-code"]);
+
   return sandbox.launchEngine();
 }
 
@@ -99,7 +103,11 @@ describe.skipIf(process.platform === "win32")(
       });
       await engine.checkForUpdates();
       await engine.updateSkills([{ skillName: "pdf-tools", commitSha }]);
-      for (const tool of away) await tool.restore();
+
+      for (const tool of away) {
+        await tool.restore();
+      }
+
       expect(await copyState(engine, "claude-code")).toBe("synced");
       await chmod(script(), 0o644);
       expect(await copyState(engine, "claude-code")).toBe("modified");
@@ -187,7 +195,10 @@ describe.skipIf(process.platform === "win32")(
       const { open: openFile } = await realFs();
       vi.mocked(open).mockImplementation(async (path, ...rest) => {
         // Loadout has read what it will copy, and looks at the folder now.
-        if (path === inLibrary) await chmod(inLibrary, 0o644);
+        if (path === inLibrary) {
+          await chmod(inLibrary, 0o644);
+        }
+
         return openFile(path, ...rest);
       });
       await expect(
@@ -273,6 +284,7 @@ describe.skipIf(process.platform === "linux")(
           autoApplyUpdates: mode === "automatic",
         });
         await engine.checkForUpdatesIfDue();
+
         if (mode === "manual") {
           const update = { skillName: "pdf-tools", commitSha };
           await engine.updateSkills([update]).catch(() => {});
@@ -280,6 +292,7 @@ describe.skipIf(process.platform === "linux")(
             { skillName: "zines", commitSha: zines.commitSha },
           ]);
         }
+
         expect(await engine.listLibrarySkills()).toMatchObject([
           {
             name: "pdf-tools",

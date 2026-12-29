@@ -51,6 +51,7 @@ async function runPowerShell(
     180_000,
     env
   );
+
   return stdout.trim();
 }
 
@@ -69,6 +70,7 @@ async function install(
     version,
     location,
   ]);
+
   return JSON.parse(result);
 }
 
@@ -90,6 +92,7 @@ async function seedSlides(
     frequency: "manual",
     autoApplyUpdates: false,
   });
+
   return source;
 }
 
@@ -107,6 +110,7 @@ const test = base.extend<{
     const sandbox = await createElectronSandbox();
     const github = await startFakeGitHub();
     await use({ sandbox, github });
+
     try {
       await Promise.all([sandbox.close(), github.close()]);
     } finally {
@@ -126,8 +130,11 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     await seedEarlierProfile(sandbox, github);
   const { env } = await withFakeGh(sandbox, earlier.env);
   const profile = join(sandbox.root, "Loadout Desktop");
-  const launch = (executablePath: string) =>
-    sandbox.launch({ executablePath, env });
+
+  function launch(executablePath: string) {
+    return sandbox.launch({ executablePath, env });
+  }
+
   const { executable, shortcut } = await install(baseline, "0.0.0", "Custom");
   const first = await launch(executable);
   expect(await first.evaluate(({ app }) => app.getVersion())).toBe("0.0.0");
@@ -146,9 +153,13 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
       await runPowerShell("windows-installation.ps1", ["Startup"])
     );
   }
-  const loginItems = () =>
-    first.evaluate(({ app }) => app.getLoginItemSettings().launchItems);
+
+  function loginItems() {
+    return first.evaluate(({ app }) => app.getLoginItemSettings().launchItems);
+  }
+
   expect(await loginItems()).toEqual([]);
+
   try {
     await setSwitch(page, "Start Loadout with Windows", true);
     expect(await loginItems()).toMatchObject([
@@ -161,6 +172,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   } finally {
     await setSwitch(page, "Start Loadout with Windows", false);
   }
+
   expect(await loginItems()).toEqual([]);
   await setSwitch(page, "Minimise to tray", true);
   await setSwitch(page, "Start Loadout with Windows", true);
@@ -204,7 +216,11 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   async function installCurrent(location: "Remembered" | "Default") {
     const current = await install(installer, pkg.version, location);
     expect(current.shortcut).toBe(shortcut);
-    if (location === "Remembered") expect(current.executable).toBe(executable);
+
+    if (location === "Remembered") {
+      expect(current.executable).toBe(executable);
+    }
+
     const instance = await launch(current.executable);
     expect(
       await instance.evaluate(({ app }) => [app.getVersion(), process.arch])
@@ -298,8 +314,9 @@ type WizardStep =
         | "BlockedRepair",
     ];
 
-const missing = (path: string) =>
-  expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
+function missing(path: string) {
+  return expect(access(path)).rejects.toMatchObject({ code: "ENOENT" });
+}
 
 test("the native Windows wizards protect the default profile, AI Tools and custom shortcuts", async ({
   desktop,
@@ -312,10 +329,12 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   const baseline = resolve("dist/baseline/Loadout-0.0.0-Windows-x64.exe");
   const evidence = info.outputPath("wizard");
   await mkdir(evidence, { recursive: true });
-  const wizard = (...[scenario, from]: WizardStep) => {
+
+  function wizard(...[scenario, from]: WizardStep) {
     const older = ["Install", "Decline", "Downgrade", "Repair"].includes(
       scenario
     );
+
     return test.step(scenario, () =>
       runPowerShell("windows-wizard.ps1", [
         older ? baseline : installer,
@@ -325,17 +344,20 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
         ...(from ? [from] : []),
       ])
     );
-  };
+  }
+
   const roaming = process.env.APPDATA!;
   const profile = join(roaming, "Loadout Desktop");
   const cache = join(process.env.LOCALAPPDATA!, "loadout-updater");
   const folder = join(process.env.LOCALAPPDATA!, "Programs", "loadout");
   const executablePath = join(folder, "Loadout.exe");
+
   // Windows resolves Electron's appData from the sandbox's USERPROFILE.
   // Point Loadout at the same roaming folder the uninstaller manages while
   // keeping AI Tool discovery inside the temporary home.
-  const launch = () =>
-    sandbox.launch({ executablePath, profileRoot: roaming, env });
+  function launch() {
+    return sandbox.launch({ executablePath, profileRoot: roaming, env });
+  }
 
   await wizard("Install");
   await wizard("Upgrade", "0.0.0");
@@ -390,6 +412,7 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
       );
       globalThis.fetch = async (input, init) => {
         const url = new URL(String(input));
+
         if (
           url.hostname === "raw.githubusercontent.com" ||
           url.pathname.includes("/git/blobs/")
@@ -397,7 +420,9 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
           process.env.LOADOUT_FIXTURE_DOWNLOADING = "1";
           await quitting;
         }
+
         const endpoint = url.hostname === "api.github.com" ? api : raw;
+
         return request(endpoint + url.pathname + url.search, init);
       };
     },

@@ -6,8 +6,10 @@ export const loadoutBridgeKey: InjectionKey<LoadoutBridge> =
 
 export function useLoadoutBridge(): LoadoutBridge {
   const bridge = inject(loadoutBridgeKey);
+
   if (!bridge) {
     throw new Error("The loadout bridge has not been provided to the app.");
   }
+
   return bridge;
 }

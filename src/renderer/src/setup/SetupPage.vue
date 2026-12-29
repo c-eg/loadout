@@ -25,6 +25,7 @@ const repository = ref("");
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
+
 defineExpose({ focusHeading });
 // An AI tool can be uninstalled while the user is on its tick.
 watch(targets, () => handOffLostFocus(root.value, focusHeading));
@@ -32,9 +33,14 @@ watch(targets, () => handOffLostFocus(root.value, focusHeading));
 function show(next: keyof typeof steps) {
   // A step starts at its top, however far down the last one was.
   const main = root.value?.closest("main");
-  if (main) main.scrollTop = 0;
+
+  if (main) {
+    main.scrollTop = 0;
+  }
+
   step.value = next;
 }
+
 async function back() {
   show("tools");
   await nextTick();

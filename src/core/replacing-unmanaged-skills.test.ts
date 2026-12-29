@@ -13,6 +13,7 @@ const sandbox = useCoreSandbox();
 
 async function previewPdfTools() {
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
+
   return previewOnlySkill(sandbox.launchEngine(), "acme/pdf-tools");
 }
 
@@ -227,13 +228,14 @@ describe("overwriting a same-named Unmanaged Skill the user chose to replace", (
     });
     const engine = sandbox.launchEngine();
 
-    const turnOn = (agreedVersion?: string) =>
-      engine.setSkillActiveInTarget({
+    function turnOn(agreedVersion?: string) {
+      return engine.setSkillActiveInTarget({
         skillName: "pdf-tools",
         targetId: "cursor",
         active: true,
         agreedVersion,
       });
+    }
 
     expect(await turnOn()).toEqual({
       kind: "unmanaged-skill",

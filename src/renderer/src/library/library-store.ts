@@ -81,10 +81,12 @@ function createLibrary({ screen, openUpdates, setUpGitHub }: Shell) {
   function settle() {
     const question = questions.questionHere();
     questions.settle();
-    if (question?.kind === "replace-own-version")
+
+    if (question?.kind === "replace-own-version") {
       followUps.settle([
         { target: question.target, skillNames: [question.skill.name] },
       ]);
+    }
   }
 
   return {
@@ -145,11 +147,16 @@ const libraryKey: InjectionKey<LibraryStore> = Symbol("library");
 export function provideLibrary(shell: Shell): LibraryStore {
   const library = createLibrary(shell);
   provide(libraryKey, library);
+
   return library;
 }
 
 export function useLibrary(): LibraryStore {
   const library = inject(libraryKey);
-  if (!library) throw new Error("The Library has not been provided.");
+
+  if (!library) {
+    throw new Error("The Library has not been provided.");
+  }
+
   return library;
 }

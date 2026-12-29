@@ -41,9 +41,11 @@ function resolveActiveEnvVar(
   resolver: FolderLocationResolver
 ): SkillsFolderEnvVar | undefined {
   const override = target.paths.skillsFolderEnvOverride;
+
   if (!override) {
     return undefined;
   }
+
   return location.lexicalKey ===
     resolver.toLexicalKey(override.defaultSkillsFolder)
     ? undefined
@@ -65,6 +67,7 @@ function formatRecoveryGuidance(
   const affected = overlaps.length === 1 ? "both AI tools" : "these AI tools";
 
   let action: string;
+
   if (envVars.length > 0 && viaLink) {
     action = `Change or unset ${disjunction.format(envVars)} and restart Loadout, or remove or repoint the folder link`;
   } else if (envVars.length > 0) {
@@ -102,14 +105,22 @@ function formatOverlapExplanation(
   const pronoun = overlaps.length === 1 ? "either" : "any of them";
 
   const clauses: TargetPause["explanationParts"] = [];
+
   function addClause(text: string, path: string, suffix = "") {
-    if (clauses.length) clauses.push("; ");
+    if (clauses.length) {
+      clauses.push("; ");
+    }
+
     clauses.push(text, { path });
-    if (suffix) clauses.push(suffix);
+
+    if (suffix) {
+      clauses.push(suffix);
+    }
   }
 
-  if (same.length > 0) {
-    const firstSame = same[0]!;
+  const [firstSame] = same;
+
+  if (firstSame) {
     const names = conjunction.format([
       target.name,
       ...same.map((overlap) => overlap.other.name),
@@ -118,20 +129,21 @@ function formatOverlapExplanation(
     addClause(`${names} ${verb} `, firstSame.sharedFolder);
   }
 
-  if (contains.length === 1) {
-    const inner = contains[0]!;
+  const [inner] = contains;
+
+  if (inner && contains.length === 1) {
     addClause(
       `${inner.other.name}'s Skills Folder is inside ${target.name}'s (`,
       inner.sharedFolder,
       ")"
     );
-  } else if (contains.length > 1) {
+  } else if (inner) {
     const names = conjunction.format(
       contains.map((overlap) => overlap.other.name)
     );
     addClause(
       `${names} have Skills Folders inside ${target.name}'s (`,
-      contains[0]!.sharedFolder,
+      inner.sharedFolder,
       ")"
     );
   }
@@ -145,6 +157,7 @@ function formatOverlapExplanation(
   }
 
   const recovery = formatRecoveryGuidance(target.activeEnvVar, overlaps);
+
   return pauseExplanation(
     ...clauses,
     `, so Loadout won't add Skills to ${pronoun} until they point at different folders. ${recovery}`
@@ -163,18 +176,21 @@ function classifyOverlap(
       sharedFolder: sharedDisplayFolderFor(target),
     };
   }
+
   if (isKeyInside(target.location.realKey, candidate.location.realKey, paths)) {
     return {
       relation: "contains",
       sharedFolder: sharedDisplayFolderFor(target),
     };
   }
+
   if (isKeyInside(candidate.location.realKey, target.location.realKey, paths)) {
     return {
       relation: "inside",
       sharedFolder: sharedDisplayFolderFor(candidate),
     };
   }
+
   return undefined;
 }
 
@@ -182,6 +198,7 @@ function sharedDisplayFolderByLocation(
   resolvedTargets: readonly ResolvedTargetFolder[]
 ): (entry: ResolvedTargetFolder) => string {
   const canonicalDisplayByLocation = new Map<RealPathKey, string>();
+
   for (const target of resolvedTargets) {
     if (!canonicalDisplayByLocation.has(target.location.realKey)) {
       canonicalDisplayByLocation.set(
@@ -190,6 +207,7 @@ function sharedDisplayFolderByLocation(
       );
     }
   }
+
   return (target) =>
     canonicalDisplayByLocation.get(target.location.realKey) ??
     target.location.displayPath;
@@ -222,9 +240,13 @@ async function sandboxClashCheck(
     const overlap = realFolders.find((folder) =>
       keysOverlap(folder.realKey, location.realKey, paths)
     );
-    if (!outside && !overlap) return;
+
+    if (!outside && !overlap) {
+      return;
+    }
 
     const folder = overlap?.displayPath ?? location.displayPath;
+
     return {
       kind: "sandbox-folder-clash",
       otherTargets: [],
@@ -256,6 +278,7 @@ export async function detectSkillsFolderClashes(
           : undefined,
       ]);
       const activeEnvVar = resolveActiveEnvVar(target, location, resolver);
+
       return {
         id: target.preset.id,
         name: target.preset.name,
@@ -282,6 +305,7 @@ export async function detectSkillsFolderClashes(
         dataFolder.realKey,
         resolver.paths
       );
+
     if (
       realDataClash ||
       keysOverlap(target.location.realKey, dataFolder.realKey, resolver.paths)
@@ -298,20 +322,25 @@ export async function detectSkillsFolderClashes(
       });
       continue;
     }
+
     const overlaps: Overlap[] = [];
+
     for (const candidate of resolvedTargets) {
       if (candidate.id === target.id) {
         continue;
       }
+
       const match = classifyOverlap(
         target,
         candidate,
         sharedDisplayFolderFor,
         resolver.paths
       );
+
       if (!match) {
         continue;
       }
+
       const viaLink = !keysOverlap(
         target.location.lexicalKey,
         candidate.location.lexicalKey,
@@ -326,16 +355,22 @@ export async function detectSkillsFolderClashes(
       });
     }
 
-    if (overlaps.length === 0) {
+    const [firstOverlap] = overlaps;
+
+    if (!firstOverlap) {
       const pause = sandboxClash?.(target);
-      if (pause) clashes.set(target.id, pause);
+
+      if (pause) {
+        clashes.set(target.id, pause);
+      }
+
       continue;
     }
 
     clashes.set(target.id, {
       kind: "skills-folder-clash",
       otherTargets: overlaps.map((overlap) => overlap.other),
-      sharedFolder: overlaps[0]!.sharedFolder,
+      sharedFolder: firstOverlap.sharedFolder,
       ...formatOverlapExplanation(target, overlaps),
     });
   }

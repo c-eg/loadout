@@ -13,12 +13,17 @@ export const modalCountKey: InjectionKey<Ref<number>> = Symbol("modalCount");
 
 function useModalCount() {
   const count = inject(modalCountKey);
-  if (!count) throw new Error("Modal state has not been provided to the app.");
+
+  if (!count) {
+    throw new Error("Modal state has not been provided to the app.");
+  }
+
   return count;
 }
 
 export function useModalOpen() {
   const count = useModalCount();
+
   return computed(() => count.value > 0);
 }
 
@@ -63,6 +68,7 @@ export function wrapTab(event: KeyboardEvent) {
   const first = stops[0];
   const last = stops.at(-1);
   const edge = event.shiftKey ? first : last;
+
   if (
     event.target === edge ||
     (radioGroup(edge) && radioGroup(edge) === radioGroup(event.target)) ||

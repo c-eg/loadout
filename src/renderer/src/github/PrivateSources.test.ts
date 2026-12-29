@@ -35,6 +35,7 @@ async function openConnected() {
   const engine = sandbox.launchEngine();
   await engine.connectGitHub();
   renderLoadout(engine);
+
   return { engine, user: userEvent.setup() };
 }
 
@@ -76,7 +77,11 @@ describe("a repository Loadout can't see", () => {
       ...engine,
       async previewSource(source) {
         const found = engine.previewSource(source);
-        if (held) await Promise.allSettled([found, looking.waiting]);
+
+        if (held) {
+          await Promise.allSettled([found, looking.waiting]);
+        }
+
         return found;
       },
     });
@@ -101,6 +106,7 @@ describe("a repository Loadout can't see", () => {
     const previewSource = vi.fn<typeof engine.previewSource>(async (source) => {
       const found = engine.previewSource(source);
       await Promise.allSettled([found, looking.waiting]);
+
       return found;
     });
     renderLoadout({ ...engine, previewSource });
@@ -154,7 +160,11 @@ it("says that the connection stopped a check partway", async () => {
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
     const response = await request(url, init);
-    if (url.includes("/branches/")) sandbox.github.rejectToken("gho_fixture");
+
+    if (url.includes("/branches/")) {
+      sandbox.github.rejectToken("gho_fixture");
+    }
+
     return response;
   };
   const { user } = await openConnected();
@@ -172,14 +182,20 @@ it("offers one way to Settings when a limit from before also applies again", asy
   await sandbox.installSkill("acme/tools", pdfToolsFiles, []);
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
-    if (!url.includes("/branches/")) return request(url, init);
-    if (!new Headers(init.headers).has("authorization"))
+    if (!url.includes("/branches/")) {
+      return request(url, init);
+    }
+
+    if (!new Headers(init.headers).has("authorization")) {
       return new Response(null, {
         status: 429,
         headers: { "Retry-After": "3600" },
       });
+    }
+
     const response = await request(url, init);
     sandbox.github.rejectToken("gho_fixture");
+
     return response;
   };
   const engine = sandbox.launchEngine();
@@ -203,6 +219,7 @@ it("says so in Settings if a check finds out while the user is there", async () 
   const answering = gate();
   cli.readToken = async () => {
     await answering.waiting;
+
     return { kind: "missing" };
   };
   const { user } = await openConnected();

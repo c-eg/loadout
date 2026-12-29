@@ -19,9 +19,11 @@ const { busy } = library;
 const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const headingId = useId();
+
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
+
 defineExpose({ focusHeading });
 // Deleting it from one AI tool, here or elsewhere, removes that row.
 watch(

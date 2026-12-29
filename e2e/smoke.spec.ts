@@ -60,6 +60,7 @@ test("@smoke opens the main window and lists Targets detected by the Core Engine
   ) {
     const windowState = await app.evaluate(({ BrowserWindow }) => {
       const mainWindow = BrowserWindow.getAllWindows()[0];
+
       return {
         isVisible: mainWindow?.isVisible() ?? false,
         isFocused: mainWindow?.isFocused() ?? false,
@@ -75,8 +76,10 @@ test("@smoke opens the main window and lists Targets detected by the Core Engine
     const folders: string[] = [];
     shell.openPath = async (path) => {
       folders.push(path);
+
       return "";
     };
+
     return folders;
   });
   await tools
@@ -89,7 +92,11 @@ test("@smoke sets up a first AI tool and Skill by keyboard, adding only on confi
   await fixture.sandbox.installClaudeCode();
   fixture.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const page = await (await launchLoadout()).firstWindow();
-  const press = (key: string) => page.keyboard.press(key);
+
+  function press(key: string) {
+    return page.keyboard.press(key);
+  }
+
   const claude = page.getByRole("checkbox", { name: "Claude Code" });
   await expect(claude).toBeVisible();
   await expect(claude).not.toBeChecked();
@@ -173,6 +180,7 @@ test("@smoke hands a second launch over to the copy already running", async () =
 
 test("@smoke checks on launch and refreshes an open Library after waking and regaining focus", async () => {
   const repository = "acme/tools";
+
   function publish(description: string) {
     fixture.github.publish(repository, {
       files: {
@@ -182,6 +190,7 @@ test("@smoke checks on launch and refreshes an open Library after waking and reg
       },
     });
   }
+
   publish("Original.");
   await fixture.sandbox.installClaudeCode();
   const first = await launchLoadout();
@@ -200,14 +209,20 @@ test("@smoke checks on launch and refreshes an open Library after waking and reg
   const page = await app.firstWindow();
   const row = libraryRow(page, "pdf-tools");
   await expect(row.getByText("Updated on launch.")).toBeVisible();
+
   function afterSixHours(event: "resume" | "focus") {
     return app.evaluate(({ powerMonitor, BrowserWindow }, trigger) => {
       const now = Date.now() + 6 * 3_600_000;
       Date.now = () => now;
-      if (trigger === "resume") powerMonitor.emit("resume");
-      else BrowserWindow.getAllWindows()[0]!.emit("focus");
+
+      if (trigger === "resume") {
+        powerMonitor.emit("resume");
+      } else {
+        BrowserWindow.getAllWindows()[0]!.emit("focus");
+      }
     }, event);
   }
+
   publish("Updated after sleep.");
   await afterSixHours("resume");
   await expect(row.getByText("Updated after sleep.")).toBeVisible();
@@ -275,7 +290,11 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
   await expect(libraryRow(first, "pdf-tools")).toContainText("Claude Code");
   const placed = join(fixture.homeDir, ".claude", "skills", "pdf-tools");
   expect((await lstat(placed)).isDirectory()).toBe(true);
-  const placedSkill = () => readFile(join(placed, "SKILL.md"), "utf8");
+
+  function placedSkill() {
+    return readFile(join(placed, "SKILL.md"), "utf8");
+  }
+
   expect(await placedSkill()).toBe(content);
   await firstRun.close();
 
@@ -290,15 +309,18 @@ test("@smoke adds a Skill from GitHub over IPC, keeps it after a restart and upd
   ).toBeChecked();
   // The scheduled check on launch covered the original revision.
   await finishCooldown(secondRun);
-  const revise = (description: string) => {
+
+  function revise(description: string) {
     const revision = skillMarkdown(
       `name: pdf-tools\ndescription: ${description}`
     );
     fixture.github.publish("acme/pdf-tools", {
       files: { "SKILL.md": revision },
     });
+
     return revision;
-  };
+  }
+
   const updated = revise("Updated PDF instructions.");
   await checkForUpdates(second);
   await second.getByRole("button", { name: "Update pdf-tools" }).click();
@@ -378,6 +400,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
   });
   await expect(question).toBeVisible();
   await expect(window.getByRole("radio", { checked: true })).toHaveCount(0);
+
   async function answer() {
     await window
       .getByRole("radio", { name: /^Everything from some repositories/ })
@@ -386,6 +409,7 @@ test("@smoke gives a second AI tool one repository's Skills, takes it back, and 
     // Cursor already has its own notes.
     await window.getByRole("button", { name: "Continue" }).click();
   }
+
   const notifications = window.getByRole("region", { name: "Notifications" });
   await answer();
   await expect(

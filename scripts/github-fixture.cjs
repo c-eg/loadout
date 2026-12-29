@@ -12,13 +12,19 @@ if (gitHub) {
   globalThis.fetch = async (input, init = {}) => {
     const { origin, pathname, search } = new URL(String(input));
     const area = areas[origin];
-    if (!area) throw new Error(`Unexpected request to ${origin}`);
+
+    if (!area) {
+      throw new Error(`Unexpected request to ${origin}`);
+    }
+
     // Neither raw files nor whatever a redirect leads to may get a token.
     if (
       new Headers(init.headers).has("authorization") &&
       (area !== "/api" || init.redirect !== "error")
-    )
+    ) {
       throw new Error(`Unexpected token in a request to ${origin}`);
+    }
+
     return send(gitHub + area + pathname + search, init);
   };
 
@@ -31,8 +37,10 @@ if (gitHub) {
     if (
       /^gh(\.exe)?$/i.test(basename(program)) &&
       dirname(program) !== process.env.LOADOUT_FIXTURE_GH
-    )
+    ) {
       throw new Error(`Only the fake GitHub CLI can run here, not ${program}.`);
+    }
+
     return spawn(program, ...rest);
   };
   require("node:module").syncBuiltinESMExports();

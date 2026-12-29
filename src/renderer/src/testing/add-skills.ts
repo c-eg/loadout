@@ -30,6 +30,7 @@ export function addSkillsSteps(sandbox: CoreSandbox) {
     const user = userEvent.setup();
     renderLoadout(engine ?? sandbox.launchEngine());
     await findSkills(user, repository);
+
     return user;
   }
 

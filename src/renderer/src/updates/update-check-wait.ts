@@ -6,7 +6,10 @@ import type {
 import { clockTime } from "../../../shared/update-messages";
 import { useLoadoutBridge } from "../loadout-bridge";
 
-type GitHubWait = { reason: "github" | "reserve"; anonymous: boolean };
+interface GitHubWait {
+  reason: "github" | "reserve";
+  anonymous: boolean;
+}
 type WaitOrigin = "manual" | "failure" | "silent";
 export interface CheckWaiting {
   kind: "waiting";
@@ -32,10 +35,13 @@ export function useUpdateCheckWait() {
   function displayWait(retryAt: number | undefined, github?: GitHubWait) {
     window.clearTimeout(timer);
     const now = Date.now();
+
     if (retryAt === undefined || retryAt <= now) {
       wait.value = { kind: "ready" };
+
       return;
     }
+
     wait.value = {
       kind: "waiting",
       origin: wait.value.kind === "ready" ? "silent" : wait.value.origin,
@@ -48,20 +54,25 @@ export function useUpdateCheckWait() {
 
   // The deadline can pass during sleep or while the window is hidden.
   function catchUp() {
-    if (wait.value.kind === "waiting")
+    if (wait.value.kind === "waiting") {
       displayWait(wait.value.retryAt, wait.value.github);
+    }
   }
 
   function show(state: UpdateCheckState) {
     lastCheckedAt.value = state.lastCheckedAt;
-    if (state.kind === "waiting")
+
+    if (state.kind === "waiting") {
       displayWait(
         state.retryAt,
         state.reason === "github" || state.reason === "reserve"
           ? { reason: state.reason, anonymous: state.anonymous }
           : undefined
       );
-    else displayWait(undefined);
+    } else {
+      displayWait(undefined);
+    }
+
     return state.interruption;
   }
 
@@ -73,17 +84,29 @@ export function useUpdateCheckWait() {
       .getUpdateCheckState()
       .then(
         (state) => {
-          if (disposed) return;
+          if (disposed) {
+            return;
+          }
+
           return read === latest ? show(state) : latest;
         },
         () => {
           // Keep the last deadline. The engine still enforces eligibility.
-          if (disposed) return;
-          if (read !== latest) return latest;
-          if (wait.value.kind === "pending") wait.value = { kind: "ready" };
+          if (disposed) {
+            return;
+          }
+
+          if (read !== latest) {
+            return latest;
+          }
+
+          if (wait.value.kind === "pending") {
+            wait.value = { kind: "ready" };
+          }
         }
       );
     latest = read;
+
     return read;
   }
 
@@ -93,8 +116,12 @@ export function useUpdateCheckWait() {
       wait.value.kind === "waiting"
         ? { ...wait.value, origin }
         : { kind: "pending", origin };
-    if (state) latest = Promise.resolve(show(state));
-    else void refreshWait();
+
+    if (state) {
+      latest = Promise.resolve(show(state));
+    } else {
+      void refreshWait();
+    }
   }
 
   onMounted(() => {
@@ -105,6 +132,7 @@ export function useUpdateCheckWait() {
     window.clearTimeout(timer);
     document.removeEventListener("visibilitychange", catchUp);
   });
+
   return {
     wait,
     lastCheckedAt,

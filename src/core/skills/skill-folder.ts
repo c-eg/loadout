@@ -18,12 +18,16 @@ const anyExecuteBit = 0o111;
 export async function looksLikeSkill(folder: string): Promise<boolean> {
   try {
     const names = await readdir(folder);
+
     return (
       names.includes(skillEntryPoint) &&
       (await stat(join(folder, skillEntryPoint))).isFile()
     );
   } catch (error) {
-    if (isMissingPathError(error)) return false;
+    if (isMissingPathError(error)) {
+      return false;
+    }
+
     throw error;
   }
 }
@@ -37,6 +41,7 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
     recursive: true,
     withFileTypes: true,
   });
+
   return Promise.all(
     entries
       .filter((entry) => entry.isFile())
@@ -46,6 +51,7 @@ export async function readSkillFolder(folder: string): Promise<SkillFile[]> {
           readFile(path),
           stat(path),
         ]);
+
         return {
           path: relative(folder, path).split(sep).join("/"),
           content,
@@ -66,8 +72,10 @@ export async function checkCopyFolder(
   } catch (error) {
     return { state: isMissingPathError(error) ? "missing" : "modified" };
   }
+
   const contents = await readContents(folder).catch(() => undefined);
   const isSynced = !!contents && isAsPlaced(contents, placed);
+
   return { state: isSynced ? "synced" : "modified", contents };
 }
 

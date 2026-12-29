@@ -24,15 +24,20 @@ const root = useTemplateRef("root");
 const heading = useTemplateRef("heading");
 const jump = useTemplateRef("jump");
 const idPrefix = useId();
+
 function focusHeading() {
   focusScreenHeading(heading.value);
 }
+
 defineExpose({ focusHeading, focusJump: () => jump.value?.focus() });
 
 const newVersions = computed(() => skills.value.filter(hasAvailableUpdate));
+
 // The ellipsis signals that the user must review Modified copies first.
-const updateLabel = (skill: LibrarySkill) =>
-  isModified(skill) ? "Update…" : "Update";
+function updateLabel(skill: LibrarySkill) {
+  return isModified(skill) ? "Update…" : "Update";
+}
+
 const unavailable = computed(() =>
   skills.value.flatMap((skill) =>
     skill.update?.kind === "unavailable" ? [{ skill, ...skill.update }] : []
@@ -43,14 +48,20 @@ const allClear = computed(
 );
 
 const allClearTitle = computed(() => {
-  if (!skills.value.length) return "No Skills to check yet";
+  if (!skills.value.length) {
+    return "No Skills to check yet";
+  }
+
   // Only a check that covered every Skill can say there is nothing newer.
   return upToDate.value
     ? "Everything is up to date"
     : "No new versions found yet";
 });
 const allClearIcon = computed(() => {
-  if (!skills.value.length) return "library";
+  if (!skills.value.length) {
+    return "library";
+  }
+
   return upToDate.value ? "check" : undefined;
 });
 

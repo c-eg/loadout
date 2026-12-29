@@ -15,6 +15,7 @@ export function controlFrames() {
   vi.useFakeTimers({
     toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
   });
+
   return async () => {
     vi.advanceTimersToNextFrame();
     await setImmediate();
@@ -35,6 +36,7 @@ export function appShellSteps(sandbox: CoreSandbox) {
   function openLoadout(engine = sandbox.launchEngine()) {
     const user = userEvent.setup();
     renderLoadout(engine);
+
     return {
       user,
       show: (name: "Library" | "Updates" | "Settings") =>

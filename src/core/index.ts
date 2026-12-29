@@ -1,13 +1,10 @@
 export type * from "./api";
 export { isAppearance } from "./api";
-export { createCoreEngine, type CoreEngineOptions } from "./core-engine";
+export { createCoreEngine } from "./core-engine";
 export type { FileManager } from "./file-manager";
-export { createGitHubCli, type GitHubCli } from "./sources/github-cli";
+export { createGitHubCli } from "./sources/github-cli";
 export { SourceNetworkError } from "./sources/source-adapter";
-export {
-  configureGitHub,
-  type GitHubSourceAdapterOptions,
-} from "./sources/github-source-adapter";
+export { configureGitHub } from "./sources/github-source-adapter";
 export {
   currentHostEnvironment,
   type HostEnvironment,

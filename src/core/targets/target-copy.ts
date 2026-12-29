@@ -30,8 +30,9 @@ export type CopyStatus =
   | { state: "missing" }
   | { state: "modified"; version?: FolderVersion };
 
-const folderIn = (target: Target, skillName: string) =>
-  join(target.skillsFolder, skillName);
+function folderIn(target: Target, skillName: string) {
+  return join(target.skillsFolder, skillName);
+}
 
 // An answer covers what the user gives up and, for a Skill already in the
 // Library, the version of it they get instead.
@@ -40,6 +41,7 @@ function versionToReview(
   replacement?: ManagedSkill
 ): FolderVersion {
   const version = versionOf(contents);
+
   return replacement ? `${version}+${replacement.source.treeSha}` : version;
 }
 
@@ -50,6 +52,7 @@ async function reviewedVersion(
   replacement?: ManagedSkill
 ): Promise<FolderVersion | undefined> {
   const contents = await readContents(folder).catch(() => undefined);
+
   return contents && versionToReview(contents, replacement);
 }
 
@@ -67,17 +70,20 @@ function replaceAsReviewed(
 ): SkillFolderPlacementMode {
   return {
     verifyDisplaced(contents) {
-      if (versionToReview(contents, replacement) !== agreed)
+      if (versionToReview(contents, replacement) !== agreed) {
         throw changedSinceAgreed(target, skillName);
+      }
     },
   };
 }
 
 function requirePlacement(skill: ManagedSkill, target: Target): SkillPlacement {
   const placement = placementIn(skill, target.id);
+
   if (!placement) {
     throw new Error(`${skill.name} isn't active in ${target.name}.`);
   }
+
   return placement;
 }
 
@@ -89,6 +95,7 @@ export async function lookAtCopy(
     folderIn(target, skill.name),
     requirePlacement(skill, target)
   );
+
   return state === "modified"
     ? { state, version: contents && versionToReview(contents, skill) }
     : { state };
@@ -99,10 +106,12 @@ function requireReadable(
   skill: ManagedSkill,
   target: Target
 ): FolderVersion {
-  if (version === undefined)
+  if (version === undefined) {
     throw new Error(
       `Loadout can't read everything in ${target.name}'s copy of ${skill.name}, so it won't replace or delete it. Move or delete that folder yourself, then try again.`
     );
+  }
+
   return version;
 }
 
@@ -111,6 +120,7 @@ export async function askAboutModifiedCopy(
   target: Target
 ): Promise<{ kind: "modified-copy"; version: FolderVersion }> {
   const version = await reviewedVersion(folderIn(target, skill.name), skill);
+
   return {
     kind: "modified-copy",
     version: requireReadable(version, skill, target),
@@ -129,17 +139,21 @@ export function planReplacing(
 ): SkillFolderPlacementMode | undefined {
   if (copy.state === "modified") {
     const version = requireReadable(copy.version, skill, target);
+
     return version === agreed
       ? replaceAsReviewed(target, skill.name, version, skill)
       : undefined;
   }
+
   const placement = requirePlacement(skill, target);
+
   return {
     verifyDisplaced(contents) {
-      if (!isAsPlaced(contents, placement))
+      if (!isAsPlaced(contents, placement)) {
         throw new Error(
           `${skill.name} changed during the update. Review its copies and try again.`
         );
+      }
     },
   };
 }
@@ -152,6 +166,7 @@ export function removeCopy(
   agreed?: FolderVersion
 ): Promise<"removed" | "kept" | "missing"> {
   const placement = requirePlacement(skill, target);
+
   return removeFolderIf(
     target.skillsFolder,
     skill.name,
@@ -173,27 +188,42 @@ export async function findConflict(
   skill?: ManagedSkill
 ): Promise<PlacementConflict | undefined> {
   const wanted = { skillName, target: { id: target.id, name: target.name } };
-  const blocked = (explanation: string): PlacementConflict => ({
-    kind: "blocked",
-    explanation,
-    ...wanted,
-  });
-  if (isToolOwnedFolder(target.id, skillName))
+
+  function blocked(explanation: string): PlacementConflict {
+    return {
+      kind: "blocked",
+      explanation,
+      ...wanted,
+    };
+  }
+
+  if (isToolOwnedFolder(target.id, skillName)) {
     return blocked(
       `${target.name} keeps its own ${skillName} folder in its Skills Folder, so Loadout can't place a Skill named ${skillName} there.`
     );
+  }
+
   const folder = folderIn(target, skillName);
   const entry = await findEntry(folder);
-  if (!entry) return undefined;
-  if (!(await isSkillFolder(folder)))
+
+  if (!entry) {
+    return undefined;
+  }
+
+  if (!(await isSkillFolder(folder))) {
     return blocked(
       `${target.name} already has a ${entry} named ${skillName} that isn't a Skill, and Loadout won't overwrite it. Move or rename that ${entry}, then try again.`
     );
+  }
+
   const version = await reviewedVersion(folder, skill);
-  if (version === undefined)
+
+  if (version === undefined) {
     return blocked(
       `${target.name} already has a folder named ${skillName}, and Loadout can't read everything in it, so it won't overwrite it. Move or rename that folder, then try again.`
     );
+  }
+
   return { kind: "unmanaged-skill", version, ...wanted };
 }
 
@@ -209,7 +239,11 @@ export async function planNewCopy(
   | { mode?: undefined; conflict: PlacementConflict }
 > {
   const conflict = await findConflict(target, skillName, skill);
-  if (!conflict) return { mode: "create" };
+
+  if (!conflict) {
+    return { mode: "create" };
+  }
+
   return conflict.kind === "unmanaged-skill" && conflict.version === agreed
     ? { mode: replaceAsReviewed(target, skillName, agreed, skill) }
     : { conflict };
@@ -225,17 +259,25 @@ export async function requireNewCopy(
   agreed: FolderVersion | undefined
 ): Promise<SkillFolderPlacementMode> {
   const { conflict, mode } = await planNewCopy(target, skillName, agreed);
-  if (conflict?.kind === "blocked") throw new Error(conflict.explanation);
-  if (!mode)
+
+  if (conflict?.kind === "blocked") {
+    throw new Error(conflict.explanation);
+  }
+
+  if (!mode) {
     throw agreed === undefined
       ? new Error(
           `${target.name} already has its own Skill named ${skillName}, and Loadout won't overwrite it unless you choose to.`
         )
       : changedSinceAgreed(target, skillName);
-  if (agreed !== undefined && mode === "create")
+  }
+
+  if (agreed !== undefined && mode === "create") {
     throw new Error(
       `${target.name} no longer has a folder named ${skillName}. Review the installation and try again.`
     );
+  }
+
   return mode;
 }
 
@@ -245,23 +287,33 @@ export async function removeUnmanagedSkill(
   agreed: FolderVersion | undefined
 ): Promise<UnmanagedSkillRemovalOutcome> {
   const folder = folderIn(target, name);
+
   if (agreed !== undefined) {
     const outcome = await removeFolderIf(
       target.skillsFolder,
       name,
       (contents) => versionToReview(contents) === agreed
     );
-    if (outcome !== "kept") return { kind: "removed" };
+
+    if (outcome !== "kept") {
+      return { kind: "removed" };
+    }
+
     // Then there is no Skill left to ask about.
-    if (!(await isSkillFolder(folder)))
+    if (!(await isSkillFolder(folder))) {
       throw new Error(
         `Something was saved in ${folder} as Loadout deleted it. That file is still there.`
       );
+    }
   }
+
   const version = await reviewedVersion(folder);
-  if (version === undefined)
+
+  if (version === undefined) {
     throw new Error(
       `Loadout can't read everything in ${folder}, so it won't delete it. Delete that folder yourself instead.`
     );
+  }
+
   return { kind: "unmanaged-skill", version };
 }

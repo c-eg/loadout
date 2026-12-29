@@ -8,13 +8,18 @@ export function useCheckLine(
   { wait, lastCheckedAt }: UpdateChecks
 ) {
   const now = shallowRef(Date.now());
+
   function readClock() {
     now.value = Date.now();
   }
+
   watch(
     () => [visible(), lastCheckedAt.value, wait.value.kind],
     (_, _previous, onCleanup) => {
-      if (!visible()) return;
+      if (!visible()) {
+        return;
+      }
+
       readClock();
       const timer = window.setInterval(readClock, 60_000);
       onCleanup(() => window.clearInterval(timer));
@@ -23,7 +28,10 @@ export function useCheckLine(
   );
 
   const checkLine = computed(() => {
-    if (wait.value.kind === "waiting") return wait.value.announcement;
+    if (wait.value.kind === "waiting") {
+      return wait.value.announcement;
+    }
+
     return lastCheckedAt.value === undefined
       ? "Not checked yet"
       : `Last checked ${timeAgo(lastCheckedAt.value, now.value)}`;

@@ -47,8 +47,11 @@ describe("new versions", () => {
     await user.click(update);
     await click("Replace them");
     await expectToast("Updated pdf-tools.");
-    for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)])
+
+    for (const files of [codexFiles(), filesIn(claude), filesIn(cursor)]) {
       expect(await files).toEqual(revisedPdfToolsFiles);
+    }
+
     expect(
       await screen.findByRole("heading", { name: "Everything is up to date" })
     ).toBeVisible();
@@ -325,10 +328,14 @@ describe("new versions", () => {
       ...engine,
       async updateSkills(requests) {
         failing = true;
+
         return engine.updateSkills(requests);
       },
       async getLibraryOverview() {
-        if (!failing) return engine.getLibraryOverview();
+        if (!failing) {
+          return engine.getLibraryOverview();
+        }
+
         failing = false;
         throw new Error("busy");
       },

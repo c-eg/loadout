@@ -15,6 +15,7 @@ import {
 // the filesystem's rename boundary.
 vi.mock("node:fs/promises", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs/promises")>();
+
   return { ...fs, rename: vi.fn<typeof fs.rename>(fs.rename) };
 });
 afterEach(() => {
@@ -50,13 +51,17 @@ async function prepareBatch() {
       replacing: name === "pdf-tools" ? { cursor: version } : {},
     })
   );
+
   return { original, engine, requests };
 }
 
 function duringSecondDownload(change: () => Promise<void>) {
   const fetch = globalThis.fetch;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-    if (String(input).endsWith("/second/SKILL.md")) await change();
+    if (String(input).endsWith("/second/SKILL.md")) {
+      await change();
+    }
+
     return fetch(input, init);
   });
 }
@@ -79,9 +84,18 @@ async function failSecondPlacement(failRestore: boolean) {
     );
   let backup = "";
   vi.mocked(rename).mockImplementation(async (from, to) => {
-    if (from === original) backup ||= String(to);
-    if (to === second) throw new Error("second placement failed");
-    if (failRestore && from === backup) throw new Error("restore failed");
+    if (from === original) {
+      backup ||= String(to);
+    }
+
+    if (to === second) {
+      throw new Error("second placement failed");
+    }
+
+    if (failRestore && from === backup) {
+      throw new Error("restore failed");
+    }
+
     return fs.rename(from, to);
   });
   const result = engine.installSkills(requests);
@@ -89,6 +103,7 @@ async function failSecondPlacement(failRestore: boolean) {
   expect(backup).not.toBe("");
   expect(await readFile(manifest)).toEqual(before);
   expect(await readdir(join(sandbox.dataDir, "library"))).toEqual(["old"]);
+
   return { result, original, backup };
 }
 
@@ -133,6 +148,7 @@ describe("batch placement", () => {
         await fs.writeFile(join(first, "local"), "keep this");
         throw new Error("Cursor is busy");
       }
+
       return fs.rename(from, to);
     });
     await expect(
@@ -166,10 +182,15 @@ describe("batch placement", () => {
       );
     let exposed = false;
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === folder) await fs.writeFile(join(folder, "notes"), "mine");
+      if (from === folder) {
+        await fs.writeFile(join(folder, "notes"), "mine");
+      }
+
       await fs.rename(from, to);
-      if (to === folder && (await readdir(folder)).includes("guide"))
+
+      if (to === folder && (await readdir(folder)).includes("guide")) {
         exposed = true;
+      }
     });
     await expect(
       engine.updateSkills([{ skillName: "pdf-tools", commitSha }])
@@ -186,8 +207,11 @@ describe("batch placement", () => {
 
   it("keeps edits made to a new copy before a later one in the batch fails", async () => {
     await sandbox.enableTargets("cursor");
-    for (const name of ["alpha", "beta"])
+
+    for (const name of ["alpha", "beta"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
+    }
+
     const engine = sandbox.launchEngine();
     const alpha = sandbox.skillFolderIn("cursor", "alpha");
     const beta = sandbox.skillFolderIn("cursor", "beta");
@@ -196,7 +220,10 @@ describe("batch placement", () => {
         "node:fs/promises"
       );
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (to !== beta) return fs.rename(from, to);
+      if (to !== beta) {
+        return fs.rename(from, to);
+      }
+
       await writeFile(join(alpha, "mine.md"), "personal notes");
       throw new Error("beta is locked");
     });
@@ -217,8 +244,11 @@ describe("batch placement", () => {
 
   it("says where a modified new copy is if it can't be put back", async () => {
     await sandbox.enableTargets("cursor");
-    for (const name of ["alpha", "beta"])
+
+    for (const name of ["alpha", "beta"]) {
       await sandbox.installSkill(`acme/${name}`, namedSkillFiles(name), []);
+    }
+
     const engine = sandbox.launchEngine();
     const alpha = sandbox.skillFolderIn("cursor", "alpha");
     const beta = sandbox.skillFolderIn("cursor", "beta");
@@ -232,9 +262,16 @@ describe("batch placement", () => {
         await writeFile(join(alpha, "mine.md"), "personal notes");
         throw new Error("beta is locked");
       }
-      if (aside && to === alpha) throw new Error("alpha is locked");
+
+      if (aside && to === alpha) {
+        throw new Error("alpha is locked");
+      }
+
       await fs.rename(from, to);
-      if (from === alpha) aside = String(to);
+
+      if (from === alpha) {
+        aside = String(to);
+      }
     });
     const result = engine.turnOnSkills({
       targetId: "cursor",
@@ -257,8 +294,14 @@ describe("batch placement", () => {
       );
     let backup = "";
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === original) backup ||= String(to);
-      if (to !== second) return fs.rename(from, to);
+      if (from === original) {
+        backup ||= String(to);
+      }
+
+      if (to !== second) {
+        return fs.rename(from, to);
+      }
+
       await writeFile(join(original, "mine.md"), "personal notes");
       throw new Error("release-notes is locked");
     });
@@ -325,7 +368,10 @@ describe("batch placement", () => {
       const { original, engine, requests } = await prepareBatch();
       const later = { ...originalFiles, "notes.txt": "written since" };
       duringSecondDownload(async () => {
-        if (change !== "a file was edited") await removePath(original);
+        if (change !== "a file was edited") {
+          await removePath(original);
+        }
+
         await sandbox.seedTargetFolder("cursor", "pdf-tools", later);
       });
       await expect(engine.installSkills(requests)).rejects.toThrow(
@@ -343,8 +389,10 @@ describe("batch placement", () => {
         "node:fs/promises"
       );
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === original)
+      if (from === original) {
         await writeFile(join(original, "notes.txt"), "written since");
+      }
+
       return fs.rename(from, to);
     });
     await expect(engine.installSkills(requests)).rejects.toThrow(
@@ -371,7 +419,10 @@ describe("batch placement", () => {
         "node:fs/promises"
       );
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === original) await unlink(join(original, "SKILL.md"));
+      if (from === original) {
+        await unlink(join(original, "SKILL.md"));
+      }
+
       return fs.rename(from, to);
     });
     await expect(engine.installSkills(requests)).rejects.toThrow(
@@ -392,9 +443,14 @@ describe("batch placement", () => {
       );
     let backup = "";
     vi.mocked(rename).mockImplementation(async (from, to) => {
-      if (from === original) backup = String(to);
-      if (to === original)
+      if (from === original) {
+        backup = String(to);
+      }
+
+      if (to === original) {
         throw new Error(from === backup ? "restore failed" : "swap failed");
+      }
+
       return fs.rename(from, to);
     });
     const result = engine.installSkills(requests);

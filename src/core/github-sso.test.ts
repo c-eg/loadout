@@ -18,10 +18,12 @@ async function installBoth() {
   publishPrivate("acme/tools");
   publishPrivate("studio/slides", slidesFiles);
   const engine = await connect();
+
   for (const repository of ["acme/tools", "studio/slides"]) {
     const { source } = await previewOnlySkill(engine, repository);
     await engine.installSkills([{ source, targetIds: [] }]);
   }
+
   return engine;
 }
 
@@ -30,6 +32,7 @@ async function updateOf(
   name: string
 ) {
   const skills = await engine.listLibrarySkills();
+
   return skills.find((skill) => skill.name === name)?.update;
 }
 
@@ -83,9 +86,12 @@ describe("an organization that requires SAML single sign-on", () => {
     publishPrivate("acme/tools");
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
-      if (url.includes("/git/blobs/"))
+      if (url.includes("/git/blobs/")) {
         sandbox.github.requireSso("acme", required);
+      }
+
       const response = await request(url, init);
+
       return response.status === 403 ? withAllowance(response, 0) : response;
     };
     const engine = await connect();
@@ -151,8 +157,10 @@ describe("a Skill Update Check that single sign-on gets in the way of", () => {
     const { request } = sandbox.account;
     let offline = true;
     sandbox.account.request = async (url, init) => {
-      if (offline && url.includes("/slides/branches/"))
+      if (offline && url.includes("/slides/branches/")) {
         throw new Error("Offline");
+      }
+
       return request(url, init);
     };
     vi.useFakeTimers({ toFake: ["Date"] });

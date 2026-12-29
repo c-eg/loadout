@@ -25,6 +25,7 @@ it("keeps the empty stack mounted without a landmark and distinguishes each seve
   expect(notificationRegion()).toBeNull();
   let stack: HTMLElement | undefined;
   const icons = new Set<string>();
+
   for (const kind of ["success", "info", "warning", "error"] as const) {
     notify({ id: kind, kind, message: `A ${kind} message` });
     await nextTick();
@@ -43,6 +44,7 @@ it("keeps the empty stack mounted without a landmark and distinguishes each seve
     expect(notificationRegion()).toBeNull();
     expect(stack).toBeInTheDocument();
   }
+
   expect(icons.size).toBe(4);
 });
 
@@ -133,9 +135,11 @@ it("only counts displayed time, pausing while hovered, focused or hidden", async
   await findSetup();
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+
   for (const kind of ["warning", "error", "success", "info"] as const) {
     notify({ id: kind, kind, message: kind });
   }
+
   await nextTick();
   const region = within(screen.getByRole("region", { name: "Notifications" }));
   await vi.advanceTimersByTimeAsync(3999);
@@ -173,6 +177,7 @@ async function openLibraryWithSkill() {
   const remove = within(page).getByRole("button", {
     name: /^Remove from Library/,
   });
+
   return { notify, remove };
 }
 
@@ -249,8 +254,9 @@ it("presents and announces only the latest deferred status and error once after 
         target instanceof Element &&
         target.matches('[role="status"], [role="alert"]') &&
         addedNodes.length
-      )
+      ) {
         announcements.push(target.textContent);
+      }
     }
   });
   changes.observe(document.body, { childList: true, subtree: true });
@@ -272,8 +278,11 @@ it("presents and announces only the latest deferred status and error once after 
 it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   const next = await screen.findByRole("button", { name: "Next" });
-  for (const id of ["A", "B", "C", "D"])
+
+  for (const id of ["A", "B", "C", "D"]) {
     notify({ id, kind: "warning", message: id });
+  }
+
   notify({ id: "B", kind: "error", message: "New B" });
   notify({ id: "D", kind: "info", message: "New D" });
   await nextTick();

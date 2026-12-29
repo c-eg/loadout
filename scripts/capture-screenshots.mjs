@@ -58,12 +58,14 @@ function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
 export async function captureScreenshot(page, outputPath, options = {}) {
   await mkdir(dirname(outputPath), { recursive: true });
   const { fullPage = true, ...viewportOptions } = options;
+
   if (Object.keys(viewportOptions).length === 0) {
     await writeFile(outputPath, await capturePagePng(page, { fullPage }));
   } else {
     if (fullPage) {
       throw new Error("Playwright screenshot options require fullPage: false.");
     }
+
     await waitForFontsAndFrame(page);
     await page.screenshot({
       path: outputPath,
@@ -71,6 +73,7 @@ export async function captureScreenshot(page, outputPath, options = {}) {
       ...viewportOptions,
     });
   }
+
   return outputPath;
 }
 
@@ -103,6 +106,7 @@ export async function captureNativeWindow(app, page, outputPath) {
     // PrintWindow waits on the window, so a hung app mustn't stall teardown.
     30_000
   );
+
   return outputPath;
 }
 
@@ -140,14 +144,17 @@ export async function captureNativeWindow(app, page, outputPath) {
  */
 export async function launchCaptureSession(options = {}) {
   const entry = options.mainEntry ?? mainEntry;
+
   if (!existsSync(entry)) {
     throw new Error(
       `Built app entry not found at ${entry}. Run "pnpm build" before capturing screenshots.`
     );
   }
+
   if (options.nativeWindow && process.platform !== "win32") {
     throw new Error("Native window capture is only available on Windows.");
   }
+
   const { width, height, scaleFactor, zoom, theme, githubConnection } =
     captureOptions(options);
 
@@ -170,25 +177,30 @@ export async function launchCaptureSession(options = {}) {
   let gh;
   let closed = false;
 
-  const close = async () => {
+  async function close() {
     if (closed) {
       return;
     }
+
     closed = true;
+
     try {
       await app?.close();
     } finally {
       await github?.close();
       await sandbox.remove();
     }
-  };
+  }
 
   try {
     if (githubConnection) {
       github = await startFakeGitHub();
-      if (githubConnection !== "unavailable")
+
+      if (githubConnection !== "unavailable") {
         gh = await installFakeGh(join(sandboxDir, "gh"));
+      }
     }
+
     if (options.setupSandbox) {
       await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });
     }
@@ -204,19 +216,23 @@ export async function launchCaptureSession(options = {}) {
     delete launchEnv.LOADOUT_GITHUB_RAW_URL;
     delete launchEnv.LOADOUT_FIXTURE_GITHUB;
     delete launchEnv.LOADOUT_FIXTURE_GH;
+
     if (githubConnection === "unavailable") {
       launchEnv.LOADOUT_GITHUB_API_URL = github.apiBaseUrl;
       launchEnv.LOADOUT_GITHUB_RAW_URL = github.rawBaseUrl;
     }
+
     if (gh) {
       launchEnv = withFakeGhIn(launchEnv, gh.folder);
       launchEnv.LOADOUT_FIXTURE_GITHUB = github.origin;
     }
+
     // Offscreen rendering never reaches the native window, so show a real one
     // that the fixture keeps out of the user's way.
     if (options.nativeWindow) {
       launchEnv.LOADOUT_HEADLESS = "0";
     }
+
     const expectsVisibleWindow = !isHeadlessLaunch({
       isPackaged: false,
       env: launchEnv,
@@ -240,18 +256,23 @@ export async function launchCaptureSession(options = {}) {
 
     const page = await app.firstWindow();
     await page.waitForLoadState("load");
+
     if (expectsVisibleWindow) {
       await app.evaluate(async ({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows()[0];
+
         if (!win || win.isVisible()) {
           return;
         }
+
         await new Promise((resolveReady) => {
           win.once("show", () => resolveReady());
         });
       });
     }
+
     await page.emulateMedia({ reducedMotion: "reduce" });
+
     if (
       gh &&
       !(await app.evaluate(() => globalThis.loadoutGitHubFixture === true))
@@ -260,6 +281,7 @@ export async function launchCaptureSession(options = {}) {
         "The GitHub fixture didn't load, so GitHub requests could leave this computer."
       );
     }
+
     if (theme) {
       // The native theme can still roll back until the preference is saved.
       await page.evaluate(
@@ -267,6 +289,7 @@ export async function launchCaptureSession(options = {}) {
         theme
       );
     }
+
     // Reload to remount Settings with the saved choice and refit native controls.
     if (zoom !== undefined) {
       const win = await app.browserWindow(page);
@@ -278,12 +301,14 @@ export async function launchCaptureSession(options = {}) {
       const actual = await win.evaluate(
         (window) => window.webContents.getZoomFactor() * 100
       );
+
       if (Math.abs(actual - zoom) > 0.01) {
         throw new Error(`Requested ${zoom}% zoom, got ${actual}%.`);
       }
     } else if (theme) {
       await page.reload();
     }
+
     if (githubConnection === "connected") {
       await connectGitHubCli(page);
       await openLibrary(page);
@@ -319,6 +344,7 @@ export async function launchCaptureSession(options = {}) {
  */
 export async function withCaptureSession(options, run) {
   const session = await launchCaptureSession(options);
+
   try {
     return await run(session);
   } finally {
@@ -334,9 +360,11 @@ export async function withCaptureSession(options, run) {
  */
 export async function withBuiltRef(ref, run) {
   const worktreeDir = await mkdtemp(join(tmpdir(), "loadout-ref-"));
+
   try {
     runGit(["worktree", "add", "--detach", worktreeDir, ref], repoRoot);
     buildWorktree(worktreeDir);
+
     return await run({
       mainEntry: join(worktreeDir, "out", "main", "index.js"),
       executablePath: require("electron"),
@@ -354,10 +382,13 @@ export async function withBuiltRef(ref, run) {
 
 async function runDefaultCaptureCli() {
   const { help, outDir, ...options } = parseCliArgs(process.argv.slice(2));
+
   if (help) {
     console.log(usage);
+
     return;
   }
+
   const { nativeWindow } = options;
   const targetDir =
     outDir ?? (await mkdtemp(join(tmpdir(), "loadout-screenshots-")));
@@ -382,6 +413,7 @@ async function runDefaultCaptureCli() {
 
       await openSettings(page);
       saved.push(await capture(join(targetDir, "settings.png")));
+
       return saved;
     }
   );

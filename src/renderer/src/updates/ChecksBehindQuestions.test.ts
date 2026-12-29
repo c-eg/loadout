@@ -49,6 +49,7 @@ async function joinCheckBehindQuestion(now?: () => number) {
   await check(user);
   const question = await askToRemove(user);
   branch.release();
+
   return { user, engine, scheduled, finishScheduledCheck, ...question };
 }
 
@@ -113,7 +114,11 @@ describe("results that arrive behind a question", () => {
         await joinCheckBehindQuestion();
       await scheduled;
       vi.setSystemTime(Date.now() + 24 * 3_600_000);
-      if (outcome === "limited") sandbox.github.simulateRateLimit();
+
+      if (outcome === "limited") {
+        sandbox.github.simulateRateLimit();
+      }
+
       finishScheduledCheck(await scheduledResult(engine));
       expect(screen.queryByRole("status")).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
@@ -185,9 +190,12 @@ describe("results that arrive behind a question", () => {
       sandbox.account.request = (url, init) => {
         if (url.includes("/branches/")) {
           branches++;
-          if (now < 2 * retry)
+
+          if (now < 2 * retry) {
             return Promise.resolve(new Response(null, { status: 503 }));
+          }
         }
+
         return request(url, init);
       };
       const { engine, scheduled, finishScheduledCheck, trigger, cancel } =
@@ -199,7 +207,11 @@ describe("results that arrive behind a question", () => {
       finishScheduledCheck(failed);
       await nextTick();
       expect(screen.queryByRole("alert")).toBeNull();
-      if (changed) sandbox.github.publish(repository, { files: revised });
+
+      if (changed) {
+        sandbox.github.publish(repository, { files: revised });
+      }
+
       now += retry;
       finishScheduledCheck(await scheduledResult(engine));
       await cancel();

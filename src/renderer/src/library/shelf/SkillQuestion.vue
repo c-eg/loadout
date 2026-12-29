@@ -27,19 +27,34 @@ const groupName = useId();
 
 const repositories = computed(() => repositorySections(skills));
 const turningOn = computed(() => {
-  if (kind.value === "every") return skills;
-  if (kind.value !== "repositories") return [];
+  if (kind.value === "every") {
+    return skills;
+  }
+
+  if (kind.value !== "repositories") {
+    return [];
+  }
+
   return skills.filter((skill) => chosen.value.includes(repositoryKey(skill)));
 });
 const answered = computed(
   () => kind.value === "picked" || turningOn.value.length > 0
 );
 const names = computed(() => turningOn.value.map(({ name }) => name));
-const hasOwn = (name: string) => library.hasOwnVersion(name, target);
+
+function hasOwn(name: string) {
+  return library.hasOwnVersion(name, target);
+}
 
 function submit() {
-  if (!answered.value || busy) return;
-  if (kind.value === "picked") return emit("pick");
+  if (!answered.value || busy) {
+    return;
+  }
+
+  if (kind.value === "picked") {
+    return emit("pick");
+  }
+
   emit(
     "turnOn",
     names.value.filter((name) => !hasOwn(name)),

@@ -106,11 +106,13 @@ describe("turning a managed Skill on or off per Target", () => {
       active: false,
     });
 
-    for (const unchanged of [alreadyOn, alreadyOff])
+    for (const unchanged of [alreadyOn, alreadyOff]) {
       expect(unchanged).toMatchObject({
         kind: "changed",
         skill: { activeTargets: [claudeCode] },
       });
+    }
+
     expect(
       await filesIn(join(sandbox.skillsFolderOf("claude-code"), "pdf-tools"))
     ).toEqual(pdfToolsFiles);
@@ -265,6 +267,7 @@ describe("removing a Skill from the Library", () => {
       const writable = 0o755;
       const engine = sandbox.launchEngine();
       await chmod(lockedFolder, readOnly);
+
       try {
         await expect(
           engine.removeSkillFromLibrary("pdf-tools")

@@ -23,10 +23,19 @@ function nameSkills(names: string[]) {
 }
 
 function describeFolders(conflicts: PlacementConflict[]) {
-  if (conflicts.length > 2) return `${conflicts.length} existing folders`;
+  if (conflicts.length > 2) {
+    return `${conflicts.length} existing folders`;
+  }
+
   const [first] = conflicts;
-  if (conflicts.every(({ skillName }) => skillName === first!.skillName))
-    return `the existing ${first!.skillName} in ${namesOf(conflicts.map(({ target }) => target))}`;
+
+  if (
+    first &&
+    conflicts.every(({ skillName }) => skillName === first.skillName)
+  ) {
+    return `the existing ${first.skillName} in ${namesOf(conflicts.map(({ target }) => target))}`;
+  }
+
   return joinNames(
     conflicts.map(
       ({ skillName, target }) => `the existing ${skillName} in ${target.name}`
@@ -35,14 +44,19 @@ function describeFolders(conflicts: PlacementConflict[]) {
 }
 
 function capitalise(text: string) {
-  return `${text[0]!.toUpperCase()}${text.slice(1)}`;
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 function describeLibraryOnly({ picked, ticked }: Plan) {
   const goes = picked.length === 1 ? "It goes" : "They go";
-  if (!ticked.length) return `${goes} in your Library only.`;
+
+  if (!ticked.length) {
+    return `${goes} in your Library only.`;
+  }
+
   const keep =
     ticked.length === 1 ? "keeps what it has" : "keep what they have";
+
   return `${goes} in your Library only, because ${namesOf(ticked)} ${keep}.`;
 }
 
@@ -51,20 +65,34 @@ function describeLibraryOnly({ picked, ticked }: Plan) {
 export function summarise(plan: Plan): string {
   const { picked, needsFolder, undecided, replacing, enabled, receiving } =
     plan;
-  if (!picked.length) return "";
-  if (needsFolder.length)
+
+  if (!picked.length) {
+    return "";
+  }
+
+  if (needsFolder.length) {
     return `First choose which folder to use for ${nameSkills(needsFolder)}.`;
-  if (undecided.length)
+  }
+
+  if (undecided.length) {
     return `First choose what happens to ${describeFolders(undecided)}.`;
-  if (replacing.length)
+  }
+
+  if (replacing.length) {
     return `${capitalise(describeFolders(replacing))} will be deleted for good.`;
+  }
+
   // Without any AI tools to tick, the page says it already.
   return receiving.length || !enabled.length ? "" : describeLibraryOnly(plan);
 }
 
 export function labelAdd({ picked, replacing }: Plan): string {
-  if (!picked.length) return "Add Skills";
+  if (!picked.length) {
+    return "Add Skills";
+  }
+
   const add = `Add ${countLabel(picked.length, "Skill")}`;
+
   return replacing.length
     ? `${add} and replace ${countLabel(replacing.length, "folder")}`
     : add;

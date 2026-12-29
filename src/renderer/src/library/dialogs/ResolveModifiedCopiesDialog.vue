@@ -28,6 +28,7 @@ const answers = ref(new Map<Target["id"], KeepOrReplaceAnswer | undefined>());
 const answered = computed(() =>
   copies.flatMap((copy) => {
     const answer = answers.value.get(copy.id);
+
     return answer ? [{ copy, answer }] : [];
   })
 );
@@ -37,13 +38,18 @@ const deletes = computed(() =>
 // The user can leave some for later.
 const confirmLabel = computed(() => {
   const { length } = answered.value;
-  if (length && length < copies.length)
+
+  if (length && length < copies.length) {
     return `Resolve ${length} of ${copies.length}`;
+  }
+
   return copies.length === 2 ? "Resolve both" : `Resolve all ${copies.length}`;
 });
 
 function answerAll(answer: KeepOrReplaceAnswer) {
-  for (const copy of copies) answers.value.set(copy.id, answer);
+  for (const copy of copies) {
+    answers.value.set(copy.id, answer);
+  }
 }
 </script>
 

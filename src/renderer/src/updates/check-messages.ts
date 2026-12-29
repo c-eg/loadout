@@ -12,14 +12,16 @@ function describeReason(
   reason: UpdateCheckInterruption["reason"],
   waiting?: CheckWaiting
 ) {
-  if (isGitHubLimit(reason) || (reason === "network" && waiting?.github))
+  if (isGitHubLimit(reason) || (reason === "network" && waiting?.github)) {
     return limitMessage;
+  }
+
   switch (reason) {
     case "failed":
       return "Loadout couldn't finish checking for updates.";
     case "connection":
       return "Loadout couldn't use your GitHub CLI connection.";
-    default:
+    case "network":
       return "GitHub couldn't be reached. Check your internet connection.";
   }
 }
@@ -34,6 +36,10 @@ export function describeInterruption(
     coverage(checked, total),
     ...outcomeMessages(outcomes),
   ];
-  if (waiting) messages.push(tryAgainAt(waiting.retryAt));
+
+  if (waiting) {
+    messages.push(tryAgainAt(waiting.retryAt));
+  }
+
   return messages.join(" ");
 }

@@ -29,10 +29,14 @@ function renamedRepositoryUrl(
   response: Response
 ): string | undefined {
   const { origin, pathname } = new URL(url);
-  if (response.status !== 301 || !/^\/repos\/[^/]+\/[^/]+$/.test(pathname))
+
+  if (response.status !== 301 || !/^\/repos\/[^/]+\/[^/]+$/.test(pathname)) {
     return undefined;
+  }
+
   const location = response.headers.get("location");
   const next = location && URL.parse(location, url);
+
   return next &&
     next.origin === defaultApiBaseUrl &&
     origin === defaultApiBaseUrl
@@ -63,6 +67,7 @@ export async function send(
       signal,
     });
     const renamed = anonymous && renamedRepositoryUrl(url, response);
+
     return renamed
       ? await request(renamed, { headers, redirect: "error", signal })
       : response;
@@ -73,6 +78,7 @@ export async function send(
         { cause: error }
       );
     }
+
     return unreachable(error);
   }
 }
@@ -81,6 +87,7 @@ export async function readJson<T>(response: Response): Promise<T> {
   // The connection can still fail after headers arrive. Keep malformed JSON
   // separate from a transport interruption.
   const body = await response.text().catch(unreachable);
+
   return JSON.parse(body) as T;
 }
 
@@ -94,6 +101,7 @@ export function unexpectedResponseError(
         `GitHub couldn't find the requested files (HTTP ${response.status}). Check the repository address and your access.`
     );
   }
+
   return new Error(
     `GitHub responded with an unexpected error (HTTP ${response.status}). Try again later.`
   );

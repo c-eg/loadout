@@ -12,6 +12,7 @@ const skillsFolder = join(homedir(), ".claude", "skills");
 
 function contains(parent, child) {
   const path = relative(parent, child);
+
   return !path.startsWith("..") && !isAbsolute(path);
 }
 
@@ -29,6 +30,7 @@ globalThis.legacyLoadout = {
   status: () => ({ dataDir, target: { skillsFolder, paused } }),
   install(name, files) {
     writeSkill(join(dataDir, "library", name), files);
+
     if (!paused) {
       writeSkill(join(skillsFolder, name), files);
     }

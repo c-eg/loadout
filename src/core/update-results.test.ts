@@ -23,9 +23,15 @@ const minute = 60_000;
 it("only calls the Library up to date while a check covers every Skill in it", async () => {
   await sandbox.installSkill(repository, pdfToolsFiles, []);
   let now = 0;
-  const launch = () => sandbox.launchEngine(undefined, () => now);
-  const upToDate = async (engine = launch()) =>
-    !!(await engine.getLibraryOverview()).upToDate;
+
+  function launch() {
+    return sandbox.launchEngine(undefined, () => now);
+  }
+
+  async function upToDate(engine = launch()) {
+    return !!(await engine.getLibraryOverview()).upToDate;
+  }
+
   expect(await upToDate()).toBe(false);
   const engine = launch();
   await engine.checkForUpdates();
@@ -107,42 +113,63 @@ it.each([
     let offline = problem === "was interrupted";
     const { request } = sandbox.account;
     sandbox.account.request = async (url, init) => {
-      if (!url.includes("acme/slides/branches/")) return request(url, init);
-      if (offline) throw new Error("Offline");
+      if (!url.includes("acme/slides/branches/")) {
+        return request(url, init);
+      }
+
+      if (offline) {
+        throw new Error("Offline");
+      }
+
       reached.release();
       await answer.waiting;
+
       return request(url, init);
     };
     let now = 0;
-    const launch = () => sandbox.launchEngine(undefined, () => now);
+
+    function launch() {
+      return sandbox.launchEngine(undefined, () => now);
+    }
+
     const engine = launch();
     const { source } = await previewOnlySkill(engine, repository);
     const history = join(sandbox.dataDir, "update-history.json");
-    const addAgain = async () => {
+
+    async function addAgain() {
       await engine.removeSkillFromLibrary("pdf-tools");
       sandbox.github.publish(repository, { files: revised });
       await engine.installSkills([{ source, targetIds: [] }]);
-    };
+    }
+
     const check = engine.checkForUpdates().then(
       () => "finished",
       () => "interrupted"
     );
+
     if (problem === "is still running") {
       await reached.waiting;
       await addAgain();
     }
+
     answer.release();
     expect(await check).toBe(offline ? "interrupted" : "finished");
+
     if (problem !== "is still running") {
       const saved = await readFile(history, "utf8");
       await addAgain();
-      if (problem === "couldn't be saved") await writeFile(history, saved);
+
+      if (problem === "couldn't be saved") {
+        await writeFile(history, saved);
+      }
     }
+
     if (offline) {
       offline = false;
       now += minute;
       await engine.checkForUpdates();
     }
+
     for (const current of [engine, launch()]) {
       const overview = await current.getLibraryOverview();
       expect(overview).not.toHaveProperty("upToDate");
@@ -159,10 +186,14 @@ it("goes by a check that has answered since, if an update found its Source missi
   let missing = false;
   const { request } = sandbox.account;
   sandbox.account.request = async (url, init) => {
-    if (!missing || !url.includes("/branches/")) return request(url, init);
+    if (!missing || !url.includes("/branches/")) {
+      return request(url, init);
+    }
+
     missing = false;
     reached.release();
     await answer.waiting;
+
     return new Response('{"message":"Not Found"}', { status: 404 });
   };
   let now = 0;

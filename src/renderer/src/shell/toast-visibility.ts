@@ -1,7 +1,8 @@
 import { nextTick, onMounted, onUnmounted, ref, type Ref } from "vue";
 
-const canObserve = () =>
-  !!window.IntersectionObserver && !!window.ResizeObserver;
+function canObserve() {
+  return !!window.IntersectionObserver && !!window.ResizeObserver;
+}
 
 // Brings a new notification into view, and says when the user can read it.
 export function useToastVisibility(
@@ -15,11 +16,17 @@ export function useToastVisibility(
   onMounted(async () => {
     const item = element.value;
     const region = item?.parentElement;
+
     if (!canObserve() || !region) {
       liveRegionReady.value = true;
+
       return;
     }
-    if (urgent()) liveRegionReady.value = true;
+
+    if (urgent()) {
+      liveRegionReady.value = true;
+    }
+
     // At high zoom a single message can exceed the stack. Count time when
     // as much of it as fits is visible, allowing for subpixel rounding.
     let observer: IntersectionObserver | undefined;
@@ -27,10 +34,13 @@ export function useToastVisibility(
       observer?.disconnect();
       const height = item.getBoundingClientRect().height;
       const visible = Math.min(height, region.getBoundingClientRect().height);
+
       if (!visible) {
         inView.value = false;
+
         return;
       }
+
       const threshold = (0.99 * visible) / height;
       observer = new IntersectionObserver(
         (entries) => {
@@ -39,7 +49,10 @@ export function useToastVisibility(
           // outside the live region, without announcing it twice.
           liveRegionReady.value = true;
           const entry = entries.at(-1);
-          if (entry) inView.value = entry.intersectionRatio >= threshold;
+
+          if (entry) {
+            inView.value = entry.intersectionRatio >= threshold;
+          }
         },
         { root: region, threshold }
       );
@@ -52,8 +65,10 @@ export function useToastVisibility(
       observer?.disconnect();
     });
     await nextTick();
-    if (!region.matches(":focus-within, :hover"))
+
+    if (!region.matches(":focus-within, :hover")) {
       element.value?.scrollIntoView({ block: "nearest" });
+    }
   });
 
   return { inView, liveRegionReady };

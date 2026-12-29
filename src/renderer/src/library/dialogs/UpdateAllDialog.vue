@@ -15,6 +15,7 @@ const library = useLibrary();
 const modifiedSkills = computed(() => skills.filter(isModified));
 const title = computed(() => {
   const { length } = modifiedSkills.value;
+
   return `${countLabel(length, "Skill")} ${length === 1 ? "was" : "were"} modified outside Loadout`;
 });
 const modifiedCopies = computed(() =>

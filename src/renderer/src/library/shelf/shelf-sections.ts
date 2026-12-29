@@ -7,7 +7,10 @@ import type { ShelfSkills } from "./shelf-skills";
 import { repositoryKey, repositorySections } from "./skill-sections";
 
 function describeTally(total: number, on: number) {
-  if (!total) return "";
+  if (!total) {
+    return "";
+  }
+
   return on === total ? `All ${total} on` : `${on} of ${total} on`;
 }
 
@@ -21,17 +24,23 @@ export function useShelfSections(
   const looking = computed(() => shelf.searching.value || shelf.narrowed.value);
 
   function countShown(shown: number, total: number) {
-    if (!total) return "";
+    if (!total) {
+      return "";
+    }
+
     return `${looking.value ? `${shown} of ` : ""}${countLabel(total, "Skill")}`;
   }
 
   const sections = computed(() =>
     repositorySections([...listed.value, ...incoming.value]).map((section) => {
-      const inRepository = (skill: LibrarySkill) =>
-        repositoryKey(skill) === section.key;
+      function inRepository(skill: LibrarySkill) {
+        return repositoryKey(skill) === section.key;
+      }
+
       const total = shelf.shownSkills.value.filter(inRepository).length;
       const on = shelf.on.value.filter(inRepository).length;
       const shown = listed.value.filter(inRepository);
+
       return {
         ...section,
         tally: shownTarget()
@@ -46,14 +55,18 @@ export function useShelfSections(
   // An AI tool with several repositories starts as an overview of them. Looking
   // for something opens them all. Closing one then lasts only as long as that.
   const toggled = reactive(new Map<string, boolean>());
-  const toggleKey = (key: string) =>
-    JSON.stringify([shownTarget()?.id, filter.value, words.value, key]);
+
+  function toggleKey(key: string) {
+    return JSON.stringify([shownTarget()?.id, filter.value, words.value, key]);
+  }
+
   function isExpanded(key: string) {
     return (
       toggled.get(toggleKey(key)) ??
       (looking.value || !shownTarget() || sections.value.length === 1)
     );
   }
+
   function toggleSection(key: string) {
     toggled.set(toggleKey(key), !isExpanded(key));
   }
@@ -63,10 +76,17 @@ export function useShelfSections(
     const added = installs.rows.value.filter(
       ({ skill }) => !previous.has(skill.name)
     );
-    if (!added.length) return;
+
+    if (!added.length) {
+      return;
+    }
+
     query.value = "";
     filter.value = "all";
-    for (const row of added) toggled.set(toggleKey(repositoryKey(row)), true);
+
+    for (const row of added) {
+      toggled.set(toggleKey(repositoryKey(row)), true);
+    }
   });
 
   return { sections, isExpanded, toggleSection };
