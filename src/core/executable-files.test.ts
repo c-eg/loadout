@@ -29,8 +29,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 afterEach(resetFsMocks);
 
 const sandbox = useCoreSandbox();
-const { claudeFolder, libraryFolder, installModifiedCopies } =
-  modifiedCopies(sandbox);
+const { claudeFolder, libraryFolder, installCopies } = modifiedCopies(sandbox);
 
 const script = () => join(claudeFolder(), "scripts", "fill.sh");
 
@@ -263,7 +262,7 @@ describe.skipIf(process.platform === "linux")(
       "is explained as a version it can't use, and doesn't hold up the rest (%s)",
       async (mode) => {
         await sandbox.installSkill("acme/zines", namedSkillFiles("zines"), []);
-        await installModifiedCopies();
+        await installCopies();
         const engine = sandbox.launchEngine();
         const { commitSha } = sandbox.github.publish(repository, { files });
         const zines = sandbox.github.publish("acme/zines", {

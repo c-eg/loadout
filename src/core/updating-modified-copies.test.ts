@@ -38,14 +38,14 @@ const sandbox = useCoreSandbox();
 const {
   claudeFolder,
   libraryFolder,
-  installModifiedCopies,
+  installCopies,
   findRevision,
   saveDuringDeletion,
 } = modifiedCopies(sandbox);
 
 describe("updating a Skill with Modified copies", () => {
   it("replaces or keeps the edits the user decided about, in one go", async () => {
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const update = await findRevision(engine);
     const version = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
@@ -95,7 +95,7 @@ describe("updating a Skill with Modified copies", () => {
   it("updates nothing, and downloads nothing, until the user has decided about edits as they are now", async () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/slides", namedSkillFiles("slides"), []);
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const slides = sandbox.github.publish("acme/slides", {
       files: { ...namedSkillFiles("slides"), "new.md": "new" },
@@ -136,7 +136,7 @@ describe("updating a Skill with Modified copies", () => {
   it.each(lateSaves)(
     "keeps %s as the old copy is being deleted, and says where",
     async (what) => {
-      await installModifiedCopies("claude-code");
+      await installCopies({ modifiedIn: ["claude-code"] });
       await sandbox.seedTargetFolder("claude-code", "pdf-tools", templates);
       const engine = sandbox.launchEngine();
       const update = await findRevision(engine);
@@ -181,7 +181,7 @@ describe("updating a Skill with Modified copies", () => {
   it.skipIf(process.platform === "win32")(
     "leaves a file to the program that saves to it while Loadout reads it",
     async () => {
-      await installModifiedCopies("claude-code");
+      await installCopies({ modifiedIn: ["claude-code"] });
       const engine = sandbox.launchEngine();
       const update = await findRevision(engine);
       const version = await sandbox.modifiedVersionIn(
@@ -233,7 +233,7 @@ describe("updating a Skill with Modified copies", () => {
   );
 
   it("keeps both files if one is saved where the other was just moved from", async () => {
-    await installModifiedCopies();
+    await installCopies();
     await removePath(claudeFolder());
     await writeFile(claudeFolder(), "all in one file");
     const engine = sandbox.launchEngine();
@@ -266,7 +266,7 @@ describe("updating a Skill with Modified copies", () => {
   it.each(["deletes", "edits"])(
     "goes by the copy as it is after the download, if the user %s it meanwhile",
     async (what) => {
-      await installModifiedCopies("claude-code");
+      await installCopies({ modifiedIn: ["claude-code"] });
       const update = await findRevision(sandbox.launchEngine());
       const version = await sandbox.modifiedVersionIn(
         "claude-code",
@@ -315,7 +315,7 @@ describe("updating a Skill with Modified copies", () => {
   it.each(["a later copy can't be replaced", "a file is saved after the move"])(
     "puts everything back if %s",
     async (problem) => {
-      await installModifiedCopies("claude-code", "cursor");
+      await installCopies({ modifiedIn: ["claude-code", "cursor"] });
       const engine = sandbox.launchEngine();
       const update = await findRevision(engine);
       const cursorFolder = sandbox.skillFolderIn("cursor", "pdf-tools");

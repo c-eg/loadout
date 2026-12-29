@@ -30,12 +30,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 afterEach(resetFsMocks);
 
 const sandbox = useCoreSandbox();
-const {
-  claudeFolder,
-  libraryFolder,
-  installModifiedCopies,
-  prepareLinkedFolders,
-} = modifiedCopies(sandbox);
+const { claudeFolder, libraryFolder, installCopies, prepareLinkedFolders } =
+  modifiedCopies(sandbox);
 
 describe("an answer that deletes files", () => {
   const changes: Record<string, (folder: string) => Promise<unknown>> = {
@@ -111,7 +107,7 @@ describe("an answer that deletes files", () => {
   );
 
   it("doesn't cover edits saved as the folder is moved aside", async () => {
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const agreedVersion = await sandbox.modifiedVersionIn(
       "claude-code",
@@ -139,7 +135,7 @@ describe("an answer that deletes files", () => {
   });
 
   it("doesn't cover a newer version arriving in the Library", async () => {
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     await sandbox.installAiTool("codex");
     const engine = sandbox.launchEngine();
     await engine.setTargetEnabled("codex", true);
@@ -177,7 +173,7 @@ describe("an answer that deletes files", () => {
   });
 
   it("only gets the version it was told about, not one changed by hand in the Library", async () => {
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const agreedVersion = await sandbox.modifiedVersionIn(
       "claude-code",
@@ -208,7 +204,7 @@ describe("an answer that deletes files", () => {
   });
 
   it("has nothing left to do once the edits are undone or the copy is deleted", async () => {
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const agreedVersion = await sandbox.modifiedVersionIn(
       "claude-code",
@@ -231,7 +227,7 @@ describe("an answer that deletes files", () => {
   });
 
   it("covers removing a Skill from the Library only where the user was told it would go", async () => {
-    await installModifiedCopies();
+    await installCopies();
     const engine = sandbox.launchEngine();
     await expect(
       engine.removeSkillFromLibrary("pdf-tools", ["cursor"])

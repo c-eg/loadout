@@ -45,13 +45,15 @@ export function modifiedCopies(sandbox: CoreSandbox) {
   const claudeFolder = () => sandbox.skillFolderIn("claude-code", "pdf-tools");
   const libraryFolder = () => join(sandbox.dataDir, "library", "pdf-tools");
 
-  async function installModifiedCopies(...modified: SandboxTargetId[]) {
+  async function installCopies({
+    modifiedIn = [],
+  }: { modifiedIn?: SandboxTargetId[] } = {}) {
     await sandbox.enableTargets("claude-code", "cursor");
     await sandbox.installSkill(repository, pdfToolsFiles, [
       "claude-code",
       "cursor",
     ]);
-    for (const targetId of modified)
+    for (const targetId of modifiedIn)
       await sandbox.seedTargetFolder(targetId, "pdf-tools", localChange);
   }
 
@@ -65,7 +67,7 @@ export function modifiedCopies(sandbox: CoreSandbox) {
 
   // A modified copy and a Skill of the user's own, each with a link inside.
   async function prepareLinkedFolders() {
-    await installModifiedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     for (const name of ["one", "two"])
       await mkdir(join(sandbox.rootDir, name), { recursive: true });
     const notes = await sandbox.seedTargetFolder("claude-code", "notes", {
@@ -122,7 +124,7 @@ export function modifiedCopies(sandbox: CoreSandbox) {
   return {
     claudeFolder,
     libraryFolder,
-    installModifiedCopies,
+    installCopies,
     findRevision,
     prepareLinkedFolders,
     saveDuringDeletion,

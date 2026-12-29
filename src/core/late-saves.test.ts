@@ -34,7 +34,7 @@ afterEach(resetFsMocks);
 const sandbox = useCoreSandbox();
 const {
   claudeFolder,
-  installModifiedCopies,
+  installCopies,
   prepareLinkedFolders,
   saveDuringDeletion,
 } = modifiedCopies(sandbox);
@@ -261,7 +261,7 @@ describe("an answer that deletes files", () => {
   });
 
   it("mentions a link it can't delete, wherever that leads", async () => {
-    await installModifiedCopies();
+    await installCopies();
     const empty = join(sandbox.rootDir, "empty");
     await mkdir(empty);
     await removePath(claudeFolder());
