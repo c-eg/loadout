@@ -19,11 +19,11 @@ import {
   revisedPdfToolsFiles,
 } from "./testing/skill-fixtures";
 import {
-  editedCopies,
+  modifiedCopies,
   repository,
   realFs,
   copyState,
-} from "./testing/edited-copies";
+} from "./testing/modified-copies";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
@@ -33,8 +33,8 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 afterEach(resetFsMocks);
 
 const sandbox = useCoreSandbox();
-const { claudeFolder, libraryFolder, installEditedCopies, findRevision } =
-  editedCopies(sandbox);
+const { claudeFolder, libraryFolder, installCopies, findRevision } =
+  modifiedCopies(sandbox);
 
 it("lets the rest catch up if a returning tool's drive can't keep one Skill", async () => {
   await sandbox.enableTargets("claude-code");
@@ -76,7 +76,7 @@ it("lets the rest catch up if a returning tool's drive can't keep one Skill", as
 it("doesn't hold a version that failed against a newer one found meanwhile", async () => {
   // It is looked up last, so by then the check has its answer about pdf-tools.
   await sandbox.installSkill("acme/zines", namedSkillFiles("zines"), []);
-  await installEditedCopies();
+  await installCopies();
   let now = Date.now();
   const engine = sandbox.launchEngine(undefined, () => now);
   await engine.setUpdateSettings({
@@ -113,7 +113,7 @@ it("doesn't hold a version that failed against a newer one found meanwhile", asy
 });
 
 it("puts the Library's own copy back even if it can't delete the new one", async () => {
-  await installEditedCopies();
+  await installCopies();
   const engine = sandbox.launchEngine();
   const update = await findRevision(engine);
   const { rename: move } = await realFs();
@@ -140,7 +140,7 @@ it("puts the Library's own copy back even if it can't delete the new one", async
 it.each(["can't be read", "was edited"])(
   "puts the Library's own copy back even if the new one %s by then",
   async (problem) => {
-    await installEditedCopies();
+    await installCopies();
     const engine = sandbox.launchEngine();
     const update = await findRevision(engine);
     const { rename: move, open: openFile, writeFile: write } = await realFs();
@@ -210,7 +210,7 @@ it("puts everything back if the Library's record can't be understood by then", a
 });
 
 it("says what happened to files during automatic updates", async () => {
-  await installEditedCopies();
+  await installCopies();
   const engine = sandbox.launchEngine();
   sandbox.github.publish(repository, { files: revisedPdfToolsFiles });
   await engine.setUpdateSettings({

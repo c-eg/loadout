@@ -9,9 +9,9 @@ import { focusScreenHeading } from "../screen-heading";
 import ChangesLink from "../updates/ChangesLink.vue";
 import UpdateProgress from "../updates/UpdateProgress.vue";
 import { useLibrary } from "./library-store";
-import { isEdited } from "./skill-places";
+import { isModified } from "./skill-targets";
 import { hasAvailableUpdate } from "./skill-status";
-import SkillPlaces from "./SkillPlaces.vue";
+import SkillTargets from "./SkillTargets.vue";
 
 const { skill, from } = defineProps<{
   skill: LibrarySkill;
@@ -29,7 +29,7 @@ function focusHeading() {
   focusScreenHeading(heading.value);
 }
 defineExpose({ focusHeading });
-// Updating, or resolving an edited copy, removes its button.
+// Updating, or resolving a modified copy, removes its button.
 watch(
   () => skill,
   () => handOffLostFocus(root.value, focusHeading)
@@ -81,7 +81,7 @@ function update() {
         :aria-disabled="busy || checks.checking.value || undefined"
         @click="update"
       >
-        {{ isEdited(skill) ? "Update…" : "Update" }}
+        {{ isModified(skill) ? "Update…" : "Update" }}
       </button>
     </div>
     <p v-else-if="skill.update?.kind === 'unavailable'" class="muted">
@@ -89,7 +89,7 @@ function update() {
       <SsoLink :url="skill.update.ssoUrl" />
     </p>
 
-    <SkillPlaces v-if="enabledTargets.length" :skill="skill" />
+    <SkillTargets v-if="enabledTargets.length" :skill="skill" />
 
     <button
       type="button"

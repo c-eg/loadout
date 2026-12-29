@@ -83,7 +83,7 @@ export function useBulkChanges({
     let answered = false;
     await runChange(
       async () => {
-        const own = asking.length
+        const conflicts = asking.length
           ? await bridge.findPlacementConflicts(asking, [target.id])
           : [];
         const outcome: TurnedOnSkills = skillNames.length
@@ -96,7 +96,7 @@ export function useBulkChanges({
               })),
             })
           : { turnedOn: [], leftAlone: [] };
-        outcome.leftAlone.push(...own);
+        outcome.leftAlone.push(...conflicts);
         const undecided = outcome.leftAlone.filter(
           (conflict): conflict is OwnVersion =>
             conflict.kind === "unmanaged-skill"

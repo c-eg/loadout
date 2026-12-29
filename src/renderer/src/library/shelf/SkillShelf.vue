@@ -8,7 +8,7 @@ import { focusScreenHeading } from "../../screen-heading";
 import JumpSelect from "../JumpSelect.vue";
 import { useLibrary } from "../library-store";
 import type { InstallJob, PendingSkill } from "../skill-installs";
-import { countOn, describeFolderSharing } from "../skill-places";
+import { countOn, describeFolderSharing } from "../skill-targets";
 import { useBulkSwitch } from "./bulk-switch";
 import EmptyLibrary from "./EmptyLibrary.vue";
 import NoMatches from "./NoMatches.vue";
@@ -47,7 +47,7 @@ const search = useTemplateRef("search");
 
 const shelf = useShelfSkills(() => target);
 const { query, filter, filters, narrowed, shownSkills } = shelf;
-const { listed, incoming, outside } = shelf;
+const { listed, incoming, unmanaged } = shelf;
 const bulk = useBulkSwitch(() => target, shelf);
 const { everything } = bulk;
 const { sections, isExpanded, toggleSection } = useShelfSections(
@@ -68,7 +68,8 @@ const asking = computed(
 // turn off the last one.
 watch(
   [() => target, skills],
-  ([shown, some]) => shown && countOn(some, shown) && library.pickByHand(shown),
+  ([shown, latest]) =>
+    shown && countOn(latest, shown) && library.pickByHand(shown),
   { immediate: true }
 );
 
@@ -227,21 +228,21 @@ defineExpose({
             v-else
             :skill="row"
             :target="target"
-            :resolvable="filter === 'edited'"
+            :resolvable="filter === 'modified'"
             @open="emit('open', { kind: 'skill', name: row.name })"
           />
         </template>
       </SkillBand>
 
       <SkillBand
-        v-if="outside.length"
+        v-if="unmanaged.length"
         label="Added outside Loadout"
-        :tally="countLabel(outside.length, 'Skill')"
+        :tally="countLabel(unmanaged.length, 'Skill')"
         :expanded="isExpanded('unmanaged')"
         @toggle="toggleSection('unmanaged')"
       >
         <li
-          v-for="{ name, description, places } in outside"
+          v-for="{ name, description, targetNames } in unmanaged"
           :key="name"
           class="skill-row"
           :aria-label="`${name}, added outside Loadout`"
@@ -250,7 +251,7 @@ defineExpose({
           <SkillLink
             :name="name"
             :description="description"
-            :status="target ? undefined : { text: places }"
+            :status="target ? undefined : { text: targetNames }"
             chevron
             @open="emit('open', { kind: 'unmanaged', name })"
           />
@@ -258,7 +259,7 @@ defineExpose({
       </SkillBand>
 
       <NoMatches
-        v-if="!sections.length && !outside.length && query.trim()"
+        v-if="!sections.length && !unmanaged.length && query.trim()"
         :query="query.trim()"
         :hidden="matchHidden"
         @clear="clearSearch"
@@ -266,7 +267,7 @@ defineExpose({
       />
       <EmptyLibrary
         v-else-if="!skills.length && !incoming.length"
-        :alone="!outside.length"
+        :alone="!unmanaged.length"
         @add="emit('add')"
       />
     </template>

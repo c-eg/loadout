@@ -12,7 +12,7 @@ import { isValidSkillName } from "../skills/skill-inspector";
 import { downloadSkill } from "../sources/download-skill";
 import type { SourceAdapter } from "../sources/source-adapter";
 import { previewDiscoveredSkills } from "../sources/source-preview";
-import { findConflict, requireNewCopy } from "../targets/skill-place";
+import { findConflict, requireNewCopy } from "../targets/target-copy";
 import {
   listEnabledTargets,
   requireEnabledTarget,

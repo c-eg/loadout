@@ -11,7 +11,7 @@ import {
 import { openSkill } from "./loadout-queries";
 import { renderLoadout } from "./render-loadout";
 
-export const editedFiles = { ...pdfToolsFiles, ...pdfToolsLocalChange };
+export const modifiedFiles = { ...pdfToolsFiles, ...pdfToolsLocalChange };
 
 export async function answer(user: UserEvent, title: string, name: string) {
   const dialog = await screen.findByRole("alertdialog", { name: title });

@@ -12,13 +12,17 @@ import {
 import { observeAnnouncements } from "../testing/announcements";
 import {
   expectToast,
-  findPlace,
+  findSideItem,
   openTool,
   tab,
   waitForSwitch,
 } from "../testing/loadout-queries";
 import { chooseFilter, findFilter, findShown } from "../testing/skill-filter";
-import { toolPageSteps, ownFiles, undoInCursor } from "../testing/tool-page";
+import {
+  toolPageSteps,
+  unmanagedFiles,
+  undoInCursor,
+} from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const {
@@ -49,7 +53,7 @@ describe("asking which Skills an AI tool should get", () => {
     await expectToast("Turned on 3 Skills in Cursor.");
     expect(await findFilter("On 3")).toBeInTheDocument();
     expect(await skillsInCursor()).toEqual(["alpha", "beta", "slides"]);
-    expect(await findPlace("Cursor")).toHaveTextContent("3");
+    expect(await findSideItem("Cursor")).toHaveTextContent("3");
   });
 
   it("turns on everything from the chosen repositories", async () => {
@@ -182,7 +186,7 @@ describe("asking which Skills an AI tool should get", () => {
     await installUnevenly();
     await removePath(sandbox.skillFolderIn("cursor", "notes"));
     const { click, choose } = await openCursor();
-    expect(await findPlace("Cursor")).toHaveTextContent("0");
+    expect(await findSideItem("Cursor")).toHaveTextContent("0");
     expect(question()).toBeVisible();
     await choose(/^Every Skill/);
     await click("Continue");
@@ -256,7 +260,7 @@ it.each(["on", "off"])(
 
 it("lets the user try Undo again if it fails", async () => {
   await installInClaude();
-  await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+  await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
   const engine = sandbox.launchEngine();
   const { click } = await turnOnEverything({
     ...engine,
@@ -345,7 +349,7 @@ describe("turning off many Skills in one AI tool", () => {
         "cursor",
       ]);
     await sandbox.seedTargetFolder("cursor", "notes", { "local.md": "mine" });
-    await sandbox.seedTargetFolder("cursor", "own", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "own", unmanagedFiles);
     const { user, click } = await openCursor();
     expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
     await chooseFilter(user, "On 3");
@@ -360,7 +364,7 @@ describe("turning off many Skills in one AI tool", () => {
     expect(await skillsInCursor()).toEqual(["notes", "own"]);
     // Nothing is left that a switch can't do.
     expect(await findShown("On 1")).toBeVisible();
-    expect(await findPlace("Cursor")).toHaveTextContent("1");
+    expect(await findSideItem("Cursor")).toHaveTextContent("1");
     expect(screen.queryByRole("button", { name: /^Turn off/ })).toBeNull();
   });
 
@@ -396,7 +400,7 @@ describe("turning off many Skills in one AI tool", () => {
 
   it("takes away what Loadout last said about turning some on", async () => {
     await installInClaude();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const { user, click } = await turnOnEverything();
     await user.click(await screen.findByRole("radio", { name: "Replace it" }));
     await click("Replace 1 folder");

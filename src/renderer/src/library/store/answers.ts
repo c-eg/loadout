@@ -1,5 +1,5 @@
 import type { PendingChoice } from "../pending-choice";
-import { isEdited } from "../skill-places";
+import { isModified } from "../skill-targets";
 import type { BulkChanges } from "./bulk-changes";
 import type { ScreenQuestions } from "./screen-questions";
 import type { SkillChanges } from "./skill-changes";
@@ -22,8 +22,7 @@ function forCopies(answer: Answer) {
   return answer === "keep" ? "keep" : "replace";
 }
 
-// Goes ahead with what a question held up. The question says which version of
-// the files the user saw, so an answer never covers anything newer.
+/** Applies the answer to the pending change on the current screen. */
 export function createAnswers(
   { questionHere }: ScreenQuestions,
   changes: SkillChanges & UpdateChanges & BulkChanges & TargetChanges
@@ -31,19 +30,19 @@ export function createAnswers(
   const answers: Answers = {
     "replace-own-version": ({ skill, target, version }) =>
       changes.setSkillActive(skill, target, true, version),
-    "turn-off-edited": ({ skill, target, version }) =>
+    "turn-off-modified": ({ skill, target, version }) =>
       changes.setSkillActive(skill, target, false, version),
-    "resolve-edits": ({ skill, copies }, answer) =>
-      changes.resolveEdits(
+    "resolve-modified": ({ skill, copies }, answer) =>
+      changes.resolveModifiedCopies(
         skill,
         copies.map((copy) => ({ copy, answer: forCopies(answer) }))
       ),
-    "update-edited": ({ skill }, answer) =>
+    "update-modified": ({ skill }, answer) =>
       changes.installUpdates([skill], forCopies(answer)),
-    // Keeping edits here leaves out the Skills that have them.
+    // Keeping modified copies here leaves out the Skills that have them.
     "update-all": ({ skills }, answer) =>
       answer === "keep"
-        ? changes.installUpdates(skills.filter((skill) => !isEdited(skill)))
+        ? changes.installUpdates(skills.filter((skill) => !isModified(skill)))
         : changes.installUpdates(skills, "replace"),
     "remove-from-library": ({ skill }) => changes.removeFromLibrary(skill),
     "delete-unmanaged-skill": ({ skill, version }) =>

@@ -1,12 +1,14 @@
 import { computed } from "vue";
 import type { LibrarySkill, Target } from "../../../../shared/loadout-bridge";
 import { useLibrary } from "../library-store";
-import { copyIn, isOn } from "../skill-places";
+import { copyIn, isOn } from "../skill-targets";
 import type { ShelfSkills } from "./shelf-skills";
 import { repositoryKey } from "./skill-sections";
 
-// The buttons for many Skills act on what the list shows, so a filter or a
-// search narrows them too. Looking at what's on, there's only turning it off.
+/**
+ * Limits bulk changes to the filtered list. The On filter only offers to
+ * turn Skills off.
+ */
 export function useBulkSwitch(
   shownTarget: () => Target | undefined,
   { filter, searching, listed }: ShelfSkills
@@ -14,22 +16,23 @@ export function useBulkSwitch(
   const library = useLibrary();
   const turningOff = computed(() => filter.value === "on");
 
-  function changeable(some: LibrarySkill[]) {
+  function changeable(skills: LibrarySkill[]) {
     const target = shownTarget();
     if (!target) return [];
-    // Edited copies stay, and those with their own version need an answer each.
-    return some.filter((skill) =>
+    // Modified copies stay, and those with their own version need an answer
+    // each.
+    return skills.filter((skill) =>
       turningOff.value
         ? copyIn(skill, target) === "synced"
         : !isOn(skill, target) && !library.hasOwnVersion(skill.name, target)
     );
   }
 
-  function change(some: LibrarySkill[]) {
+  function change(skills: LibrarySkill[]) {
     const target = shownTarget();
     if (!target || library.busy.value) return;
-    const among = some.map(({ name }) => name);
-    const skillNames = changeable(some).map(({ name }) => name);
+    const among = skills.map(({ name }) => name);
+    const skillNames = changeable(skills).map(({ name }) => name);
     if (turningOff.value)
       return library.ask({
         kind: "turn-off-skills",

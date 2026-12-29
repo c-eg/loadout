@@ -3,13 +3,13 @@ import { computed, useId } from "vue";
 import type { LibrarySkill, Target } from "../../../../shared/loadout-bridge";
 import { requestedState } from "../../requested-state";
 import { useLibrary } from "../library-store";
-import ResolveEdits from "../ResolveEdits.vue";
+import ResolveModifiedCopies from "../ResolveModifiedCopies.vue";
 import {
   isOn,
   statusEverywhere,
   statusIn,
-  type PlaceStatus,
-} from "../skill-places";
+  type StatusLabel,
+} from "../skill-targets";
 import SkillLink from "./SkillLink.vue";
 
 const { skill, target, resolvable } = defineProps<{
@@ -24,7 +24,7 @@ const emit = defineEmits<{ open: [] }>();
 const library = useLibrary();
 const { enabledTargets, busy } = library;
 const statusId = useId();
-const status = computed((): PlaceStatus | undefined =>
+const status = computed((): StatusLabel | undefined =>
   target
     ? statusIn(
         skill,
@@ -52,7 +52,11 @@ function toggle(event: Event) {
       :chevron="!target && !resolvable"
       @open="emit('open')"
     />
-    <ResolveEdits v-if="target || resolvable" :skill="skill" :target="target" />
+    <ResolveModifiedCopies
+      v-if="target || resolvable"
+      :skill="skill"
+      :target="target"
+    />
     <input
       v-if="target"
       type="checkbox"

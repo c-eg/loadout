@@ -79,8 +79,8 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
     return engine;
   }
 
-  // On in three AI tools, edited in two of them, with a new version waiting.
-  async function installWithEdits(others: string[] = []) {
+  // On in three AI tools, modified in two of them, with a new version waiting.
+  async function installWithModifiedCopies(others: string[] = []) {
     await sandbox.enableTargets("claude-code", "cursor", "codex");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
@@ -88,8 +88,8 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
       "codex",
     ]);
     sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
-    const edited = await sandbox.modifyBothCopies("pdf-tools");
-    return { engine: await installOutdated(others, []), ...edited };
+    const modified = await sandbox.modifyBothCopies("pdf-tools");
+    return { engine: await installOutdated(others, []), ...modified };
   }
 
   // The update finds edits made since the page was read. The user is on another
@@ -126,7 +126,7 @@ export function updatesPageSteps(sandbox: CoreSandbox) {
   return {
     openUpdates,
     installOutdated,
-    installWithEdits,
+    installWithModifiedCopies,
     askWhileAway,
     codexFiles,
   };

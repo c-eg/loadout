@@ -19,10 +19,12 @@ export type Outcome =
       problem?: string;
     };
 
-// Makes one change at a time, then reads the Library again. Its question or
-// problem stays on the screen where the change began.
+/**
+ * Runs one change at a time. Questions and errors stay on the screen that
+ * started the change, even if the user navigates away.
+ */
 export function createChangeRunner(
-  { state, busy, currentPlace }: LibraryState,
+  { state, busy, currentDestination }: LibraryState,
   { hasQuestion, setQuestion, setProblem }: ScreenQuestions,
   followUps: ToolFollowUps,
   view: ShownLibrary
@@ -34,8 +36,8 @@ export function createChangeRunner(
     progress?: string
   ) {
     if (state.value.view !== "loaded" || busy.value) return;
-    const screen = currentPlace.value;
-    // The user has just answered one, so another is about files that have changed.
+    const screen = currentDestination.value;
+    // A replacement question needs to explain why the user is seeing it again.
     const again = hasQuestion(screen);
     setQuestion(screen);
     setProblem(screen);

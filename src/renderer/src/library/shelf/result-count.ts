@@ -3,18 +3,20 @@ import { useAnnouncement } from "../../announcements";
 import { countLabel } from "../../count-label";
 import type { ShelfSkills } from "./shelf-skills";
 
-// Tells a screen reader how many Skills a search or a filter leaves. Waits for
-// the user to stop typing.
+/**
+ * Announces the result count immediately for filters and after typing stops
+ * for searches.
+ */
 export function useResultCount(
   visible: () => boolean,
-  { query, filter, listed, incoming, outside }: ShelfSkills
+  { query, filter, listed, incoming, unmanaged }: ShelfSkills
 ) {
   const announce = useAnnouncement();
   let timer: number | undefined;
 
   function describeResults() {
     const count =
-      listed.value.length + incoming.value.length + outside.value.length;
+      listed.value.length + incoming.value.length + unmanaged.value.length;
     if (!count) return "No matching Skills.";
     return `${countLabel(count, "Skill")} shown.`;
   }

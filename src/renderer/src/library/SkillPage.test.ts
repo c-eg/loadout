@@ -17,7 +17,7 @@ import {
   findSkillRow,
   waitForSwitch,
 } from "../testing/loadout-queries";
-import { skillPageSteps, editedFiles, answer } from "../testing/skill-page";
+import { skillPageSteps, modifiedFiles, answer } from "../testing/skill-page";
 
 const sandbox = useCoreSandbox();
 const { openPdfTools, installInClaudeAndCursor, cursorFiles } =
@@ -134,7 +134,7 @@ describe("a Skill's own page", () => {
     );
     await waitForSwitch("Claude Code", "off");
     expect(page.getByRole("switch", { name: "Cursor" })).toBeChecked();
-    expect(await cursorFiles()).toEqual(editedFiles);
+    expect(await cursorFiles()).toEqual(modifiedFiles);
   });
 
   it("says which AI tools can already use another one's copy", async () => {
@@ -288,7 +288,7 @@ describe("a Skill's own page", () => {
     await expectToast(
       "Updated pdf-tools. Loadout no longer updates the copy in Cursor."
     );
-    expect(await cursorFiles()).toEqual(editedFiles);
+    expect(await cursorFiles()).toEqual(modifiedFiles);
     expect(
       await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
     ).toEqual(revisedPdfToolsFiles);
@@ -370,7 +370,7 @@ describe("removing a Skill from the Library", () => {
     expect(
       await screen.findByRole("region", { name: "Added outside Loadout" })
     ).toHaveTextContent("Cursor");
-    expect(await cursorFiles()).toEqual(editedFiles);
+    expect(await cursorFiles()).toEqual(modifiedFiles);
   });
 
   it("only mentions the copies that stay when it deletes none", async () => {

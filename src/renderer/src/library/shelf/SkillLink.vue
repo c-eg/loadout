@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useId } from "vue";
 import OutlineIcon from "../../icons/OutlineIcon.vue";
-import type { PlaceStatus } from "../skill-places";
+import type { StatusLabel } from "../skill-targets";
 
 const {
   name,
@@ -11,7 +11,7 @@ const {
 } = defineProps<{
   name: string;
   description?: string;
-  status?: PlaceStatus;
+  status?: StatusLabel;
   // For a switch beside this one that the status describes too.
   statusId?: string;
   chevron?: boolean;

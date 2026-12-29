@@ -171,7 +171,7 @@ it("auto-applies to the Library and Synced copies, keeping local edits flagged a
     "cursor",
     "claude-code",
   ]);
-  const edited = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+  const modified = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
     notes: "mine",
   });
   const engine = sandbox.launchEngine();
@@ -196,7 +196,7 @@ it("auto-applies to the Library and Synced copies, keeping local edits flagged a
   expect(
     await filesIn(sandbox.skillFolderIn("claude-code", "pdf-tools"))
   ).toEqual(revised);
-  expect(await filesIn(edited)).toEqual({ ...pdfToolsFiles, notes: "mine" });
+  expect(await filesIn(modified)).toEqual({ ...pdfToolsFiles, notes: "mine" });
 });
 
 it("only checks on request in Manual and catches up a disabled Target offline after auto-apply", async () => {

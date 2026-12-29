@@ -27,7 +27,12 @@ defineExpose({ focusHeading });
 watch(
   () => found,
   () =>
-    handOffRowFocus(root.value, ".place", () => found.length > 0, focusHeading)
+    handOffRowFocus(
+      root.value,
+      ".skill-target",
+      () => found.length > 0,
+      focusHeading
+    )
 );
 const description = computed(
   () => found.find((skill) => skill.description)?.description
@@ -49,15 +54,15 @@ const description = computed(
     </header>
     <section :aria-labelledby="`${headingId}-found`">
       <h2 :id="`${headingId}-found`">Found in</h2>
-      <ul class="places">
+      <ul class="skill-targets">
         <li
           v-for="skill in found"
           :key="skill.target.id"
-          class="place unmanaged-place"
+          class="skill-target skill-target-found"
           :aria-label="skill.target.name"
         >
           <TargetIcon :id="skill.target.id" />
-          <div class="place-words">
+          <div class="skill-target-words">
             {{ skill.target.name }}
             <code class="small muted">{{ skill.folder }}</code>
           </div>

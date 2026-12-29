@@ -6,13 +6,12 @@ import type {
 import { reviseChoice, type PendingChoice } from "../pending-choice";
 import type { LibraryState } from "./library-state";
 
-// Asked on the screen where the change started, once the user is there. What
-// went wrong stays there too, until they do something else on that screen.
+/** Keeps questions and errors on the screen where the change started. */
 export function createScreenQuestions({
   state,
   activity,
   busy,
-  currentPlace,
+  currentDestination,
 }: LibraryState) {
   const questions = shallowRef<Partial<Record<Destination, PendingChoice>>>({});
   const problems = shallowRef<Partial<Record<Destination, string>>>({});
@@ -32,25 +31,25 @@ export function createScreenQuestions({
     return (
       state.value.view === "loaded" &&
       !busy.value &&
-      !questions.value[currentPlace.value]
+      !questions.value[currentDestination.value]
     );
   }
 
   return {
     scheduledProblem,
     hasQuestion: (screen: Destination) => !!questions.value[screen],
-    questionHere: () => questions.value[currentPlace.value],
+    questionHere: () => questions.value[currentDestination.value],
     setQuestion,
     setProblem,
     idle,
 
     ask(choice: PendingChoice) {
       if (!idle()) return;
-      setProblem(currentPlace.value);
-      setQuestion(currentPlace.value, choice);
+      setProblem(currentDestination.value);
+      setQuestion(currentDestination.value, choice);
     },
     settle() {
-      setQuestion(currentPlace.value);
+      setQuestion(currentDestination.value);
     },
     // Each question may no longer apply once something else has changed.
     revise(overview: LibraryOverview) {

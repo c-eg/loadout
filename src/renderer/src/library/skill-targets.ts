@@ -8,9 +8,9 @@ import type {
 } from "../../../shared/loadout-bridge";
 import { joinNames } from "../join-names";
 
-export interface PlaceStatus {
+export interface StatusLabel {
   text: string;
-  tone?: "edited";
+  tone?: "modified";
 }
 
 export function namesOf(targets: readonly TargetReference[]) {
@@ -44,7 +44,7 @@ export function isInUse(skill: LibrarySkill) {
   return skill.activeTargets.some(({ copy }) => copy !== "missing");
 }
 
-export function placesWith(
+export function targetsWith(
   skill: LibrarySkill,
   targets: Target[],
   copy: ActiveTarget["copy"]
@@ -52,26 +52,25 @@ export function placesWith(
   return targets.filter((target) => copyIn(skill, target) === copy);
 }
 
-// Loadout only knows about edits in the AI tools it manages. Each says what the
-// user would lose there.
-export function editedIn(skill: LibrarySkill) {
+/** Only copies in AI tools that Loadout checks can be marked Modified. */
+export function modifiedIn(skill: LibrarySkill) {
   return skill.activeTargets.filter(({ copy }) => copy === "modified");
 }
 
-export function isEdited(skill: LibrarySkill) {
-  return editedIn(skill).length > 0;
+export function isModified(skill: LibrarySkill) {
+  return modifiedIn(skill).length > 0;
 }
 
-// Whether Loadout couldn't look at what an AI tool has under that name just now.
+/** Whether Loadout was unable to check this Skill or the entire AI tool. */
 export function isUnseen(
   { unseen = [] }: LibraryOverview,
   skillName: string,
   { id }: Pick<Target, "id">
 ) {
   return unseen.some(
-    (place) =>
-      place.targetId === id &&
-      (place.skillName === undefined || place.skillName === skillName)
+    (entry) =>
+      entry.targetId === id &&
+      (entry.skillName === undefined || entry.skillName === skillName)
   );
 }
 
@@ -91,7 +90,7 @@ export function mayHaveOwnVersion(
   );
 }
 
-// Another Skill of the same name that the AI tool already has.
+/** Uses the destination name when the folder has a different spelling on disk. */
 export function ownVersionIn(
   unmanagedSkills: UnmanagedSkill[],
   skillName: string,
@@ -149,15 +148,15 @@ function shortly(targets: TargetReference[]) {
   return targets.length > 2 ? `${targets.length} tools` : namesOf(targets);
 }
 
-// One short phrase at most. Anything that needs the user replaces the rest.
+/** Prioritises Modified copies over the list of AI tools using the Skill. */
 export function statusEverywhere(
   skill: LibrarySkill,
   targets: Target[]
-): PlaceStatus {
-  const edited = editedIn(skill);
-  if (edited.length)
-    return { text: `Modified in ${shortly(edited)}`, tone: "edited" };
-  const on = placesWith(skill, targets, "synced");
+): StatusLabel {
+  const modified = modifiedIn(skill);
+  if (modified.length)
+    return { text: `Modified in ${shortly(modified)}`, tone: "modified" };
+  const on = targetsWith(skill, targets, "synced");
   if (!on.length) {
     const unchecked = skill.activeTargets.filter(
       ({ copy }) => copy === "not-checked"
@@ -177,10 +176,10 @@ export function statusIn(
   target: Target,
   enabledTargets: Target[],
   hasOwnVersion: boolean
-): PlaceStatus | undefined {
+): StatusLabel | undefined {
   const copy = copyIn(skill, target);
   if (copy === "modified")
-    return { text: "Modified outside Loadout", tone: "edited" };
+    return { text: "Modified outside Loadout", tone: "modified" };
   if (isOn(skill, target)) return;
   if (hasOwnVersion) return { text: "Has its own version" };
   const lender = lendersTo(target, enabledTargets).find((other) =>

@@ -19,7 +19,7 @@ import { observeAnnouncements } from "../testing/announcements";
 import {
   expectToast,
   findDismissNotification,
-  findPlace,
+  findSideItem,
   findSkillRow,
   findSkills,
   openTool,
@@ -336,7 +336,10 @@ describe("a check GitHub or the network interrupts", () => {
     await fireEvent.click(button("Connect GitHub CLI"));
     const retry = await screen.findByRole("button", { name: "Try again" });
     await fireEvent.click(tab("Library"));
-    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
+    expect(await findSideItem("Updates")).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
     expect(retry).not.toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("alert")).not.toHaveTextContent(/12:30/);
     expect(attempts).toBe(1);

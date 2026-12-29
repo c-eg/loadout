@@ -58,7 +58,7 @@
   border-top: 1px solid var(--border);
 }
 
-.dialog-answer > .dialog-answer-place {
+.dialog-answer > .dialog-answer-name {
   flex: 1 1 150px;
   min-width: 0;
 }

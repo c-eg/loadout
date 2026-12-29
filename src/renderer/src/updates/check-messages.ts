@@ -8,7 +8,7 @@ import {
 } from "../../../shared/update-messages";
 import type { CheckWaiting } from "./update-check-wait";
 
-function explain(
+function describeReason(
   reason: UpdateCheckInterruption["reason"],
   waiting?: CheckWaiting
 ) {
@@ -30,7 +30,7 @@ export function describeInterruption(
   waiting?: CheckWaiting
 ): string {
   const messages = [
-    explain(reason, waiting),
+    describeReason(reason, waiting),
     coverage(checked, total),
     ...outcomeMessages(outcomes),
   ];

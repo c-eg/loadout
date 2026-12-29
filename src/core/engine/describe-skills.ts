@@ -5,7 +5,7 @@ import {
 } from "../library/library-manifest-file";
 import type { LibraryUpdates } from "../library/skill-updates";
 import { builtInTargetPresets } from "../targets/built-in-target-presets";
-import { lookAtCopy } from "../targets/skill-place";
+import { lookAtCopy } from "../targets/target-copy";
 import {
   listEnabledTargets,
   type TargetSnapshot,

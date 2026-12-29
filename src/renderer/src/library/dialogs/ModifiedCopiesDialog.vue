@@ -3,20 +3,23 @@ import { computed } from "vue";
 import ConfirmationDialog from "../../dialogs/ConfirmationDialog.vue";
 import { useLibrary } from "../library-store";
 import type { PendingChoice } from "../pending-choice";
-import { editedIn, namesOf } from "../skill-places";
+import { modifiedIn, namesOf } from "../skill-targets";
 
 const { choice } = defineProps<{
-  choice: Extract<PendingChoice, { kind: "resolve-edits" | "update-edited" }>;
+  choice: Extract<
+    PendingChoice,
+    { kind: "resolve-modified" | "update-modified" }
+  >;
 }>();
 const library = useLibrary();
 
 // The same question, whether or not an update follows.
 const question = computed(() => {
-  if (choice.kind === "resolve-edits")
+  if (choice.kind === "resolve-modified")
     return { copies: choice.copies, version: "the version in your Library" };
-  return { copies: editedIn(choice.skill), version: "the new version" };
+  return { copies: modifiedIn(choice.skill), version: "the new version" };
 });
-const places = computed(() => namesOf(question.value.copies));
+const targetNames = computed(() => namesOf(question.value.copies));
 const words = computed(() =>
   question.value.copies.length === 1
     ? { it: "it", copies: "copy", those: "that copy" }
@@ -26,7 +29,7 @@ const words = computed(() =>
 
 <template>
   <ConfirmationDialog
-    :title="`${choice.skill.name} was modified in ${places}`"
+    :title="`${choice.skill.name} was modified in ${targetNames}`"
     :again="choice.again"
     :confirm-label="`Replace ${words.it}`"
     :alternative-label="`Keep ${words.it}`"

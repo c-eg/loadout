@@ -46,16 +46,16 @@ export function useShelfSections(
   // An AI tool with several repositories starts as an overview of them. Looking
   // for something opens them all. Closing one then lasts only as long as that.
   const toggled = reactive(new Map<string, boolean>());
-  const placeKey = (key: string) =>
+  const toggleKey = (key: string) =>
     JSON.stringify([shownTarget()?.id, filter.value, words.value, key]);
   function isExpanded(key: string) {
     return (
-      toggled.get(placeKey(key)) ??
+      toggled.get(toggleKey(key)) ??
       (looking.value || !shownTarget() || sections.value.length === 1)
     );
   }
   function toggleSection(key: string) {
-    toggled.set(placeKey(key), !isExpanded(key));
+    toggled.set(toggleKey(key), !isExpanded(key));
   }
 
   // Reveal what the user just asked Loadout to add.
@@ -66,7 +66,7 @@ export function useShelfSections(
     if (!added.length) return;
     query.value = "";
     filter.value = "all";
-    for (const row of added) toggled.set(placeKey(repositoryKey(row)), true);
+    for (const row of added) toggled.set(toggleKey(repositoryKey(row)), true);
   });
 
   return { sections, isExpanded, toggleSection };

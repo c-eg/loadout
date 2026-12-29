@@ -6,25 +6,27 @@ import type {
 } from "../../../../shared/loadout-bridge";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { askAboutUpdating } from "../pending-choice";
-import { editedIn, isEdited } from "../skill-places";
+import { isModified, modifiedIn } from "../skill-targets";
 import { hasAvailableUpdate, type UpdatableSkill } from "../skill-status";
 import { describeUpdated } from "./change-messages";
 import type { LibraryParts } from "./library-parts";
 import { skillProgress } from "./update-progress";
 
-type EditsAnswer = NonNullable<SkillUpdateRequest["edits"]>["answer"];
+type ModifiedCopiesAnswer = NonNullable<
+  SkillUpdateRequest["modifiedCopies"]
+>["answer"];
 
 function updateRequest(
   skill: UpdatableSkill,
-  answer?: EditsAnswer
+  answer?: ModifiedCopiesAnswer
 ): SkillUpdateRequest {
   const request = { skillName: skill.name, commitSha: skill.update.commitSha };
-  if (!answer || !isEdited(skill)) return request;
-  const copies = editedIn(skill).map(({ id, version }) => ({
+  if (!answer || !isModified(skill)) return request;
+  const copies = modifiedIn(skill).map(({ id, version }) => ({
     targetId: id,
     version,
   }));
-  return { ...request, edits: { answer, copies } };
+  return { ...request, modifiedCopies: { answer, copies } };
 }
 
 export function useUpdateChanges({
@@ -42,7 +44,7 @@ export function useUpdateChanges({
   }>();
 
   // The edits can be newer than what is on screen.
-  async function askAboutEdits(skillNames: string[]) {
+  async function askAboutModifiedCopies(skillNames: string[]) {
     const { skills } = await reread();
     const question = askAboutUpdating(
       skills
@@ -54,11 +56,13 @@ export function useUpdateChanges({
     return { question };
   }
 
-  // Updates all of them, or none while some have edits the user hasn't decided
-  // about.
-  async function installUpdates(some: UpdatableSkill[], answer?: EditsAnswer) {
+  // One undecided Modified copy holds up the entire batch.
+  async function installUpdates(
+    skills: UpdatableSkill[],
+    answer?: ModifiedCopiesAnswer
+  ) {
     if (library.busy.value) return;
-    const skillNames = some.map(({ name }) => name);
+    const skillNames = skills.map(({ name }) => name);
     const showProgress = (progress: UpdateProgress) => {
       updating.value = { skillNames, progress };
     };
@@ -67,15 +71,15 @@ export function useUpdateChanges({
       async () => {
         try {
           const outcome = await bridge.updateSkills(
-            some.map((skill) => updateRequest(skill, answer)),
+            skills.map((skill) => updateRequest(skill, answer)),
             showProgress
           );
           if (outcome.kind === "undecided")
-            return await askAboutEdits(skillNames);
+            return await askAboutModifiedCopies(skillNames);
           completed(describeUpdated(skillNames, outcome.keptModifiedCopies));
           return {
-            settled: some.flatMap((skill) =>
-              editedIn(skill).map((target) => ({
+            settled: skills.flatMap((skill) =>
+              modifiedIn(skill).map((target) => ({
                 target,
                 skillNames: [skill.name],
               }))
@@ -99,11 +103,11 @@ export function useUpdateChanges({
     return index < 0 ? undefined : skillProgress(index, progress);
   }
 
-  function updateSkills(some: UpdatableSkill[]) {
-    if (library.busy.value || checks.checking.value || !some.length) return;
-    const question = askAboutUpdating(some);
+  function updateSkills(skills: UpdatableSkill[]) {
+    if (library.busy.value || checks.checking.value || !skills.length) return;
+    const question = askAboutUpdating(skills);
     if (question) questions.ask(question);
-    else void installUpdates(some);
+    else void installUpdates(skills);
   }
 
   return { installUpdates, updateSkills, updateProgressOf };

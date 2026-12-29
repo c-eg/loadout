@@ -156,7 +156,7 @@ export interface SkillUpdateRequest {
    * What the user decided about the Skill's Modified copies. Keeping one stops
    * managing it. Replacing one covers only the version they saw.
    */
-  edits?: {
+  modifiedCopies?: {
     answer: "keep" | "replace";
     copies: { targetId: BuiltInTargetId; version?: FolderVersion }[];
   };
@@ -164,16 +164,16 @@ export interface SkillUpdateRequest {
 
 /**
  * The Skills are updated together, with their copies, or not at all.
- * "undecided" means some have edits the user hasn't decided about, so none
- * were.
+ * "undecided" means the user still needs to choose what to do with some
+ * Modified copies, so no Skills were updated.
  */
 export type SkillUpdateOutcome =
   | { kind: "undecided" }
   | {
       kind: "updated";
       /**
-       * Where Loadout no longer manages the copy, because the user kept the
-       * edits there.
+       * AI tools where the user kept the Modified copy and Loadout stopped
+       * managing it.
        */
       keptModifiedCopies: TargetReference[];
     };

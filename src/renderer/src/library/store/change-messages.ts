@@ -7,7 +7,7 @@ import type {
 } from "../../../../shared/loadout-bridge";
 import { countLabel } from "../../count-label";
 import { joinNames } from "../../join-names";
-import { namesOf } from "../skill-places";
+import { namesOf } from "../skill-targets";
 import type { OwnVersion } from "./follow-ups";
 
 function nameOrCount(skillNames: string[]) {
@@ -20,10 +20,10 @@ export function describeAdded(skills: LibrarySkill[]) {
   return `Added ${nameOrCount(skills.map(({ name }) => name))} to your Library.`;
 }
 
-export function describeEditedCopiesStaying(places: TargetReference[]) {
-  return places.length === 1
-    ? `The modified copy in ${namesOf(places)} stays where it is.`
-    : `The modified copies in ${namesOf(places)} stay where they are.`;
+export function describeModifiedCopiesStaying(targets: TargetReference[]) {
+  return targets.length === 1
+    ? `The modified copy in ${namesOf(targets)} stays where it is.`
+    : `The modified copies in ${namesOf(targets)} stay where they are.`;
 }
 
 // What stays when Loadout deletes the copies it put in an AI tool.
@@ -36,7 +36,7 @@ export function describeStaying(modifiedThere: boolean) {
 export function describeRemoved(skill: LibrarySkill, kept: TargetReference[]) {
   const removed = `Removed ${skill.name} from your Library.`;
   return kept.length
-    ? `${removed} ${describeEditedCopiesStaying(kept)}`
+    ? `${removed} ${describeModifiedCopiesStaying(kept)}`
     : removed;
 }
 
@@ -68,9 +68,9 @@ export function describeResolved(
 
 export function describeStillOn(
   skill: LibrarySkill,
-  places: TargetReference[]
+  targets: TargetReference[]
 ) {
-  return `${skill.name} is still on in ${namesOf(places)} because it was modified there.`;
+  return `${skill.name} is still on in ${namesOf(targets)} because it was modified there.`;
 }
 
 export function describeNotTurnedOn(

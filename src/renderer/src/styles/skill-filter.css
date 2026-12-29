@@ -22,7 +22,7 @@
 }
 
 /* The same as the rows it finds. */
-.filter-button[data-choice="edited"] {
+.filter-button[data-choice="modified"] {
   border-color: var(--modified-text);
   background: var(--modified-surface);
   color: var(--modified-text);
@@ -57,7 +57,7 @@
   color: inherit;
 }
 
-.filter-choice[data-choice="edited"] > :not(.icon) {
+.filter-choice[data-choice="modified"] > :not(.icon) {
   color: var(--modified-text);
 }
 

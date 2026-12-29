@@ -67,7 +67,7 @@ export class GitHubConnectionChanged extends Error {
   }
 }
 
-function explain(
+function describeProblem(
   login: string,
   answer: Exclude<GitHubCliAnswer, { kind: "token" }>
 ): GitHubConnectionProblem {
@@ -178,7 +178,7 @@ export function createGitHubSession(
       current.token = token;
       return token;
     }
-    const problem = explain(current.login, answer);
+    const problem = describeProblem(current.login, answer);
     current.token = { kind: "unknown" };
     setProblem(current, problem);
     throw new GitHubConnectionError(problem);

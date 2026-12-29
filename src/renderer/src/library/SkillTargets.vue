@@ -4,8 +4,8 @@ import type { LibrarySkill, Target } from "../../../shared/loadout-bridge";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { requestedState } from "../requested-state";
 import { useLibrary } from "./library-store";
-import ResolveEdits from "./ResolveEdits.vue";
-import { copyIn, describeSharing, isOn, placesWith } from "./skill-places";
+import ResolveModifiedCopies from "./ResolveModifiedCopies.vue";
+import { copyIn, describeSharing, isOn, targetsWith } from "./skill-targets";
 
 const { skill } = defineProps<{ skill: LibrarySkill }>();
 
@@ -13,18 +13,18 @@ const library = useLibrary();
 const { targets, enabledTargets, busy } = library;
 const headingId = useId();
 
-function describePlace(target: Target) {
+function describeTarget(target: Target) {
   const copy = copyIn(skill, target);
   if (copy === "modified") return "Modified outside Loadout";
   const own = !copy && library.hasOwnVersion(skill.name, target);
   return own ? "Has its own version" : "";
 }
-const places = computed(() =>
+const rows = computed(() =>
   enabledTargets.value.map((target) => ({
     target,
     on: isOn(skill, target),
-    edited: copyIn(skill, target) === "modified",
-    mark: describePlace(target),
+    modified: copyIn(skill, target) === "modified",
+    mark: describeTarget(target),
   }))
 );
 const sharing = computed(() =>
@@ -43,11 +43,11 @@ const offTargets = computed(() =>
   enabledTargets.value.filter((target) => !isOn(skill, target))
 );
 const syncedTargets = computed(() =>
-  placesWith(skill, enabledTargets.value, "synced")
+  targetsWith(skill, enabledTargets.value, "synced")
 );
-function toggleAll(some: Target[], active: boolean) {
-  if (!busy.value && some.length)
-    library.setSkillActiveEverywhere(skill, some, active);
+function toggleAll(toSwitch: Target[], active: boolean) {
+  if (!busy.value && toSwitch.length)
+    library.setSkillActiveEverywhere(skill, toSwitch, active);
 }
 </script>
 
@@ -74,11 +74,11 @@ function toggleAll(some: Target[], active: boolean) {
         </button>
       </template>
     </div>
-    <ul class="places">
+    <ul class="skill-targets">
       <li
-        v-for="{ target, on, edited, mark } in places"
+        v-for="{ target, on, modified, mark } in rows"
         :key="target.id"
-        class="place skill-place"
+        class="skill-target skill-target-use"
       >
         <label :for="`${headingId}-${target.id}-switch`">
           <TargetIcon :id="target.id" />
@@ -87,11 +87,11 @@ function toggleAll(some: Target[], active: boolean) {
             v-if="mark"
             :id="`${headingId}-${target.id}`"
             class="skill-status"
-            :data-tone="edited ? 'edited' : undefined"
+            :data-tone="modified ? 'modified' : undefined"
             >{{ mark }}</span
           >
         </label>
-        <ResolveEdits :skill="skill" :target="target" />
+        <ResolveModifiedCopies :skill="skill" :target="target" />
         <input
           :id="`${headingId}-${target.id}-switch`"
           type="checkbox"

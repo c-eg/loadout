@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../../core/testing/skill-fixtures";
 import {
-  findPlace,
+  findSideItem,
   findSkillRow,
   openSkill,
   openTool,
@@ -13,7 +13,7 @@ import { installWithMixedDrift } from "../testing/mixed-drift";
 import { appShellSteps } from "../testing/app-shell";
 
 const sandbox = useCoreSandbox();
-const { publishPdfToolsUpdate, installWithEditedCursorCopy, openLoadout } =
+const { publishPdfToolsUpdate, installWithModifiedCursorCopy, openLoadout } =
   appShellSteps(sandbox);
 
 const crispOutline = {
@@ -36,10 +36,10 @@ function menuIsOpen() {
 
 describe("what needs attention", () => {
   it("counts the new versions on Updates, but not edits or in the top bar", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const { show, click } = openLoadout();
     await findSkillRow("pdf-tools");
-    const updates = await findPlace("Updates");
+    const updates = await findSideItem("Updates");
     expect(updates).not.toHaveAccessibleDescription();
     publishPdfToolsUpdate();
     await show("Updates");

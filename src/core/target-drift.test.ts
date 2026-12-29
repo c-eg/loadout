@@ -75,7 +75,10 @@ describe("checking Target copies against the Library", () => {
     await engine.restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
+      agreedVersion: await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      ),
     });
 
     expect((await lstat(copy)).isSymbolicLink()).toBe(false);
@@ -149,13 +152,17 @@ describe("replacing a Modified copy with the Library copy", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const edited = await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
-      "reference/forms.md": "# My own form notes",
-      "reference/extra.md": "my extra notes",
-    });
+    const modified = await sandbox.seedTargetFolder(
+      "claude-code",
+      "pdf-tools",
+      {
+        "reference/forms.md": "# My own form notes",
+        "reference/extra.md": "my extra notes",
+      }
+    );
     const engine = sandbox.launchEngine();
 
-    const version = await sandbox.editsIn("claude-code", "pdf-tools");
+    const version = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
     const restore = (agreedVersion?: string) =>
       engine.restoreTargetCopy({
         skillName: "pdf-tools",
@@ -164,7 +171,7 @@ describe("replacing a Modified copy with the Library copy", () => {
       });
 
     expect(await restore()).toEqual({ kind: "modified-copy", version });
-    expect(await filesIn(edited)).toEqual({
+    expect(await filesIn(modified)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
       "reference/extra.md": "my extra notes",
@@ -174,7 +181,7 @@ describe("replacing a Modified copy with the Library copy", () => {
       kind: "changed",
       skill: { activeTargets: [{ ...claudeCode, copy: "synced" }] },
     });
-    expect(await filesIn(edited)).toEqual(pdfToolsFiles);
+    expect(await filesIn(modified)).toEqual(pdfToolsFiles);
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([
       "pdf-tools",
     ]);
@@ -232,7 +239,10 @@ describe("replacing a Modified copy with the Library copy", () => {
     await sandbox.launchEngine().restoreTargetCopy({
       skillName: "pdf-tools",
       targetId: "claude-code",
-      agreedVersion: await sandbox.editsIn("claude-code", "pdf-tools"),
+      agreedVersion: await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      ),
     });
 
     expect(
@@ -265,7 +275,7 @@ describe("keeping a local copy", () => {
       "claude-code",
       "cursor",
     ]);
-    const edited = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    const modified = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "reference/forms.md": "# My own form notes",
     });
     const engine = sandbox.launchEngine();
@@ -276,7 +286,7 @@ describe("keeping a local copy", () => {
     });
 
     expect(updated.activeTargets).toEqual([{ ...claudeCode, copy: "synced" }]);
-    expect(await filesIn(edited)).toEqual({
+    expect(await filesIn(modified)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
     });
@@ -284,7 +294,7 @@ describe("keeping a local copy", () => {
       {
         name: "pdf-tools",
         description: "Fill in and merge PDF forms.",
-        folder: edited,
+        folder: modified,
         target: cursor,
       },
     ]);
@@ -300,11 +310,15 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, [
       "claude-code",
     ]);
-    const edited = await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
-      "reference/forms.md": "# My own form notes",
-    });
+    const modified = await sandbox.seedTargetFolder(
+      "claude-code",
+      "pdf-tools",
+      {
+        "reference/forms.md": "# My own form notes",
+      }
+    );
     const engine = sandbox.launchEngine();
-    const version = await sandbox.editsIn("claude-code", "pdf-tools");
+    const version = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
 
     expect(
       await engine.setSkillActiveInTarget({
@@ -313,7 +327,7 @@ describe("turning a Skill off in a Target whose copy drifted", () => {
         active: false,
       })
     ).toEqual({ kind: "modified-copy", version });
-    expect(await filesIn(edited)).toEqual({
+    expect(await filesIn(modified)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
     });
@@ -367,7 +381,7 @@ describe("removing a Skill whose copies drifted from the Library", () => {
       "claude-code",
       "cursor",
     ]);
-    const edited = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
+    const modified = await sandbox.seedTargetFolder("cursor", "pdf-tools", {
       "reference/forms.md": "# My own form notes",
     });
     const engine = sandbox.launchEngine();
@@ -377,7 +391,7 @@ describe("removing a Skill whose copies drifted from the Library", () => {
     expect(removal).toEqual({ keptModifiedCopies: [cursor] });
     expect(await engine.listLibrarySkills()).toEqual([]);
     expect(await readdir(sandbox.skillsFolderOf("claude-code"))).toEqual([]);
-    expect(await filesIn(edited)).toEqual({
+    expect(await filesIn(modified)).toEqual({
       ...pdfToolsFiles,
       "reference/forms.md": "# My own form notes",
     });
@@ -385,7 +399,7 @@ describe("removing a Skill whose copies drifted from the Library", () => {
       {
         name: "pdf-tools",
         description: "Fill in and merge PDF forms.",
-        folder: edited,
+        folder: modified,
         target: cursor,
       },
     ]);

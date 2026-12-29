@@ -335,10 +335,10 @@ test("@smoke turns a Skill off and on in a Target, lists Unmanaged Skills, and r
   const window = await (await launchLoadout()).firstWindow();
   await setTargetEnabled(window, "Claude Code", true);
   await installSkill(window, "acme/pdf-tools", "pdf-tools");
-  const outside = window
+  const unmanaged = window
     .getByRole("region", { name: "Added outside Loadout" })
     .getByRole("listitem", { name: /^notes/ });
-  await expect(outside).toContainText("Claude Code");
+  await expect(unmanaged).toContainText("Claude Code");
   const skill = await openSkill(window, "pdf-tools");
   await setSwitch(skill, "Claude Code", false);
   expect((await readdir(skillsFolder)).toSorted()).toEqual(["notes"]);
@@ -354,7 +354,7 @@ test("@smoke turns a Skill off and on in a Target, lists Unmanaged Skills, and r
     .getByRole("button", { name: "Remove from Library" })
     .click();
   await expect(skill).toHaveCount(0);
-  await expect(outside).toBeVisible();
+  await expect(unmanaged).toBeVisible();
   expect(await readdir(skillsFolder)).toEqual(["notes"]);
 });
 

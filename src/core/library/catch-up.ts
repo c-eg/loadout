@@ -2,7 +2,7 @@ import type { Target } from "../api";
 import { IncompleteRecoveryError } from "../skills/folder-contents";
 import type { SkillFolderPlacementMode } from "../skills/place-skill-folder";
 import { UnstorableSkillError } from "../skills/write-skill-files";
-import { lookAtCopy, planReplacing } from "../targets/skill-place";
+import { lookAtCopy, planReplacing } from "../targets/target-copy";
 import {
   findDataFolderClash,
   type TargetSnapshot,
@@ -53,7 +53,7 @@ async function planCatchUp(
   return { skill, files, copies: [{ target, mode }] };
 }
 
-// Brings the copies in an AI tool up to date after Loadout wasn't managing it.
+/** Catches up outdated copies when Loadout resumes managing an AI tool. */
 export function createCatchUp(warn: (message: string) => void) {
   // Copies that couldn't catch up at the last look, by Target and Skill.
   const stuck = new Set<string>();
@@ -88,7 +88,7 @@ export function createCatchUp(warn: (message: string) => void) {
           );
           continue;
         }
-        // Edited just now, so it is left alone like any other edited copy.
+        // Modified just now, so it is left alone like any other Modified copy.
         if ((await lookAtCopy(skill, target)).state === "synced")
           isAnyLeft = true;
       }

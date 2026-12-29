@@ -26,7 +26,7 @@ export function appShellSteps(sandbox: CoreSandbox) {
     sandbox.github.publish("acme/pdf-tools", { files: revisedPdfToolsFiles });
   }
 
-  async function installWithEditedCursorCopy() {
+  async function installWithModifiedCursorCopy() {
     await sandbox.enableTargets("cursor");
     await sandbox.installSkill("acme/pdf-tools", pdfToolsFiles, ["cursor"]);
     await sandbox.seedTargetFolder("cursor", "pdf-tools", pdfToolsLocalChange);
@@ -44,5 +44,5 @@ export function appShellSteps(sandbox: CoreSandbox) {
     };
   }
 
-  return { publishPdfToolsUpdate, installWithEditedCursorCopy, openLoadout };
+  return { publishPdfToolsUpdate, installWithModifiedCursorCopy, openLoadout };
 }

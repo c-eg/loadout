@@ -3,7 +3,7 @@ import { useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "./library-store";
-import { countOn } from "./skill-places";
+import { countOn } from "./skill-targets";
 
 // Every Skill without one.
 defineProps<{ current?: Target["id"] | "updates" }>();

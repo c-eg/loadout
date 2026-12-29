@@ -82,13 +82,13 @@ export async function openUpdates(page: Page): Promise<void> {
   const heading = page.getByRole("heading", { level: 1, name: "Updates" });
   if (!(await heading.isVisible())) {
     await openLibrary(page);
-    await choosePlace(page, /^Updates/, { value: "updates" });
+    await chooseSideItem(page, /^Updates/, { value: "updates" });
   }
   await page.getByRole("button", { name: "Check now" }).waitFor();
 }
 
 /** Uses the Library's side list, or the menu that replaces it when narrow. */
-async function choosePlace(
+async function chooseSideItem(
   page: Page,
   name: RegExp,
   option: { value: string } | { label: string }
@@ -114,7 +114,9 @@ export async function skillsFolderOf(
 
 export async function openTool(page: Page, targetName: string): Promise<void> {
   await openLibrary(page);
-  await choosePlace(page, new RegExp(`^${targetName}`), { label: targetName });
+  await chooseSideItem(page, new RegExp(`^${targetName}`), {
+    label: targetName,
+  });
 }
 
 export async function openSkill(

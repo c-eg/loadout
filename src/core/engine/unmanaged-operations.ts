@@ -4,7 +4,7 @@ import type {
   UnmanagedSkill,
   UnmanagedSkillReference,
 } from "../api";
-import { removeUnmanagedSkill } from "../targets/skill-place";
+import { removeUnmanagedSkill } from "../targets/target-copy";
 import {
   requireEnabledTarget,
   type TargetSnapshot,

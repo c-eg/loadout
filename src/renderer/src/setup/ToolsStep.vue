@@ -3,7 +3,7 @@ import { computed } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "../library/library-store";
-import { namesOf } from "../library/skill-places";
+import { namesOf } from "../library/skill-targets";
 import { requestedState } from "../requested-state";
 import PausedTag from "../settings/PausedTag.vue";
 import PauseNote from "../settings/PauseNote.vue";

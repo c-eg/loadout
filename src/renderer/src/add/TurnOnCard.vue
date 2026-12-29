@@ -3,7 +3,7 @@ import { computed, useId } from "vue";
 import type { Target } from "../../../shared/loadout-bridge";
 import TargetIcon from "../icons/TargetIcon.vue";
 import { useLibrary } from "../library/library-store";
-import { describeSharing } from "../library/skill-places";
+import { describeSharing } from "../library/skill-targets";
 import type { AddSession } from "./add-session";
 
 const { session } = defineProps<{ session: AddSession }>();

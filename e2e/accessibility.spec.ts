@@ -170,11 +170,11 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("listitem", { name: /^notes/ })
         .getByRole("button")
         .click();
-      const outside = page.getByRole("article", { name: "notes" });
-      await expect(outside).toBeVisible();
+      const unmanaged = page.getByRole("article", { name: "notes" });
+      await expect(unmanaged).toBeVisible();
       await scan(page, "A Skill added outside Loadout");
       await scanConfirmation(
-        outside.getByRole("button", { name: /^Delete… notes/ }),
+        unmanaged.getByRole("button", { name: /^Delete… notes/ }),
         "Delete notes from Claude Code?"
       );
 
@@ -269,7 +269,7 @@ for (const theme of ["light", "dark"] as const) {
     await withSeededLibrary(
       theme,
       async ({ page, github, homeDir }) => {
-        // An edited copy stays on, so it takes two more to turn off together.
+        // A modified copy stays on, so it takes two more to turn off together.
         github.publish("acme/writing", { files: namedSkillFiles("writing") });
         await installSkill(page, "acme/writing", "writing");
         await dismissNotifications(page);

@@ -27,7 +27,7 @@ const sandbox = useCoreSandbox();
 const {
   openUpdates,
   installOutdated,
-  installWithEdits,
+  installWithModifiedCopies,
   askWhileAway,
   codexFiles,
 } = updatesPageSteps(sandbox);
@@ -108,7 +108,7 @@ describe("new versions", () => {
   });
 
   it("asks before updating everything if some have edits, and can leave those out", async () => {
-    const { engine, cursor, claude } = await installWithEdits([
+    const { engine, cursor, claude } = await installWithModifiedCopies([
       "slides",
       "notes",
     ]);
@@ -145,7 +145,9 @@ describe("new versions", () => {
   });
 
   it("updates everything, edits included, once the user agrees", async () => {
-    const { engine, cursor, claude } = await installWithEdits(["slides"]);
+    const { engine, cursor, claude } = await installWithModifiedCopies([
+      "slides",
+    ]);
     const { click } = await openUpdates(engine);
     await click("Update all…");
     expect(

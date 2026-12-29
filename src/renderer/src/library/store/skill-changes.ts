@@ -11,7 +11,7 @@ import { countLabel } from "../../count-label";
 import type { KeepOrReplaceAnswer } from "../../KeepOrReplace.vue";
 import { useLoadoutBridge } from "../../loadout-bridge";
 import { useToasts } from "../../toasts";
-import { copyIn } from "../skill-places";
+import { copyIn } from "../skill-targets";
 import {
   describeNotTurnedOn,
   describeRemoved,
@@ -27,14 +27,13 @@ export interface CopyAnswer {
 }
 
 function settledIn(
-  places: TargetReference[],
+  targets: TargetReference[],
   { name }: LibrarySkill
 ): Settled[] {
-  return places.map((target) => ({ target, skillNames: [name] }));
+  return targets.map((target) => ({ target, skillNames: [name] }));
 }
 
-// Changes to one Skill. The change says when it needs a choice, so nothing can
-// alter the files between a check and the change itself.
+/** Asks for confirmation when the core detects a copy the user might lose. */
 export function useSkillChanges({
   library,
   runChange,
@@ -63,7 +62,7 @@ export function useSkillChanges({
             question: {
               kind:
                 outcome.kind === "modified-copy"
-                  ? "turn-off-edited"
+                  ? "turn-off-modified"
                   : "replace-own-version",
               skill,
               target,
@@ -83,19 +82,19 @@ export function useSkillChanges({
   // Leaves alone any copy or folder that would need its own answer.
   function setSkillActiveEverywhere(
     skill: LibrarySkill,
-    places: Target[],
+    targets: Target[],
     active: boolean
   ) {
     void runChange(
       async () => {
         const { leftAlone } = await bridge.setSkillActiveInTargets({
           skillName: skill.name,
-          targetIds: places.map(({ id }) => id),
+          targetIds: targets.map(({ id }) => id),
           active,
         });
         const skipped = leftAlone.map(({ target }) => target);
-        const changed = places.filter(
-          (place) => !skipped.some(({ id }) => id === place.id)
+        const changed = targets.filter(
+          (target) => !skipped.some(({ id }) => id === target.id)
         );
         if (changed.length)
           announceChange(
@@ -117,7 +116,7 @@ export function useSkillChanges({
 
   // Each AI tool has its own answer, so one that fails doesn't hold up the rest.
   // One whose files have changed since is asked about again.
-  function resolveEdits(skill: LibrarySkill, answers: CopyAnswer[]) {
+  function resolveModifiedCopies(skill: LibrarySkill, answers: CopyAnswer[]) {
     void runChange(
       async () => {
         const kept: ActiveTarget[] = [];
@@ -126,15 +125,15 @@ export function useSkillChanges({
         const changed: ActiveTarget[] = [];
         const failures: string[] = [];
         for (const { copy, answer } of answers) {
-          const place = { skillName: skill.name, targetId: copy.id };
+          const copyReference = { skillName: skill.name, targetId: copy.id };
           try {
             // The user may have deleted it by now, or undone the edits.
             if (answer === "keep") {
-              const now = await bridge.stopManagingTargetCopy(place);
+              const now = await bridge.stopManagingTargetCopy(copyReference);
               if (!copyIn(now, copy)) kept.push(copy);
             } else {
               const outcome = await bridge.restoreTargetCopy({
-                ...place,
+                ...copyReference,
                 agreedVersion: copy.version,
               });
               if (outcome.kind !== "changed") {
@@ -166,7 +165,7 @@ export function useSkillChanges({
           });
         return {
           settled,
-          question: { kind: "resolve-edits", skill, copies: changed },
+          question: { kind: "resolve-modified", skill, copies: changed },
         };
       },
       (message) => `Loadout couldn't resolve ${skill.name}: ${message}`
@@ -222,7 +221,7 @@ export function useSkillChanges({
   return {
     setSkillActive,
     setSkillActiveEverywhere,
-    resolveEdits,
+    resolveModifiedCopies,
     removeFromLibrary,
     deleteUnmanagedSkill,
   };

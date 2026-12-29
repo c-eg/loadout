@@ -8,7 +8,7 @@ import { pdfToolsFiles, slidesFiles } from "../../core/testing/skill-fixtures";
 import { observeAnnouncements } from "./testing/announcements";
 import { holdResponses } from "./testing/hold-responses";
 import {
-  findPlace,
+  findSideItem,
   findSkillRow,
   findSkills,
   openSkill,
@@ -21,7 +21,7 @@ import { findSetup } from "./testing/setup-page";
 import { appShellSteps, controlFrames } from "./testing/app-shell";
 
 const sandbox = useCoreSandbox();
-const { installWithEditedCursorCopy, openLoadout } = appShellSteps(sandbox);
+const { installWithModifiedCursorCopy, openLoadout } = appShellSteps(sandbox);
 
 afterEach(() => {
   vi.useRealTimers();
@@ -40,7 +40,7 @@ async function navigateAndSettle(
 }
 
 async function receiveConfirmationWhileAway() {
-  await installWithEditedCursorCopy();
+  await installWithModifiedCursorCopy();
   const engine = sandbox.launchEngine();
   const { hold, held } = holdResponses();
   const { user, show } = openLoadout({
@@ -168,7 +168,7 @@ describe("switching screens", () => {
   });
 
   it("titles the window after what's on screen, including unfinished work", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const { user, show, click } = openLoadout();
     expect(document.title).toBe("Library — Loadout");
     await openTool(user, "Cursor");
@@ -233,7 +233,7 @@ describe("switching screens", () => {
   );
 
   it("moves on from a question whose switch is on a page the user has left", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const engine = sandbox.launchEngine();
     const { hold, held } = holdResponses();
     const { user } = openLoadout({
@@ -310,7 +310,7 @@ describe("switching screens", () => {
   });
 
   it("goes back to every Skill from the Loadout brand", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const { user, show } = openLoadout();
     await openTool(user, "Cursor");
     await openSkill(user, "pdf-tools");
@@ -349,7 +349,7 @@ describe("switching screens", () => {
   });
 
   it("goes back a page when Library is chosen again", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const { user, show } = openLoadout();
     await openTool(user, "Cursor");
     const page = await openSkill(user, "pdf-tools");
@@ -388,7 +388,7 @@ describe("switching screens", () => {
     expect(
       within(page).getByRole("switch", { name: "Claude Code" })
     ).not.toBeChecked();
-    expect(await findPlace("Claude Code")).toBeVisible();
+    expect(await findSideItem("Claude Code")).toBeVisible();
   });
 
   it("falls back to every Skill when the AI tool on screen is turned off, keeping the search", async () => {
@@ -413,7 +413,7 @@ describe("switching screens", () => {
 
 describe("being sent to Updates from outside the window", () => {
   it("waits for the Library to open", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const engine = sandbox.launchEngine();
     const { hold, held } = holdResponses();
     const { navigate } = renderLoadout({
@@ -426,11 +426,14 @@ describe("being sent to Updates from outside the window", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Updates" })
     ).toBeVisible();
-    expect(await findPlace("Updates")).toHaveAttribute("aria-current", "page");
+    expect(await findSideItem("Updates")).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
   });
 
   it("goes back to the list for Library, from Settings too", async () => {
-    await installWithEditedCursorCopy();
+    await installWithModifiedCursorCopy();
     const { navigate } = renderLoadout(sandbox.launchEngine());
     await findTitle("All Skills");
     for (const name of ["updates", "library", "updates", "settings"] as const)

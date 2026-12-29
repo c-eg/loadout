@@ -15,7 +15,11 @@ import {
   openTool,
 } from "../testing/loadout-queries";
 import { chooseFilter, findFilter, findShown } from "../testing/skill-filter";
-import { toolPageSteps, ownFiles, undoInCursor } from "../testing/tool-page";
+import {
+  toolPageSteps,
+  unmanagedFiles,
+  undoInCursor,
+} from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const { installInClaude, installUnevenly, openCursor, skillsInCursor } =
@@ -160,7 +164,7 @@ describe("turning on many Skills in one AI tool", () => {
 
   it("counts matches added outside Loadout too, which the filter hides", async () => {
     await installUnevenly();
-    await sandbox.seedTargetFolder("cursor", "note-taker", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "note-taker", unmanagedFiles);
     const { user } = await openCursor();
     await chooseFilter(user, "On 1");
     await user.type(screen.getByRole("searchbox"), "note");
@@ -303,7 +307,7 @@ describe("turning on many Skills in one AI tool", () => {
 
   it("asks about the AI tool's own version of one of them", async () => {
     await installUnevenly();
-    await sandbox.seedTargetFolder("cursor", "beta", ownFiles);
+    await sandbox.seedTargetFolder("cursor", "beta", unmanagedFiles);
     const { user } = await openCursor();
     const tools = within(screen.getByRole("region", { name: "acme/tools" }));
     await user.click(

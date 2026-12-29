@@ -43,10 +43,10 @@ test("a long AI tool name leaves its Skill count on one line", async ({
   expect(onTool).toBe(total);
 });
 
-// Selecting a place colours its count, so each is measured from the other.
-async function countIn(place: Locator) {
-  await expect(place).not.toHaveAttribute("aria-current");
-  return place.getByText("1", { exact: true }).evaluate((count) => {
+// Selecting an item colours its count, so each is measured from the other.
+async function countIn(item: Locator) {
+  await expect(item).not.toHaveAttribute("aria-current");
+  return item.getByText("1", { exact: true }).evaluate((count) => {
     const box = count.getBoundingClientRect();
     const row = count.closest("button")!.getBoundingClientRect();
     const style = getComputedStyle(count);

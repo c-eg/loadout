@@ -14,17 +14,17 @@ import {
 import type { LibraryTurn } from "../library/library-turns";
 import { removeSkillFolder } from "../skills/skill-folder";
 import {
-  askAboutEdits,
+  askAboutModifiedCopy,
   lookAtCopy,
   planReplacing,
   removeCopy,
-} from "../targets/skill-place";
+} from "../targets/target-copy";
 import {
   listEnabledTargets,
   type TargetSnapshot,
 } from "../targets/target-snapshot";
 import { requireSkill, type EngineContext } from "./engine-context";
-import { turnOff, turnOn } from "./skill-placement";
+import { turnOff, turnOn } from "./skill-activation";
 
 async function requireSkillAndTarget(
   { skillName, targetId }: TargetCopyReference,
@@ -82,7 +82,7 @@ export function createSkillOperations({
         }
         if (!isPlacedIn(skill, target.id)) return describeChange(skill, turn);
         if ((await removeCopy(skill, target, agreed)) === "kept")
-          return askAboutEdits(skill, target);
+          return askAboutModifiedCopy(skill, target);
         await turn.removePlacement(skill.name, target.id);
         return describeChange(skill, turn);
       });
@@ -130,7 +130,7 @@ export function createSkillOperations({
         if (replaced) {
           const agreed = restore.agreedVersion;
           const mode = planReplacing(skill, target, copy, agreed);
-          if (!mode) return askAboutEdits(skill, target);
+          if (!mode) return askAboutModifiedCopy(skill, target);
           const files = await turn.readLibraryCopy(skill);
           await turn.place([{ skill, files, copies: [{ target, mode }] }]);
         }

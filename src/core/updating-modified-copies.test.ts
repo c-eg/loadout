@@ -17,15 +17,15 @@ import {
   revisedPdfToolsFiles,
 } from "./testing/skill-fixtures";
 import {
-  editedCopies,
+  modifiedCopies,
   repository,
   claudeCopy,
-  edits,
+  localChange,
   realFs,
   copyState,
   templates,
   lateSaves,
-} from "./testing/edited-copies";
+} from "./testing/modified-copies";
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const { mockFs } = await import("./testing/fs-mocks");
@@ -38,22 +38,22 @@ const sandbox = useCoreSandbox();
 const {
   claudeFolder,
   libraryFolder,
-  installEditedCopies,
+  installCopies,
   findRevision,
   saveDuringDeletion,
-} = editedCopies(sandbox);
+} = modifiedCopies(sandbox);
 
 describe("updating a Skill with Modified copies", () => {
   it("replaces or keeps the edits the user decided about, in one go", async () => {
-    await installEditedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const update = await findRevision(engine);
-    const version = await sandbox.editsIn("claude-code", "pdf-tools");
+    const version = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
     const copies = [{ targetId: "claude-code" as const, version }];
 
     expect(
       await engine.updateSkills([
-        { ...update, edits: { answer: "replace", copies } },
+        { ...update, modifiedCopies: { answer: "replace", copies } },
       ])
     ).toMatchObject({ kind: "updated" });
     for (const targetId of ["claude-code", "cursor"] as const) {
@@ -63,7 +63,7 @@ describe("updating a Skill with Modified copies", () => {
       ).toEqual(revisedPdfToolsFiles);
     }
 
-    await sandbox.seedTargetFolder("claude-code", "pdf-tools", edits);
+    await sandbox.seedTargetFolder("claude-code", "pdf-tools", localChange);
     const again = sandbox.github.publish(repository, { files: pdfToolsFiles });
     const later = sandbox.launchEngine(undefined, () => Date.now() + 120_000);
     await later.checkForUpdates();
@@ -72,7 +72,10 @@ describe("updating a Skill with Modified copies", () => {
         {
           skillName: "pdf-tools",
           commitSha: again.commitSha,
-          edits: { answer: "keep", copies: [{ targetId: "claude-code" }] },
+          modifiedCopies: {
+            answer: "keep",
+            copies: [{ targetId: "claude-code" }],
+          },
         },
       ])
     ).toEqual({
@@ -82,7 +85,7 @@ describe("updating a Skill with Modified copies", () => {
     expect(await copyState(later, "claude-code")).toBeUndefined();
     expect(await filesIn(claudeFolder())).toEqual({
       ...revisedPdfToolsFiles,
-      ...edits,
+      ...localChange,
     });
     expect(await filesIn(sandbox.skillFolderIn("cursor", "pdf-tools"))).toEqual(
       pdfToolsFiles
@@ -92,13 +95,13 @@ describe("updating a Skill with Modified copies", () => {
   it("updates nothing, and downloads nothing, until the user has decided about edits as they are now", async () => {
     await sandbox.installAiTool("claude-code");
     await sandbox.installSkill("acme/slides", namedSkillFiles("slides"), []);
-    await installEditedCopies("claude-code");
+    await installCopies({ modifiedIn: ["claude-code"] });
     const engine = sandbox.launchEngine();
     const slides = sandbox.github.publish("acme/slides", {
       files: { ...namedSkillFiles("slides"), "new.md": "new" },
     });
     const update = await findRevision(engine);
-    const version = await sandbox.editsIn("claude-code", "pdf-tools");
+    const version = await sandbox.modifiedVersionIn("claude-code", "pdf-tools");
     await sandbox.seedTargetFolder("claude-code", "pdf-tools", {
       "later.md": "later",
     });
@@ -109,7 +112,7 @@ describe("updating a Skill with Modified copies", () => {
         { skillName: "slides", commitSha: slides.commitSha },
         {
           ...update,
-          edits: {
+          modifiedCopies: {
             answer: "replace",
             copies: [{ targetId: "claude-code", version }],
           },
@@ -120,7 +123,7 @@ describe("updating a Skill with Modified copies", () => {
     expect(sandbox.github.branchRequests).toHaveLength(requests);
     expect(await filesIn(claudeFolder())).toEqual({
       ...pdfToolsFiles,
-      ...edits,
+      ...localChange,
       "later.md": "later",
     });
     expect(await filesIn(libraryFolder())).toEqual(pdfToolsFiles);
@@ -133,17 +136,20 @@ describe("updating a Skill with Modified copies", () => {
   it.each(lateSaves)(
     "keeps %s as the old copy is being deleted, and says where",
     async (what) => {
-      await installEditedCopies("claude-code");
+      await installCopies({ modifiedIn: ["claude-code"] });
       await sandbox.seedTargetFolder("claude-code", "pdf-tools", templates);
       const engine = sandbox.launchEngine();
       const update = await findRevision(engine);
-      const version = await sandbox.editsIn("claude-code", "pdf-tools");
+      const version = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       const stop = await saveDuringDeletion(what);
       expect(
         await engine.updateSkills([
           {
             ...update,
-            edits: {
+            modifiedCopies: {
               answer: "replace",
               copies: [{ targetId: "claude-code", version }],
             },
@@ -175,10 +181,13 @@ describe("updating a Skill with Modified copies", () => {
   it.skipIf(process.platform === "win32")(
     "leaves a file to the program that saves to it while Loadout reads it",
     async () => {
-      await installEditedCopies("claude-code");
+      await installCopies({ modifiedIn: ["claude-code"] });
       const engine = sandbox.launchEngine();
       const update = await findRevision(engine);
-      const version = await sandbox.editsIn("claude-code", "pdf-tools");
+      const version = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       const { rename: move, open: openFile } = await realFs();
       const program = await openFile(join(claudeFolder(), "notes.md"), "a");
       const modified = 1_700_000_000;
@@ -208,7 +217,7 @@ describe("updating a Skill with Modified copies", () => {
       await engine.updateSkills([
         {
           ...update,
-          edits: {
+          modifiedCopies: {
             answer: "replace",
             copies: [{ targetId: "claude-code", version }],
           },
@@ -224,11 +233,14 @@ describe("updating a Skill with Modified copies", () => {
   );
 
   it("keeps both files if one is saved where the other was just moved from", async () => {
-    await installEditedCopies();
+    await installCopies();
     await removePath(claudeFolder());
     await writeFile(claudeFolder(), "all in one file");
     const engine = sandbox.launchEngine();
-    const agreedVersion = await sandbox.editsIn("claude-code", "pdf-tools");
+    const agreedVersion = await sandbox.modifiedVersionIn(
+      "claude-code",
+      "pdf-tools"
+    );
     const { rename: move } = await realFs();
     vi.mocked(rename).mockImplementation(async (from, to) => {
       await move(from, to);
@@ -254,15 +266,18 @@ describe("updating a Skill with Modified copies", () => {
   it.each(["deletes", "edits"])(
     "goes by the copy as it is after the download, if the user %s it meanwhile",
     async (what) => {
-      await installEditedCopies("claude-code");
+      await installCopies({ modifiedIn: ["claude-code"] });
       const update = await findRevision(sandbox.launchEngine());
-      const version = await sandbox.editsIn("claude-code", "pdf-tools");
+      const version = await sandbox.modifiedVersionIn(
+        "claude-code",
+        "pdf-tools"
+      );
       const download = delayBranchResponse(sandbox);
       const engine = sandbox.launchEngine();
       const updating = engine.updateSkills([
         {
           ...update,
-          edits: {
+          modifiedCopies: {
             answer: "replace",
             copies: [{ targetId: "claude-code", version }],
           },
@@ -286,7 +301,7 @@ describe("updating a Skill with Modified copies", () => {
           : Object.fromEntries(
               Object.entries({
                 ...pdfToolsFiles,
-                ...edits,
+                ...localChange,
                 "later.md": "later",
               }).map(([path, content]) => [`pdf-tools/${path}`, content])
             )
@@ -300,7 +315,7 @@ describe("updating a Skill with Modified copies", () => {
   it.each(["a later copy can't be replaced", "a file is saved after the move"])(
     "puts everything back if %s",
     async (problem) => {
-      await installEditedCopies("claude-code", "cursor");
+      await installCopies({ modifiedIn: ["claude-code", "cursor"] });
       const engine = sandbox.launchEngine();
       const update = await findRevision(engine);
       const cursorFolder = sandbox.skillFolderIn("cursor", "pdf-tools");
@@ -309,7 +324,7 @@ describe("updating a Skill with Modified copies", () => {
       const copies = await Promise.all(
         (["claude-code", "cursor"] as const).map(async (targetId) => ({
           targetId,
-          version: await sandbox.editsIn(targetId, "pdf-tools"),
+          version: await sandbox.modifiedVersionIn(targetId, "pdf-tools"),
         }))
       );
       const { rename: move } = await realFs();
@@ -326,7 +341,7 @@ describe("updating a Skill with Modified copies", () => {
 
       await expect(
         engine.updateSkills([
-          { ...update, edits: { answer: "replace", copies } },
+          { ...update, modifiedCopies: { answer: "replace", copies } },
         ])
       ).rejects.toThrow(
         problem === "a later copy can't be replaced"
@@ -336,14 +351,14 @@ describe("updating a Skill with Modified copies", () => {
 
       expect(await filesIn(claudeFolder())).toEqual({
         ...pdfToolsFiles,
-        ...edits,
+        ...localChange,
         ...(problem === "a later copy can't be replaced"
           ? {}
           : { "later.md": "later" }),
       });
       expect(await filesIn(cursorFolder)).toEqual({
         ...pdfToolsFiles,
-        ...edits,
+        ...localChange,
       });
       expect(await filesIn(libraryFolder())).toEqual(pdfToolsFiles);
       expect(await readFile(manifest, "utf8")).toBe(before);

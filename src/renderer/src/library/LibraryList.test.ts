@@ -17,7 +17,7 @@ import {
 } from "../testing/announcements";
 import { installLibraryPair } from "../testing/library-pair";
 import {
-  findPlace,
+  findSideItem,
   findSkillRow,
   openSkill,
   openTool,
@@ -79,8 +79,8 @@ describe("every Skill in the Library", () => {
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent.trim())
     ).toEqual(["AI tools", "Acme/tools", "studio/tools"]);
-    expect(await findPlace("All Skills")).toHaveTextContent("3");
-    expect(await findPlace("Cursor")).toHaveTextContent("2");
+    expect(await findSideItem("All Skills")).toHaveTextContent("3");
+    expect(await findSideItem("Cursor")).toHaveTextContent("2");
     // Turning Skills on belongs to one AI tool's page.
     expect(screen.queryByRole("switch")).toBeNull();
   });
@@ -147,7 +147,7 @@ describe("every Skill in the Library", () => {
     });
     expect(claude).not.toBeChecked();
     expect(claude).not.toHaveAccessibleDescription();
-    expect(await findPlace("Claude Code")).toHaveTextContent("1");
+    expect(await findSideItem("Claude Code")).toHaveTextContent("1");
   });
 
   it("keeps a closed repository closed through refreshes and other screens", async () => {
@@ -258,11 +258,11 @@ describe("Skills added outside Loadout", () => {
   it("lists real Skills once per name with the AI tools they're in", async () => {
     await sandbox.enableTargets("claude-code", "cursor");
     await installLibraryPair(sandbox);
-    const own = {
+    const unmanagedFiles = {
       "SKILL.md": skillMarkdown("name: notes\ndescription: Take notes."),
     };
-    await sandbox.seedTargetFolder("claude-code", "notes", own);
-    await sandbox.seedTargetFolder("cursor", "notes", own);
+    await sandbox.seedTargetFolder("claude-code", "notes", unmanagedFiles);
+    await sandbox.seedTargetFolder("cursor", "notes", unmanagedFiles);
     await sandbox.seedTargetFolder("claude-code", "drafts", {
       "README.md": "# Not a Skill",
     });
@@ -270,11 +270,11 @@ describe("Skills added outside Loadout", () => {
       "team-skill/SKILL.md": "synced from claude.ai",
     });
     const user = openLibrary();
-    const outside = within(
+    const unmanaged = within(
       await screen.findByRole("region", { name: "Added outside Loadout" })
     );
-    expect(outside.getAllByRole("listitem")).toHaveLength(1);
-    const row = outside.getByRole("listitem", {
+    expect(unmanaged.getAllByRole("listitem")).toHaveLength(1);
+    const row = unmanaged.getByRole("listitem", {
       name: "notes, added outside Loadout",
     });
     expect(row).toHaveTextContent("Take notes.");

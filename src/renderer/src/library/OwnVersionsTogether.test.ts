@@ -5,7 +5,11 @@ import { filesIn } from "../../../core/testing/folder-files";
 import { observeAnnouncements } from "../testing/announcements";
 import { expectToast } from "../testing/loadout-queries";
 import { findFilter } from "../testing/skill-filter";
-import { ownFiles, toolPageSteps, undoInCursor } from "../testing/tool-page";
+import {
+  unmanagedFiles,
+  toolPageSteps,
+  undoInCursor,
+} from "../testing/tool-page";
 
 const sandbox = useCoreSandbox();
 const {
@@ -34,7 +38,7 @@ describe("an AI tool's own versions in several repositories", () => {
     await installUnevenly();
     await installCollection("studio/docs", ["drafts", "forms"], []);
     for (const name of ["beta", "forms"])
-      await sandbox.seedTargetFolder("cursor", name, ownFiles);
+      await sandbox.seedTargetFolder("cursor", name, unmanagedFiles);
   });
 
   it("goes on asking, answer and all, after turning on another repository", async () => {
@@ -69,7 +73,7 @@ describe("an AI tool's own versions in several repositories", () => {
       screen.queryByRole("region", { name: /its own version/ })
     ).toBeNull();
     expect(await filesIn(sandbox.skillFolderIn("cursor", "forms"))).toEqual(
-      ownFiles
+      unmanagedFiles
     );
   });
 
@@ -131,7 +135,7 @@ describe("an AI tool's own versions in several repositories", () => {
 
 it("goes on asking even if Undo turns off the last Skill", async () => {
   await installInClaude();
-  await sandbox.seedTargetFolder("cursor", "slides", ownFiles);
+  await sandbox.seedTargetFolder("cursor", "slides", unmanagedFiles);
   const { user, click, choose } = await openCursor();
   await choose(/^Everything from some repositories/);
   await user.click(screen.getByRole("checkbox", { name: /^studio\/slides/ }));

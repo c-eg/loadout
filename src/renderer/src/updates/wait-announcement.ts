@@ -35,7 +35,7 @@ export function useWaitAnnouncement(
     announce();
   });
 
-  watch(skills, (some) => {
-    if (!some?.length) announce();
+  watch(skills, (current) => {
+    if (!current?.length) announce();
   });
 }
