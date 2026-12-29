@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  count,
   needsBatches,
   nextAllowance,
   blockedUntil,
@@ -54,10 +55,22 @@ describe("the window GitHub reports", () => {
       expected: { limit: 60, remaining: 59, resetAt },
     },
     {
-      name: "takes a higher count once a later window starts",
+      name: "takes a higher count and limit once a later window starts",
       previous: { limit: 60, remaining: 3, resetAt },
-      reported: { limit: 60, remaining: 59, resetAt: resetAt + 1 },
-      expected: { limit: 60, remaining: 59, resetAt: resetAt + 1 },
+      reported: { limit: 100, remaining: 99, resetAt: resetAt + 1 },
+      expected: { limit: 100, remaining: 99, resetAt: resetAt + 1 },
+    },
+    {
+      name: "takes a higher count when neither reply has a reset",
+      previous: { remaining: 5, estimateUntil: time + 1 },
+      reported: { remaining: 40 },
+      expected: { remaining: 40 },
+    },
+    {
+      name: "takes the first count reported for a window it already knew",
+      previous: { resetAt },
+      reported: { remaining: 40, resetAt },
+      expected: { remaining: 40, resetAt },
     },
     {
       name: "keeps the known reset and limit when a reply has neither",
@@ -274,6 +287,17 @@ describe("what Loadout knows after a reply", () => {
       expected: undefined,
     },
     {
+      name: "learns nothing from an invalid reset",
+      reported: { resetAt: 0 },
+      expected: undefined,
+    },
+    {
+      name: "waits for the reset when a reply repeats that none are left",
+      last: { remaining: 0, resetAt },
+      reported: { remaining: 0 },
+      expected: { remaining: 0, resetAt, retryAt: resetAt },
+    },
+    {
       name: "learns nothing from a raw file, whatever it reports",
       last: { remaining: 40, resetAt },
       reported: { resource: "raw", limit: 60, remaining: 3, resetAt },
@@ -395,7 +419,10 @@ describe("what Loadout knows after a reply", () => {
       },
     },
   ])("$name", ({ last, reported, context = anonymous, expected }) => {
-    expect(nextAllowance(last, reply(reported), context)).toEqual(expected);
+    // Frozen, so changing the last known allowance in place would throw.
+    expect(
+      nextAllowance(last && Object.freeze(last), reply(reported), context)
+    ).toEqual(expected);
   });
 });
 
@@ -432,5 +459,19 @@ describe("the five requests kept in reserve", () => {
     { name: "allows any cost while the count is unknown", entry: { resetAt } },
   ])("$name", ({ entry, expected }) => {
     expect(blockedUntil(entry, 3)).toBe(expected);
+  });
+});
+
+describe("a number from GitHub or a saved file", () => {
+  it.each([
+    [0, 0],
+    [10, 10],
+    [11, undefined],
+    [-1, undefined],
+    [1.5, undefined],
+    [NaN, undefined],
+    ["5", undefined],
+  ])("reads %s, with a maximum of 10, as %s", (value, expected) => {
+    expect(count(value, 10)).toBe(expected);
   });
 });
