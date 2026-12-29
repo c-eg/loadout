@@ -71,6 +71,11 @@ for (const theme of ["light", "dark"] as const) {
           page.getByRole("checkbox", { name: "All 6 tools" })
         ).toBeVisible();
         await scan(page, "First launch with many AI tools");
+        await page.getByRole("button", { name: "Skip", exact: true }).click();
+        await expect(
+          page.getByRole("textbox", { name: "Where are your first Skills?" })
+        ).toBeFocused();
+        await scan(page, "First launch: where the first Skills are");
         await openLibrary(page);
         await expect(
           page.getByRole("heading", { name: "Your Library is empty" })

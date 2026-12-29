@@ -48,7 +48,7 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
       fakeGitHub: true,
       setupSandbox: seedClaudeAndCodex,
     },
-    async ({ page }) => {
+    async ({ page, app }) => {
       await page.emulateMedia({
         forcedColors: "active",
         reducedMotion: "reduce",
@@ -63,20 +63,49 @@ test("first launch stays usable at 200% with visible keyboard focus in forced co
         page.getByRole("checkbox", { name: "OpenAI Codex" })
       );
       await page.keyboard.press("Tab");
-      const field = page.getByRole("textbox");
-      await expectFocusRing(field);
-      await expectTargetSize(field);
-      await page.keyboard.type("acme/pdf-tools");
-      await page.keyboard.press("Tab");
-      const find = page.getByRole("button", { name: "Find Skills" });
-      await expectFocusRing(find);
-      await expectContrast(find);
-      await expectContrast(find, "border");
-      await page.keyboard.press("Tab");
-      const skip = page.getByRole("button", { name: "Skip for now" });
+      const skip = page.getByRole("button", { name: "Skip", exact: true });
       await expectFocusRing(skip);
       await expectTargetSize(skip);
       await expectContrast(skip);
+      await page.keyboard.press("Enter");
+      const field = page.getByRole("textbox");
+      await expectContentFits(page);
+      await expectFocusRing(field);
+      // A step starts at its top, however far down the last one was.
+      await expect(page.getByText("Step 2 of 2")).toBeInViewport({ ratio: 1 });
+      const back = page.getByRole("button", { name: "Back" });
+      // Any further down, focusing the question would scroll it into view.
+      await page.getByRole("main").evaluate((main) => {
+        main.scrollTop = 24;
+      });
+      await back.press("Enter");
+      await expect(page.getByText("Step 1 of 2")).toBeInViewport({ ratio: 1 });
+      await skip.press("Enter");
+      await expect(field).toBeFocused();
+      await expectTargetSize(field);
+      await page.keyboard.type("acme/pdf-tools");
+      for (const name of ["Back", "Skip", "Find Skills"]) {
+        await page.keyboard.press("Tab");
+        const button = page.getByRole("button", { name, exact: true });
+        await expectFocusRing(button);
+        await expectTargetSize(button);
+        await expectContrast(button);
+      }
+      const find = page.getByRole("button", { name: "Find Skills" });
+      await expectContrast(find, "border");
+
+      const win = await app.browserWindow(page);
+      await win.evaluate((window) => window.webContents.setZoomFactor(5));
+      await expect
+        .poll(() => page.evaluate(() => innerWidth))
+        .toBeLessThanOrEqual(128);
+      await expectContentFits(page);
+      for (const name of ["Skip", "Back"]) {
+        await page.keyboard.press("Shift+Tab");
+        await expectFocusRing(page.getByRole("button", { name, exact: true }));
+      }
+      await page.keyboard.press("Shift+Tab");
+      await expectFocusRing(field);
     }
   );
 });

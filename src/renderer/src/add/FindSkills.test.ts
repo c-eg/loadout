@@ -13,6 +13,7 @@ import {
 import { observeAnnouncements } from "../testing/announcements";
 import { findSkills, openTool } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import { findSetup } from "../testing/setup-page";
 import {
   addSkillsSteps,
   acmeSkillsFiles,
@@ -99,7 +100,7 @@ describe("finding Skills in a repository", () => {
       return engine.previewSource(source);
     });
     renderLoadout({ ...engine, previewSource });
-    await screen.findByRole("heading", { name: "Set up Loadout" });
+    await findSetup();
     const messages = observeAnnouncements();
     const user = userEvent.setup();
     await findSkills(user, "acme/missing");

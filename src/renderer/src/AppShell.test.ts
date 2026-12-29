@@ -17,6 +17,7 @@ import {
   waitForSwitch,
 } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
+import { findSetup } from "./testing/setup-page";
 import { appShellSteps, controlFrames } from "./testing/app-shell";
 
 const sandbox = useCoreSandbox();
@@ -441,10 +442,7 @@ describe("being sent to Updates from outside the window", () => {
 
   it("leaves a first launch where it is", async () => {
     const { navigate } = renderLoadout(sandbox.launchEngine());
-    const setup = await screen.findByRole("heading", {
-      level: 1,
-      name: "Set up Loadout",
-    });
+    const setup = await findSetup();
     navigate("updates");
     await setImmediate();
     expect(setup).toBeVisible();

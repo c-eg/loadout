@@ -7,6 +7,7 @@ import {
   openSettings,
   setAppearance,
   setTargetEnabled,
+  setupHeading,
   showScreen,
   waitForFontsAndFrame,
 } from "./loadout-ui";
@@ -117,7 +118,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
   const app = await launchNarrowWindowWithSkillSource();
   const window = await app.firstWindow();
   const skip = window.getByRole("link", { name: "Skip to main content" });
-  const heading = window.getByRole("heading", { name: "Set up Loadout" });
+  const heading = setupHeading(window);
   for (const zoom of [1, 5]) {
     if (zoom !== 1) {
       await setPageZoom(app, window, zoom);
@@ -154,7 +155,7 @@ test("reveals a non-draggable skip link on the first Tab, even at maximum zoom",
 test("Settings tracks both = and + zoom shortcuts on a US keyboard", async () => {
   const app = await launchLoadout();
   const window = await app.firstWindow();
-  await window.getByRole("heading", { name: "Set up Loadout" }).waitFor();
+  await setupHeading(window).waitFor();
   const native = await app.browserWindow(window);
   // Playwright's page.keyboard bypasses Electron's input and menu handling.
   // Send the US equals key through WebContents, with and without Shift.

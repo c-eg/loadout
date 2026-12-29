@@ -104,8 +104,10 @@ test("@smoke sets up a first AI tool and Skill by keyboard, adding only on confi
   await press("Space");
   await expect(claude).toBeChecked();
   await press("Tab");
+  await expect(page.getByRole("button", { name: "Next" })).toBeFocused();
+  await press("Enter");
   await expect(
-    page.getByRole("textbox", { name: "2. Find your first Skills" })
+    page.getByRole("textbox", { name: "Where are your first Skills?" })
   ).toBeFocused();
   await page.keyboard.type("acme/pdf-tools");
   await press("Enter");

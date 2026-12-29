@@ -6,6 +6,7 @@ import { useCoreSandbox } from "../../core/testing/core-sandbox";
 import { pdfToolsFiles } from "../../core/testing/skill-fixtures";
 import { openSkill } from "./testing/loadout-queries";
 import { renderLoadout } from "./testing/render-loadout";
+import { findSetup } from "./testing/setup-page";
 
 const sandbox = useCoreSandbox();
 
@@ -20,7 +21,7 @@ function notificationRegion() {
 
 it("keeps the empty stack mounted without a landmark and distinguishes each severity by shape", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByRole("heading", { name: "Set up Loadout" });
+  await findSetup();
   expect(notificationRegion()).toBeNull();
   let stack: HTMLElement | undefined;
   const icons = new Set<string>();
@@ -48,10 +49,8 @@ it("keeps the empty stack mounted without a landmark and distinguishes each seve
 it("offers keyboard actions without taking focus and restarts the timer for a replacement", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
   const user = userEvent.setup();
-  const skip = await screen.findByRole("button", {
-    name: "Skip for now",
-  });
-  skip.focus();
+  const next = await screen.findByRole("button", { name: "Next" });
+  next.focus();
   const run = vi.fn<() => void>();
   const notice = {
     id: "sync",
@@ -61,12 +60,12 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
   } as const;
   notify(notice);
   await nextTick();
-  expect(skip).toHaveFocus();
+  expect(next).toHaveFocus();
   const retry = screen.getByRole("button", { name: "Retry" });
   retry.focus();
   await user.keyboard("{Enter}");
   expect(run).toHaveBeenCalledOnce();
-  expect(skip).toHaveFocus();
+  expect(next).toHaveFocus();
   vi.useFakeTimers();
   notify({ id: "sync", kind: "info", message: "Connected" });
   await nextTick();
@@ -81,11 +80,9 @@ it("offers keyboard actions without taking focus and restarts the timer for a re
 
 it("keeps focus in a replacement without an action and expires it after focus leaves", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  const skip = await screen.findByRole("button", {
-    name: "Skip for now",
-  });
+  const next = await screen.findByRole("button", { name: "Next" });
   vi.useFakeTimers();
-  skip.focus();
+  next.focus();
   notify({
     id: "sync",
     kind: "error",
@@ -99,15 +96,15 @@ it("keeps focus in a replacement without an action and expires it after focus le
   expect(
     screen.getByRole("button", { name: "Dismiss notification: Synced" })
   ).toHaveFocus();
-  skip.focus();
+  next.focus();
   await vi.advanceTimersByTimeAsync(4000);
   expect(screen.queryByText("Synced")).toBeNull();
-  expect(skip).toHaveFocus();
+  expect(next).toHaveFocus();
 });
 
 it("announces an identical repeat without moving focus or adding another toast", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByRole("heading", { name: "Set up Loadout" });
+  await findSetup();
   const notice = { id: "sync", kind: "success", message: "Synced" } as const;
   notify(notice);
   const region = within(
@@ -133,7 +130,7 @@ it("announces an identical repeat without moving focus or adding another toast",
 
 it("only counts displayed time, pausing while hovered, focused or hidden", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByRole("heading", { name: "Set up Loadout" });
+  await findSetup();
   vi.useFakeTimers();
   const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
   for (const kind of ["warning", "error", "success", "info"] as const) {
@@ -181,7 +178,7 @@ async function openLibraryWithSkill() {
 
 it("leaves longer to use an action before it goes", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  await screen.findByRole("heading", { name: "Set up Loadout" });
+  await findSetup();
   vi.useFakeTimers();
   notify({
     id: "turned-on",
@@ -197,7 +194,7 @@ it("leaves longer to use an action before it goes", async () => {
 
 it("stays once its action is used, until something settles it", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  const skip = await screen.findByRole("button", { name: "Skip for now" });
+  const next = await screen.findByRole("button", { name: "Next" });
   vi.useFakeTimers();
   const run = vi.fn<() => void>();
   notify({
@@ -212,7 +209,7 @@ it("stays once its action is used, until something settles it", async () => {
   await fireEvent.click(undo);
   expect(run).toHaveBeenCalledOnce();
   // It can fail, and the user has to go and see why before they try again.
-  skip.focus();
+  next.focus();
   await vi.advanceTimersByTimeAsync(60_000);
   expect(undo).toBeVisible();
   notify({ id: "added", kind: "success", message: "Added 3 Skills" });
@@ -274,9 +271,7 @@ it("presents and announces only the latest deferred status and error once after 
 
 it("limits visible notifications, replaces duplicates in place and promotes queued messages on dismissal", async () => {
   const { notify } = renderLoadout(sandbox.launchEngine());
-  const skip = await screen.findByRole("button", {
-    name: "Skip for now",
-  });
+  const next = await screen.findByRole("button", { name: "Next" });
   for (const id of ["A", "B", "C", "D"])
     notify({ id, kind: "warning", message: id });
   notify({ id: "B", kind: "error", message: "New B" });
@@ -290,7 +285,7 @@ it("limits visible notifications, replaces duplicates in place and promotes queu
     name: /^Dismiss notification: /,
   });
   expect(dismiss).toHaveLength(3);
-  skip.focus();
+  next.focus();
   dismiss[0]!.focus();
   await fireEvent.keyDown(dismiss[0]!, { key: "Escape" });
   expect(region.queryByText("A")).toBeNull();
@@ -303,5 +298,5 @@ it("limits visible notifications, replaces duplicates in place and promotes queu
   const user = userEvent.setup();
   await user.keyboard("{Enter}{Escape}");
   expect(region.queryByRole("button")).toBeNull();
-  expect(skip).toHaveFocus();
+  expect(next).toHaveFocus();
 });

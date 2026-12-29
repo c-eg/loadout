@@ -2,18 +2,44 @@
 .setup-page {
   max-width: 656px;
   margin-inline: auto;
-  gap: 26px;
-  padding-top: 40px;
+  padding-top: 72px;
+}
+
+.setup-page,
+.setup-page form {
+  gap: 22px;
 }
 
 .setup-page form {
   display: flex;
   flex-direction: column;
+}
+
+.setup-page header p {
+  margin-bottom: 4px;
+}
+
+.setup-page .text-input {
+  flex: none;
+  min-height: 48px;
+  padding-inline: 16px;
+  font-size: 1.07rem;
+}
+
+.setup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 10px;
 }
 
-.setup-page > .secondary-button {
-  align-self: flex-start;
+.setup-actions button {
+  min-width: 104px;
+  min-height: 40px;
+}
+
+.setup-actions .back {
+  margin: 0 auto 0 0;
 }
 
 .setup-tools .tick-row {

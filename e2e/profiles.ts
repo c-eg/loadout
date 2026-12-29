@@ -14,7 +14,12 @@ import {
 } from "../src/core/testing/skill-fixtures";
 import type { createElectronSandbox } from "./electron";
 import { withFakeGhIn } from "./isolated-environment";
-import { connectGitHubCli, openLibrary, openSettings } from "./loadout-ui";
+import {
+  connectGitHubCli,
+  openLibrary,
+  openSettings,
+  setupHeading,
+} from "./loadout-ui";
 
 // Seed a real profile with the app closed. Only the fixture engine sees
 // fake GitHub endpoints, so packaged launches keep production behaviour.
@@ -115,9 +120,7 @@ export async function expectFreshProfile(
       app.getPath("sessionData"),
     ])
   ).toEqual([directory, directory]);
-  await expect(
-    window.getByRole("heading", { name: "Set up Loadout" })
-  ).toBeVisible();
+  await expect(setupHeading(window)).toBeVisible();
   await openSettings(window);
   await expect(window.getByRole("radio", { name: "System" })).toBeChecked();
   await expect(

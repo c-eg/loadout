@@ -9,6 +9,7 @@ import type { CoreEngine } from "../../../core/api";
 import type { CoreSandbox } from "../../../core/testing/core-sandbox";
 import { tab } from "./loadout-queries";
 import { renderLoadout, type RenderedLoadout } from "./render-loadout";
+import { skipSetup } from "./setup-page";
 
 export const manageClaude = "Manage Skills for Claude Code";
 
@@ -26,10 +27,9 @@ export function aiToolsSteps(sandbox: CoreSandbox) {
     // The menu bar arrives with the Library, after first-launch setup if any.
     const start = await screen.findByRole("heading", {
       level: 1,
-      name: /^(All Skills|Set up Loadout)$/,
+      name: /^(All Skills|Which AI tools should Loadout manage\?)$/,
     });
-    if (start.textContent.includes("Set up"))
-      await user.click(screen.getByRole("button", { name: "Skip for now" }));
+    if (start.textContent !== "All Skills") await skipSetup(user);
     await user.click(tab("Settings"));
     const tools = within(screen.getByRole("region", { name: "AI tools" }));
     return { user, tools, ...rendered };

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, screen, within } from "@testing-library/vue";
 import { expect, it, vi } from "vitest";
 import { useCoreSandbox } from "../../../core/testing/core-sandbox";
+import { gate } from "../../../core/testing/gate";
 import {
   pdfToolsFiles,
   slidesFiles,
@@ -16,9 +17,11 @@ import {
   tab,
 } from "../testing/loadout-queries";
 import { renderLoadout } from "../testing/render-loadout";
+import { findSetup } from "../testing/setup-page";
 
 const sandbox = useCoreSandbox();
-const setupHeading = { name: "Set up Loadout" };
+const toolsHeading = { name: "Which AI tools should Loadout manage?" };
+const skillsQuestion = { name: "Where are your first Skills?" };
 
 let navigate: ReturnType<typeof renderLoadout>["navigate"];
 
@@ -32,10 +35,13 @@ it("sets up AI tools and finds the first Skills in one go", async () => {
   await sandbox.installAiTool("cursor");
   sandbox.github.publish("acme/pdf-tools", { files: pdfToolsFiles });
   const user = openLoadout();
-  const heading = await screen.findByRole("heading", setupHeading);
+  const heading = await findSetup();
   expect(document.title).toBe("Set up Loadout — Loadout");
   // Nothing is chosen for the user, and there is nowhere else to go yet.
-  const claude = screen.getByRole("checkbox", { name: "Claude Code" });
+  const claude = within(screen.getByRole("region", toolsHeading)).getByRole(
+    "checkbox",
+    { name: "Claude Code" }
+  );
   expect(claude).not.toBeChecked();
   expect(screen.getByRole("checkbox", { name: "Cursor" })).not.toBeChecked();
   expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
@@ -44,12 +50,15 @@ it("sets up AI tools and finds the first Skills in one go", async () => {
   await vi.waitFor(() => expect(claude).toBeChecked());
   expect(claude).toHaveFocus();
   expect(heading).toBeVisible();
-  const find = screen.getByRole("button", { name: "Find Skills" });
-  expect(find).toBeDisabled();
-  await user.type(
-    screen.getByRole("textbox", { name: "2. Find your first Skills" }),
-    "acme/pdf-tools{Enter}"
-  );
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.queryByRole("heading", toolsHeading)).toBeNull();
+  expect(screen.getByRole("heading", skillsQuestion)).toBeVisible();
+  expect(screen.getByRole("button", { name: "Find Skills" })).toBeDisabled();
+  const repository = screen.getByRole("textbox", skillsQuestion);
+  expect(repository).toHaveFocus();
+  expect(repository).toHaveAccessibleDescription("Step 2 of 2");
+  await user.type(repository, "acme/pdf-tools{Enter}");
   await user.click(await screen.findByRole("checkbox", { name: "pdf-tools" }));
   expect(
     screen.getByRole("textbox", { name: "GitHub repository" })
@@ -71,8 +80,11 @@ it("can be skipped, leaving an empty Library to fill later", async () => {
       /^Loadout didn’t find any AI tools on this computer yet\./
     )
   ).toBeVisible();
-  await user.click(screen.getByRole("button", { name: "Skip for now" }));
-  expect(screen.queryByRole("heading", setupHeading)).toBeNull();
+  // There is no AI tool to tick, so there is nothing to skip yet.
+  expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Skip" }));
+  expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
   expect(
     screen.getByRole("heading", { name: "Your Library is empty" })
@@ -85,9 +97,65 @@ it("can be skipped, leaving an empty Library to fill later", async () => {
   ).toHaveFocus();
 });
 
+it("offers to skip the AI tools until one is ticked", async () => {
+  await sandbox.installAiTool("cursor");
+  const user = openLoadout();
+  const cursor = await screen.findByRole("checkbox", { name: "Cursor" });
+  const onward = screen.getByRole("button", { name: "Skip" });
+  expect(onward).toHaveClass("secondary-button");
+  await user.click(cursor);
+  await vi.waitFor(() => expect(onward).toHaveTextContent("Next"));
+  expect(onward).toHaveClass("primary-button");
+  await user.click(cursor);
+  await vi.waitFor(() => expect(onward).toHaveTextContent("Skip"));
+  await user.click(onward);
+  expect(screen.getByRole("textbox", skillsQuestion)).toHaveFocus();
+});
+
+it("keeps both answers when the user goes back", async () => {
+  await sandbox.installAiTool("cursor");
+  const user = openLoadout();
+  await user.click(await screen.findByRole("checkbox", { name: "Cursor" }));
+  await user.click(await screen.findByRole("button", { name: "Next" }));
+  await user.type(
+    screen.getByRole("textbox", skillsQuestion),
+    "acme/pdf-tools"
+  );
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  const heading = screen.getByRole("heading", toolsHeading);
+  expect(heading).toHaveFocus();
+  expect(heading).toHaveAccessibleDescription("Step 1 of 2");
+  expect(screen.getByRole("checkbox", { name: "Cursor" })).toBeChecked();
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getByRole("textbox", skillsQuestion)).toHaveValue(
+    "acme/pdf-tools"
+  );
+});
+
+it("saves a tick even if the user moves on first", async () => {
+  await sandbox.installAiTool("cursor");
+  const engine = sandbox.launchEngine();
+  const saving = gate();
+  const user = openLoadout({
+    ...engine,
+    async setTargetEnabled(...choice) {
+      await saving.waiting;
+      return engine.setTargetEnabled(...choice);
+    },
+  });
+  await user.click(await screen.findByRole("checkbox", { name: "Cursor" }));
+  await user.click(screen.getByRole("button", { name: "Skip" }));
+  saving.release();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  await vi.waitFor(() =>
+    expect(screen.getByRole("checkbox", { name: "Cursor" })).toBeChecked()
+  );
+  expect(screen.getByRole("button", { name: "Next" })).toBeVisible();
+});
+
 it("notices an AI tool installed while it is open", async () => {
   openLoadout();
-  await screen.findByRole("heading", setupHeading);
+  await findSetup();
   expect(screen.queryByRole("checkbox")).toBeNull();
   await sandbox.installAiTool("cursor");
   await fireEvent.focus(window);
@@ -133,6 +201,7 @@ it("explains why it can't manage a paused AI tool", async () => {
   expect(paused).toHaveTextContent("Paused");
   expect(paused).toHaveTextContent(/so Loadout won't add Skills to either/);
   expect(screen.queryByRole("checkbox", { name: "Claude Code" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Next" })).toBeVisible();
 });
 
 it("moves focus on when the AI tool under it goes away", async () => {
@@ -144,15 +213,24 @@ it("moves focus on when the AI tool under it goes away", async () => {
   await sandbox.hideAiTool("cursor");
   await fireEvent.focus(window);
   await vi.waitFor(() => expect(cursor).not.toBeInTheDocument());
-  expect(screen.getByRole("heading", setupHeading)).toHaveFocus();
+  expect(screen.getByRole("heading", toolsHeading)).toHaveFocus();
 });
 
-it("keeps focus when the user returns to it from Settings", async () => {
+it("keeps focus and the step when the user returns to it from Settings", async () => {
   const user = openLoadout();
-  await screen.findByRole("heading", setupHeading);
+  await findSetup();
   navigate("settings");
   await user.click(await screen.findByRole("button", { name: "Library" }));
-  expect(screen.getByRole("heading", setupHeading)).toHaveFocus();
+  expect(screen.getByRole("heading", toolsHeading)).toHaveFocus();
+
+  await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.type(screen.getByRole("textbox", skillsQuestion), "acme/slides");
+  navigate("settings");
+  await user.click(await screen.findByRole("button", { name: "Library" }));
+  expect(screen.getByRole("heading", skillsQuestion)).toHaveFocus();
+  expect(screen.getByRole("textbox", skillsQuestion)).toHaveValue(
+    "acme/slides"
+  );
 });
 
 it("explains once that the Library can't be read again", async () => {
@@ -192,12 +270,12 @@ it("stays out of the way once there is anything to show", async () => {
   await sandbox.enableTargets("cursor");
   openLoadout();
   expect(await findPlace("Cursor")).toBeVisible();
-  expect(screen.queryByRole("heading", setupHeading)).toBeNull();
+  expect(screen.queryByRole("heading", toolsHeading)).toBeNull();
 });
 
 it("opens on the Library when it already has Skills", async () => {
   await sandbox.installSkill("acme/slides", slidesFiles, []);
   openLoadout();
   expect(await findSkillRow("slides")).toBeVisible();
-  expect(screen.queryByRole("heading", setupHeading)).toBeNull();
+  expect(screen.queryByRole("heading", toolsHeading)).toBeNull();
 });
