@@ -133,6 +133,8 @@ describe("renderer stylesheet coverage", () => {
             'from-array',
             status === 'failed' ? 'is-error' : '',
             isReady && 'is-ready',
+            (busy ? 'Loading' : message) && 'has-message',
+            size || 'default-size',
             { 'has-badge': count > 0, active: isActive },
             dynamicClassName,
           ]"
@@ -150,6 +152,8 @@ describe("renderer stylesheet coverage", () => {
       "from-array",
       "is-error",
       "is-ready",
+      "has-message",
+      "default-size",
       "has-badge",
       "active",
       "good-state",

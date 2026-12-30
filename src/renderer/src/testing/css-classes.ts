@@ -1,87 +1,46 @@
 const nestedAtRules =
   /^@(?:media|supports|layer|container|scope|starting-style)\b/i;
+const commentsAndStrings =
+  /\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\])*(?:"|$)|'(?:\\[\s\S]|[^'\\])*(?:'|$)/g;
+
+function classesInSelector(selector: string): string[] {
+  const withoutAttributes = selector.replace(/\[[^\]]*\]/g, "");
+
+  return [...withoutAttributes.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)].map(
+    ([, className]) => className!
+  );
+}
 
 export function extractCssClassSelectors(css: string): Set<string> {
   const classes = new Set<string>();
   const blocks: Array<"at-rule" | "declarations"> = [];
   let buffer = "";
-  let inComment = false;
-  let quote: '"' | "'" | null = null;
 
-  for (let index = 0; index < css.length; index += 1) {
-    const ch = css[index] ?? "";
-    const next = css[index + 1] ?? "";
-
-    if (inComment) {
-      if (ch === "*" && next === "/") {
-        inComment = false;
-        index += 1;
-      }
-
-      continue;
-    }
-
-    if (quote !== null) {
-      if (ch === "\\") {
-        index += 1;
-      } else if (ch === quote) {
-        quote = null;
-      }
-
-      continue;
-    }
-
-    if (ch === "/" && next === "*") {
-      inComment = true;
-      index += 1;
-      continue;
-    }
-
-    if (ch === '"' || ch === "'") {
-      quote = ch;
-      continue;
-    }
+  for (const ch of css.replace(commentsAndStrings, "")) {
+    const insideDeclarations = blocks.at(-1) === "declarations";
 
     if (ch === "{") {
       const header = buffer.trim();
       buffer = "";
-      const insideDeclarations = blocks.at(-1) === "declarations";
 
-      if (insideDeclarations) {
-        blocks.push("declarations");
-      } else if (header.startsWith("@")) {
-        blocks.push(nestedAtRules.test(header) ? "at-rule" : "declarations");
-      } else {
-        const withoutAttributes = header.replace(/\[[^\]]*\]/g, "");
-
-        for (const match of withoutAttributes.matchAll(
-          /\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g
-        )) {
-          const className = match[1];
-
-          if (className) {
-            classes.add(className);
-          }
-        }
-
-        blocks.push("declarations");
+      if (!insideDeclarations && nestedAtRules.test(header)) {
+        blocks.push("at-rule");
+        continue;
       }
 
-      continue;
-    }
+      blocks.push("declarations");
 
-    if (ch === "}") {
+      if (!insideDeclarations && !header.startsWith("@")) {
+        for (const className of classesInSelector(header)) {
+          classes.add(className);
+        }
+      }
+    } else if (ch === "}") {
       blocks.pop();
       buffer = "";
-      continue;
-    }
-
-    if (ch === ";") {
+    } else if (ch === ";") {
       buffer = "";
-      continue;
-    }
-
-    if (blocks.at(-1) !== "declarations") {
+    } else if (!insideDeclarations) {
       buffer += ch;
     }
   }

@@ -129,6 +129,99 @@ function overlaps(a, b) {
   );
 }
 
+function isHidden(box) {
+  return !box.visible || !box.width || !box.height;
+}
+
+async function measureBoxes(boxes, previous) {
+  const data = {};
+  const shifts = {};
+  const issues = [];
+
+  for (const [name, locator] of Object.entries(boxes)) {
+    const box = await locator.evaluate(measure);
+    data[name] = box;
+    const prior = previous?.[name];
+
+    if (prior) {
+      shifts[name] = {
+        x: box.x - prior.x,
+        y: box.y - prior.y,
+        width: box.width - prior.width,
+        height: box.height - prior.height,
+      };
+    }
+
+    if (isHidden(box)) {
+      issues.push(name + " is hidden");
+    }
+
+    if (box.scrollWidth > box.clientWidth + 1) {
+      issues.push(name + " overflows horizontally");
+    }
+  }
+
+  return { data, shifts, issues };
+}
+
+function focusIssues(target, indicator) {
+  const issues = [];
+
+  if (!target.focused || !target.focusVisible) {
+    issues.push("keyboard focus missing");
+  }
+
+  if (!indicator.visible || !indicator.outline) {
+    issues.push("no visible outline");
+  }
+
+  // clientWidth and clientHeight round fractional CSS pixels.
+  if (indicator.room + 0.5 < indicator.edge) {
+    issues.push("focus outline clipped");
+  }
+
+  if (!indicator.centerHit && !indicator.hitFocusedControl) {
+    issues.push("focus center covered");
+  }
+
+  return issues;
+}
+
+async function measureObstacles(avoid, controls) {
+  const obstacles = {};
+  const issues = [];
+
+  for (const [name, locator] of Object.entries(avoid)) {
+    // Timed notifications can expire between the visible marker and this
+    // sample. Keep the other measurements and the pre-click screenshot.
+    const box = await locator
+      .evaluate(measure, undefined, { timeout: 250 })
+      .catch((error) => {
+        if (error.name !== "TimeoutError") {
+          throw error;
+        }
+
+        return null;
+      });
+    obstacles[name] = box;
+
+    if (!box) {
+      issues.push(name + " disappeared before measurement");
+      continue;
+    }
+
+    if (isHidden(box)) {
+      issues.push(name + " is hidden");
+    }
+
+    if (controls.some((control) => control && overlaps(control, box))) {
+      issues.push("control overlaps " + name);
+    }
+  }
+
+  return { obstacles, issues };
+}
+
 function checkpoints({ page, capture }, dir, win) {
   let sequence = 0;
 
@@ -149,53 +242,13 @@ function checkpoints({ page, capture }, dir, win) {
       forcedColors: matchMedia("(forced-colors: active)").matches,
       reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
     }));
-    const data = {};
-    const shifts = {};
-    const issues = [];
-
-    for (const [name, locator] of Object.entries(boxes)) {
-      const box = await locator.evaluate(measure);
-      data[name] = box;
-      const prior = previous?.[name];
-
-      if (prior) {
-        shifts[name] = {
-          x: box.x - prior.x,
-          y: box.y - prior.y,
-          width: box.width - prior.width,
-          height: box.height - prior.height,
-        };
-      }
-
-      if (!box.visible || !box.width || !box.height) {
-        issues.push(name + " is hidden");
-      }
-
-      if (box.scrollWidth > box.clientWidth + 1) {
-        issues.push(name + " overflows horizontally");
-      }
-    }
+    const { data, shifts, issues } = await measureBoxes(boxes, previous);
 
     const target = focus && (await focus.evaluate(measure));
     const indicator = ring === focus ? target : await ring.evaluate(measure);
 
     if (target) {
-      if (!target.focused || !target.focusVisible) {
-        issues.push("keyboard focus missing");
-      }
-
-      if (!indicator.visible || !indicator.outline) {
-        issues.push("no visible outline");
-      }
-
-      // clientWidth and clientHeight round fractional CSS pixels.
-      if (indicator.room + 0.5 < indicator.edge) {
-        issues.push("focus outline clipped");
-      }
-
-      if (!indicator.centerHit && !indicator.hitFocusedControl) {
-        issues.push("focus center covered");
-      }
+      issues.push(...focusIssues(target, indicator));
     }
 
     const action =
@@ -206,37 +259,11 @@ function checkpoints({ page, capture }, dir, win) {
       issues.push("pointer target covered or clipped");
     }
 
-    const obstacles = {};
-
-    for (const [name, locator] of Object.entries(avoid)) {
-      // Timed notifications can expire between the visible marker and this
-      // sample. Keep the other measurements and the pre-click screenshot.
-      const box = await locator
-        .evaluate(measure, undefined, { timeout: 250 })
-        .catch((error) => {
-          if (error.name !== "TimeoutError") {
-            throw error;
-          }
-
-          return null;
-        });
-      obstacles[name] = box;
-
-      if (!box) {
-        issues.push(name + " disappeared before measurement");
-        continue;
-      }
-
-      if (!box.visible || !box.width || !box.height) {
-        issues.push(name + " is hidden");
-      }
-
-      if (
-        [indicator, action].some((control) => control && overlaps(control, box))
-      ) {
-        issues.push("control overlaps " + name);
-      }
-    }
+    const { obstacles, issues: obstacleIssues } = await measureObstacles(
+      avoid,
+      [indicator, action]
+    );
+    issues.push(...obstacleIssues);
 
     const file = join(dir, String(++sequence));
     await capture(file + ".png", { fullPage: false });
