@@ -69,8 +69,19 @@ if ($Scenario -eq 'LegacyReplacement') {
     $shortcut = $shell.CreateShortcut($link)
     $shortcut.TargetPath = Join-Path $old $exeName
     $shortcut.Save()
-    $process = Start-Process -FilePath $copy -ArgumentList "/S /KEEP_APP_DATA /currentuser --updated _?=$old" -WindowStyle Hidden -PassThru
+    $arguments = "/S /KEEP_APP_DATA /currentuser --updated _?=$old"
+    # The older release would overwrite someone's own file with this name.
+    $unrelated = Join-Path $old 'Loadout.exe'
+    Set-Content -LiteralPath $unrelated -Value 'keep'
+    $process = Start-Process -FilePath $copy -ArgumentList $arguments -WindowStyle Hidden -PassThru
     $null = $process.Handle # Retain the exit code on Windows PowerShell 5.1.
+    if (!$process.WaitForExit(60000) -or $process.ExitCode -eq 0 -or
+        (Get-Content -LiteralPath $unrelated) -ne 'keep' -or !(Test-Path "$old\$exeName")) {
+      throw "Replacement should stop at an unrelated Loadout.exe: $($process.ExitCode)"
+    }
+    Remove-Item -LiteralPath $unrelated
+    $process = Start-Process -FilePath $copy -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $null = $process.Handle
     if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $old) -or
         !(Test-Path "$env:LOCALAPPDATA\loadout-updater\installer.exe") -or !(Test-Path $key)) {
       throw "Stock installer replacement failed: $($process.ExitCode)"

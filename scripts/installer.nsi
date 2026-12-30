@@ -267,6 +267,14 @@ Function un.onInit
     Quit
   ${EndIf}
   StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ; Setup up to 0.2.0 would overwrite a Loadout.exe that is not ours.
+  ${If} ${isUpdated}
+  ${AndIf} $appExe != "$INSTDIR\Loadout.exe"
+  ${AndIf} ${FileExists} "$INSTDIR\Loadout.exe"
+    ExecWait '"$PLUGINSDIR\Setup.exe" 0 failed'
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
   StrCpy $deleteData 0
   ${If} ${isUpdated}
     SetSilent silent
