@@ -7,13 +7,8 @@ import {
   type CheckOutcome,
   type LoadoutOperations,
 } from "../shared/loadout-bridge";
-import {
-  coverage,
-  isGitHubLimit,
-  limitMessage,
-  outcomeMessages,
-  tryAgainAt,
-} from "../shared/update-messages";
+import { outcomeMessages } from "../shared/update-messages";
+import { manualCheckMessage } from "./manual-check-message";
 
 interface WindowsFeedback {
   background(): boolean;
@@ -46,54 +41,6 @@ export function registerWindowUpdateChecks(
       return;
     }
 
-    const state = result.kind === "completed" ? undefined : result.state;
-    const interruption = state?.interruption;
-    const limited = isGitHubLimit(interruption?.reason);
-    const messages = [];
-
-    if (result.kind === "error") {
-      messages.push("Couldn't finish checking for updates.");
-
-      if (limited) {
-        messages.push(limitMessage);
-      }
-    }
-
-    if (result.kind === "skipped") {
-      messages.push(
-        result.reason === "no-skills" ? "No Skills to check." : "No check ran."
-      );
-    }
-
-    if (interruption) {
-      const { checked, total } = interruption;
-
-      if (checked !== total || result.kind === "error") {
-        messages.push(coverage(checked, total));
-      }
-    }
-
-    const outcomes = result.kind === "completed" ? result : interruption;
-
-    if (outcomes) {
-      messages.push(...outcomeMessages(outcomes));
-    }
-
-    if (state?.kind === "waiting") {
-      messages.push(tryAgainAt(state.retryAt));
-    }
-
-    if (result.kind === "error" && !limited) {
-      messages.push(result.message);
-    }
-
-    if (result.kind === "completed" && !messages.length) {
-      const { checked } = result;
-      messages.push(
-        `Checked ${checked} ${checked === 1 ? "Skill" : "Skills"}. No updates found.`
-      );
-    }
-
     // Only native alerts suppress later native reminders. Manual requests
     // always get their own result.
     if (result.kind !== "skipped") {
@@ -108,7 +55,7 @@ export function registerWindowUpdateChecks(
       }
     }
 
-    windows.notify(messages.join(" "));
+    windows.notify(manualCheckMessage(result));
   }
 
   // A Library request owns the IPC reply. Otherwise the tray publishes the

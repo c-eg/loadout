@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, shallowRef, useTemplateRef, watch } from "vue";
+import { computed, useTemplateRef, watch } from "vue";
 import AddSkillsPage from "../add/AddSkillsPage.vue";
 import { handOffLostFocus } from "../focus-handoff";
 import LoadingSkeleton from "../LoadingSkeleton.vue";
 import { focusScreenHeading } from "../screen-heading";
 import SetupPage from "../setup/SetupPage.vue";
 import UpdatesPage from "../updates/UpdatesPage.vue";
+import { useAddingSkills } from "./adding-skills";
 import LibraryFailure from "./LibraryFailure.vue";
 import { useLibraryPage, type TargetId } from "./library-page";
 import { useLibrary } from "./library-store";
 import SkillShelf from "./shelf/SkillShelf.vue";
 import SideList from "./SideList.vue";
-import type { InstallBatch, InstallJob } from "./skill-installs";
 import SkillPage from "./SkillPage.vue";
 import UnmanagedSkillPage from "./UnmanagedSkillPage.vue";
 
@@ -19,7 +19,7 @@ const { visible } = defineProps<{ visible: boolean }>();
 const emit = defineEmits<{ showSettings: [] }>();
 
 const library = useLibrary();
-const { state, installs } = library;
+const { state } = library;
 const root = useTemplateRef("root");
 const failure = useTemplateRef("failure");
 const shelf = useTemplateRef("shelf");
@@ -31,6 +31,7 @@ function scroller() {
   return root.value?.closest("main");
 }
 
+const libraryPage = useLibraryPage(() => visible, scroller);
 const {
   page,
   targetId: shownTargetId,
@@ -41,7 +42,7 @@ const {
   browsing,
   go,
   returnToList,
-} = useLibraryPage(() => visible, scroller);
+} = libraryPage;
 const from = computed(() => target.value?.name ?? "All Skills");
 
 function showList(targetId?: TargetId) {
@@ -107,51 +108,16 @@ watch([state, skill, unmanaged, target], () => {
   }
 });
 
-// What Add Skills starts from. It stays open, even if the user goes elsewhere,
-// until they add something or go back.
-const adding = shallowRef<{ repository?: string; review?: InstallJob }>();
-const addPageKey = shallowRef(0);
-
-async function add(repository?: string, review?: InstallJob) {
-  const resuming = adding.value && !repository && !review;
-
-  if (!resuming) {
-    adding.value = { repository, review };
-    addPageKey.value++;
-  }
-
-  await go({ kind: "adding", targetId: shownTargetId.value });
-
-  if (resuming) {
-    addPage.value?.focusHeading();
-  }
-}
-
-async function leaveAdding(targetId?: TargetId) {
-  adding.value = undefined;
-  await showList(targetId);
-
-  if (visible) {
-    shelf.value?.focusHeading();
-  }
-}
-
-// Every Skill just added is in this list, wherever it is on.
-async function install(batch: InstallBatch, review?: InstallJob) {
-  installs.enqueue(batch, review);
-
-  // The last look at the folders can finish after the user has gone elsewhere.
-  if (page.value.kind === "adding") {
-    await leaveAdding();
-  } else {
-    adding.value = undefined;
-  }
-}
-
-function reviewInstall(job: InstallJob) {
-  installs.acknowledge(job);
-  void add(undefined, job);
-}
+const { adding, addPageKey, add, leaveAdding, install, reviewInstall } =
+  useAddingSkills({
+    libraryPage,
+    focusAddPage: () => addPage.value?.focusHeading(),
+    focusList() {
+      if (visible) {
+        shelf.value?.focusHeading();
+      }
+    },
+  });
 
 const pageBelowFailure = computed(
   () => page.value.kind === "setup" || page.value.kind === "adding"
