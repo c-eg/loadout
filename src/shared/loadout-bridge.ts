@@ -24,12 +24,8 @@ export const screens = [
 export type ScreenId = (typeof screens)[number]["id"];
 
 /** Where the tray and notifications lead. Updates is a page of the Library. */
-export const destinations = [
-  { id: "library", label: "Library" },
-  { id: "updates", label: "Updates" },
-  { id: "settings", label: "Settings" },
-] as const;
-export type Destination = (typeof destinations)[number]["id"];
+export const destinations = ["library", "updates", "settings"] as const;
+export type Destination = (typeof destinations)[number];
 
 export const navigate = "loadout:navigate";
 export const checkFinished = "loadout:check-finished";

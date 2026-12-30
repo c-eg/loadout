@@ -174,7 +174,7 @@ it("opens the last tray choice once the sign-in window has loaded", async () => 
   const { webContents } = window;
   webContents.isLoadingMainFrame = () => true;
   await launch(true);
-  selectTrayItem("Updates");
+  selectTrayItem("Library");
   selectTrayItem("Settings");
   expect(webContents.send).not.toHaveBeenCalled();
   webContents.isLoadingMainFrame = () => false;
@@ -281,7 +281,6 @@ it("keeps a single tray until the last switch goes off and registers only an exp
   await tray.setWindowSettings({ ...settings, closeToTray: true });
   expect(currentIcon()?.menu.map((item) => item.label ?? item.type)).toEqual([
     "Library",
-    "Updates",
     "Settings",
     "separator",
     "Check for Skill Updates",

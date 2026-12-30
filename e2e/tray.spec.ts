@@ -145,7 +145,6 @@ test("@smoke Windows sign-in updates a hidden Library and relaunch restores its 
   for (const [name, heading] of [
     ["Settings", "Settings"],
     ["Library", "All Skills"],
-    ["Updates", "Updates"],
   ] as const) {
     await win.evaluate((window) => window.close());
     await expect.poll(visible).toBe(false);
