@@ -40,13 +40,88 @@ const nativeWindowFixture = join(
 );
 const printWindowScript = join(repoRoot, "scripts", "print-window.ps1");
 
-function isolatedEnvironment({ homeDir, width, height, extraEnv }) {
-  return {
+function captureEnvironment({
+  homeDir,
+  width,
+  height,
+  extraEnv,
+  nativeWindow,
+  githubConnection,
+  github,
+  gh,
+}) {
+  let launchEnv = {
     ...isolatedElectronEnvironment(homeDir),
     LOADOUT_WINDOW_WIDTH: String(width),
     LOADOUT_WINDOW_HEIGHT: String(height),
     ...extraEnv,
   };
+  // Fixture endpoints win over inherited and caller environment variables.
+  delete launchEnv.LOADOUT_GITHUB_API_URL;
+  delete launchEnv.LOADOUT_GITHUB_RAW_URL;
+  delete launchEnv.LOADOUT_FIXTURE_GITHUB;
+  delete launchEnv.LOADOUT_FIXTURE_GH;
+
+  if (githubConnection === "unavailable") {
+    launchEnv.LOADOUT_GITHUB_API_URL = github.apiBaseUrl;
+    launchEnv.LOADOUT_GITHUB_RAW_URL = github.rawBaseUrl;
+  }
+
+  if (gh) {
+    launchEnv = withFakeGhIn(launchEnv, gh.folder);
+    launchEnv.LOADOUT_FIXTURE_GITHUB = github.origin;
+  }
+
+  // Offscreen rendering never reaches the native window, so show a real one
+  // that the fixture keeps out of the user's way.
+  if (nativeWindow) {
+    launchEnv.LOADOUT_HEADLESS = "0";
+  }
+
+  return launchEnv;
+}
+
+async function waitUntilShown(app) {
+  await app.evaluate(async ({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0];
+
+    if (!win || win.isVisible()) {
+      return;
+    }
+
+    await new Promise((resolveReady) => {
+      win.once("show", () => resolveReady());
+    });
+  });
+}
+
+async function applyAppearance({ app, page, theme, zoom }) {
+  if (theme) {
+    // The native theme can still roll back until the preference is saved.
+    await page.evaluate(
+      (choice) => window.loadout.setAppearance(choice),
+      theme
+    );
+  }
+
+  // Reload to remount Settings with the saved choice and refit native controls.
+  if (zoom !== undefined) {
+    const win = await app.browserWindow(page);
+    await win.evaluate(
+      (window, percent) => window.webContents.setZoomFactor(percent / 100),
+      zoom
+    );
+    await page.reload();
+    const actual = await win.evaluate(
+      (window) => window.webContents.getZoomFactor() * 100
+    );
+
+    if (Math.abs(actual - zoom) > 0.01) {
+      throw new Error(`Requested ${zoom}% zoom, got ${actual}%.`);
+    }
+  } else if (theme) {
+    await page.reload();
+  }
 }
 
 /**
@@ -205,34 +280,16 @@ export async function launchCaptureSession(options = {}) {
       await options.setupSandbox({ sandboxDir, homeDir, userDataDir, github });
     }
 
-    let launchEnv = isolatedEnvironment({
+    const launchEnv = captureEnvironment({
       homeDir,
       width,
       height,
       extraEnv: options.env,
+      nativeWindow: options.nativeWindow,
+      githubConnection,
+      github,
+      gh,
     });
-    // Fixture endpoints win over inherited and caller environment variables.
-    delete launchEnv.LOADOUT_GITHUB_API_URL;
-    delete launchEnv.LOADOUT_GITHUB_RAW_URL;
-    delete launchEnv.LOADOUT_FIXTURE_GITHUB;
-    delete launchEnv.LOADOUT_FIXTURE_GH;
-
-    if (githubConnection === "unavailable") {
-      launchEnv.LOADOUT_GITHUB_API_URL = github.apiBaseUrl;
-      launchEnv.LOADOUT_GITHUB_RAW_URL = github.rawBaseUrl;
-    }
-
-    if (gh) {
-      launchEnv = withFakeGhIn(launchEnv, gh.folder);
-      launchEnv.LOADOUT_FIXTURE_GITHUB = github.origin;
-    }
-
-    // Offscreen rendering never reaches the native window, so show a real one
-    // that the fixture keeps out of the user's way.
-    if (options.nativeWindow) {
-      launchEnv.LOADOUT_HEADLESS = "0";
-    }
-
     const expectsVisibleWindow = !isHeadlessLaunch({
       isPackaged: false,
       env: launchEnv,
@@ -258,17 +315,7 @@ export async function launchCaptureSession(options = {}) {
     await page.waitForLoadState("load");
 
     if (expectsVisibleWindow) {
-      await app.evaluate(async ({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0];
-
-        if (!win || win.isVisible()) {
-          return;
-        }
-
-        await new Promise((resolveReady) => {
-          win.once("show", () => resolveReady());
-        });
-      });
+      await waitUntilShown(app);
     }
 
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -282,32 +329,7 @@ export async function launchCaptureSession(options = {}) {
       );
     }
 
-    if (theme) {
-      // The native theme can still roll back until the preference is saved.
-      await page.evaluate(
-        (choice) => window.loadout.setAppearance(choice),
-        theme
-      );
-    }
-
-    // Reload to remount Settings with the saved choice and refit native controls.
-    if (zoom !== undefined) {
-      const win = await app.browserWindow(page);
-      await win.evaluate(
-        (window, percent) => window.webContents.setZoomFactor(percent / 100),
-        zoom
-      );
-      await page.reload();
-      const actual = await win.evaluate(
-        (window) => window.webContents.getZoomFactor() * 100
-      );
-
-      if (Math.abs(actual - zoom) > 0.01) {
-        throw new Error(`Requested ${zoom}% zoom, got ${actual}%.`);
-      }
-    } else if (theme) {
-      await page.reload();
-    }
+    await applyAppearance({ app, page, theme, zoom });
 
     if (githubConnection === "connected") {
       await connectGitHubCli(page);

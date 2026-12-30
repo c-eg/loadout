@@ -67,6 +67,75 @@ export function askAboutUpdating(
     : { kind: "update-modified", skill, again };
 }
 
+type ChoiceOf<Kind extends PendingChoice["kind"]> = Extract<
+  PendingChoice,
+  { kind: Kind }
+>;
+
+function reviseTurningOff(
+  choice: ChoiceOf<"stop-managing" | "turn-off-skills">,
+  skills: LibrarySkill[],
+  target: Target
+): PendingChoice | undefined {
+  const now =
+    choice.kind === "stop-managing"
+      ? namesOn(skills, target)
+      : skills
+          .filter((skill) => copyIn(skill, target) === "synced")
+          .map(({ name }) => name);
+  const skillNames = now.filter((name) => choice.skillNames.includes(name));
+
+  return skillNames.length ? { ...choice, target, skillNames } : undefined;
+}
+
+function reviseUpdating(
+  choice: ChoiceOf<"update-all" | "update-modified">,
+  skills: LibrarySkill[]
+): PendingChoice | undefined {
+  const asked = choice.kind === "update-all" ? choice.skills : [choice.skill];
+  let { again } = choice;
+  const now = skills.filter(hasAvailableUpdate).flatMap((skill) => {
+    const before = asked.find(({ name }) => name === skill.name);
+
+    if (!before) {
+      return [];
+    }
+
+    again ||= before.update.commitSha !== skill.update.commitSha;
+
+    return [{ skill, before }];
+  });
+
+  // Edits the user wasn't asked about have no version, so no answer covers them.
+  return askAboutUpdating(
+    now.map(({ skill, before }) => ({
+      ...skill,
+      activeTargets: skill.activeTargets.map((copy) => ({
+        ...copy,
+        version: modifiedIn(before).find(({ id }) => id === copy.id)?.version,
+      })),
+    })),
+    again
+  );
+}
+
+function reviseDeleting(
+  choice: ChoiceOf<"delete-unmanaged-skill">,
+  overview: LibraryOverview
+): PendingChoice | undefined {
+  const { name, placementName = name, target } = choice.skill;
+
+  if (isUnseen(overview, placementName, target)) {
+    return choice;
+  }
+
+  const skill = overview.unmanagedSkills.find(
+    (other) => other.name === name && other.target.id === target.id
+  );
+
+  return skill && { ...choice, skill };
+}
+
 /**
  * Updates a pending question after a refresh, dropping it if it no longer
  * applies. Answers about copies remain tied to the versions shown.
@@ -75,70 +144,22 @@ export function reviseChoice(
   choice: PendingChoice,
   overview: LibraryOverview
 ): PendingChoice | undefined {
-  const { skills, targets, unmanagedSkills } = overview;
+  const { skills, targets } = overview;
   const target =
     "target" in choice
       ? targets.find(({ id, enabled }) => enabled && id === choice.target.id)
       : undefined;
 
   if (choice.kind === "stop-managing" || choice.kind === "turn-off-skills") {
-    if (!target) {
-      return undefined;
-    }
-
-    const now =
-      choice.kind === "stop-managing"
-        ? namesOn(skills, target)
-        : skills
-            .filter((skill) => copyIn(skill, target) === "synced")
-            .map(({ name }) => name);
-    const skillNames = now.filter((name) => choice.skillNames.includes(name));
-
-    return skillNames.length ? { ...choice, target, skillNames } : undefined;
+    return target && reviseTurningOff(choice, skills, target);
   }
 
   if (choice.kind === "update-all" || choice.kind === "update-modified") {
-    const asked = choice.kind === "update-all" ? choice.skills : [choice.skill];
-    let { again } = choice;
-    const now = skills.filter(hasAvailableUpdate).flatMap((skill) => {
-      const before = asked.find(({ name }) => name === skill.name);
-
-      if (!before) {
-        return [];
-      }
-
-      again ||= before.update.commitSha !== skill.update.commitSha;
-
-      return [{ skill, before }];
-    });
-
-    // Edits the user wasn't asked about have no version, so no answer covers them.
-    return askAboutUpdating(
-      now.map(({ skill, before }) => ({
-        ...skill,
-        activeTargets: skill.activeTargets.map((copy) => ({
-          ...copy,
-          version: modifiedIn(before).find(({ id }) => id === copy.id)?.version,
-        })),
-      })),
-      again
-    );
+    return reviseUpdating(choice, skills);
   }
 
   if (choice.kind === "delete-unmanaged-skill") {
-    const { name, placementName = name } = choice.skill;
-
-    if (isUnseen(overview, placementName, choice.skill.target)) {
-      return choice;
-    }
-
-    const skill = unmanagedSkills.find(
-      (other) =>
-        other.name === choice.skill.name &&
-        other.target.id === choice.skill.target.id
-    );
-
-    return skill && { ...choice, skill };
+    return reviseDeleting(choice, overview);
   }
 
   const skill = skills.find(({ name }) => name === choice.skill.name);
