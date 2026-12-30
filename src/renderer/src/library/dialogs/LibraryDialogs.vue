@@ -24,10 +24,10 @@ const { screen, focusFallback } = defineProps<{
 
 const library = useLibrary();
 
-for (const { id } of destinations) {
+for (const destination of destinations) {
   useDialogFocusRestoration(
-    () => library.phaseOn(id),
-    () => screen === id,
+    () => library.phaseOn(destination),
+    () => screen === destination,
     () => focusFallback()
   );
 }

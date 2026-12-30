@@ -18,7 +18,7 @@ Show one tray icon whenever any switch is on, including while the window is open
 
 Right-click offers three groups separated by dividers.
 
-- **Library**, **Updates** and **Settings** restore and focus the existing window on the selected screen. **Updates** is a page of the **Library**, so **Library** leads back to its list. Otherwise each screen keeps its state, as with in-app navigation. If a dialog is open, wait for the user to finish it before switching screens.
+- **Library** and **Settings** restore and focus the existing window on the selected screen. **Updates** is a page of the **Library**, so it has no item of its own and **Library** leads back to the list. Otherwise each screen keeps its state, as with in-app navigation. If a dialog is open, wait for the user to finish it before switching screens.
 - **Check for Skill Updates** starts a manual check without opening or focusing the window.
 - **Exit Loadout** bypasses **Close to tray** and quits without prompting. Let any Skill update being applied finish safely first. Leave the next sign-in preference unchanged.
 

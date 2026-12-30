@@ -1,11 +1,7 @@
 import { join } from "node:path";
 import { app, Menu, Tray, type BrowserWindow } from "electron";
 import type { CoreEngine, WindowSettings } from "../core";
-import {
-  destinations,
-  navigate,
-  type Destination,
-} from "../shared/loadout-bridge";
+import { navigate, screens, type Destination } from "../shared/loadout-bridge";
 import { bringToFront } from "./window-chrome";
 
 export const signInSwitch = "loadout-sign-in";
@@ -116,7 +112,7 @@ export function registerWindowsTray({
       tray.on("double-click", restore);
       tray.setContextMenu(
         Menu.buildFromTemplate([
-          ...destinations.map(({ id, label }) => ({
+          ...screens.map(({ id, label }) => ({
             label,
             click: () => openScreen(id),
           })),

@@ -140,7 +140,10 @@ async function showGitHub() {
   views.settings.value?.focusGitHub();
 }
 
-// The tray lists Updates beside Library, so there Library means its list.
+/**
+ * Updates is a page of the Library, so the tray's Library leads back to the
+ * list.
+ */
 async function follow(destination: Destination) {
   const options = { preventScroll: true };
 
