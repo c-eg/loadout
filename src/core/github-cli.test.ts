@@ -2,10 +2,22 @@ import { spawn } from "node:child_process";
 import { access, mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { HostEnvironment } from "./host-environment";
 import { createGitHubCli } from "./sources/github-cli";
-import { installFakeGh, type FakeGhState } from "./testing/fake-gh-executable";
+import {
+  buildFakeGhShim,
+  installFakeGh,
+  type FakeGhState,
+} from "./testing/fake-gh-executable";
 import { removePath } from "./testing/folder-files";
 
 vi.mock("node:child_process", async (importOriginal) => {
@@ -56,6 +68,12 @@ function programFiles() {
   return { ProgramFiles: join(temp, "Program Files") };
 }
 
+// Compiling can use up the time limit of whichever test happens to run first.
+beforeAll(async () => {
+  if (process.platform === "win32") {
+    await buildFakeGhShim();
+  }
+}, 15_000);
 beforeEach(async () => {
   temp = await mkdtemp(join(tmpdir(), "loadout-gh-"));
   vi.mocked(spawn).mockClear();

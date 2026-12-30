@@ -32,6 +32,12 @@ The required GitHub Actions check keeps its name, **Test (windows-latest)**, and
 
 Choose **Actions → CI → Run workflow** on a reviewed branch for the full Vitest, Electron and Chromium suites. Release preparation includes these suites. Nothing runs on a schedule.
 
+### Playwright failures
+
+Start with the failed step's log. Under **Artifacts**, look for `Playwright-<job>-attempt-<number>` for `electron`, `accessibility` or `renderer`. Installer checks use the OS in place of the job name. GitHub keeps these diagnostics for three days. A failure before Playwright starts leaves only the job log.
+
+Extract the artifact and read `error-context.md` for the failed assertion and any page snapshot. Open `trace.zip` with `pnpm exec playwright show-trace path/to/trace.zip` to inspect the order and timing of the steps. For Electron, check the error report for the visible controls and notifications even if the trace has no screenshots.
+
 ## Verify downloads on demand
 
 1. Open **Actions → Verify downloads → Run workflow**. Select the reviewed branch containing [the workflow](../../.github/workflows/package.yml). GitHub fixes the run to that revision. Confirm its commit SHA in the run summary.
@@ -48,7 +54,7 @@ gh run download RUN_ID --pattern 'Loadout-*' --dir downloads
 
 On Windows, run `Get-FileHash .\Loadout-<version>-Windows-x64.exe -Algorithm SHA256` in the extracted folder, substituting the actual version. On Linux, run `sha256sum --check Loadout-*-linux-x86_64.AppImage.sha256` in its folder. A matching checksum confirms the file contents. These unsigned test downloads expire after 14 days.
 
-If a job fails, start with its step log. For a failed Playwright check, look for `Playwright-<OS>-attempt-<number>` under **Artifacts**. The workflow keeps available error reports and traces for three days. Extract the ZIP and open a trace locally with `pnpm exec playwright show-trace path/to/trace.zip`. Failures before Playwright starts have only the job log. [Signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) can download both test builds and diagnostics.
+[Signed-in repository readers](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts) can download both test builds and [Playwright failure diagnostics](#playwright-failures).
 
 Use this standalone check for test downloads. Release preparation invokes the same read-only packaging workflow itself. You can skip the standalone run when preparing a release.
 

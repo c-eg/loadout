@@ -5,4 +5,5 @@ export default defineConfig({
   timeout: 60_000,
   workers: 1,
   reporter: "list",
+  use: { trace: process.env.GITHUB_ACTIONS ? "retain-on-failure" : "off" },
 });
