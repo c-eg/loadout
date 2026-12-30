@@ -12,8 +12,9 @@ using System.Windows.Forms;
 
 static class Setup {
     const int BlockedRepair = 20, TimeoutExit = 21, InvalidFolder = 22;
-    // Releases up to 0.3.0 shipped Loadout.exe.
-    static readonly string[] Executables = { "Loadout App.exe", "Loadout.exe" };
+    // Shipped by releases up to 0.3.0.
+    const string LegacyExecutable = "Loadout.exe";
+    static readonly string[] Executables = { "Loadout App.exe", LegacyExecutable };
     static bool silent;
 
     [STAThread]
@@ -58,6 +59,13 @@ static class Setup {
                 case "shortcut":
                     try { return Shortcut(args[2], args[3]); }
                     catch (Exception) { return 2; }
+                case "retarget":
+                    if (Shortcut(args[2], args[3]) == 1) {
+                        dynamic link = OpenShortcut(args[2]);
+                        link.TargetPath = Path.Combine(args[3], LegacyExecutable);
+                        link.Save();
+                    }
+                    return 0;
                 case "profile": return Cleanup(args[2], false);
                 case "cache": return Cleanup(args[2], true);
                 case "store":
@@ -227,8 +235,9 @@ static class Setup {
             if (old != "") {
                 int status = Shutdown(old);
                 if (status != 0) return status;
-                // Releases without an inventory need their old executable removed too.
-                string[] legacyFiles = files == null ? null : files.Union(Executables).ToArray();
+                // Releases without an inventory only ever shipped the old executable.
+                string[] legacyFiles = files == null ? null
+                    : files.Except(Executables).Concat(new[] { LegacyExecutable }).ToArray();
                 string[] originals = InstalledFiles(old, legacyFiles).ToArray();
                 Directory.CreateDirectory(backup);
                 foreach (string path in originals) {
@@ -277,14 +286,19 @@ static class Setup {
     }
 
     // WScript.Shell reads the one expected .lnk without resolving or
-    // launching it. Treat unreadable links as conflicts.
+    // launching it.
+    static dynamic OpenShortcut(string path) {
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+        return shell.CreateShortcut(path);
+    }
+
+    // Treat unreadable links as conflicts.
     static int Shortcut(string path, string folder) {
         try {
             if (IsLink(path) || folder == "") return 2;
         } catch (FileNotFoundException) { return 0; }
           catch (DirectoryNotFoundException) { return 0; }
-        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic link = shell.CreateShortcut(path);
+        dynamic link = OpenShortcut(path);
         string target = link.TargetPath;
         bool standard = Executables.Any(name => Same(target, Path.Combine(folder, name)));
         return standard && link.Arguments == "" ? 1 : 2;

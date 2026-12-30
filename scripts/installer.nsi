@@ -320,8 +320,14 @@ Section "Uninstall"
     SetErrorLevel $0
     Quit
   ${EndIf}
-  ; An older installer may still invoke this uninstaller internally.
+  ; Setup up to 0.2.0 invokes this uninstaller, then restores Loadout.exe
+  ; without updating the startup entry or desktop shortcut.
   ${If} ${isUpdated}
+    !insertmacro loadoutStartupArgs "$INSTDIR"
+    ${If} $0 != ""
+      WriteRegStr HKCU "${LOADOUT_RUN}" "Loadout" '"$INSTDIR\Loadout.exe" $0'
+    ${EndIf}
+    ExecWait '"$PLUGINSDIR\Setup.exe" 0 retarget "$DESKTOP\Loadout.lnk" "$INSTDIR"'
     ExecWait '"$PLUGINSDIR\Setup.exe" 0 done "$INSTDIR"'
     SetErrorLevel 0
     Quit

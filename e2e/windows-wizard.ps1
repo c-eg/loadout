@@ -54,20 +54,37 @@ $custom = Join-Path $env:LOCALAPPDATA 'Programs\Loadout installer test'
 # The 0.0.0 baseline keeps the executable name from releases up to 0.3.0.
 $exeName = if ($Version -eq '0.0.0') { 'Loadout.exe' } else { 'Loadout App.exe' }
 $key = 'HKCU:\Software\e6fd123d-fe26-526f-8330-318808c2d519'
+$link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Loadout.lnk'
+$shell = New-Object -ComObject WScript.Shell
 if ($Scenario -eq 'LegacyReplacement') {
   # Stock electron-builder copies the registered launcher, then appends
   # the unquoted installation folder. Wait only for the process it starts.
   $old = (Get-ItemProperty -LiteralPath $key).InstallLocation
   $copy = Join-Path $Evidence 'old-uninstaller.exe'
   Copy-Item -LiteralPath (Join-Path $old 'Uninstall Loadout.exe') -Destination $copy
+  $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  if (!(Test-Path $run)) { $null = New-Item $run }
   try {
+    Set-ItemProperty -LiteralPath $run -Name Loadout -Value "`"$old\$exeName`" --loadout-sign-in"
+    $shortcut = $shell.CreateShortcut($link)
+    $shortcut.TargetPath = Join-Path $old $exeName
+    $shortcut.Save()
     $process = Start-Process -FilePath $copy -ArgumentList "/S /KEEP_APP_DATA /currentuser --updated _?=$old" -WindowStyle Hidden -PassThru
     $null = $process.Handle # Retain the exit code on Windows PowerShell 5.1.
     if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $old) -or
         !(Test-Path "$env:LOCALAPPDATA\loadout-updater\installer.exe") -or !(Test-Path $key)) {
       throw "Stock installer replacement failed: $($process.ExitCode)"
     }
-  } finally { Remove-Item -LiteralPath $copy }
+    # The older release restores Loadout.exe and leaves both of these alone.
+    if ((Get-ItemProperty -LiteralPath $run).Loadout -ne "`"$old\Loadout.exe`" --loadout-sign-in" -or
+        $shell.CreateShortcut($link).TargetPath -ne "$old\Loadout.exe") {
+      throw 'Startup or the desktop shortcut still uses the removed executable.'
+    }
+  } finally {
+    Remove-Item -LiteralPath $copy
+    Remove-Item -LiteralPath $link -ErrorAction Ignore
+    Remove-ItemProperty -LiteralPath $run -Name Loadout -ErrorAction Ignore
+  }
   return
 }
 if ($Scenario -eq 'Timeout') {
@@ -149,8 +166,6 @@ if ($Scenario -in 'Delete','Keep','DeleteRunning') {
   return
 }
 
-$link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Loadout.lnk'
-$shell = New-Object -ComObject WScript.Shell
 if ($Scenario -eq 'Conflict') {
   $shortcut = $shell.CreateShortcut($link)
   $shortcut.TargetPath = Join-Path $default $exeName
