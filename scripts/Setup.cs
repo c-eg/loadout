@@ -12,6 +12,8 @@ using System.Windows.Forms;
 
 static class Setup {
     const int BlockedRepair = 20, TimeoutExit = 21, InvalidFolder = 22;
+    // Releases up to 0.3.0 shipped Loadout.exe.
+    static readonly string[] Executables = { "Loadout App.exe", "Loadout.exe" };
     static bool silent;
 
     [STAThread]
@@ -144,8 +146,12 @@ static class Setup {
                 throw new IOException("Choose a folder outside linked directories.");
     }
 
+    static bool HasExecutable(string folder) {
+        return Executables.Any(name => File.Exists(Path.Combine(folder, name)));
+    }
+
     static int Validate(string old, string destination) {
-        while (old != "" && !File.Exists(Path.Combine(old, "Loadout.exe")) && !Empty(old)) {
+        while (old != "" && !HasExecutable(old) && !Empty(old)) {
             if (!RetryFolder("Cannot safely repair Loadout",
                 "The recorded folder is not empty or cannot be checked. Back up and move its contents before trying again, even if you choose a different destination.", old))
                 return BlockedRepair;
@@ -188,13 +194,13 @@ static class Setup {
     static int Install(string old, string destination, string payload) {
         string[] files = Directory.GetFiles(payload, "*", SearchOption.AllDirectories)
             .Select(file => file.Substring(payload.Length + 1)).ToArray();
-        if (!files.Contains("Loadout.exe") || !files.Contains(@"resources\app.asar"))
+        if (!files.Intersect(Executables).Any() || !files.Contains(@"resources\app.asar"))
             throw new IOException("The Loadout download could not be extracted.");
         File.WriteAllLines(Path.Combine(payload, Inventory), files);
 
         int status = Validate(old, destination);
         if (status != 0) return status;
-        if (old != "" && !File.Exists(Path.Combine(old, "Loadout.exe"))) old = "";
+        if (old != "" && !HasExecutable(old)) old = "";
         return ReplaceFiles(old, destination, payload, files);
     }
 
@@ -221,7 +227,9 @@ static class Setup {
             if (old != "") {
                 int status = Shutdown(old);
                 if (status != 0) return status;
-                string[] originals = InstalledFiles(old, files).ToArray();
+                // Releases without an inventory need their old executable removed too.
+                string[] legacyFiles = files == null ? null : files.Union(Executables).ToArray();
+                string[] originals = InstalledFiles(old, legacyFiles).ToArray();
                 Directory.CreateDirectory(backup);
                 foreach (string path in originals) {
                     string parked = payload == null && Same(path, Path.Combine(old, "Uninstall Loadout.exe"))
@@ -277,7 +285,9 @@ static class Setup {
           catch (DirectoryNotFoundException) { return 0; }
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic link = shell.CreateShortcut(path);
-        return Same(link.TargetPath, Path.Combine(folder, "Loadout.exe")) && link.Arguments == "" ? 1 : 2;
+        string target = link.TargetPath;
+        bool standard = Executables.Any(name => Same(target, Path.Combine(folder, name)));
+        return standard && link.Arguments == "" ? 1 : 2;
     }
 
     static void LogRemaining(string folder) {
@@ -338,13 +348,14 @@ static class Setup {
     // A separate main process can own each profile. Include Chromium children
     // in the exit check, but only the main processes listen for requests.
     static int[] Running(string folder) {
-        string exe = Path.Combine(folder, "Loadout.exe");
         var ids = new List<int>();
-        foreach (var process in Process.GetProcessesByName("Loadout")) {
+        foreach (var process in Executables.SelectMany(name =>
+            Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name)))) {
             using (process) {
                 try {
                     var module = process.MainModule;
-                    if (module != null && Same(module.FileName, exe)) ids.Add(process.Id);
+                    if (module != null && Executables.Any(name => Same(module.FileName, Path.Combine(folder, name))))
+                        ids.Add(process.Id);
                 } catch (InvalidOperationException) { } // exited during enumeration
                   catch (System.ComponentModel.Win32Exception) {
                     if (!process.HasExited && process.SessionId == Process.GetCurrentProcess().SessionId)

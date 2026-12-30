@@ -14,7 +14,7 @@
     "package:win": "pnpm build && powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/build-windows.ps1 && electron-builder --win --x64 --publish never",
     "package:linux": "pnpm build && electron-builder --linux --publish never",
     "test:packaged": "playwright test -c playwright.packaged.config.ts",
-    "test:win": "pnpm package:win && electron-builder --win --x64 --publish never --config.extraMetadata.version=0.0.0 --config.directories.output=dist/baseline && playwright test -c playwright.windows.config.ts",
+    "test:win": "pnpm package:win && electron-builder --win --x64 --publish never --config.extraMetadata.version=0.0.0 --config.win.executableName=Loadout --config.directories.output=dist/baseline && playwright test -c playwright.windows.config.ts",
     "test:appimage": "bash scripts/test-appimage.sh",
     "start": "node scripts/run-electron-vite.mjs preview",
     "lint": "oxlint",

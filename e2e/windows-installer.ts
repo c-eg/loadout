@@ -1,5 +1,5 @@
 import { access, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { expect, test as base } from "@playwright/test";
 import pkg from "../package.json" with { type: "json" };
 import { runHidden } from "../scripts/hidden-process";
@@ -136,6 +136,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   }
 
   const { executable, shortcut } = await install(baseline, "0.0.0", "Custom");
+  const upgraded = join(dirname(executable), "Loadout App.exe");
   const first = await launch(executable);
   expect(await first.evaluate(({ app }) => app.getVersion())).toBe("0.0.0");
   const page = await expectFreshProfile(first, profile);
@@ -218,7 +219,7 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
     expect(current.shortcut).toBe(shortcut);
 
     if (location === "Remembered") {
-      expect(current.executable).toBe(executable);
+      expect(current.executable).toBe(upgraded);
     }
 
     const instance = await launch(current.executable);
@@ -268,17 +269,20 @@ test("Windows upgrades and reinstalls Loadout without disturbing profiles or Tar
   await test.step("Upgrade in the chosen folder", () =>
     installCurrent("Remembered"));
   await exited;
-  expect(await startup()).toEqual(disabled);
+  expect(await startup()).toEqual({
+    command: disabled.command.replace(executable, upgraded),
+    approval: disabled.approval,
+  });
   await runPowerShell(
     "start-loadout.ps1",
     [shortcut, join(sandbox.root, "start")],
     sandbox.env
   );
   await access(join(sandbox.root, "start", "Loadout Desktop"));
-  await checkPackagedApp(executable);
+  await checkPackagedApp(upgraded);
   await test.step("Move the installation with startup disabled in Windows", async () => {
     const moved = await install(installer, pkg.version, "Moved");
-    expect(moved.executable).not.toBe(executable);
+    expect(moved.executable).not.toBe(upgraded);
     expect(await startup()).toEqual({
       command: disabled.command.replace(executable, moved.executable),
       approval: disabled.approval,
@@ -350,7 +354,7 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   const profile = join(roaming, "Loadout Desktop");
   const cache = join(process.env.LOCALAPPDATA!, "loadout-updater");
   const folder = join(process.env.LOCALAPPDATA!, "Programs", "loadout");
-  const executablePath = join(folder, "Loadout.exe");
+  const executablePath = join(folder, "Loadout App.exe");
 
   // Windows resolves Electron's appData from the sandbox's USERPROFILE.
   // Point Loadout at the same roaming folder the uninstaller manages while

@@ -15,6 +15,8 @@ $programs = [Environment]::GetFolderPath('Programs', 'DoNotVerify')
 $shortcut = Join-Path $programs 'Loadout.lnk'
 $defaultDirectory = Join-Path $env:LOCALAPPDATA 'Programs\loadout'
 $customDirectory = Join-Path $env:LOCALAPPDATA 'Programs\Loadout installer test'
+# The 0.0.0 baseline keeps the executable name from releases up to 0.3.0.
+$oldName, $newName = 'Loadout', 'Loadout App'
 
 function Get-LoadoutEntries {
   foreach ($root in "HKCU:\$windows\Uninstall", "HKLM:\$windows\Uninstall") {
@@ -53,7 +55,7 @@ function Assert-Clean {
 
 function Wait-LoadoutExit {
   $deadline = [DateTime]::UtcNow.AddSeconds(10)
-  while (Get-Process -Name Loadout -ErrorAction SilentlyContinue) {
+  while (Get-Process -Name $oldName, $newName -ErrorAction SilentlyContinue) {
     if ([DateTime]::UtcNow -ge $deadline) {
       throw 'Quit Loadout before running the installer checks.'
     }
@@ -84,7 +86,6 @@ if ($Action -eq 'Install') {
 } else {
   $directory = if (Test-Path -LiteralPath $customDirectory) { $customDirectory } else { $defaultDirectory }
 }
-$exe = Join-Path $directory 'Loadout.exe'
 $uninstaller = Join-Path $directory 'Uninstall Loadout.exe'
 if ($Action -eq 'Cleanup' -and !(Test-Path -LiteralPath $uninstaller)) { return }
 $entry = Get-ItemProperty -LiteralPath "HKCU:\$windows\Uninstall\$guid"
@@ -93,8 +94,8 @@ if ($entry.UninstallString -ne ('"' + $uninstaller + '" /currentuser')) {
 }
 if ($Action -eq 'Cleanup') {
   # Only the failed test's installation can be stopped during teardown.
-  Get-Process -Name Loadout -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -eq $exe } | Stop-Process -Force
+  Get-Process -Name $oldName, $newName -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and (Split-Path $_.Path) -eq $directory } | Stop-Process -Force
 }
 Wait-LoadoutExit
 if ($Action -in 'Remove', 'Cleanup') {
@@ -122,6 +123,11 @@ foreach ($key in "HKCU:\$windows\Run", "HKLM:\$windows\Run") {
   if ((Test-Path $key) -and ((Get-Item $key).Property -match 'loadout')) {
     throw 'Unexpected Loadout login item.'
   }
+}
+$name, $otherName = if ($Version -eq '0.0.0') { $oldName, $newName } else { $newName, $oldName }
+$exe = Join-Path $directory "$name.exe"
+if (Test-Path -LiteralPath (Join-Path $directory "$otherName.exe")) {
+  throw "Setup left $otherName.exe behind."
 }
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($shortcut)
 if ($link.TargetPath -ne $exe -or $link.Arguments -or !(Test-Path -LiteralPath $exe)) {

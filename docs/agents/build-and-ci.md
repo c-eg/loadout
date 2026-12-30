@@ -85,7 +85,7 @@ On the target OS, use Node.js 24 and the pinned pnpm version. Run `pnpm install 
 
 | Host                | Executable relative to the checkout                 |
 | ------------------- | --------------------------------------------------- |
-| Windows x64         | `dist/win-unpacked/Loadout.exe`                     |
+| Windows x64         | `dist/win-unpacked/Loadout App.exe`                 |
 | macOS Apple silicon | `dist/mac-arm64/Loadout.app/Contents/MacOS/Loadout` |
 | macOS Intel         | `dist/mac/Loadout.app/Contents/MacOS/Loadout`       |
 | Linux x64           | `dist/linux-unpacked/loadout`                       |
@@ -142,7 +142,7 @@ The runner uses Windows PowerShell with a process-scoped execution policy and th
 
 For unattended operation use `/S` on setup or the registered uninstaller. Wait for the launcher to exit before checking registration or reinstalling. Exit 20 indicates a blocked repair, 21 a shutdown timeout and 22 an invalid destination. Silent uninstall keeps profiles even with the old `--delete-app-data` switch. Cache-only failure logs to `%TEMP%\Loadout-uninstall.log` and returns success.
 
-Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The version comes from `package.json`. Neither command publishes anything. The test uses the same application output to build a local 0.0.0 installer under `dist/baseline`. It silently installs that version in a custom folder with spaces, upgrades without specifying a path and verifies that Loadout stayed in the chosen folder. It opens the Start shortcut, runs the shared packaged smoke, uninstalls, reinstalls in the default folder and uninstalls again. It checks for a single per-user Settings entry, the shortcut target, desktop and startup entries, and removal of the install directory.
+Keep only `dist/Loadout-<version>-Windows-x64.exe` as the Windows download. The version comes from `package.json`. Neither command publishes anything. The test uses the same application output to build a local 0.0.0 installer under `dist/baseline`, with the `Loadout.exe` name that releases up to 0.3.0 used. It silently installs that version in a custom folder with spaces, upgrades without specifying a path and verifies that Loadout stayed in the chosen folder. It opens the Start shortcut, runs the shared packaged smoke, uninstalls, reinstalls in the default folder and uninstalls again. It checks for a single per-user Settings entry, the shortcut target, desktop and startup entries, and removal of the install directory.
 
 The test redirects the home and profile root. A Modified copy from the earlier source-run Library should appear under **Added outside Loadout** on first launch. With Loadout closed, the Core Engine installs another Skill from a local GitHub fixture into the packaged profile. The test edits that copy and checks the installed app's Source metadata, Appearance, Target and Modified and Unmanaged states, plus the files on disk. No live account is needed.
 
@@ -162,7 +162,7 @@ Use a disposable **standard user** account without developer tools. Record Windo
 1. Disconnect from the network. Install the baseline. Check **Install Loadout**, its version, the per-user default, rejection of a populated or unwritable folder and no elevation. Use **Browse** to choose an empty folder with spaces. Leave desktop shortcut creation off. Clear **Run Loadout** and verify no launch.
 2. Launch from Start. Set up a disposable Library, a Library-only Skill, a Synced copy, a Modified copy and an Unmanaged Skill. Back them up. Enable startup and Close to tray. Begin applying a Skill update and hide the window. Open the current installer. Browse, then cancel the close prompt. Confirm the app still runs. Accept on retry and check the write finishes before replacement.
 3. Move the app on upgrade. Confirm one Start and Installed apps entry, unchanged startup options and a matching desktop shortcut when selected. **Finish** should launch once. Reconnect and click **View release notes**. Only that click should open the browser, at `https://github.com/c-eg/loadout/releases/tag/v<installed-version>`. Check renamed, deleted, custom-argument and differently targeted shortcuts through replacement and uninstall.
-4. Check **Reinstall**, **Replace** for differing prereleases or missing version, and **Downgrade**. Press Enter to decline the warning, then accept on retry. With a pre-shutdown-protocol build running, verify manual exit instructions and retry. With a stalled build, wait 30 seconds, cancel and verify files and registration, then retry after exit. With Loadout closed, install the published v0.2.0 build over the candidate, then upgrade back. Repeat with `/S` and an install path containing spaces. Verify the installed version, registration and retained fixture data after each replacement.
+4. Check **Reinstall**, **Replace** for differing prereleases or missing version, and **Downgrade**. Press Enter to decline the warning, then accept on retry. With a pre-shutdown-protocol build running, verify manual exit instructions and retry. With a stalled build, wait 30 seconds, cancel and verify files and registration, then retry after exit. With Loadout closed, install the published v0.2.0 build over the candidate, then upgrade back. v0.3.0 needs an uninstall first, because its setup only looks for `Loadout.exe` and stops with a blocked repair. Repeat with `/S` and an install path containing spaces. Verify the installed version, registration and retained fixture data after each replacement.
 5. Move the installed folder aside. Try repair with a sentinel in its place, even with a different destination. **Open folder** should show the old folder. Move the sentinel out, retry, verify downgrade consent and shortcuts, then repeat with the folder absent.
 6. Remove through **Settings → Apps → Installed apps**. Decline data deletion and verify retention on reinstall. Repeat with confirmed deletion and a locked profile file. Inspect the named folder, release the lock and retry. Verify the default profile and cache are gone, protected profiles and AI Tool files match backups and the surviving copies appear under **Added outside Loadout** after turning their AI tools back on.
 
@@ -178,7 +178,7 @@ Use an OS account signed in through [GitHub CLI](https://cli.github.com/) 2.40 o
 
 ```powershell
 $profileDir = New-Item -ItemType Directory -Path (Join-Path $env:TEMP (New-Guid))
-& "$env:LOCALAPPDATA\Programs\loadout\Loadout.exe" "--user-data-dir=$($profileDir.FullName)"
+& "$env:LOCALAPPDATA\Programs\loadout\Loadout App.exe" "--user-data-dir=$($profileDir.FullName)"
 ```
 
 1. In **Settings → GitHub** choose **Connect GitHub CLI**. Confirm no console window flashes and the active account's name appears. Keep credentials out of logs, screenshots and CI.

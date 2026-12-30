@@ -1,4 +1,10 @@
+; Builder names the default folder and uninstaller after the executable.
+; Keep the names that releases with Loadout.exe used.
+!undef APP_FILENAME
+!define APP_FILENAME "${PRODUCT_NAME}"
 !include "common.nsh"
+!undef UNINSTALL_FILENAME
+!define UNINSTALL_FILENAME "Uninstall ${PRODUCT_NAME}.exe"
 !include "MUI2.nsh"
 !undef INSTALL_MODE_PER_ALL_USERS_REQUIRED
 !include "multiUser.nsh"
@@ -25,23 +31,24 @@ Var deleteBox
 
 !define LOADOUT_RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 
+!macro matchStartupArgs executable
+  StrLen $2 '${executable} '
+  StrCpy $3 $0 $2
+  ${If} $3 == '${executable} '
+    StrCpy $1 $0 "" $2
+  ${EndIf}
+!macroend
+
 ; Return the original arguments in $0 only for this installation. Electron
 ; quotes the executable when needed. Match the entire path in either form.
 !macro loadoutStartupArgs directory
   ReadRegStr $0 HKCU "${LOADOUT_RUN}" "Loadout"
-  StrCpy $1 '"${directory}\Loadout.exe" '
-  StrLen $2 $1
-  StrCpy $3 $0 $2
-  ${If} $3 != $1
-    StrCpy $1 '${directory}\Loadout.exe '
-    StrLen $2 $1
-    StrCpy $3 $0 $2
-  ${EndIf}
-  ${If} $3 == $1
-    StrCpy $0 $0 "" $2
-  ${Else}
-    StrCpy $0 ""
-  ${EndIf}
+  StrCpy $1 ""
+  !insertmacro matchStartupArgs '"${directory}\Loadout App.exe"'
+  !insertmacro matchStartupArgs '${directory}\Loadout App.exe'
+  !insertmacro matchStartupArgs '"${directory}\Loadout.exe"'
+  !insertmacro matchStartupArgs '${directory}\Loadout.exe'
+  StrCpy $0 $1
   ClearErrors
 !macroend
 
@@ -137,8 +144,10 @@ Function describeVersionChange
       ${EndIf}
     ${EndIf}
   ${EndIf}
-  IfFileExists "$previous\Loadout.exe" +2
+  ${IfNot} ${FileExists} "$previous\Loadout App.exe"
+  ${AndIfNot} ${FileExists} "$previous\Loadout.exe"
     StrCpy $action "Repair"
+  ${EndIf}
 FunctionEnd
 
 Function showLocation
@@ -207,7 +216,7 @@ Section "Install"
   SetCompress auto
   Nsis7z::Extract "$PLUGINSDIR\app-64.7z"
   WriteUninstaller "$OUTDIR\Remove.exe"
-  File "/oname=Uninstall Loadout.exe" "${PROJECT_DIR}\out\setup\Setup.exe"
+  File "/oname=${UNINSTALL_FILENAME}" "${PROJECT_DIR}\out\setup\Setup.exe"
   StrCpy $0 1
   ExecWait '"$PLUGINSDIR\Setup.exe" $interactive install "$previous" "$INSTDIR" "$OUTDIR"' $0
   ${If} $0 != 0
@@ -215,12 +224,11 @@ Section "Install"
     Quit
   ${EndIf}
   SetOutPath "$INSTDIR"
-  StrCpy $appExe "$INSTDIR\Loadout.exe"
+  StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   !insertmacro registryAddInstallInfo
   CreateShortCut "$SMPROGRAMS\Loadout.lnk" "$appExe"
   WinShell::SetLnkAUMI "$SMPROGRAMS\Loadout.lnk" "${APP_ID}"
   ${If} $previous != ""
-  ${AndIf} $previous != $INSTDIR
     !insertmacro loadoutStartupArgs "$previous"
     ${If} $0 != ""
       WriteRegStr HKCU "${LOADOUT_RUN}" "Loadout" '"$appExe" $0'
