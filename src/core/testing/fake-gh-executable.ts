@@ -108,8 +108,8 @@ class Shim {
 }
 `;
 
-// Built once with the compiler that ships with Windows.
-async function buildShim(): Promise<string> {
+/** Returns the Windows launcher's path, compiling it with .NET on a cache miss. */
+export async function buildFakeGhShim(): Promise<string> {
   const cache = resolve(import.meta.dirname, "../../../node_modules/.cache");
   const hash = createHash("sha1").update(shim).digest("hex").slice(0, 12);
   const built = join(cache, `loadout-fake-gh-${hash}.exe`);
@@ -163,7 +163,7 @@ export async function installFakeGh(
 
   if (process.platform === "win32") {
     await writeFile(join(folder, "node.txt"), process.execPath);
-    await copyFile(await buildShim(), join(folder, "gh.exe"));
+    await copyFile(await buildFakeGhShim(), join(folder, "gh.exe"));
   } else {
     const launcher = join(folder, "gh");
     await writeFile(

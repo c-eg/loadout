@@ -61,6 +61,17 @@ jobs:
         run: pnpm test:smoke
       - if: github.event_name != 'pull_request'
         run: pnpm test:regression
+      - &upload-playwright
+        name: Save failed Playwright checks
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Playwright-${{ github.job }}-attempt-${{ github.run_attempt }}
+          path: |
+            test-results/**/trace.zip
+            test-results/**/error-context.md
+          if-no-files-found: ignore
+          retention-days: 3
 
   accessibility:
     needs: changes
@@ -72,6 +83,7 @@ jobs:
       - *checkout
       - uses: ./.github/actions/setup
       - run: pnpm test:accessibility
+      - *upload-playwright
 
   renderer:
     needs: changes
@@ -83,6 +95,7 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec playwright install chromium --only-shell
       - run: pnpm test:renderer
+      - *upload-playwright
 
   installers:
     needs: changes
