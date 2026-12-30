@@ -140,8 +140,10 @@ async function showGitHub() {
   views.settings.value?.focusGitHub();
 }
 
-// A notification can leave the window on Updates, so the tray's Library means
-// its list.
+/**
+ * Updates is a page of the Library, so the tray's Library leads back to the
+ * list.
+ */
 async function follow(destination: Destination) {
   const options = { preventScroll: true };
 
