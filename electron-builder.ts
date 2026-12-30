@@ -18,6 +18,8 @@ export default {
   },
   win: {
     target: "nsis",
+    // Discord shows any Loadout.exe as the 2014 game Loadout.
+    executableName: "Loadout App",
     signExecutable: false,
   },
   nsis: {

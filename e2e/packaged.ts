@@ -4,7 +4,7 @@ import { desktopPlatform } from "../src/shared/window-chrome";
 import { checkPackagedApp } from "./packaged-smoke";
 
 const defaultExecutable = {
-  win32: "dist/win-unpacked/Loadout.exe",
+  win32: "dist/win-unpacked/Loadout App.exe",
   darwin: `dist/mac${process.arch === "arm64" ? "-arm64" : ""}/Loadout.app/Contents/MacOS/Loadout`,
   linux: "dist/linux-unpacked/loadout",
 };

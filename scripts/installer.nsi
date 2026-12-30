@@ -1,4 +1,10 @@
+; Builder names the default folder and uninstaller after the executable.
+; Keep the names that releases with Loadout.exe used.
+!undef APP_FILENAME
+!define APP_FILENAME "${PRODUCT_NAME}"
 !include "common.nsh"
+!undef UNINSTALL_FILENAME
+!define UNINSTALL_FILENAME "Uninstall ${PRODUCT_NAME}.exe"
 !include "MUI2.nsh"
 !undef INSTALL_MODE_PER_ALL_USERS_REQUIRED
 !include "multiUser.nsh"
@@ -13,6 +19,7 @@ RequestExecutionLevel user
 ShowUninstDetails nevershow
 Var appExe
 Var previous
+Var previousExe
 Var action
 Var versions
 Var downgrade
@@ -27,13 +34,13 @@ Var deleteBox
 
 ; Return the original arguments in $0 only for this installation. Electron
 ; quotes the executable when needed. Match the entire path in either form.
-!macro loadoutStartupArgs directory
+!macro loadoutStartupArgs executable
   ReadRegStr $0 HKCU "${LOADOUT_RUN}" "Loadout"
-  StrCpy $1 '"${directory}\Loadout.exe" '
+  StrCpy $1 '"${executable}" '
   StrLen $2 $1
   StrCpy $3 $0 $2
   ${If} $3 != $1
-    StrCpy $1 '${directory}\Loadout.exe '
+    StrCpy $1 '${executable} '
     StrLen $2 $1
     StrCpy $3 $0 $2
   ${EndIf}
@@ -108,6 +115,13 @@ Function .onInit
   StrCpy $versions "Version ${VERSION}"
   StrCpy $action "Install"
   ${If} $previous != ""
+    ; Releases up to 0.3.0 installed Loadout.exe. The registered icon tells
+    ; which name this installation uses.
+    ReadRegStr $1 HKCU "${UNINSTALL_REGISTRY_KEY}" DisplayIcon
+    StrCpy $previousExe "$previous\Loadout.exe"
+    ${If} $1 == "$previous\Loadout App.exe,0"
+      StrCpy $previousExe "$previous\Loadout App.exe"
+    ${EndIf}
     Call describeVersionChange
   ${EndIf}
   ClearErrors
@@ -137,7 +151,7 @@ Function describeVersionChange
       ${EndIf}
     ${EndIf}
   ${EndIf}
-  IfFileExists "$previous\Loadout.exe" +2
+  IfFileExists "$previousExe" +2
     StrCpy $action "Repair"
 FunctionEnd
 
@@ -159,20 +173,20 @@ Function confirmInstallation
     StrCpy $interactive 1
   ${EndIf}
   StrCpy $0 1
-  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive validate "$previous" "$INSTDIR"' $0
+  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive validate "$previousExe" "$INSTDIR"' $0
   ${IfNot} ${Silent}
     BringToFront
   ${EndIf}
   !insertmacro requireSuccess
 FunctionEnd
 
-!macro inspectShortcut folder
+!macro inspectShortcut executable
   StrCpy $desktopState 2
-  ExecWait '"$PLUGINSDIR\Setup.exe" 0 shortcut "$DESKTOP\Loadout.lnk" "${folder}"' $desktopState
+  ExecWait '"$PLUGINSDIR\Setup.exe" 0 shortcut "$DESKTOP\Loadout.lnk" "${executable}"' $desktopState
 !macroend
 
 Function showFinish
-  !insertmacro inspectShortcut "$previous"
+  !insertmacro inspectShortcut "$previousExe"
   ${If} $desktopState == 1
     ${NSD_Check} $mui.FinishPage.ShowReadme
   ${ElseIf} $desktopState != 0
@@ -184,7 +198,7 @@ FunctionEnd
 Function finishInstallation
   ${NSD_GetState} $mui.FinishPage.ShowReadme $0
   ${If} $0 == ${BST_UNCHECKED}
-    !insertmacro inspectShortcut "$previous"
+    !insertmacro inspectShortcut "$previousExe"
     ${If} $desktopState == 1
       Delete "$DESKTOP\Loadout.lnk"
     ${EndIf}
@@ -192,7 +206,7 @@ Function finishInstallation
 FunctionEnd
 
 Function createDesktopShortcut
-  !insertmacro inspectShortcut "$previous"
+  !insertmacro inspectShortcut "$previousExe"
   ${If} $desktopState == 0
   ${OrIf} $desktopState == 1
     CreateShortcut "$DESKTOP\Loadout.lnk" "$appExe"
@@ -207,28 +221,28 @@ Section "Install"
   SetCompress auto
   Nsis7z::Extract "$PLUGINSDIR\app-64.7z"
   WriteUninstaller "$OUTDIR\Remove.exe"
-  File "/oname=Uninstall Loadout.exe" "${PROJECT_DIR}\out\setup\Setup.exe"
+  File "/oname=${UNINSTALL_FILENAME}" "${PROJECT_DIR}\out\setup\Setup.exe"
   StrCpy $0 1
-  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive install "$previous" "$INSTDIR" "$OUTDIR"' $0
+  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive install "$previousExe" "$INSTDIR" "$OUTDIR" "${APP_EXECUTABLE_FILENAME}"' $0
   ${If} $0 != 0
     SetErrorLevel $0
     Quit
   ${EndIf}
   SetOutPath "$INSTDIR"
-  StrCpy $appExe "$INSTDIR\Loadout.exe"
+  StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   !insertmacro registryAddInstallInfo
   CreateShortCut "$SMPROGRAMS\Loadout.lnk" "$appExe"
   WinShell::SetLnkAUMI "$SMPROGRAMS\Loadout.lnk" "${APP_ID}"
-  ${If} $previous != ""
-  ${AndIf} $previous != $INSTDIR
-    !insertmacro loadoutStartupArgs "$previous"
+  ${If} $previousExe != ""
+  ${AndIf} $previousExe != $appExe
+    !insertmacro loadoutStartupArgs "$previousExe"
     ${If} $0 != ""
       WriteRegStr HKCU "${LOADOUT_RUN}" "Loadout" '"$appExe" $0'
     ${EndIf}
   ${EndIf}
   ExecWait '"$PLUGINSDIR\Setup.exe" 0 store "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"' $0
   ${If} ${Silent}
-    !insertmacro inspectShortcut "$previous"
+    !insertmacro inspectShortcut "$previousExe"
     ${If} $desktopState == 1
       Call createDesktopShortcut
     ${EndIf}
@@ -248,6 +262,15 @@ Function un.onInit
   ReadRegStr $0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
   ${If} $0 != $INSTDIR
     MessageBox MB_OK|MB_ICONEXCLAMATION "This copy of Loadout is no longer registered. Uninstall the current copy from Windows Settings." /SD IDOK
+    ExecWait '"$PLUGINSDIR\Setup.exe" 0 failed'
+    SetErrorLevel 1
+    Quit
+  ${EndIf}
+  StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ; Setup up to 0.2.0 would overwrite a Loadout.exe that is not ours.
+  ${If} ${isUpdated}
+  ${AndIf} $appExe != "$INSTDIR\Loadout.exe"
+  ${AndIf} ${FileExists} "$INSTDIR\Loadout.exe"
     ExecWait '"$PLUGINSDIR\Setup.exe" 0 failed'
     SetErrorLevel 1
     Quit
@@ -284,7 +307,7 @@ Function un.confirmRemoval
     StrCpy $interactive 1
   ${EndIf}
   StrCpy $0 1
-  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive shutdown "$INSTDIR"' $0
+  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive shutdown "$appExe"' $0
   ${IfNot} ${Silent}
     BringToFront
     ${If} $0 != 0
@@ -307,23 +330,29 @@ FunctionEnd
 Section "Uninstall"
   SetOutPath $TEMP
   StrCpy $0 1
-  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive remove "$INSTDIR"' $0
+  ExecWait '"$PLUGINSDIR\Setup.exe" $interactive remove "$appExe"' $0
   ${If} $0 != 0
     SetErrorLevel $0
     Quit
   ${EndIf}
-  ; An older installer may still invoke this uninstaller internally.
+  ; Setup up to 0.2.0 invokes this uninstaller, then restores Loadout.exe
+  ; without updating the startup entry or desktop shortcut.
   ${If} ${isUpdated}
+    !insertmacro loadoutStartupArgs "$appExe"
+    ${If} $0 != ""
+      WriteRegStr HKCU "${LOADOUT_RUN}" "Loadout" '"$INSTDIR\Loadout.exe" $0'
+    ${EndIf}
+    ExecWait '"$PLUGINSDIR\Setup.exe" 0 retarget "$DESKTOP\Loadout.lnk" "$appExe" "$INSTDIR\Loadout.exe"'
     ExecWait '"$PLUGINSDIR\Setup.exe" 0 done "$INSTDIR"'
     SetErrorLevel 0
     Quit
   ${EndIf}
-  !insertmacro inspectShortcut "$INSTDIR"
+  !insertmacro inspectShortcut "$appExe"
   ${If} $desktopState == 1
     Delete "$DESKTOP\Loadout.lnk"
   ${EndIf}
   Delete "$SMPROGRAMS\Loadout.lnk"
-  !insertmacro loadoutStartupArgs "$INSTDIR"
+  !insertmacro loadoutStartupArgs "$appExe"
   ${If} $0 != ""
     DeleteRegValue HKCU "${LOADOUT_RUN}" "Loadout"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Loadout"
