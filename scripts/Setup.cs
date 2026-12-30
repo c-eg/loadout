@@ -12,9 +12,6 @@ using System.Windows.Forms;
 
 static class Setup {
     const int BlockedRepair = 20, TimeoutExit = 21, InvalidFolder = 22;
-    // Shipped by releases up to 0.3.0.
-    const string LegacyExecutable = "Loadout.exe";
-    static readonly string[] Executables = { "Loadout App.exe", LegacyExecutable };
     static bool silent;
 
     [STAThread]
@@ -51,9 +48,9 @@ static class Setup {
                         }
                     }
                     return 0;
-                case "install": return Install(args[2], args[3], args[4]);
+                case "install": return Install(args[2], args[3], args[4], args[5]);
                 case "remove":
-                    int removal = ReplaceFiles(args[2], null, null, null);
+                    int removal = ReplaceFiles(args[2], null, null, null, null);
                     if (removal != 0) ReportRemoval(removal);
                     return removal;
                 case "shortcut":
@@ -62,7 +59,7 @@ static class Setup {
                 case "retarget":
                     if (Shortcut(args[2], args[3]) == 1) {
                         dynamic link = OpenShortcut(args[2]);
-                        link.TargetPath = Path.Combine(args[3], LegacyExecutable);
+                        link.TargetPath = args[4];
                         link.Save();
                     }
                     return 0;
@@ -154,12 +151,13 @@ static class Setup {
                 throw new IOException("Choose a folder outside linked directories.");
     }
 
-    static bool HasExecutable(string folder) {
-        return Executables.Any(name => File.Exists(Path.Combine(folder, name)));
+    static string FolderOf(string exe) {
+        return exe == "" ? "" : Path.GetDirectoryName(exe);
     }
 
-    static int Validate(string old, string destination) {
-        while (old != "" && !HasExecutable(old) && !Empty(old)) {
+    static int Validate(string oldExe, string destination) {
+        string old = FolderOf(oldExe);
+        while (old != "" && !File.Exists(oldExe) && !Empty(old)) {
             if (!RetryFolder("Cannot safely repair Loadout",
                 "The recorded folder is not empty or cannot be checked. Back up and move its contents before trying again, even if you choose a different destination.", old))
                 return BlockedRepair;
@@ -199,17 +197,21 @@ static class Setup {
     // legacy data purge switch. Only replace files that shipped with Loadout.
     const string Inventory = "loadout-files.txt";
 
-    static int Install(string old, string destination, string payload) {
+    static int Install(string oldExe, string destination, string payload, string exeName) {
         string[] files = Directory.GetFiles(payload, "*", SearchOption.AllDirectories)
             .Select(file => file.Substring(payload.Length + 1)).ToArray();
-        if (!files.Intersect(Executables).Any() || !files.Contains(@"resources\app.asar"))
+        if (!files.Contains(exeName) || !files.Contains(@"resources\app.asar"))
             throw new IOException("The Loadout download could not be extracted.");
         File.WriteAllLines(Path.Combine(payload, Inventory), files);
 
-        int status = Validate(old, destination);
+        int status = Validate(oldExe, destination);
         if (status != 0) return status;
-        if (old != "" && !HasExecutable(old)) old = "";
-        return ReplaceFiles(old, destination, payload, files);
+        if (oldExe != "" && !File.Exists(oldExe)) oldExe = "";
+        // Releases without an inventory shipped the same files, apart from
+        // the executable's name.
+        string[] legacyFiles = files.Where(name => name != exeName)
+            .Concat(new[] { Path.GetFileName(oldExe) }).ToArray();
+        return ReplaceFiles(oldExe, destination, payload, files, legacyFiles);
     }
 
     static IEnumerable<string> InstalledFiles(string folder, string[] legacyFiles) {
@@ -227,17 +229,15 @@ static class Setup {
 
     // Keep the old payload on the same volume until every new file lands.
     // A sharing violation or failed copy must not leave a half-removed app.
-    static int ReplaceFiles(string old, string destination, string payload, string[] files) {
+    static int ReplaceFiles(string oldExe, string destination, string payload, string[] files, string[] legacyFiles) {
+        string old = FolderOf(oldExe);
         var moved = new Dictionary<string, string>();
         var added = new List<string>();
         string backup = Path.Combine(old, Path.GetRandomFileName());
         try {
             if (old != "") {
-                int status = Shutdown(old);
+                int status = Shutdown(oldExe);
                 if (status != 0) return status;
-                // Releases without an inventory only ever shipped the old executable.
-                string[] legacyFiles = files == null ? null
-                    : files.Except(Executables).Concat(new[] { LegacyExecutable }).ToArray();
                 string[] originals = InstalledFiles(old, legacyFiles).ToArray();
                 Directory.CreateDirectory(backup);
                 foreach (string path in originals) {
@@ -293,15 +293,13 @@ static class Setup {
     }
 
     // Treat unreadable links as conflicts.
-    static int Shortcut(string path, string folder) {
+    static int Shortcut(string path, string exe) {
         try {
-            if (IsLink(path) || folder == "") return 2;
+            if (IsLink(path) || exe == "") return 2;
         } catch (FileNotFoundException) { return 0; }
           catch (DirectoryNotFoundException) { return 0; }
         dynamic link = OpenShortcut(path);
-        string target = link.TargetPath;
-        bool standard = Executables.Any(name => Same(target, Path.Combine(folder, name)));
-        return standard && link.Arguments == "" ? 1 : 2;
+        return Same(link.TargetPath, exe) && link.Arguments == "" ? 1 : 2;
     }
 
     static void LogRemaining(string folder) {
@@ -361,15 +359,13 @@ static class Setup {
 
     // A separate main process can own each profile. Include Chromium children
     // in the exit check, but only the main processes listen for requests.
-    static int[] Running(string folder) {
+    static int[] Running(string exe) {
         var ids = new List<int>();
-        foreach (var process in Executables.SelectMany(name =>
-            Process.GetProcessesByName(Path.GetFileNameWithoutExtension(name)))) {
+        foreach (var process in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe))) {
             using (process) {
                 try {
                     var module = process.MainModule;
-                    if (module != null && Executables.Any(name => Same(module.FileName, Path.Combine(folder, name))))
-                        ids.Add(process.Id);
+                    if (module != null && Same(module.FileName, exe)) ids.Add(process.Id);
                 } catch (InvalidOperationException) { } // exited during enumeration
                   catch (System.ComponentModel.Win32Exception) {
                     if (!process.HasExited && process.SessionId == Process.GetCurrentProcess().SessionId)
@@ -392,8 +388,8 @@ static class Setup {
           catch (UnauthorizedAccessException) { return false; }
     }
 
-    static int Shutdown(string folder) {
-        if (folder == "" || Running(folder).Length == 0) return 0;
+    static int Shutdown(string exe) {
+        if (exe == "" || Running(exe).Length == 0) return 0;
         if (!silent && Ask("Loadout is running",
             "Loadout will finish ongoing Skill operations before it exits.",
             "Close Loadout and continue") != 100) return 1;
@@ -402,7 +398,7 @@ static class Setup {
             var timer = Stopwatch.StartNew();
             bool requested = false;
             while (timer.Elapsed.TotalSeconds < 30) {
-                int[] running = Running(folder);
+                int[] running = Running(exe);
                 if (running.Length == 0) return 0;
                 if (!requested) {
                     foreach (int pid in running) requested |= RequestExit(pid);
@@ -410,7 +406,7 @@ static class Setup {
                 }
                 Thread.Sleep(200);
             }
-            if (Running(folder).Length == 0) return 0;
+            if (Running(exe).Length == 0) return 0;
             if (silent) return TimeoutExit;
             if (Ask("Loadout is still running",
                 (requested ? "A Skill operation may still be finishing. " : "This version may need to be closed manually. ") +

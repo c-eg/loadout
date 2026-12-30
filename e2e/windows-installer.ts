@@ -462,7 +462,11 @@ test("the native Windows wizards protect the default profile, AI Tools and custo
   );
   await mkdir(folder);
   await writeFile(join(folder, "keep.txt"), "keep");
+  // Only the registered executable shows that a folder is still Loadout's.
+  const unrelated = join(folder, "Loadout.exe");
+  await writeFile(unrelated, "keep");
   await wizard("BlockedRepair");
+  await removePath(unrelated);
   await wizard("Repair", pkg.version);
   await removePath(folder);
   expect(await filesIn(join(profile, "library", "slides"))).toEqual(revised);
