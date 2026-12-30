@@ -51,27 +51,57 @@ function Assert-Checked([string]$Name, [bool]$Expected) {
 
 $default = Join-Path $env:LOCALAPPDATA 'Programs\loadout'
 $custom = Join-Path $env:LOCALAPPDATA 'Programs\Loadout installer test'
+# The 0.0.0 baseline keeps the executable name from releases up to 0.3.0.
+$exeName = if ($Version -eq '0.0.0') { 'Loadout.exe' } else { 'Loadout App.exe' }
 $key = 'HKCU:\Software\e6fd123d-fe26-526f-8330-318808c2d519'
+$link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Loadout.lnk'
+$shell = New-Object -ComObject WScript.Shell
 if ($Scenario -eq 'LegacyReplacement') {
   # Stock electron-builder copies the registered launcher, then appends
   # the unquoted installation folder. Wait only for the process it starts.
   $old = (Get-ItemProperty -LiteralPath $key).InstallLocation
   $copy = Join-Path $Evidence 'old-uninstaller.exe'
   Copy-Item -LiteralPath (Join-Path $old 'Uninstall Loadout.exe') -Destination $copy
+  $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+  if (!(Test-Path $run)) { $null = New-Item $run }
   try {
-    $process = Start-Process -FilePath $copy -ArgumentList "/S /KEEP_APP_DATA /currentuser --updated _?=$old" -WindowStyle Hidden -PassThru
+    Set-ItemProperty -LiteralPath $run -Name Loadout -Value "`"$old\$exeName`" --loadout-sign-in"
+    $shortcut = $shell.CreateShortcut($link)
+    $shortcut.TargetPath = Join-Path $old $exeName
+    $shortcut.Save()
+    $arguments = "/S /KEEP_APP_DATA /currentuser --updated _?=$old"
+    # The older release would overwrite someone's own file with this name.
+    $unrelated = Join-Path $old 'Loadout.exe'
+    Set-Content -LiteralPath $unrelated -Value 'keep'
+    $process = Start-Process -FilePath $copy -ArgumentList $arguments -WindowStyle Hidden -PassThru
     $null = $process.Handle # Retain the exit code on Windows PowerShell 5.1.
+    if (!$process.WaitForExit(60000) -or $process.ExitCode -eq 0 -or
+        (Get-Content -LiteralPath $unrelated) -ne 'keep' -or !(Test-Path "$old\$exeName")) {
+      throw "Replacement should stop at an unrelated Loadout.exe: $($process.ExitCode)"
+    }
+    Remove-Item -LiteralPath $unrelated
+    $process = Start-Process -FilePath $copy -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    $null = $process.Handle
     if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0 -or (Test-Path $old) -or
         !(Test-Path "$env:LOCALAPPDATA\loadout-updater\installer.exe") -or !(Test-Path $key)) {
       throw "Stock installer replacement failed: $($process.ExitCode)"
     }
-  } finally { Remove-Item -LiteralPath $copy }
+    # The older release restores Loadout.exe and leaves both of these alone.
+    if ((Get-ItemProperty -LiteralPath $run).Loadout -ne "`"$old\Loadout.exe`" --loadout-sign-in" -or
+        $shell.CreateShortcut($link).TargetPath -ne "$old\Loadout.exe") {
+      throw 'Startup or the desktop shortcut still uses the removed executable.'
+    }
+  } finally {
+    Remove-Item -LiteralPath $copy
+    Remove-Item -LiteralPath $link -ErrorAction Ignore
+    Remove-ItemProperty -LiteralPath $run -Name Loadout -ErrorAction Ignore
+  }
   return
 }
 if ($Scenario -eq 'Timeout') {
   # A real process at the registered path that cannot understand the request.
   $old = (Get-ItemProperty -LiteralPath $key).InstallLocation
-  $exe = Join-Path $old 'Loadout.exe'
+  $exe = Join-Path $old $exeName
   Move-Item -LiteralPath $exe -Destination "$exe.saved"
   try {
     Copy-Item -LiteralPath "$env:SystemRoot\System32\ping.exe" -Destination $exe
@@ -147,11 +177,9 @@ if ($Scenario -in 'Delete','Keep','DeleteRunning') {
   return
 }
 
-$link = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'Loadout.lnk'
-$shell = New-Object -ComObject WScript.Shell
 if ($Scenario -eq 'Conflict') {
   $shortcut = $shell.CreateShortcut($link)
-  $shortcut.TargetPath = Join-Path $default 'Loadout.exe'
+  $shortcut.TargetPath = Join-Path $default $exeName
   $shortcut.Arguments = '--custom'
   $shortcut.Save()
 }
@@ -164,7 +192,7 @@ if ($Scenario -eq 'LockedApp') {
   $lock = [IO.File]::Open("$default\resources\app.asar", 'Open', 'Read', 'Read')
   try {
     $process = Start-Process -FilePath (Join-Path $default 'Uninstall Loadout.exe') -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
-    if ($process.ExitCode -eq 0 -or !(Test-Path "$default\Loadout.exe") -or !(Test-Path $key)) {
+    if ($process.ExitCode -eq 0 -or !(Test-Path "$default\$exeName") -or !(Test-Path $key)) {
       throw 'Failed removal should restore the installation and report failure.'
     }
   } finally { $lock.Dispose() }
@@ -262,17 +290,17 @@ try {
     do {
       $windows = [AutomationElement]::RootElement.FindAll([TreeScope]::Children, [Condition]::TrueCondition)
       $opened = @($windows | Where-Object { $_.Current.Name -like '* Loadout' -and
-        (Get-Process -Id $_.Current.ProcessId -ErrorAction Ignore).Path -eq (Join-Path $location 'Loadout.exe') })
+        (Get-Process -Id $_.Current.ProcessId -ErrorAction Ignore).Path -eq (Join-Path $location $exeName) })
       if ($opened.Count -eq 1) { return }
       Start-Sleep -Milliseconds 200
     } until ([DateTime]::UtcNow -ge $deadline)
     throw 'Expected one Loadout window.'
   }
-  if (Get-Process Loadout -ErrorAction Ignore) { throw 'Unexpected launch.' }
+  if (Get-Process 'Loadout', 'Loadout App' -ErrorAction Ignore) { throw 'Unexpected launch.' }
   if ($Scenario -eq 'Reinstall') {
     if (Test-Path -LiteralPath $link) { throw 'Deselected shortcut remains.' }
   } elseif ($Scenario -notin 'Conflict','Drain') {
-    if ($shell.CreateShortcut($link).TargetPath -ne (Join-Path $location 'Loadout.exe')) {
+    if ($shell.CreateShortcut($link).TargetPath -ne (Join-Path $location $exeName)) {
       throw 'Missing or incorrect desktop shortcut.'
     }
   }
