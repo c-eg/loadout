@@ -49,7 +49,7 @@ function showList(targetId?: TargetId) {
   return go({ kind: "list", targetId });
 }
 
-// Setup has nothing to update yet.
+/** Does nothing during setup, which has nothing to update yet. */
 async function showUpdates() {
   const { kind } = page.value;
 
@@ -60,7 +60,10 @@ async function showUpdates() {
   }
 }
 
-// The dropdown belongs to the page it leaves, so the next page's takes over.
+/**
+ * Moves focus to the next page's dropdown, because the one just used belongs to
+ * the page it leaves.
+ */
 async function jump(to?: TargetId | "updates") {
   if (to === "updates") {
     await showUpdates();

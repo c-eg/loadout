@@ -26,7 +26,7 @@ function completedMessages(result: CompletedUpdateCheck) {
   ];
 }
 
-// How far a check got before it stopped, and when to try again.
+/** How far a check got before it stopped, and when to try again. */
 function progressMessages({
   kind,
   state,

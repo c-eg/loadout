@@ -45,7 +45,10 @@ export function useAddingSkills({
     focusList();
   }
 
-  // Every Skill just added is in this list, wherever it is on.
+  /**
+   * Leaves Add Skills for the list of all Skills, which has every Skill just
+   * added, wherever it is on.
+   */
   async function install(batch: InstallBatch, review?: InstallJob) {
     installs.enqueue(batch, review);
 

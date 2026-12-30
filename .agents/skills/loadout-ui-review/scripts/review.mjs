@@ -8,8 +8,10 @@ export { expect, ui };
 export * as skills from "../../../../src/core/testing/skill-fixtures.ts";
 export { gate } from "../../../../src/core/testing/gate.ts";
 
-// Keep native actions inside this disposable main process, including a quit
-// while an installation is still busy. Never record the clipboard payload.
+/**
+ * Keeps native actions inside this disposable main process, including a quit
+ * while an installation is still busy. Never records the clipboard payload.
+ */
 function isolateDesktop({ clipboard, shell, dialog }) {
   const calls = [];
   clipboard.writeText = () => {
@@ -32,8 +34,10 @@ function isolateDesktop({ clipboard, shell, dialog }) {
   return calls;
 }
 
-// Runs in Chromium. Measure the current scroll position before any actionability
-// check can scroll a covered control back into view.
+/**
+ * Runs in Chromium. Measures the current scroll position before any
+ * actionability check can scroll a covered control back into view.
+ */
 function measure(el) {
   const { x, y, width, height } = el.getBoundingClientRect();
   const style = getComputedStyle(el);
