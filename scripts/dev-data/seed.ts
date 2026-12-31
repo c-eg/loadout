@@ -6,7 +6,10 @@ import {
   type CoreEngine,
 } from "../../src/core";
 import type { BuiltInTargetId } from "../../src/core/api";
-import type { FakeGitHub } from "../../src/core/testing/fake-github";
+import {
+  gitBlobSha,
+  type FakeGitHub,
+} from "../../src/core/testing/fake-github";
 import {
   type DevRepository,
   addableRepositories,
@@ -258,16 +261,27 @@ export async function seedState({
   }
 
   const troubles: Record<string, string> = {};
-  const { offline } = state;
+  const flakyBlobs: string[] = [];
 
   function publish(repositories: DevRepository[]) {
     for (const { repository, trouble, ...content } of repositories) {
       github.publish(repository, content);
 
-      if (offline) {
-        troubles[repository] = "offline";
-      } else if (trouble) {
+      if (trouble) {
         troubles[repository] = trouble;
+      }
+
+      // With GitHub CLI, downloads use blob IDs instead of file paths.
+      if (trouble === "flaky") {
+        for (const [path, file] of Object.entries(content.files)) {
+          if (!path.endsWith("SKILL.md")) {
+            flakyBlobs.push(
+              gitBlobSha(
+                Buffer.from(typeof file === "string" ? file : file.content)
+              )
+            );
+          }
+        }
       }
     }
   }
@@ -275,5 +289,8 @@ export async function seedState({
   publish(available);
   await writeState({ folder, github, publish }, state);
 
-  return { paused: state.paused, troubles };
+  return {
+    paused: state.paused,
+    network: { offline: state.offline, troubles, flakyBlobs },
+  };
 }

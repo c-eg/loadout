@@ -9,7 +9,9 @@ import { installFakeGh } from "../src/core/testing/fake-gh-executable";
 import {
   startFakeGitHub,
   type FakeFile,
+  type FakeGitHub,
 } from "../src/core/testing/fake-github";
+import { devArguments } from "./dev-data/arguments";
 import { seedState } from "./dev-data/seed";
 
 // Loadout still holds some of its files for a moment after it closes.
@@ -79,14 +81,9 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
     await readFile(join(folder, "repositories.json"), "utf8")
   ) as Array<{ repository: string; files: Record<string, FakeFile> }>;
   const copy = await copyDevFixture(folder);
-  const github = await startFakeGitHub((area, path, request) =>
+  const { github, close } = await serveFixture(copy, (area, path, request) =>
     fetch(realGitHub[area] + path, request)
   );
-
-  async function close() {
-    await github.close();
-    await removeCopy(copy);
-  }
 
   try {
     for (const { repository, files } of repositories) {
@@ -109,18 +106,38 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
   };
 }
 
+async function serveFixture(
+  folder: string,
+  elsewhere?: Parameters<typeof startFakeGitHub>[0]
+) {
+  let github: FakeGitHub;
+
+  try {
+    github = await startFakeGitHub(elsewhere);
+  } catch (error) {
+    await removeCopy(folder).catch(() => {});
+    throw error;
+  }
+
+  return {
+    github,
+    async close() {
+      try {
+        await github.close();
+      } finally {
+        await removeCopy(folder);
+      }
+    },
+  };
+}
+
 /** Builds an isolated home, Library and GitHub CLI for one development launch. */
 export async function openSampleData(name?: string): Promise<DevFixture> {
   const folder = await realpath(await mkdtemp(join(tmpdir(), "loadout-dev-")));
-  const github = await startFakeGitHub();
-
-  async function close() {
-    await github.close();
-    await removeCopy(folder);
-  }
+  const { github, close } = await serveFixture(folder);
 
   try {
-    const { troubles, paused } = await seedState({ folder, github, name });
+    const { network, paused } = await seedState({ folder, github, name });
     const gh = await installFakeGh(join(folder, "gh"));
     const env = withFakeGhIn(devEnvironment(folder), gh.folder);
 
@@ -134,12 +151,23 @@ export async function openSampleData(name?: string): Promise<DevFixture> {
       env: {
         ...env,
         LOADOUT_FIXTURE_GITHUB: github.origin,
-        LOADOUT_DEV_TROUBLES: JSON.stringify(troubles),
+        LOADOUT_DEV_NETWORK: JSON.stringify(network),
       },
       close,
     };
   } catch (error) {
-    await close();
+    await close().catch(() => {});
     throw error;
   }
+}
+
+/** Resolve the launch before handing the remaining options to Electron Vite. */
+export async function prepareDev(input: string[]) {
+  const { args, choice } = devArguments(input);
+  const fixture =
+    choice === "--fixture"
+      ? await openDevFixture(join(import.meta.dirname, "../.loadout-dev"))
+      : await openSampleData(choice);
+
+  return { args, fixture };
 }

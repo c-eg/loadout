@@ -14,7 +14,14 @@ import {
   linkFolder,
   removePath,
 } from "../src/core/testing/folder-files";
-import { copyDevFixture, openDevFixture, openSampleData } from "./dev-fixture";
+import { runHidden } from "./hidden-process";
+import { devArguments } from "./dev-data/arguments";
+import {
+  copyDevFixture,
+  openDevFixture,
+  openSampleData,
+  prepareDev,
+} from "./dev-fixture";
 
 let temp = "";
 
@@ -59,6 +66,103 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   await removePath(temp);
+});
+
+describe("development options", () => {
+  it.each(["dev", "preview"])(
+    "hands %s to Electron Vite and cleans up on exit",
+    async (command) => {
+      const { stdout } = await runHidden(
+        process.execPath,
+        ["scripts/run-electron-vite.mjs", command, "--help"],
+        15000,
+        { ...process.env, LOADOUT_HEADLESS: "1", LOADOUT_REAL_TARGETS: "1" }
+      );
+      expect(stdout.includes("Using temporary test data")).toBe(
+        command === "dev"
+      );
+      expect(
+        (await readdir(copies())).filter((name) =>
+          name.startsWith("loadout-dev-")
+        )
+      ).toEqual([]);
+    },
+    20000
+  );
+
+  it.each([
+    {
+      input: ["--", "--watch", "offline"],
+      args: ["--watch"],
+      choice: "offline",
+    },
+    { input: [], args: [], choice: undefined },
+    { input: ["--", "first-launch"], args: [], choice: "first-launch" },
+    { input: ["--", "--fixture"], args: [], choice: "--fixture" },
+    { input: ["-w", "--fixture"], args: ["-w"], choice: "--fixture" },
+    {
+      input: ["--mode", "local", "--watch", "offline"],
+      args: ["--mode", "local", "--watch"],
+      choice: "offline",
+    },
+    {
+      input: ["damaged", "--", "--foo", "bar"],
+      args: ["--", "--foo", "bar"],
+      choice: "damaged",
+    },
+  ])("routes $input", ({ input, args, choice }) => {
+    expect(devArguments(input)).toEqual({ args, choice });
+  });
+  it.each([
+    ["--", "typo"],
+    ["--watch", "typo"],
+    ["offline", "damaged"],
+  ])("rejects %s %s with the launch list", async (first, last) => {
+    await expect(prepareDev([first, last])).rejects.toThrow(
+      "Choose from everything"
+    );
+    expect(await readdir(copies())).toEqual([]);
+  });
+  it("ignores real tool and account settings on an ordinary launch", async () => {
+    const inherited = [
+      "CODEX_HOME",
+      "GEMINI_CLI_HOME",
+      "OPENCODE_CONFIG_DIR",
+      "XDG_CONFIG_HOME",
+      "LOADOUT_GITHUB_API_URL",
+      "LOADOUT_GITHUB_RAW_URL",
+      "GH_TOKEN",
+      "GH_CONFIG_DIR",
+      "CLAUDE_CONFIG_DIR",
+    ];
+
+    for (const key of [...inherited, "APPDATA", "LOCALAPPDATA"]) {
+      vi.stubEnv(key, temp);
+    }
+
+    vi.stubEnv("LOADOUT_REAL_TARGETS", "1");
+    const {
+      fixture: { env, close },
+    } = await prepareDev([]);
+
+    try {
+      const home = join(env.LOADOUT_DEV_DATA!, "home");
+      expect(env.HOME).toBe(home);
+      expect(env.USERPROFILE).toBe(home);
+      expect(env.APPDATA).toBe(join(home, "AppData", "Roaming"));
+      expect(env.LOCALAPPDATA).toBe(join(home, "AppData", "Local"));
+
+      for (const key of [...inherited, "LOADOUT_REAL_TARGETS"]) {
+        expect(env[key]).toBeUndefined();
+      }
+
+      expect(env.LOADOUT_FIXTURE_GITHUB).toMatch(/^http:\/\/127\.0\.0\.1:/);
+    } finally {
+      await close();
+    }
+
+    expect(await readdir(copies())).toEqual([]);
+  });
 });
 
 describe("the test data that pnpm dev opens", () => {

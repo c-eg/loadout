@@ -38,6 +38,21 @@ async function withTestData(
 
     try {
       const page = await app.firstWindow();
+      expect(
+        await app.evaluate(() =>
+          Reflect.get(globalThis, "loadoutGitHubFixture")
+        )
+      ).toBe(true);
+      expect(
+        await app.evaluate(({ app: desktop, shell }) => {
+          const guards = Reflect.get(globalThis, "loadoutSandboxGuards");
+
+          return (
+            guards?.startup === desktop.setLoginItemSettings &&
+            guards?.external === shell.openExternal
+          );
+        })
+      ).toBe(true);
       page.setDefaultTimeout(10_000);
       await use(page, env.LOADOUT_DEV_DATA!);
     } finally {
@@ -109,6 +124,16 @@ test("has something to decide on every page of the Library", async () => {
   });
 });
 
+async function retryInstall(page: Page) {
+  const add = page.getByRole("button", { name: "Add 1 Skill" });
+  await findSkills(page, "acme/flaky");
+  await page.getByRole("checkbox", { name: "recipe-scaler" }).check();
+  await add.click();
+  await page.getByRole("button", { name: "Try again: recipe-scaler" }).click();
+  await add.click();
+  await expect(page.getByText("Added recipe-scaler")).toBeVisible();
+}
+
 test("has a repository for everything that happens in Add Skills", async () => {
   await withTestData("everything", async (page) => {
     const main = page.getByRole("main");
@@ -148,14 +173,7 @@ test("has a repository for everything that happens in Add Skills", async () => {
     await findSkills(page, "acme/offline");
     await expect(main.getByRole("alert")).toContainText("couldn't be reached");
 
-    await findSkills(page, "acme/flaky");
-    await page.getByRole("checkbox", { name: "recipe-scaler" }).check();
-    await add.click();
-    await page
-      .getByRole("button", { name: "Try again: recipe-scaler" })
-      .click();
-    await add.click();
-    await expect(page.getByText("Added recipe-scaler")).toBeVisible();
+    await retryInstall(page);
 
     await findSkills(page, "acme/slow");
     await page.getByRole("checkbox", { name: "Select all new Skills" }).check();
@@ -181,6 +199,7 @@ test("connects the fake GitHub CLI for a private repository", async () => {
     await expect(
       page.getByRole("checkbox", { name: "salary-bands" })
     ).toBeVisible();
+    await retryInstall(page);
   });
 });
 
@@ -228,5 +247,14 @@ test("opens each other state", async () => {
     await expect(
       page.getByRole("region", { name: "Notifications" })
     ).toContainText("GitHub couldn't be reached");
+    await findSkills(page, "someone/else");
+    await expect(page.getByRole("main").getByRole("alert")).toContainText(
+      "couldn't be reached"
+    );
+    await openSettings(page);
+    await page.getByRole("button", { name: "Connect GitHub CLI" }).click();
+    await expect(page.getByRole("region", { name: "GitHub" })).toContainText(
+      "couldn't be reached"
+    );
   });
 });
