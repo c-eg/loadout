@@ -1,11 +1,19 @@
 ---
 name: loadout-sandbox
-description: Create, verify, reopen or remove isolated Loadout desktop states for manual testing, prototyping and bug reproduction with local Skills and fake GitHub.
+description: Sandbox for Loadout with sample Skills and fake GitHub. Use to show someone the app's UI flows, or to reproduce a bug in an isolated state with exact Skill counts.
 ---
 
 # Loadout Sandbox
 
-Run from this checkout with Node 24 and the repo dependencies installed. Run `pnpm build` before seeding and after app changes. See [build and profile isolation](../../../docs/agents/build-and-ci.md) and [test fixtures](../../../docs/agents/testing.md).
+## Show the UI flows
+
+`pnpm dev` always opens test data. Give the user that command and the rows of [dev-data.md](../../../docs/agents/dev-data.md) that match what they asked to see. It lists every launch and where to click.
+
+That is the whole job when the flow is listed. The data is already covered by a test, so the app needs no build, launch or code reading first. For a flow that isn't listed, follow [Add a flow](../../../docs/agents/dev-data.md#add-a-flow).
+
+## Reproduce an exact state
+
+For chosen Skill counts, a state that survives restarts, or hidden verification. Run from this checkout with Node 24 and the repo dependencies installed. Run `pnpm build` before seeding and after app changes. See [build and profile isolation](../../../docs/agents/build-and-ci.md) and [test fixtures](../../../docs/agents/testing.md).
 
 ```sh
 node .agents/skills/loadout-sandbox/scripts/sandbox.mjs create library --count 30 --codex 10
