@@ -12,11 +12,16 @@ function skillNames(folder: string) {
 
 function expectedStub(name: string) {
   const path = `.agents/skills/${name}/SKILL.md`;
-  const [, frontmatter] = readFileSync(path, "utf8").split("---\n");
+  const [frontmatter] =
+    /^---\n.+?\n---\n/s.exec(readFileSync(path, "utf8")) ?? [];
 
-  return `---
-${frontmatter}---
+  if (!frontmatter) {
+    throw new Error(
+      `Start ${path} with frontmatter between two --- lines, using LF line endings.`
+    );
+  }
 
+  return `${frontmatter}
 Read \`${path}\` from the repo root now and follow it. Resolve its relative links from that folder, not this one.
 `;
 }
