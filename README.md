@@ -61,10 +61,11 @@ pnpm install
 pnpm dev
 ```
 
-Source builds use an isolated development profile and sandboxed Skills Folders by default; set `LOADOUT_REAL_TARGETS=1` to write to real AI tool folders (see [ADR 0010](./docs/adr/0010-isolate-development-from-packaged-loadout.md)).
+`pnpm dev` opens [sample data](./docs/agents/dev-data.md) in a new temporary home every time. To keep changes between launches, run `pnpm build` and `pnpm start`. Preview uses a separate development profile and sandboxed Skills Folders. Only set `LOADOUT_REAL_TARGETS=1` for `pnpm start` if you intend to write to your real AI tool folders (see [ADR 0010](./docs/adr/0010-isolate-development-from-packaged-loadout.md)).
 
 ```sh
-pnpm dev           # run with hot reload
+pnpm dev           # run with hot reload and fresh sample data
+pnpm start         # preview the last build with persistent development data
 pnpm check         # lint, unused code, format, type and Vitest checks
 pnpm build         # build main, preload, and renderer into out/
 pnpm test:e2e      # run Electron Playwright tests
