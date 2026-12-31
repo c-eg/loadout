@@ -1,7 +1,6 @@
 // Interactive dev/start forwards the terminal to Electron Vite.
 // oxlint-disable-next-line no-restricted-imports
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -20,17 +19,19 @@ let env = { ...process.env };
 // launch the Electron binary in plain Node mode.
 delete env.ELECTRON_RUN_AS_NODE;
 
-// Plain `pnpm dev` opens a copy of this checkout's own test data, if it has any.
-// Preview, real Targets and electron-vite's options keep the usual development
-// profile.
+const args = process.argv.slice(2);
 let testData;
-const fixture = path.join(import.meta.dirname, "../.loadout-dev");
 
-if (
-  process.argv.slice(2).join(" ") === "dev" &&
-  process.env.LOADOUT_REAL_TARGETS !== "1" &&
-  existsSync(path.join(fixture, "repositories.json"))
-) {
+// Even a shell configured for real Targets gets a disposable development launch.
+if (args[0] === "dev") {
+  const option = args[1];
+  const own = option === "--fixture";
+  const name = option?.startsWith("-") ? undefined : option;
+
+  if (own || name) {
+    args.splice(1, 1);
+  }
+
   const { runnerImport } = await import("vite");
   const { module } = await runnerImport(
     path.join(import.meta.dirname, "dev-fixture.ts"),
@@ -38,26 +39,26 @@ if (
   );
 
   try {
-    testData = await module.openDevFixture(fixture);
+    testData = own
+      ? await module.openDevFixture(
+          path.join(import.meta.dirname, "../.loadout-dev")
+        )
+      : await module.openSampleData(name);
   } catch (error) {
     console.error(`Loadout didn't open its test data: ${error.message}`);
     process.exit(1);
   }
 
   env = testData.env;
-  console.log("Using a copy of the test data in", fixture);
+  console.log("Using temporary test data in", env.LOADOUT_DEV_DATA);
   // Ctrl+C reaches Electron Vite too. Wait for it, then delete the copy.
   process.on("SIGINT", () => {});
 }
 
-const child = spawn(
-  process.execPath,
-  [electronViteCli, ...process.argv.slice(2)],
-  {
-    stdio: "inherit",
-    env,
-  }
-);
+const child = spawn(process.execPath, [electronViteCli, ...args], {
+  stdio: "inherit",
+  env,
+});
 
 async function finish(code, signal) {
   await testData?.close().catch((error) => {

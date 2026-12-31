@@ -14,7 +14,7 @@ import {
   linkFolder,
   removePath,
 } from "../src/core/testing/folder-files";
-import { copyDevFixture, openDevFixture } from "./dev-fixture";
+import { copyDevFixture, openDevFixture, openSampleData } from "./dev-fixture";
 
 let temp = "";
 
@@ -62,6 +62,32 @@ afterEach(async () => {
 });
 
 describe("the test data that pnpm dev opens", () => {
+  it("lists the launches on a typo and removes the temporary folder", async () => {
+    await expect(openSampleData("typo")).rejects.toThrow(
+      "Choose from everything, first-launch, no-tools, paused-tools, damaged, offline."
+    );
+    expect(await readdir(copies())).toEqual([]);
+  });
+
+  it("keeps conflicting AI tool settings and GitHub CLI inside the new home and profile", async () => {
+    vi.stubEnv("CLAUDE_CONFIG_DIR", join(temp, "home", ".claude"));
+    vi.stubEnv("GH_TOKEN", "personal");
+    const before = await filesIn(realSkills());
+    const { env, close } = await openSampleData("paused-tools");
+
+    try {
+      expect(env.OPENCODE_CONFIG_DIR).toBe(join(env.HOME!, ".claude"));
+      expect(env.LOADOUT_FIXTURE_GH).toBe(join(env.LOADOUT_DEV_DATA!, "gh"));
+      expect(env.CLAUDE_CONFIG_DIR).toBeUndefined();
+      expect(env.GH_TOKEN).toBeUndefined();
+    } finally {
+      await close();
+    }
+
+    expect(await filesIn(realSkills())).toEqual(before);
+    expect(await readdir(copies())).toEqual([]);
+  });
+
   it("starts the same every time and is gone afterwards, even in a linked checkout", async () => {
     const linked = join(temp, "linked-checkout");
     await linkFolder(checkout(), linked);
