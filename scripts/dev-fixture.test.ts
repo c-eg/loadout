@@ -97,6 +97,26 @@ describe("development options", () => {
       choice: "offline",
     },
     { input: [], args: [], choice: undefined },
+    {
+      input: ["--", "--mode=local", "offline"],
+      args: ["--mode=local"],
+      choice: "offline",
+    },
+    {
+      input: ["--", "--noSandbox", "offline"],
+      args: ["--noSandbox"],
+      choice: "offline",
+    },
+    {
+      input: ["--", "--rendererOnly", "typo"],
+      args: ["--rendererOnly"],
+      choice: "typo",
+    },
+    {
+      input: ["--", "--inspect=9230"],
+      args: ["--", "--inspect=9230"],
+      choice: undefined,
+    },
     { input: ["--", "first-launch"], args: [], choice: "first-launch" },
     { input: ["--", "--fixture"], args: [], choice: "--fixture" },
     { input: ["-w", "--fixture"], args: ["-w"], choice: "--fixture" },

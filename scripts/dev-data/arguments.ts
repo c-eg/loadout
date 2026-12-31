@@ -12,14 +12,29 @@ const takesValue = new Set([
   "--remoteDebuggingPort",
 ]);
 
+// A leading separator can also introduce Electron switches like --inspect.
+const launchOptions = new Set([
+  ...takesValue,
+  "--fixture",
+  "--entry",
+  "-w",
+  "--watch",
+  "--clearScreen",
+  "--ignoreConfigWarning",
+  "--sourcemap",
+  "--noSandbox",
+  "--rendererOnly",
+  "-d",
+  "--debug",
+  "--inspectBrk",
+  "-h",
+  "--help",
+  "-v",
+  "--version",
+]);
+
 function isLaunchOption(arg: string) {
-  return (
-    !arg.startsWith("-") ||
-    arg === "--fixture" ||
-    arg === "-w" ||
-    arg === "--watch" ||
-    takesValue.has(arg)
-  );
+  return !arg.startsWith("-") || launchOptions.has(arg.replace(/=.*/, ""));
 }
 
 /** Extract Loadout's launch choice and leave Vite flags and Electron arguments intact. */
