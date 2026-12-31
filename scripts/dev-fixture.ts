@@ -1,11 +1,18 @@
 import { cp, lstat, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isolatedElectronEnvironment } from "../e2e/isolated-environment";
+import {
+  isolatedElectronEnvironment,
+  withFakeGhIn,
+} from "../e2e/isolated-environment";
+import { installFakeGh } from "../src/core/testing/fake-gh-executable";
 import {
   startFakeGitHub,
   type FakeFile,
+  type FakeGitHub,
 } from "../src/core/testing/fake-github";
+import { devArguments } from "./dev-data/arguments";
+import { seedState } from "./dev-data/seed";
 
 // Loadout still holds some of its files for a moment after it closes.
 function removeCopy(folder: string): Promise<void> {
@@ -45,6 +52,21 @@ export interface DevFixture {
   close(): Promise<void>;
 }
 
+function devEnvironment(folder: string) {
+  const env = isolatedElectronEnvironment(join(folder, "home"));
+  delete env.LOADOUT_REAL_TARGETS;
+
+  if (process.env.LOADOUT_HEADLESS === undefined) {
+    delete env.LOADOUT_HEADLESS;
+  }
+
+  return {
+    ...env,
+    LOADOUT_DEV_DATA: folder,
+    ELECTRON_ENTRY: join(import.meta.dirname, "dev-sandbox.mjs"),
+  };
+}
+
 const realGitHub = {
   api: "https://api.github.com",
   raw: "https://raw.githubusercontent.com",
@@ -59,14 +81,9 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
     await readFile(join(folder, "repositories.json"), "utf8")
   ) as Array<{ repository: string; files: Record<string, FakeFile> }>;
   const copy = await copyDevFixture(folder);
-  const github = await startFakeGitHub((area, path, request) =>
+  const { github, close } = await serveFixture(copy, (area, path, request) =>
     fetch(realGitHub[area] + path, request)
   );
-
-  async function close() {
-    await github.close();
-    await removeCopy(copy);
-  }
 
   try {
     for (const { repository, files } of repositories) {
@@ -77,23 +94,80 @@ export async function openDevFixture(folder: string): Promise<DevFixture> {
     throw error;
   }
 
-  const env = isolatedElectronEnvironment(join(copy, "home"));
-  // Targets are sandboxed like in any other development launch, and a window
-  // opens unless this one was asked not to.
-  delete env.LOADOUT_REAL_TARGETS;
-
-  if (process.env.LOADOUT_HEADLESS === undefined) {
-    delete env.LOADOUT_HEADLESS;
-  }
+  const env = devEnvironment(copy);
 
   return {
     env: {
       ...env,
       LOADOUT_GITHUB_API_URL: github.apiBaseUrl,
       LOADOUT_GITHUB_RAW_URL: github.rawBaseUrl,
-      LOADOUT_DEV_DATA: copy,
-      ELECTRON_ENTRY: join(import.meta.dirname, "dev-sandbox.mjs"),
     },
     close,
   };
+}
+
+async function serveFixture(
+  folder: string,
+  elsewhere?: Parameters<typeof startFakeGitHub>[0]
+) {
+  let github: FakeGitHub;
+
+  try {
+    github = await startFakeGitHub(elsewhere);
+  } catch (error) {
+    await removeCopy(folder).catch(() => {});
+    throw error;
+  }
+
+  return {
+    github,
+    async close() {
+      try {
+        await github.close();
+      } finally {
+        await removeCopy(folder);
+      }
+    },
+  };
+}
+
+/** Builds an isolated home, Library and GitHub CLI for one development launch. */
+export async function openSampleData(name?: string): Promise<DevFixture> {
+  const folder = await realpath(await mkdtemp(join(tmpdir(), "loadout-dev-")));
+  const { github, close } = await serveFixture(folder);
+
+  try {
+    const { network, paused } = await seedState({ folder, github, name });
+    const gh = await installFakeGh(join(folder, "gh"));
+    const env = withFakeGhIn(devEnvironment(folder), gh.folder);
+
+    if (paused) {
+      // Only the temporary home can reproduce overlapping tool settings.
+      env.LOADOUT_REAL_TARGETS = "1";
+      env.OPENCODE_CONFIG_DIR = join(folder, "home", ".claude");
+    }
+
+    return {
+      env: {
+        ...env,
+        LOADOUT_FIXTURE_GITHUB: github.origin,
+        LOADOUT_DEV_NETWORK: JSON.stringify(network),
+      },
+      close,
+    };
+  } catch (error) {
+    await close().catch(() => {});
+    throw error;
+  }
+}
+
+/** Resolve the launch before handing the remaining options to Electron Vite. */
+export async function prepareDev(input: string[]) {
+  const { args, choice } = devArguments(input);
+  const fixture =
+    choice === "--fixture"
+      ? await openDevFixture(join(import.meta.dirname, "../.loadout-dev"))
+      : await openSampleData(choice);
+
+  return { args, fixture };
 }

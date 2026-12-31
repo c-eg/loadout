@@ -84,7 +84,7 @@ function sha1(...parts: Array<string | Buffer>): string {
   return hash.digest("hex");
 }
 
-function gitBlobSha(content: Buffer): string {
+export function gitBlobSha(content: Buffer): string {
   return sha1(`blob ${content.length}\0`, content);
 }
 
@@ -526,7 +526,13 @@ export async function startFakeGitHub(
   const server = createServer(
     (request, response) => void serve(request, response)
   );
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
   const { port } = server.address() as AddressInfo;
   const origin = `http://127.0.0.1:${port}`;
   let closed = false;

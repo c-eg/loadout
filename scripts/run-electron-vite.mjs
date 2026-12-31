@@ -1,8 +1,9 @@
 // Interactive dev/start forwards the terminal to Electron Vite.
 // oxlint-disable-next-line no-restricted-imports
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { once } from "node:events";
 import { createRequire } from "node:module";
+import { constants } from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
@@ -20,58 +21,73 @@ let env = { ...process.env };
 // launch the Electron binary in plain Node mode.
 delete env.ELECTRON_RUN_AS_NODE;
 
-// Plain `pnpm dev` opens a copy of this checkout's own test data, if it has any.
-// Preview, real Targets and electron-vite's options keep the usual development
-// profile.
+const [command, ...options] = process.argv.slice(2);
+let args = options;
 let testData;
-const fixture = path.join(import.meta.dirname, "../.loadout-dev");
+let child;
+let interrupted;
 
-if (
-  process.argv.slice(2).join(" ") === "dev" &&
-  process.env.LOADOUT_REAL_TARGETS !== "1" &&
-  existsSync(path.join(fixture, "repositories.json"))
-) {
+function interrupt(signal) {
+  interrupted = signal;
+
+  // Windows sends console events to the entire group. Killing Vite directly
+  // there would bypass its own handler and leave Electron running.
+  if (
+    process.platform !== "win32" &&
+    child?.exitCode === null &&
+    child.signalCode === null
+  ) {
+    child.kill(signal);
+  }
+}
+
+async function prepare() {
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(signal, () => interrupt(signal));
+  }
+
   const { runnerImport } = await import("vite");
   const { module } = await runnerImport(
     path.join(import.meta.dirname, "dev-fixture.ts"),
     { configFile: false, logLevel: "error" }
   );
-
-  try {
-    testData = await module.openDevFixture(fixture);
-  } catch (error) {
-    console.error(`Loadout didn't open its test data: ${error.message}`);
-    process.exit(1);
-  }
-
+  const launch = await module.prepareDev(options);
+  testData = launch.fixture;
   env = testData.env;
-  console.log("Using a copy of the test data in", fixture);
-  // Ctrl+C reaches Electron Vite too. Wait for it, then delete the copy.
-  process.on("SIGINT", () => {});
+  args = launch.args;
+  console.log("Using temporary test data in", env.LOADOUT_DEV_DATA);
 }
 
-const child = spawn(
-  process.execPath,
-  [electronViteCli, ...process.argv.slice(2)],
-  {
-    stdio: "inherit",
-    env,
+async function run() {
+  if (command === "dev") {
+    await prepare();
   }
-);
 
-async function finish(code, signal) {
-  await testData?.close().catch((error) => {
-    console.error(`Couldn't delete the test data: ${error.message}`);
-  });
-
-  if (signal) {
-    process.removeAllListeners(signal);
-    process.kill(process.pid, signal);
-
+  if (interrupted) {
     return;
   }
 
-  process.exit(code ?? 1);
+  child = spawn(process.execPath, [electronViteCli, command, ...args], {
+    stdio: "inherit",
+    env,
+  });
+  const [code, signal] = await once(child, "exit");
+  interrupted ??= signal;
+  process.exitCode = code ?? 1;
 }
 
-child.on("exit", (code, signal) => void finish(code, signal));
+try {
+  await run();
+} catch (error) {
+  console.error(`Loadout couldn't start: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  await testData?.close().catch((error) => {
+    console.error(`Couldn't delete the test data: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
+
+if (interrupted) {
+  process.exitCode = 128 + constants.signals[interrupted];
+}

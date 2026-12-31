@@ -9,3 +9,9 @@ app.setLoginItemSettings = () => {
 shell.openExternal = async () => {
   throw new Error("External links are disabled in the Loadout sandbox.");
 };
+
+// Let hidden Electron tests verify both guards before trying either operation.
+globalThis.loadoutSandboxGuards = {
+  startup: app.setLoginItemSettings,
+  external: shell.openExternal,
+};
