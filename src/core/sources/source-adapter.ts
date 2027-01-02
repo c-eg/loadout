@@ -15,6 +15,8 @@ export interface SkillFile {
 }
 
 export interface SourceDiscovery extends LinkedSource {
+  /** False for a link to a folder or a SKILL.md, even one at the root. */
+  wholeRepository: boolean;
   skills: Array<InspectedSkill & { source: SkillSource }>;
   rejectedFolders: RejectedSkillFolder[];
 }
