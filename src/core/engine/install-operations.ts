@@ -97,6 +97,7 @@ async function planInstall(
 export function createInstallOperations({
   turns,
   allowance,
+  fullSearches,
   describer,
 }: EngineContext): Pick<
   CoreEngine,
@@ -104,12 +105,19 @@ export function createInstallOperations({
 > {
   return {
     async previewSource(sourceInput) {
+      const recordSearch = fullSearches.start();
       const discovery = await allowance.runSourceOperation(
         "manual",
         (adapter) => adapter.discoverSkills(sourceInput)
       );
 
-      return previewDiscoveredSkills(discovery, await turns.readManifest());
+      const preview = previewDiscoveredSkills(
+        discovery,
+        await turns.readManifest()
+      );
+      await recordSearch(discovery);
+
+      return preview;
     },
 
     findPlacementConflicts(skillNames, targetIds) {
@@ -154,6 +162,7 @@ export function createInstallOperations({
 
       return turns.changeLibrary(async (turn) => {
         await turn.place(await planInstall(downloads, turn));
+        await fullSearches.save(turn.manifest);
 
         return describer.describeSkills(
           downloads.map(({ name }) => requireSkill(turn.manifest, name)),

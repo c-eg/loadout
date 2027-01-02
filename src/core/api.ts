@@ -233,6 +233,17 @@ export interface LeftoverFiles {
   folder: string;
 }
 
+/**
+ * What the last full search of a repository found. That is one of everything on
+ * its default branch, so a link to a folder or a SKILL.md isn't one.
+ */
+export interface FullSearch {
+  /** As GitHub spells it, which can differ from a Source in letter case. */
+  repository: string;
+  /** Each usable Skill once, including those already in the Library. */
+  skillNames: string[];
+}
+
 export interface LibraryOverview {
   skills: LibrarySkill[];
   targets: Target[];
@@ -244,6 +255,11 @@ export interface LibraryOverview {
   unseen?: Array<{ targetId: BuiltInTargetId; skillName?: string }>;
   /** Set while every Skill is the newest one the last check found. */
   upToDate?: true;
+  /**
+   * Only for repositories in the Library. One is absent until a full search of
+   * it succeeds.
+   */
+  fullSearches?: FullSearch[];
   leftovers?: LeftoverFiles[];
   /**
    * Set while Loadout can't bring some copies up to date with the Library, such

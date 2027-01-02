@@ -13,6 +13,8 @@ import { createUpdateOperations } from "./engine/update-operations";
 import type { FileManager } from "./file-manager";
 import type { HostEnvironment } from "./host-environment";
 import { openAppearanceFile } from "./library/appearance-file";
+import { createFullSearches } from "./library/full-searches";
+import { openFullSearchesFile } from "./library/full-searches-file";
 import { openGitHubAllowanceFile } from "./library/github-allowance-file";
 import { openGitHubConnectionFile } from "./library/github-connection-file";
 import { createLibraryTurns } from "./library/library-turns";
@@ -93,12 +95,17 @@ export function createCoreEngine({
     now,
     isQuitting: shutdown.isClosing,
   });
+  const fullSearches = createFullSearches({
+    file: openFullSearchesFile(join(dataDir, "full-searches.json")),
+    turns,
+  });
   const context: EngineContext = {
     host,
     turns,
     targetSettings,
     allowance,
     libraryUpdates,
+    fullSearches,
     describer: createSkillDescriber(libraryUpdates),
     fileManager,
     openExternal,

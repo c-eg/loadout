@@ -35,6 +35,7 @@ async function scanUnmanagedSkills(
 export function createOverviewOperations({
   turns,
   libraryUpdates,
+  fullSearches,
   describer,
 }: EngineContext): Pick<
   CoreEngine,
@@ -44,12 +45,14 @@ export function createOverviewOperations({
     getLibraryOverview() {
       return turns.look(async (snapshot, enabledTargets, outdated) => {
         const { manifest, settings } = snapshot;
-        const [skills, targets, unmanagedScan, leftovers] = await Promise.all([
-          describer.describeSkills(manifest.listSkills(), enabledTargets),
-          describeTargets(snapshot),
-          scanUnmanagedSkills(enabledTargets, manifest),
-          turns.findLeftovers(),
-        ]);
+        const [skills, targets, unmanagedScan, searched, leftovers] =
+          await Promise.all([
+            describer.describeSkills(manifest.listSkills(), enabledTargets),
+            describeTargets(snapshot),
+            scanUnmanagedSkills(enabledTargets, manifest),
+            fullSearches.inLibrary(manifest),
+            turns.findLeftovers(),
+          ]);
         const upToDate = (await libraryUpdates).isUpToDate(
           manifest.listSkills()
         );
@@ -59,6 +62,7 @@ export function createOverviewOperations({
           targets,
           ...unmanagedScan,
           ...(upToDate && { upToDate }),
+          ...(searched.length && { fullSearches: searched }),
           ...(outdated && { outdated }),
           ...(settings.damaged && { targetSettingsDamaged: true }),
           ...(turns.warnings.length && { warnings: [...turns.warnings] }),
