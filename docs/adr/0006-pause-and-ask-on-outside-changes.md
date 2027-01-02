@@ -4,12 +4,12 @@ When something changed outside Loadout stops it from working normally, Loadout n
 
 ## Considered Options
 
-- **Resolve automatically with fixed rules**, such as "the **Built-in Target** wins a folder clash": Rejected because Loadout cannot know which **Target** the user cares about, and a wrong guess silently changes where **Skills** go.
+- **Give one Target priority in a folder clash**. Loadout cannot know which **Target** the user cares about, and a wrong guess silently changes where **Skills** go.
 - **Carry on until the user notices**: Rejected because two **Targets** writing into one **Skills Folder** overwrite each other's managed copies.
 
 ## Consequences
 
-- The first use is detecting **Built-in Targets** whose **Skills Folders** clash because of environment variables.
+- Loadout checks for [overlapping **Skills Folders**](0005-non-overlapping-skills-folders.md) even when an environment variable or folder link changes where an **AI Tool** looks for **Skills**.
 - How Loadout replaces files without losing anyone's edits is in [ADR-0020](0020-save-the-library-before-deleting-old-files.md).
 - If the **Library**'s own files were changed outside Loadout, it doesn't copy them to any **Target**.
 - A copy that can't be brought up to date, such as in a locked folder, stays as it was while the others catch up. The notification doesn't say which or why, because Loadout tries again by itself at every look. Locked copies go last and share a few seconds, because Windows takes that long to give up on each.
