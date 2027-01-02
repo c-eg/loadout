@@ -163,3 +163,36 @@ it.each([
     expect(await find("newer")).toBe(1);
   }
 );
+
+const searched = { repository, skillNames: ["pdf-tools", "charts"] };
+
+it.each<[string, unknown]>([
+  ["nothing", null],
+  ["a repository without names", [{ repository }]],
+  ["a damaged name", [{ repository, skillNames: ["pdf-tools", "../charts"] }]],
+  ["another damaged repository", [searched, { repository: 5 }]],
+])(
+  "doesn't know what a repository offers if the last full searches hold %s",
+  async (_what, saved) => {
+    await sandbox.installSkill(repository, pdfToolsFiles, []);
+    await saveCache("full-searches.json", [searched]);
+    expect((await reopen().getLibraryOverview()).fullSearches).toEqual([
+      searched,
+    ]);
+    await saveCache("full-searches.json", saved);
+    const engine = reopen();
+    expect((await engine.getLibraryOverview()).fullSearches).toBeUndefined();
+    await engine.previewSource(repository);
+    expect((await reopen().getLibraryOverview()).fullSearches).toEqual([
+      { repository, skillNames: ["pdf-tools"] },
+    ]);
+  }
+);
+
+it("doesn't know what a repository offers if the last full searches aren't JSON", async () => {
+  await sandbox.installSkill(repository, pdfToolsFiles, []);
+  await writeFile(join(sandbox.dataDir, "full-searches.json"), "[{");
+  const { skills, fullSearches } = await reopen().getLibraryOverview();
+  expect(skills).toHaveLength(1);
+  expect(fullSearches).toBeUndefined();
+});

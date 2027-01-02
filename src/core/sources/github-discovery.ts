@@ -197,12 +197,14 @@ export function createSkillDiscovery({
         .map((entry): [string, string] => [entry.path, entry.sha]),
     ]);
 
+    const exact = link.target?.kind === "entry-point";
     const discovery: SourceDiscovery = {
       ...linked,
+      wholeRepository: linked.path === "" && !exact,
       skills: [],
       rejectedFolders: [],
     };
-    const queue = indexSkillFolders(tree, link.target?.kind === "entry-point");
+    const queue = indexSkillFolders(tree, exact);
     await downloadInBatches(queue, async (folder) => {
       const path = joinPath(linked.path, folder.path);
       const { skill, problem } = await inspectFolder(

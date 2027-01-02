@@ -1,5 +1,6 @@
 import type { FileManager } from "../file-manager";
 import type { HostEnvironment } from "../host-environment";
+import type { FullSearches } from "../library/full-searches";
 import type {
   LibraryManifest,
   ManagedSkill,
@@ -17,6 +18,7 @@ export interface EngineContext {
   allowance: GitHubAllowance;
   // Reads what the last check found, once.
   libraryUpdates: Promise<LibraryUpdates>;
+  fullSearches: FullSearches;
   describer: SkillDescriber;
   fileManager: FileManager;
   openExternal(url: string): Promise<void>;

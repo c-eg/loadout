@@ -8,7 +8,7 @@ export function previewDiscoveredSkills(
   discovery: SourceDiscovery,
   manifest: LibraryManifest
 ): SourcePreview {
-  const { skills, rejectedFolders } = discovery;
+  const { repository, url, path, branch, skills, rejectedFolders } = discovery;
 
   if (skills.length === 0) {
     const [only, ...others] = rejectedFolders;
@@ -25,7 +25,11 @@ export function previewDiscoveredSkills(
   }
 
   return {
-    ...discovery,
+    repository,
+    url,
+    path,
+    branch,
+    rejectedFolders,
     skills: skills.map((skill) => ({
       ...skill,
       libraryStatus: libraryStatusOf(manifest, skill.name, skill.source),

@@ -38,6 +38,7 @@ async function requireSkillAndTarget(
 export function createSkillOperations({
   turns,
   libraryUpdates,
+  fullSearches,
   describer,
   openExternal,
 }: EngineContext): Pick<
@@ -225,6 +226,7 @@ export function createSkillOperations({
 
         await turn.removeSkill(skill.name);
         (await libraryUpdates).forget(skill.name);
+        await fullSearches.afterRemoving(skill, turn.manifest);
         await removeSkillFolder(join(turns.libraryFolder, skill.name));
 
         return { keptModifiedCopies };
