@@ -85,16 +85,8 @@ An application, such as Claude Code or Cursor, that reads **Skills** from one or
 _Avoid_: Tool, provider, agent, client, harness, Target (in user-facing language)
 
 **Target**:
-A uniquely named place that can be enabled or disabled to receive **Skills** from the **Library**, defined by exactly one **Skills Folder**. Every **Target** is either a **Built-in Target** or a **Custom Target**.
-_Avoid_: Provider, destination
-
-**Built-in Target**:
-A **Target** Loadout provides for one **AI Tool**, available only when that **AI Tool** is detected on this computer.
-_Avoid_: Tool target, default target
-
-**Custom Target**:
-A **Target** the user adds by naming any folder as its **Skills Folder**.
-_Avoid_: Custom folder, user target, local target
+Loadout's built-in integration for a supported **AI Tool**, with a unique name and exactly one **Skills Folder**. Once Loadout detects the **AI Tool**, the user can enable its **Target** to receive **Skills** from the **Library**.
+_Avoid_: Provider, destination, tool target, default target
 
 **Skills Folder**:
 A local folder that holds **Skills**, one per subfolder. No two **Targets** may have the same or overlapping **Skills Folders**.
